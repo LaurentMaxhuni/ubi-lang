@@ -1,0 +1,17 @@
+import { Item, readItem } from "../lib.ubi";
+
+export fn test_json() -> bool {
+    let item = Item { name: "Tea", quantity: 3 };
+    match (jsonEncode(item)) {
+        Option.Some(body) => readItem(body) == Option.Some(item),
+        Option.None => false
+    }
+}
+
+export fn test_calendar() -> bool {
+    daysInMonth(2024, 2) == 29 && daysInMonth(1900, 2) == 28
+}
+
+export fn test_lists() -> bool {
+    reverseList(sortedInts([4, 10, 2])) == [10, 4, 2]
+}

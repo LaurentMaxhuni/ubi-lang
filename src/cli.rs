@@ -16,6 +16,7 @@ mod edit_transaction_tests;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
     Check,
+    Test,
     Inspect,
     Edit,
     Build,
@@ -98,6 +99,7 @@ fn run_inner(
         ));
     }
     let (entry, target) = match &arguments.entry {
+        None if arguments.command == Command::Test => ("tests/main.ubi".to_owned(), None),
         Some(entry) => (
             entry.clone(),
             if arguments.command == Command::Package {
@@ -172,6 +174,7 @@ fn run_inner(
     }
 
     match arguments.command {
+        Command::Test => run_tests(&compiler, &entry, arguments.json, stdout, stderr),
         Command::Edit => edit_project(&root, &entry, &compiler, &arguments, stdout, stderr),
         Command::Inspect => match compiler.inspect() {
             Ok(summary) => {
@@ -269,6 +272,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let command =
         match args.next().as_deref() {
             Some("check") => Command::Check,
+            Some("test") => Command::Test,
             Some("build") => Command::Build,
             Some("run") => Command::Run,
             Some("inspect") => Command::Inspect,
@@ -280,7 +284,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `check`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `fmt`, `ui`, or `--version`"
+                "expected `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };
@@ -366,6 +370,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--json" if !json => json = true,
             "--json" => return Err("`--json` may be specified only once".to_owned()),
             "--target" => {
+                if command == Command::Test {
+                    return Err("`test` uses the native interpreter; omit --target".into());
+                }
                 if command == Command::Ui {
                     return Err("`ui` uses the native desktop backend; omit --target".into());
                 }
@@ -432,11 +439,16 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     }
     if !matches!(
         command,
-        Command::Check | Command::Inspect | Command::Edit | Command::Build | Command::Package
+        Command::Check
+            | Command::Test
+            | Command::Inspect
+            | Command::Edit
+            | Command::Build
+            | Command::Package
     ) && json
     {
         return Err(
-            "`--json` is supported only by `check`, `inspect`, `edit`, `build`, and `package`"
+            "`--json` is supported only by `check`, `test`, `inspect`, `edit`, `build`, and `package`"
                 .to_owned(),
         );
     }
@@ -459,6 +471,84 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         request,
         apply,
     })
+}
+
+fn run_tests(
+    compiler: &Compiler,
+    entry: &str,
+    json: bool,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) -> Result<u8, String> {
+    use ubi_lang::DeclarationSummary;
+    let summary = match compiler.inspect() {
+        Ok(summary) => summary,
+        Err(errors) => return report(compiler, &errors, json, stdout, stderr),
+    };
+    let mut tests = summary
+        .modules
+        .into_iter()
+        .find(|m| m.id == entry)
+        .ok_or("missing test module")?
+        .exports;
+    tests.retain(|item| {
+        item.name.starts_with("test_")
+            && matches!(item.declaration, DeclarationSummary::Function { .. })
+    });
+    tests.sort_by_key(|item| item.span.start);
+    let runtime = compiler
+        .runtime()
+        .map_err(|_| "cannot prepare checked test module")?;
+    let total = tests.len();
+    let mut outcomes = Vec::new();
+    let mut passed = 0;
+    for test in tests {
+        let error = match test.declaration {
+            DeclarationSummary::Function {
+                parameters,
+                return_type,
+                asynchronous: false,
+                effects,
+            } if parameters.is_empty()
+                && effects.is_empty()
+                && test.type_parameters.is_empty()
+                && return_type == "bool" =>
+            {
+                match runtime.invoke(entry, &test.name, &[]) {
+                    Ok(serde_json::Value::Bool(true)) => None,
+                    Ok(_) => Some("returned false".to_owned()),
+                    Err(fault) => Some(fault.to_string()),
+                }
+            }
+            _ => Some("expected a pure synchronous test with signature () -> bool".to_owned()),
+        };
+        passed += usize::from(error.is_none());
+        if json {
+            outcomes
+                .push(serde_json::json!({"name":test.name,"passed":error.is_none(),"error":error}));
+        } else {
+            match error {
+                Some(reason) => writeln!(stdout, "FAIL {} — {reason}", test.name),
+                None => writeln!(stdout, "PASS {}", test.name),
+            }
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    let failed = total - passed;
+    let empty = total == 0;
+    if json {
+        writeln!(
+            stdout,
+            "{}",
+            serde_json::json!({"passed":passed,"failed":failed,"tests":outcomes})
+        )
+    } else if empty {
+        writeln!(stdout, "No exported test_ functions found in {entry}")
+    } else {
+        writeln!(stdout, "{passed} passed, {failed} failed")
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(u8::from(empty || failed > 0))
 }
 
 fn edit_project(
