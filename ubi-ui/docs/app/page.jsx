@@ -8,9 +8,9 @@ export default function Home() {
   return <main id="content" className="home-main">
     <section className="home-hero">
       <div className="hero-copy">
-        <Link className="release-note" href="/docs/components"><span className="release-dot"/>{components.length} components. Yours to build with.<span aria-hidden="true">›</span></Link>
-        <h1>Interfaces,<br/>written in Ubi.</h1>
-        <p>Compose the view. Own the state.<br className="desktop-break"/> Take the same source to the web, your phone, and your desktop.</p>
+        <Link className="release-note" href="/docs/components"><span className="release-dot"/>{components.length} components<span aria-hidden="true">›</span></Link>
+        <h1>Build interfaces<br/>in Ubi.</h1>
+        <p>Write your view and state once. Run the same Ubi code in a browser, a mobile WebView, or a native desktop app.</p>
         <div className="hero-actions">
           <Link className="button primary" href="/docs/installation">Start building <span aria-hidden="true">↗</span></Link>
           <Link className="button secondary" href="/docs/components">Explore components</Link>
@@ -23,12 +23,12 @@ export default function Home() {
       </div>
       <section className="hero-workbench" aria-label="Interactive Tabs example">
         <NativePreview slug="tabs" name="Tabs" code={tabs}/>
-        <p className="hero-example-note">A small component, real Ubi state. Try the tabs.<Link href="/docs/components/tabs">Meet Tabs ↗</Link></p>
+        <p className="hero-example-note">Switch tabs to change the digest schedule.<Link href="/docs/components/tabs">Tabs docs ↗</Link></p>
       </section>
     </section>
     <section className="home-showcase" aria-labelledby="showcase-title">
       <div className="section-heading">
-        <div><h2 id="showcase-title">From a piece to the whole interface.</h2><p>Keep composing. These controls share one Ubi application.</p></div>
+        <div><h2 id="showcase-title">Component gallery</h2><p>Try the controls together or open the code to see how they share state.</p></div>
         <Link href="/docs/components">Explore the library ↗</Link>
       </div>
       <NativePreview name="Ubi UI gallery" home code={gallery}/>

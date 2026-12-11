@@ -15,8 +15,8 @@ export function NativePreview({ slug, name, code, home = false }) {
   function sendTheme() { frame.current?.contentWindow?.postMessage({ type: "ubi-preview-theme", theme: document.documentElement.dataset.theme || "system" }, location.origin); frame.current?.contentWindow?.postMessage({type:"ubi-preview-motion",motion},location.origin); }
   function syncFrame() {
     const document = frame.current?.contentDocument;
-    if (document?.documentElement.dataset.ubiStatus === "ready") { setStatus("ready"); sendTheme(); }
-    if (document?.documentElement.dataset.ubiStatus === "error") { setStatus("error"); setError(document.getElementById("error")?.textContent || "Example failed to load"); }
+    if (document?.documentElement?.dataset.ubiStatus === "ready") { setStatus("ready"); sendTheme(); }
+    if (document?.documentElement?.dataset.ubiStatus === "error") { setStatus("error"); setError(document.getElementById("error")?.textContent || "Example failed to load"); }
   }
   useEffect(() => {
     function receive(event) {
@@ -30,7 +30,7 @@ export function NativePreview({ slug, name, code, home = false }) {
     syncFrame();
     return () => { observer.disconnect(); window.removeEventListener("message", receive); };
   }, [version, motion]);
-  return <><div className="workbench-heading">{home ? "Build, change, repeat." : "Component workbench · try it here"}</div><div className={`native-preview${home ? " home-preview" : ""}`}>
+  return <><div className={`native-preview${home ? " home-preview" : ""}`}>
     <div className="preview-toolbar"><div role="tablist" aria-label={`${name} example`} onKeyDown={event => {
       if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
