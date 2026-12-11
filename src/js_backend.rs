@@ -1037,11 +1037,12 @@ function $ubi_decode(data, type, depth) {
     }
     if (kind === "map") {
       if (!Array.isArray(data)) throw new TypeError("Invalid map data");
-      const entries = [];
+      const entries = [], keys = new Set();
       for (const entry of data) {
         if (!Array.isArray(entry) || entry.length !== 2) throw new TypeError("Invalid map entry");
         const key = $ubi_decode(entry[0], $ubi_types[id][0], depth + 1);
-        if (entries.some(([other]) => other === key)) throw new TypeError("Duplicate map key");
+        if (keys.has(key)) throw new TypeError("Duplicate map key");
+        keys.add(key);
         entries.push([key, $ubi_decode(entry[1], $ubi_types[id][1], depth + 1)]);
       }
       return $ubi_make_map(entries);
@@ -1083,6 +1084,31 @@ function $ubi_decode(data, type, depth) {
     : type === "unit" && data === undefined;
   if (!valid) throw new TypeError("Invalid aggregate element type");
   return type === "int" && data === 0 ? 0 : data;
+}
+function $ubi_json(value, target) {
+  const limit = 4194304, encoder = new TextEncoder();
+  let remaining = 100000, bytes = limit;
+  function check(v, depth) {
+    if (--remaining < 0 || depth > 64) throw new RangeError();
+    if (typeof v === "string") {
+      if (v.length > bytes || (bytes -= encoder.encode(v).length) < 0 || !$ubi_is_scalar_string(v)) throw new RangeError();
+    } else if (v !== null && typeof v === "object") {
+      for (const key of Object.keys(v)) check(v[key], depth + 1);
+    } else if (target !== undefined && typeof v === "number" && !Number.isFinite(v)) throw new RangeError();
+  }
+  try {
+    if (target !== undefined) {
+      if (value.length > limit || encoder.encode(value).length > limit) return $ubi_none;
+      const data = JSON.parse(value);
+      check(data,0);
+      return $ubi_some($ubi_decode(data, target, 0));
+    }
+    check(value,0);
+    const text = JSON.stringify(value, (_, v) => v === undefined ? null :
+      typeof v !== "number" ? v : Object.is(v,-0) ? "-0" : Number.isFinite(v) ? v :
+      Number.isNaN(v) ? "NaN" : v > 0 ? "+Infinity" : "-Infinity");
+    return encoder.encode(text).length <= limit ? $ubi_some(text) : $ubi_none;
+  } catch { return $ubi_none; }
 }
 function $ubi_leap(y) { return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0); }
 function $ubi_builtin(name, args, budget, type) {
@@ -1134,6 +1160,8 @@ function $ubi_builtin(name, args, budget, type) {
     case "contains": return a.includes(b);
     case "startsWith": return a.startsWith(b);
     case "endsWith": return a.endsWith(b);
+    case "jsonEncode": return $ubi_json(a);
+    case "jsonDecode": return $ubi_json(a, $ubi_types[type[1]]);
     case "asciiLower": return a.replace(/[A-Z]/g, ch => ch.toLowerCase());
     case "asciiUpper": return a.replace(/[a-z]/g, ch => ch.toUpperCase());
     case "reverseString": return Array.from(a).reverse().join("");

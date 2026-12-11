@@ -167,6 +167,8 @@ pub const BUILTINS: &[&str] = &[
     "parseInt",
     "parseFloat",
     "toString",
+    "jsonEncode",
+    "jsonDecode",
     "asciiLower",
     "asciiUpper",
     "reverseString",
@@ -3920,6 +3922,26 @@ impl FunctionChecker<'_> {
                 check(self, 0, String);
                 check(self, 1, String);
                 Bool
+            }
+            "jsonEncode" => {
+                if !is_equatable(a, self.records, self.types) {
+                    self.error(&arguments[0].span, "JSON requires a data value");
+                }
+                intern_type(self.types, TypeInfo::Option(String))
+            }
+            "jsonDecode" => {
+                check(self, 0, String);
+                if let Some(ty) = expected.filter(|ty| {
+                    self.option_inner(*ty).is_some() && is_equatable(*ty, self.records, self.types)
+                }) {
+                    ty
+                } else {
+                    self.error(
+                        &call.span,
+                        "jsonDecode requires an expected Option<T> data type",
+                    );
+                    Error
+                }
             }
             "indexOf" => {
                 check(self, 0, String);

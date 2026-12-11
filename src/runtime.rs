@@ -83,6 +83,29 @@ impl Runtime {
     }
 }
 
+const JSON_LIMIT: usize = 4 * 1024 * 1024;
+
+pub(crate) fn json_encode(value: &Value) -> Option<String> {
+    let data = encode(value, &mut BoundaryBudget::default(), 0).ok()?;
+    BoundaryBudget::default().check(&data, 0).ok()?;
+    let text = serde_json::to_string(&data).ok()?;
+    (text.len() <= JSON_LIMIT).then_some(text)
+}
+
+pub(crate) fn json_decode(
+    text: &str,
+    ty: crate::analyzer::ValueType,
+    analysis: &Analysis,
+) -> Option<Value> {
+    if text.len() > JSON_LIMIT {
+        return None;
+    }
+    let data = serde_json::from_str(text).ok()?;
+    BoundaryBudget::default().check(&data, 0).ok()?;
+    // Reserve one aggregate level for the returned Option.
+    decode_host_value(&data, ty, analysis, 1)
+}
+
 #[derive(Default)]
 struct BoundaryBudget {
     values: usize,

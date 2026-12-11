@@ -553,7 +553,13 @@ pub(crate) fn decode_host_value(
         return None;
     }
     let value = match ty {
-        ValueType::Int => Value::Int(i32::try_from(json.as_i64()?).ok()?),
+        ValueType::Int => {
+            let number = json.as_f64()?;
+            if number.fract() != 0.0 || number < i32::MIN as f64 || number > i32::MAX as f64 {
+                return None;
+            }
+            Value::Int(number as i32)
+        }
         ValueType::Float => Value::Float(match json.as_str() {
             Some("NaN") => f64::NAN,
             Some("+Infinity") => f64::INFINITY,
@@ -1615,6 +1621,18 @@ impl Interpreter<'_> {
             }
             ("endsWith", [Value::String(text), Value::String(search)]) => {
                 Ok(Value::Bool(text.ends_with(search)))
+            }
+            ("jsonEncode", [v]) => {
+                self.option(ty, crate::runtime::json_encode(v).map(Value::String))
+            }
+            ("jsonDecode", [Value::String(s)]) => {
+                let ValueType::Option(id) = ty else {
+                    return Err(invariant_error());
+                };
+                let TypeInfo::Option(inner) = self.analysis.types[id] else {
+                    return Err(invariant_error());
+                };
+                self.option(ty, crate::runtime::json_decode(s, inner, self.analysis))
             }
             ("asciiLower", [Value::String(text)]) => Ok(Value::String(text.to_ascii_lowercase())),
             ("asciiUpper", [Value::String(text)]) => Ok(Value::String(text.to_ascii_uppercase())),
