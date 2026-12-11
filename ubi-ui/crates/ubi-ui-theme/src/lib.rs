@@ -51,13 +51,13 @@ impl Theme {
     pub fn light() -> Self {
         Self {
             dark: false,
-            background: Color::rgb(0xf7f8fa),
+            background: Color::rgb(0xf8f8f8),
             surface: Color::rgb(0xffffff),
-            raised: Color::rgb(0xeef0f4),
-            text: Color::rgb(0x181b23),
-            muted: Color::rgb(0x525c70),
-            border: Color::rgb(0xd7dce5),
-            accent: Color::rgb(0x424bd1),
+            raised: Color::rgb(0xeeeeee),
+            text: Color::rgb(0x191919),
+            muted: Color::rgb(0x585858),
+            border: Color::rgb(0xdddddd),
+            accent: Color::rgb(0x191919),
             on_accent: Color::rgb(0xffffff),
             danger: Color::rgb(0xb63142),
             success: Color::rgb(0x23734d),
@@ -68,20 +68,20 @@ impl Theme {
             focus_width: 2.0,
             spacing: [0.0, 4.0, 8.0, 12.0, 16.0, 24.0, 32.0],
             font_size: 14.0,
-            shadow: Color(0.05, 0.08, 0.15, 0.06),
+            shadow: Color(0.0, 0.0, 0.0, 0.06),
         }
     }
     pub fn dark() -> Self {
         Self {
             dark: true,
-            background: Color::rgb(0x101116),
-            surface: Color::rgb(0x1b1d25),
-            raised: Color::rgb(0x292c38),
-            text: Color::rgb(0xf2f3fa),
-            muted: Color::rgb(0xb2b7c7),
-            border: Color::rgb(0x393d4b),
-            accent: Color::rgb(0xa7aeff),
-            on_accent: Color::rgb(0x111435),
+            background: Color::rgb(0x111111),
+            surface: Color::rgb(0x1d1d1d),
+            raised: Color::rgb(0x2c2c2c),
+            text: Color::rgb(0xf3f3f3),
+            muted: Color::rgb(0xb7b7b7),
+            border: Color::rgb(0x404040),
+            accent: Color::rgb(0xf3f3f3),
+            on_accent: Color::rgb(0x111111),
             danger: Color::rgb(0xff8b9b),
             success: Color::rgb(0x77c9a0),
             warning: Color::rgb(0xe3bd7f),
@@ -90,12 +90,18 @@ impl Theme {
     }
     /// Resolve a subtree override; System inherits the selected OS theme.
     pub fn inherit(&self, mode: Option<&str>, system_dark: bool) -> Self {
-        match mode {
-            Some("Light") => Self::light(),
-            Some("Dark") => Self::dark(),
-            Some("System") if system_dark => Self::dark(),
-            Some("System") => Self::light(),
-            _ => self.clone(),
+        let dark = match mode {
+            Some("Light") => false,
+            Some("Dark") => true,
+            Some("System") => system_dark,
+            _ => self.dark,
+        };
+        if dark == self.dark {
+            self.clone()
+        } else if dark {
+            Self::dark()
+        } else {
+            Self::light()
         }
     }
     pub fn tone(&self, tone: &str) -> Color {
@@ -121,6 +127,9 @@ mod tests {
     fn subtree_inherits_custom_tokens_and_switches_modes() {
         let mut theme = Theme::light();
         theme.radius = 6.0;
+        theme.accent = Color::rgb(0x006650);
+        assert_eq!(theme.inherit(Some("Light"), true), theme);
+        assert_eq!(theme.inherit(Some("System"), false), theme);
         assert_eq!(theme.inherit(None, false).radius, 6.0);
         assert!(theme.inherit(Some("Dark"), false).dark);
         assert!(theme.inherit(Some("System"), true).dark);

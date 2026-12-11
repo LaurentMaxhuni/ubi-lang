@@ -11,6 +11,19 @@ async function test(name,fn) {
   const root=document.createElement('div');root.style.width='300px';document.body.append(root);
   try {await fn(root);results.push({name,ok:true});} catch(error) {results.push({name,ok:false,error:String(error.stack)});} finally {root.remove();}
 }
+await test('neutral buttons accept host accents in both modes',root=>{
+  const app={init:()=>0,update:n=>n,view:()=>view(node('root','Window',[],['button']),node('button','Button',[prop('Content','Save'),prop('Activate',message)]))};
+  const handle=mount(root,app,{theme:'light'});
+  const style=getComputedStyle(root.querySelector('button'));
+  for(const [mode,accent,ink] of [['light','rgb(0, 90, 70)','rgb(250, 255, 250)'],['dark','rgb(255, 210, 140)','rgb(40, 20, 0)']]) {
+    handle.setTheme(mode);
+    assert(new Set(style.backgroundColor.match(/\d+/g)).size===1,`${mode} neutral default`);
+    root.style.setProperty(`--ubi-accent-${mode}`,accent);
+    root.style.setProperty(`--ubi-on-accent-${mode}`,ink);
+    assert(style.backgroundColor===accent && style.color===ink,`${mode} host override`);
+  }
+  handle.dispose();
+});
 await test('typed source ABI, retained input, IME, theme and disposal',root=>{
   const app={init:()=>'',update:(_,event)=>JSON.parse(event).values[1],view:model=>view(node('root','Window',[],['input']),node('input','TextInput',[prop('Label','Name'),prop('Content','Type your name'),prop('Value',model),prop('Input',message)]))};
   const handle=mount(root,app),input=root.querySelector('input'); input.focus(); input.value='Orbit';input.setSelectionRange(3,3);

@@ -63,9 +63,8 @@ fn gpu_readback_contains_rounded_button_text_and_cached_glyphs() {
     renderer.draw(&target.create_view(&Default::default()), &frame);
     let rgba = renderer.read_rgba(&target, 256, 128).unwrap();
     let pixel = |x: usize, y: usize| &rgba[(y * 256 + x) * 4..(y * 256 + x) * 4 + 4];
-    assert_eq!(pixel(0, 0), [247, 248, 250, 255]);
-    let blue = pixel(30, 30);
-    assert!(blue[2] > 150 && blue[0] < 100, "{blue:?}");
+    assert_eq!(pixel(0, 0), [248, 248, 248, 255]);
+    assert_eq!(pixel(30, 30), [25, 25, 25, 255]);
     assert_ne!(pixel(16, 16), pixel(30, 30));
     let white = rgba
         .chunks_exact(4)

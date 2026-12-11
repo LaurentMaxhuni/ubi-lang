@@ -27,6 +27,20 @@ const handle = mount(document.querySelector('#app'), app, {
 
 Omit `theme` to follow the source root's Theme property, with system fallback.
 Source Theme properties on descendant nodes remain scoped to their subtrees.
+
+Controls default to neutral foreground and surface colors. To brand a mount,
+set contrasting accent and text pairs on its container. Each subtree uses
+the pair for its active theme. Omit either pair to keep that mode neutral.
+
+```css
+#app {
+  --ubi-accent-light: #005a46;
+  --ubi-on-accent-light: #fff;
+  --ubi-accent-dark: #94e6cb;
+  --ubi-on-accent-dark: #10251f;
+}
+```
+
 `preview: true` hides the example root's direct `title` and `description` children
 and centers its component. Default mounts display the complete application.
 
