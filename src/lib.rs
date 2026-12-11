@@ -24,6 +24,7 @@ use diagnostics::sort_diagnostics;
 use parser::Module;
 use source::SourceSet;
 
+pub use analyzer::BUILTINS;
 pub use diagnostics::{Diagnostic, RelatedDiagnostic, Severity};
 pub use edit::{EditError, FunctionBodyEdit, PreparedBodyEdit};
 pub use formatter::format_source;
@@ -31,9 +32,26 @@ pub use inspect::{
     DeclarationSummary, ExportSummary, ImportSummary, ModuleInspection, ModuleSummary,
     ParameterSummary, TypeParameterSummary, VariantSummary,
 };
+pub use lexer::KEYWORDS;
 pub use runtime::{Runtime, RuntimeError};
 pub use source::SourceError;
 pub use span::Span;
+/// Byte spans for editor navigation excluding comments and EOF.
+pub fn editor_tokens(source: &str) -> Vec<Span> {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Vec::new();
+    }
+    lexer::lex("", source)
+        .map(|tokens| {
+            tokens
+                .tokens
+                .into_iter()
+                .filter(|token| token.kind != lexer::TokenKind::Eof)
+                .map(|token| token.span)
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 pub const MAX_SOURCE_BYTES: usize = source::MAX_SOURCE_BYTES;
 pub const MAX_PROJECT_BYTES: usize = source::MAX_PROJECT_BYTES;

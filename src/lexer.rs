@@ -78,7 +78,7 @@ pub(crate) struct LexError {
     pub(crate) primary: Span,
 }
 
-const KEYWORDS: &[&str] = &[
+pub const KEYWORDS: &[&str] = &[
     "import",
     "from",
     "export",

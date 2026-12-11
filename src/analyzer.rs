@@ -116,60 +116,68 @@ fn intern_type(types: &mut Vec<TypeInfo>, info: TypeInfo) -> ValueType {
     }
 }
 
+pub const BUILTINS: &[&str] = &[
+    "range",
+    "mapEmpty",
+    "mapSet",
+    "mapGet",
+    "mapHas",
+    "mapRemove",
+    "mapKeys",
+    "mapValues",
+    "consoleLog",
+    "storageGet",
+    "storageSet",
+    "storageRemove",
+    "storageGetAsync",
+    "storageSetAsync",
+    "storageRemoveAsync",
+    "httpGet",
+    "length",
+    "append",
+    "set",
+    "map",
+    "filter",
+    "find",
+    "fold",
+    "contains",
+    "startsWith",
+    "endsWith",
+    "trim",
+    "split",
+    "join",
+    "replace",
+    "slice",
+    "abs",
+    "min",
+    "max",
+    "clamp",
+    "floor",
+    "ceil",
+    "round",
+    "sqrt",
+    "sin",
+    "cos",
+    "tan",
+    "log",
+    "exp",
+    "pow",
+    "toFloat",
+    "toInt",
+    "parseInt",
+    "parseFloat",
+    "toString",
+    "asciiLower",
+    "asciiUpper",
+    "reverseString",
+    "indexOf",
+    "reverseList",
+    "sortedInts",
+    "isLeapYear",
+    "daysInMonth",
+];
 pub(crate) fn builtin_name(name: &str) -> bool {
-    matches!(
-        name,
-        "range"
-            | "mapEmpty"
-            | "mapSet"
-            | "mapGet"
-            | "mapHas"
-            | "mapRemove"
-            | "mapKeys"
-            | "mapValues"
-            | "consoleLog"
-            | "storageGet"
-            | "storageSet"
-            | "storageRemove"
-            | "storageGetAsync"
-            | "storageSetAsync"
-            | "storageRemoveAsync"
-            | "httpGet"
-            | "length"
-            | "append"
-            | "set"
-            | "map"
-            | "filter"
-            | "find"
-            | "fold"
-            | "contains"
-            | "startsWith"
-            | "endsWith"
-            | "trim"
-            | "split"
-            | "join"
-            | "replace"
-            | "slice"
-            | "abs"
-            | "min"
-            | "max"
-            | "clamp"
-            | "floor"
-            | "ceil"
-            | "round"
-            | "sqrt"
-            | "sin"
-            | "cos"
-            | "tan"
-            | "log"
-            | "exp"
-            | "pow"
-            | "toFloat"
-            | "toInt"
-            | "parseInt"
-            | "parseFloat"
-            | "toString"
-    )
+    BUILTINS.contains(&name)
 }
 
 #[derive(Debug, Clone)]
@@ -3744,7 +3752,9 @@ impl FunctionChecker<'_> {
         }
         let count = match name {
             "range" | "append" | "map" | "filter" | "find" | "contains" | "startsWith"
-            | "endsWith" | "split" | "join" | "min" | "max" | "pow" => 2,
+            | "endsWith" | "split" | "join" | "min" | "max" | "pow" | "indexOf" | "daysInMonth" => {
+                2
+            }
             "set" | "fold" | "replace" | "slice" | "clamp" => 3,
             _ => 1,
         };
@@ -3755,10 +3765,12 @@ impl FunctionChecker<'_> {
             }
             return Some(Error);
         }
-        let list_expected = if matches!(name, "append" | "filter") {
+        let list_expected = if matches!(name, "append" | "filter" | "reverseList") {
             expected
         } else if name == "set" {
             expected.and_then(|ty| self.option_inner(ty))
+        } else if name == "sortedInts" {
+            Some(intern_type(self.types, TypeInfo::List(Int)))
         } else if name == "join" {
             Some(intern_type(self.types, TypeInfo::List(String)))
         } else {
@@ -3909,7 +3921,32 @@ impl FunctionChecker<'_> {
                 check(self, 1, String);
                 Bool
             }
-            "trim" => {
+            "indexOf" => {
+                check(self, 0, String);
+                check(self, 1, String);
+                Int
+            }
+            "isLeapYear" => {
+                check(self, 0, Int);
+                Bool
+            }
+            "daysInMonth" => {
+                check(self, 0, Int);
+                check(self, 1, Int);
+                Int
+            }
+            "sortedInts" => {
+                let ty = intern_type(self.types, TypeInfo::List(Int));
+                check(self, 0, ty);
+                ty
+            }
+            "reverseList" => {
+                if item.is_none() && a != Error {
+                    self.error(&arguments[0].span, "reverseList requires List");
+                }
+                a
+            }
+            "asciiLower" | "asciiUpper" | "reverseString" | "trim" => {
                 check(self, 0, String);
                 String
             }

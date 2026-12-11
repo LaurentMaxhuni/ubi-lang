@@ -1084,6 +1084,7 @@ function $ubi_decode(data, type, depth) {
   if (!valid) throw new TypeError("Invalid aggregate element type");
   return type === "int" && data === 0 ? 0 : data;
 }
+function $ubi_leap(y) { return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0); }
 function $ubi_builtin(name, args, budget, type) {
   const [a, b, c] = args;
   switch (name) {
@@ -1133,6 +1134,17 @@ function $ubi_builtin(name, args, budget, type) {
     case "contains": return a.includes(b);
     case "startsWith": return a.startsWith(b);
     case "endsWith": return a.endsWith(b);
+    case "asciiLower": return a.replace(/[A-Z]/g, ch => ch.toLowerCase());
+    case "asciiUpper": return a.replace(/[a-z]/g, ch => ch.toUpperCase());
+    case "reverseString": return Array.from(a).reverse().join("");
+    case "indexOf": {
+      const i = a.indexOf(b);
+      return i < 0 ? -1 : Array.from(a.slice(0,i)).length;
+    }
+    case "reverseList": return $ubi_make_list(a.slice().reverse());
+    case "sortedInts": return $ubi_make_list(a.slice().sort((x,y) => x-y));
+    case "isLeapYear": return $ubi_leap(a);
+    case "daysInMonth": return [0,31,$ubi_leap(a)?29:28,31,30,31,30,31,31,30,31,30,31][b] ?? 0;
     case "trim": return a.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
     case "split": return $ubi_make_list(b === "" ? Array.from(a) : a.split(b));
     case "join": return $ubi_string(a.join(b));

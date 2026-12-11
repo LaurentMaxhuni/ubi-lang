@@ -1494,6 +1494,7 @@ impl Interpreter<'_> {
         arguments: Vec<Value>,
         ty: ValueType,
     ) -> Result<Value, EvalError> {
+        let leap = |year: i32| year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         match (name, arguments.as_slice()) {
             (
                 "consoleLog" | "storageGet" | "storageSet" | "storageRemove" | "storageGetAsync"
@@ -1614,6 +1615,33 @@ impl Interpreter<'_> {
             }
             ("endsWith", [Value::String(text), Value::String(search)]) => {
                 Ok(Value::Bool(text.ends_with(search)))
+            }
+            ("asciiLower", [Value::String(text)]) => Ok(Value::String(text.to_ascii_lowercase())),
+            ("asciiUpper", [Value::String(text)]) => Ok(Value::String(text.to_ascii_uppercase())),
+            ("reverseString", [Value::String(text)]) => {
+                Ok(Value::String(text.chars().rev().collect()))
+            }
+            ("indexOf", [Value::String(text), Value::String(needle)]) => Ok(Value::Int(
+                text.find(needle)
+                    .map_or(-1, |i| text[..i].chars().count() as i32),
+            )),
+            ("isLeapYear", [Value::Int(y)]) => Ok(Value::Bool(leap(*y))),
+            ("daysInMonth", [Value::Int(y), Value::Int(m)]) => Ok(Value::Int(match m {
+                1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                4 | 6 | 9 | 11 => 30,
+                2 => 28 + i32::from(leap(*y)),
+                _ => 0,
+            })),
+            ("reverseList", [Value::List { elements, .. }]) => {
+                self.list(ty, elements.iter().rev().cloned().collect())
+            }
+            ("sortedInts", [Value::List { elements, .. }]) => {
+                let mut sorted = elements.to_vec();
+                sorted.sort_unstable_by_key(|v| match v {
+                    Value::Int(i) => *i,
+                    _ => unreachable!(),
+                });
+                self.list(ty, sorted)
             }
             ("trim", [Value::String(text)]) => Ok(Value::String(
                 text.trim_matches([' ', '\t', '\r', '\n']).to_owned(),
