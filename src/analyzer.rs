@@ -133,6 +133,7 @@ pub const BUILTINS: &[&str] = &[
     "storageSetAsync",
     "storageRemoveAsync",
     "httpGet",
+    "httpRequest",
     "length",
     "append",
     "set",
@@ -4285,14 +4286,16 @@ impl FunctionChecker<'_> {
         name: &str,
         arguments: &[Expr],
     ) -> Option<ValueType> {
-        let count = if matches!(name, "storageSet" | "storageSetAsync") {
+        let count = if name == "httpRequest" {
+            5
+        } else if matches!(name, "storageSet" | "storageSetAsync") {
             3
         } else {
             2
         };
         let kind = if name == "consoleLog" {
             CapabilityKind::Console
-        } else if name == "httpGet" {
+        } else if matches!(name, "httpGet" | "httpRequest") {
             CapabilityKind::Http
         } else {
             CapabilityKind::Storage
@@ -4331,6 +4334,11 @@ impl FunctionChecker<'_> {
         }
         let ok = if matches!(name, "storageGet" | "storageGetAsync") {
             intern_type(self.types, TypeInfo::Option(ValueType::String))
+        } else if name == "httpRequest" {
+            intern_type(
+                self.types,
+                TypeInfo::Tuple(vec![ValueType::Int, ValueType::String, ValueType::String]),
+            )
         } else if name == "httpGet" {
             ValueType::String
         } else {

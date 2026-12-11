@@ -1,0 +1,12 @@
+export record Item { name: string, quantity: int }
+
+export fn readItem(text: string) -> Option<Item> {
+    jsonDecode(text)
+}
+
+export async fn saveItem(client: Http, url: string, item: Item) -> Result<(int, string, string), HostError> effects(http) {
+    match (jsonEncode(item)) {
+        Option.Some(body) => await httpRequest(client, "POST", url, "{\"Content-Type\":\"application/json\"}", body),
+        Option.None => Result.Err(HostError.Decode("Item exceeds JSON budget"))
+    }
+}

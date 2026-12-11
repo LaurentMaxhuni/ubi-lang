@@ -1442,7 +1442,7 @@ impl Interpreter<'_> {
     ) -> Result<Value, EvalError> {
         let expected_kind = if name == "consoleLog" {
             CapabilityKind::Console
-        } else if name == "httpGet" {
+        } else if matches!(name, "httpGet" | "httpRequest") {
             CapabilityKind::Http
         } else {
             CapabilityKind::Storage
@@ -1504,7 +1504,7 @@ impl Interpreter<'_> {
         match (name, arguments.as_slice()) {
             (
                 "consoleLog" | "storageGet" | "storageSet" | "storageRemove" | "storageGetAsync"
-                | "storageSetAsync" | "storageRemoveAsync" | "httpGet",
+                | "storageSetAsync" | "storageRemoveAsync" | "httpGet" | "httpRequest",
                 [Value::Capability(capability), arguments @ ..],
             ) => self.host_operation(name, capability, arguments, ty),
             ("range", [Value::Int(start), Value::Int(end)]) => Ok(Value::Range {

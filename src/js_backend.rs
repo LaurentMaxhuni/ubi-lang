@@ -1116,7 +1116,7 @@ function $ubi_builtin(name, args, budget, type) {
   switch (name) {
     case "consoleLog": case "storageGet": case "storageSet": case "storageRemove":
       return $ubi_call_host(name, args, response => $ubi_read_aggregate(response, type), $ubi_make_enum);
-    case "storageGetAsync": case "storageSetAsync": case "storageRemoveAsync": case "httpGet":
+    case "storageGetAsync": case "storageSetAsync": case "storageRemoveAsync": case "httpGet": case "httpRequest":
       return $ubi_call_host_async(name, args, response => $ubi_read_aggregate(response, type), $ubi_make_enum);
     case "mapEmpty": return $ubi_make_map([]);
     case "mapSet": {

@@ -14,7 +14,7 @@ pub(crate) fn host_effect(name: &str) -> Option<&'static str> {
         "consoleLog" => Some("console"),
         "storageGet" | "storageSet" | "storageRemove" | "storageGetAsync" | "storageSetAsync"
         | "storageRemoveAsync" => Some("storage"),
-        "httpGet" => Some("http"),
+        "httpGet" | "httpRequest" => Some("http"),
         _ => None,
     }
 }
@@ -22,7 +22,7 @@ pub(crate) fn host_effect(name: &str) -> Option<&'static str> {
 fn async_host(name: &str) -> bool {
     matches!(
         name,
-        "storageGetAsync" | "storageSetAsync" | "storageRemoveAsync" | "httpGet"
+        "storageGetAsync" | "storageSetAsync" | "storageRemoveAsync" | "httpGet" | "httpRequest"
     )
 }
 

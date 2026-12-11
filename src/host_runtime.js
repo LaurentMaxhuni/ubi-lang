@@ -27,9 +27,10 @@ export function createAsyncStorageCapability(adapter, { signal } = {}) {
   return register("storage", { storageGetAsync: get, storageSetAsync: set, storageRemoveAsync: remove }, signal);
 }
 
-export function createHttpCapability(get, { signal } = {}) {
+export function createHttpCapability(get, { signal, request } = {}) {
   if (typeof get !== "function") throw new TypeError("HTTP adapter requires get callback");
-  return register("http", { httpGet: get }, signal);
+  if (request !== undefined && typeof request !== "function") throw new TypeError("Invalid HTTP request callback");
+  return register("http", { httpGet: get, httpRequest: request }, signal);
 }
 
 export function isCapability(value, kind) {
@@ -94,4 +95,73 @@ export async function callHostAsync(name, args, decode, makeEnum) {
   } finally {
     if (abort) signal?.removeEventListener("abort", abort);
   }
+}
+
+// Host opt-in only. Never derive allowed origins from a Ubi request.
+export function createFetchCapability({origins, signal, timeoutMs = 10000, maxBytes = 4194304}) {
+  if (!Array.isArray(origins) || !origins.length ||
+      !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 4194304 ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)
+    throw new TypeError("Invalid Fetch capability limits or origins");
+  const allowed = new Set(origins.map(origin => {
+    const url = new URL(origin);
+    if (!["https:", "http:"].includes(url.protocol) || url.href !== url.origin + "/")
+      throw new TypeError("Expected HTTP(S) origin only");
+    return url.origin;
+  }));
+  const failure = message => JSON.stringify({tag:"Err", values:[{tag:"Failure", values:[message]}]});
+  async function request(method, address, headersJson, body, signal, textOnly = false) {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const timer = setTimeout(abort, timeoutMs);
+    signal?.addEventListener("abort", abort, {once:true});
+    try {
+      const url = new URL(address);
+      if (!allowed.has(url.origin) || !["https:", "http:"].includes(url.protocol) ||
+          url.username || url.password || !["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"].includes(method))
+        return failure("HTTP destination or method denied");
+      if (headersJson.length > 65536 || body.length > maxBytes ||
+          new TextEncoder().encode(body).length > maxBytes ||
+          (body && (method === "GET" || method === "HEAD"))) return failure("Invalid HTTP body or header size");
+      const fields = JSON.parse(headersJson);
+      if (!fields || typeof fields !== "object" || Array.isArray(fields)) return failure("Invalid HTTP headers");
+      const headers = new Headers();
+      for (const [name,value] of Object.entries(fields)) {
+        if (typeof value !== "string" || /^(?:host|cookie2?|content-length|transfer-encoding|connection|upgrade|expect|trailer|te|origin|referer|forwarded|via|proxy-.*|sec-.*|x-forwarded-.*)$/i.test(name))
+          return failure("Invalid HTTP header");
+        headers.set(name,value);
+      }
+      const response = await fetch(url, {method, headers, body:body || undefined, signal:controller.signal,
+        credentials:"omit", redirect:"error", referrerPolicy:"no-referrer"});
+      let bytes = 0, text = "";
+      const decoder = new TextDecoder();
+      if (response.body) {
+        const reader = response.body.getReader();
+        try {
+          for (;;) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            bytes += chunk.value.byteLength;
+            if (bytes > maxBytes) {
+              controller.abort();
+              reader.cancel().catch(() => {});
+              return failure("HTTP response too large");
+            }
+            text += decoder.decode(chunk.value, {stream:true});
+          }
+          text += decoder.decode();
+        } finally { reader.releaseLock(); }
+      }
+      const metadata = Object.fromEntries(response.headers);
+      delete metadata["set-cookie"];
+      const value = textOnly ? text : [response.status, JSON.stringify(metadata), text];
+      return JSON.stringify({tag:"Ok", values:[value]});
+    } catch {
+      return failure(controller.signal.aborted ? "HTTP request aborted" : "HTTP request failed");
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  }
+  return createHttpCapability((url, signal) => request("GET", url, "{}", "", signal, true), {request, signal});
 }
