@@ -373,3 +373,9 @@ The compiler running in WASM and Ubi programs compiling to WASM are separate del
   maps, and scoped host access/effects. Implement each across parser, checker,
   typed IR, interpreter, JavaScript backend, and independently authored
   conformance; specify each slice first and commit after relevant checks.
+
+## 2026-12-11 — Language and developer tools
+
+Implement SPEC §26 in focused changes. Verify library behavior in Rust and JS,
+HTTP on loopback, tests and dependencies in temporary projects, and the LSP
+over stdio. Package the editor client locally. No publication or gate sign-off.

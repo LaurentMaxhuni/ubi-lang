@@ -647,3 +647,10 @@ Run date: 2026-10-05. User-directed scope, SPEC.md 0.6 sections 17-20.
   10,000 mutations and growing-instantiation checks pass under a separate
   60-second process watchdog. Windows symlink privilege checks and evaluator-owned
   hidden tests remain unavailable. No full M2/M3 gate or packaging claim is made.
+
+## 2026-12-11 — Developer tooling and library expansion
+
+Reuse the interpreter for project tests, the existing ABI for JSON, scoped
+capabilities for HTTP and compiler diagnostics for editor support. Use pinned
+local source dependencies so installation works offline without service
+credentials or execution of dependency code. Keep application packaging separate.

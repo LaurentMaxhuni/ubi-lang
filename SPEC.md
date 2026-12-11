@@ -985,3 +985,46 @@ paths retain existing structural equality, evaluation order, immutable captures
 and budgets. Generic public host calls remain forbidden; concrete wrappers use
 the existing validated host ABI. User-defined traits, multiple bounds, ordering
 and arithmetic constraints remain deferred pending separate library evidence.
+
+## 26. Developer tools and portable library (2026-12-11)
+
+- Pure builtins asciiLower, asciiUpper and reverseString take and return string.
+  Case conversion only changes ASCII letters. Reversal uses Unicode scalars.
+  indexOf(string, string) returns the first scalar index or -1 (empty needle 0).
+  reverseList(List<T>) returns a reversed immutable List<T>. sortedInts(List<int>)
+  sorts ascending. isLeapYear(int) and daysInMonth(int, int) use proleptic
+  Gregorian rules, months 1 through 12, invalid months return 0.
+- jsonEncode(value) returns Option<string> using the existing host JSON shapes.
+  jsonDecode(string) needs a contextual Option<T> and returns None for invalid
+  JSON or incompatible data. No host authority, closure or range can be decoded.
+  Use exact record shapes, tagged options/enums, arrays for tuples/lists/maps.
+  Object order and numeric spelling are not contracts. Text limit 4 MiB,
+  100,000 values and existing aggregate depth limits apply.
+- await httpRequest(Http, method, url, headersJson, body) requires the http
+  effect and returns Result<(int, string, string), HostError> for HTTP status,
+  response headers as JSON and response text. All four input arguments after
+  the capability are strings. Preserve httpGet and its existing callback ABI.
+  createHttpCapability(get, { request, signal }) accepts an optional request
+  callback receiving these four strings and signal, returning serialized Result.
+  Provide an opt-in Fetch adapter with exact origin allowlist, bounded body,
+  deadline, no redirects or ambient credentials, GET/HEAD/POST/PUT/PATCH/DELETE/
+  OPTIONS support, validated header object and cancellation. Non-2xx responses
+  remain responses. No ambient network access.
+- ubi test [entry.ubi] [--root dir] [--json] defaults to tests/main.ubi.
+  In declaration order run exported test_ functions in that module. Require
+  concrete pure synchronous () -> bool. Run each in the native interpreter
+  with a fresh budget. False, faults, invalid signatures, no tests or compiler
+  errors exit 1. Report all outcomes. Operational errors exit 2. JSON reports
+  passed, failed and tests with name, passed and optional error.
+- ubi lsp uses JSON-RPC over stdio with Content-Length and UTF-16 positions.
+  Support initialize, shutdown/exit, full text synchronization, compiler
+  diagnostics for unsaved edits, completion, hover, definition and formatting.
+  Resolve imports only inside the workspace. VS Code extension associates
+  .ubi, provides syntax highlighting and starts the configurable local server.
+- ubi add NAME PATH [--root dir] records a local library directory containing
+  lib.ubi. Resolve PATH relative to the project. Install the checked reachable
+  source graph under ubi_modules/NAME, imported via ordinary relative paths.
+  ubi.lock.json pins source paths and SHA-256 revisions. ubi install restores
+  missing pinned packages, ubi list shows dependencies, ubi remove NAME stops
+  tracking without deleting sources. Reject source drift, symlink escapes,
+  unsafe names and conflicting files. No lifecycle scripts or network required.
