@@ -20,7 +20,10 @@ fn linear(c:vec3<f32>)->vec3<f32>{return select(pow((c+0.055)/1.055,vec3(2.4)),c
     let distance=length(max(q,vec2(0.0)))+min(max(q.x,q.y),0.0)-radius;
     let coverage=1.0-smoothstep(-max(fwidth(distance),0.4),max(fwidth(distance),0.4),distance);
     let glyph=textureSample(atlas,atlas_sampler,v.uv).r;
-    let alpha=v.color.a*select(coverage,glyph,v.params.y>0.5);
+    // Linear blending thins dark strokes on light surfaces. Adjust edge coverage only.
+    let ink=dot(v.color.rgb,vec3(0.2126,0.7152,0.0722));
+    let mask=glyph+0.72*(1.0-ink)*glyph*(1.0-glyph);
+    let alpha=v.color.a*select(coverage,mask,v.params.y>0.5);
     if v.world.x<v.clip.x||v.world.y<v.clip.y||v.world.x>=v.clip.z||v.world.y>=v.clip.w{discard;}
     return vec4(linear(v.color.rgb),alpha);
 }

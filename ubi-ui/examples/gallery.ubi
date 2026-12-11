@@ -1,5 +1,5 @@
 import { View, Event, Prop, Space, Tone, Theme, ButtonVariant } from "../packages/ubi-ui/core.ubi";
-import { window, column, row, flex, grid, scrollView, card, text, heading, separator, button, iconButton, checkbox, switch, slider, textInput, passwordInput, badge, progressBar } from "../packages/ubi-ui/components.ubi";
+import { window, column, flex, scrollView, card, text, heading, separator, button, iconButton, checkbox, switch, slider, textInput, passwordInput, badge, progressBar } from "../packages/ubi-ui/components.ubi";
 
 export record Model { count: int, enabled: bool, notifications: bool, name: string, secret: string, level: int, dark: bool }
 export enum Message { Increment, Reset, Enable, Notify, Name, Secret, Level, Theme }
@@ -31,45 +31,57 @@ export fn update(model: Model, event: Event<Message>) -> Model {
 }
 fn mode(model: Model) -> Theme { if (model.dark) { Theme.Dark } else { Theme.Light } }
 export fn view(model: Model) -> View<Message> {
-    window("app", [Prop.Theme(mode(model))], [
-        flex("masthead", [Prop.Gap(Space.Xl)], [
-            column("identity", [Prop.Grow(1), Prop.MinWidth(240)], [heading("brand", "ubi / studio", 2), text("edition", "NATIVE COMPONENT EXPLORER    /    PHASE 01")]),
-            switch("theme", "Dark appearance", model.dark, Message.Theme, [Prop.Width(205)])
+    window("app", [Prop.Theme(mode(model)), Prop.Padding(20), Prop.Gap(Space.Lg)], [
+        flex("masthead", [Prop.Gap(Space.Sm)], [
+            column("identity", [Prop.Grow(1), Prop.MinWidth(124)], [heading("brand", "Ubi UI", 2)]),
+            switch("theme", "Dark mode", model.dark, Message.Theme, [Prop.Width(144)])
         ]),
         separator("top-rule"),
-        scrollView("gallery", [Prop.Grow(1), Prop.Height(0), Prop.Gap(Space.Xl)], [
-            column("intro", [Prop.Gap(Space.Sm)], [heading("title", "A considered foundation.", 1), text("description", "Original Rust components. Real Ubi state. One native canvas."), badge("status", "GPU / Native", Tone.Primary)]),
-            flex("panels", [Prop.Gap(Space.Xl)], [
-                card("actions", [Prop.MinWidth(320), Prop.Grow(1)], [
-                    text("actions-kicker", "01   /   ACTIONS"), heading("actions-title", "Small actions, clear feedback.", 3),
-                    text("count", "Button activations: " + toString(model.count)),
+        scrollView("gallery", [Prop.Grow(1), Prop.Height(0), Prop.Gap(Space.Lg)], [
+            column("intro", [Prop.Gap(Space.Sm)], [
+                heading("title", "Component gallery", 1),
+                text("description", "Try the controls and see how they share state.")
+            ]),
+            flex("panels", [Prop.Gap(Space.Lg)], [
+                card("actions", [Prop.MinWidth(304), Prop.Grow(1), Prop.Padding(20), Prop.Gap(Space.Md)], [
+                    heading("actions-title", "Buttons and toggles", 3),
+                    badge("count", "Count: " + toString(model.count), Tone.Primary),
                     flex("buttons", [Prop.Gap(Space.Sm)], [
-                        button("increment", "Add one", Message.Increment, [Prop.Width(125), Prop.Disabled(!model.enabled)]),
-                        button("reset", "Reset", Message.Reset, [Prop.Width(95), Prop.Variant(ButtonVariant.Outline)]),
+                        button("increment", "Add one", Message.Increment, [Prop.Width(106), Prop.Disabled(!model.enabled)]),
+                        button("reset", "Reset", Message.Reset, [Prop.Width(86), Prop.Variant(ButtonVariant.Outline)]),
                         iconButton("icon", "+", "Increment counter", Message.Increment, [])
                     ]),
-                    button("disabled", "Unavailable", Message.Increment, [Prop.Disabled(true), Prop.Variant(ButtonVariant.Secondary)]),
+                    button("disabled", "Disabled", Message.Increment, [Prop.Width(106), Prop.Disabled(true), Prop.Variant(ButtonVariant.Secondary)]),
                     separator("actions-rule"),
-                    checkbox("enabled", "Enable primary action", model.enabled, Message.Enable, []),
+                    checkbox("enabled", "Enable primary button", model.enabled, Message.Enable, []),
                     switch("notify", "Desktop notifications", model.notifications, Message.Notify, [])
                 ]),
-                card("settings", [Prop.MinWidth(320), Prop.Grow(1)], [
-                    text("settings-kicker", "02   /   INPUT & STATE"), heading("settings-title", "Make it yours.", 3),
-                    text("name-label", "Workspace name"), textInput("name", "Workspace name", model.name, Message.Name, []),
-                    text("secret-label", "Access phrase"), passwordInput("secret", "Access phrase", model.secret, Message.Secret, [Prop.Content("Enter a private phrase")]),
-                    text("level-label", "Intensity / " + toString(model.level) + "%"), slider("level", "Intensity", model.level, Message.Level, []),
+                card("settings", [Prop.MinWidth(304), Prop.Grow(1), Prop.Padding(20), Prop.Gap(Space.Md)], [
+                    heading("settings-title", "Workspace settings", 3),
+                    column("name-field", [Prop.Gap(Space.Sm)], [
+                        text("name-label", "Workspace name"),
+                        textInput("name", "Workspace name", model.name, Message.Name, [])
+                    ]),
+                    column("secret-field", [Prop.Gap(Space.Sm)], [
+                        text("secret-label", "Access phrase"),
+                        passwordInput("secret", "Access phrase", model.secret, Message.Secret, [Prop.Content("Enter a private phrase")])
+                    ]),
+                    column("level-field", [Prop.Gap(Space.Sm)], [
+                        text("level-label", "Intensity  " + toString(model.level) + "%"),
+                        slider("level", "Intensity", model.level, Message.Level, [])
+                    ]),
                     progressBar("progress", "Intensity progress", model.level)
                 ])
             ]),
-            card("layout-card", [], [
-                text("layout-kicker", "03   /   LAYOUT & TOKENS"), heading("layout-title", "Everything in its place.", 3),
-                grid("tokens", [Prop.Columns(3), Prop.Gap(Space.Lg)], [
-                    column("spacing-token", [], [heading("spacing-value", "08 / 16 / 24", 3), text("spacing-label", "Rhythmic spacing")]),
-                    column("radius-token", [], [heading("radius-value", "8 + 12 px", 3), text("radius-label", "Quiet, precise corners")]),
-                    column("focus-token", [], [heading("focus-value", "Keyboard first", 3), text("focus-label", "Tab, Enter, Space, arrows")])
+            card("layout-card", [Prop.Padding(20)], [
+                heading("layout-title", "Design tokens", 3),
+                flex("tokens", [Prop.Gap(Space.Lg)], [
+                    column("spacing-token", [Prop.MinWidth(190), Prop.Grow(1), Prop.Gap(Space.Xs)], [heading("spacing-value", "8 · 16 · 24 px", 3), text("spacing-label", "Spacing")]),
+                    column("radius-token", [Prop.MinWidth(190), Prop.Grow(1), Prop.Gap(Space.Xs)], [heading("radius-value", "8 · 12 px", 3), text("radius-label", "Control and card radii")]),
+                    column("focus-token", [Prop.MinWidth(190), Prop.Grow(1), Prop.Gap(Space.Xs)], [heading("focus-value", "Keyboard", 3), text("focus-label", "Tab, Enter, Space, arrows")])
                 ])
             ]),
-            text("footer", "Ubi UI  /  Tab to explore · Space to toggle · Arrow keys to adjust")
+            text("footer", "Tab to move focus · Space to toggle · Arrow keys to adjust")
         ])
     ])
 }

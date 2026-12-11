@@ -26,7 +26,7 @@ fn native_gallery_resizes_without_horizontal_control_overflow() {
     }
     let app = gallery();
     let mut layout = ubi_ui_platform::Layout::default();
-    for width in [420.0, 1100.0, 640.0] {
+    for width in [320.0, 420.0, 1100.0, 640.0] {
         let scene = layout
             .compute(app.view(), width, 1000.0, &mut Measure)
             .unwrap();
@@ -107,7 +107,7 @@ fn keyboard_activation_runs_the_real_ubi_reducer_and_updates_only_counter() {
         .unwrap();
     assert_eq!(app.dispatch(&event).unwrap().updated, ["count"]);
     assert_eq!(app.model()["count"], 1);
-    assert_eq!(app.view().nodes["count"].content, "Button activations: 1");
+    assert_eq!(app.view().nodes["count"].content, "Count: 1");
 }
 #[test]
 fn invalid_view_rolls_back_model_tree_and_revision() {

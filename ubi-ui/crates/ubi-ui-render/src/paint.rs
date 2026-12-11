@@ -395,6 +395,12 @@ impl Painter<'_> {
         if self.vertices.len() >= 600_006 {
             return;
         }
+        // Keep atlas texels aligned with physical pixels at fractional origins.
+        let mut b = b;
+        if glyph {
+            b.x = (b.x * self.dpi).round() / self.dpi;
+            b.y = (b.y * self.dpi).round() / self.dpi;
+        }
         for (x, y) in [
             (0.0, 0.0),
             (1.0, 0.0),
@@ -605,12 +611,15 @@ impl Painter<'_> {
                 } else {
                     match n.variant.as_str() {
                         "Primary" => (t.accent, t.on_accent),
+                        "Secondary" => (t.raised, fg),
                         "Destructive" => (t.danger, t.on_accent),
                         "Ghost" => (if hovered { t.raised } else { t.surface }, fg),
                         _ => (t.surface, fg),
                     }
                 };
-                let fill = if disabled {
+                let fill = if disabled && n.variant == "Secondary" {
+                    t.raised
+                } else if disabled {
                     fill.mix(t.surface, 0.65)
                 } else if pressed {
                     fill.mix(t.text, 0.18)
@@ -656,13 +665,38 @@ impl Painter<'_> {
                     );
                 }
             }
-            Kind::Text | Kind::Heading | Kind::Label => {
+            Kind::Heading => {
+                // Thicken the bundled regular face without changing line breaks.
+                self.label(&n.content, b, n.style.font_size, fg, clip, false, true)?;
+                let shifted = Rect {
+                    x: b.x + 1.0 / self.dpi,
+                    ..b
+                };
+                self.label(
+                    &n.content,
+                    shifted,
+                    n.style.font_size,
+                    fg,
+                    clip,
+                    false,
+                    true,
+                )?;
+            }
+            Kind::Text | Kind::Label => {
                 self.label(&n.content, b, n.style.font_size, fg, clip, false, true)?
             }
             Kind::Badge => {
                 let tone = t.tone(&n.tone);
                 self.rect(b, t.surface.mix(tone, 0.12), b.height * 0.5, clip);
-                self.label(&n.content, b, 12.0, tone, clip, true, false)?;
+                self.label(
+                    &n.content,
+                    b,
+                    12.0,
+                    tone.mix(t.text, 0.25),
+                    clip,
+                    true,
+                    false,
+                )?;
             }
             Kind::Link => {
                 let ink = if disabled { t.muted } else { t.accent };
@@ -808,7 +842,7 @@ impl Painter<'_> {
                     height: 22.0,
                 };
                 let fill = if n.kind == Kind::Switch {
-                    t.raised.mix(t.accent, switch_position)
+                    t.muted.mix(t.accent, switch_position)
                 } else if n.checked {
                     if disabled {
                         t.muted
@@ -837,11 +871,7 @@ impl Painter<'_> {
                             width: 16.0,
                             height: 16.0,
                         },
-                        if switch_position > 0.5 {
-                            t.on_accent
-                        } else {
-                            t.muted
-                        },
+                        t.surface.mix(t.on_accent, switch_position),
                         8.0,
                         clip,
                     );
@@ -851,8 +881,8 @@ impl Painter<'_> {
                 self.label(
                     &n.content,
                     Rect {
-                        x: b.x + 50.0,
-                        width: (b.width - 50.0).max(0.0),
+                        x: b.x + control.width + 10.0,
+                        width: (b.width - control.width - 10.0).max(0.0),
                         ..b
                     },
                     n.style.font_size,
@@ -886,8 +916,8 @@ impl Painter<'_> {
                         width: 16.0,
                         height: 16.0,
                     },
-                    t.surface,
                     if disabled { t.muted } else { t.accent },
+                    t.surface,
                     8.0,
                     clip,
                 );
