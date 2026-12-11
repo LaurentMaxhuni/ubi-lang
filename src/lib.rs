@@ -82,6 +82,11 @@ impl Compiler {
         self.sources.get(id).is_some()
     }
 
+    /// The exact bytes covered by the registered source revision.
+    pub fn source_bytes(&self, id: &str) -> Option<&[u8]> {
+        self.sources.get(id).map(source::SourceFile::bytes)
+    }
+
     pub fn source_revisions(&self) -> Vec<SourceRevision> {
         self.sources
             .iter()

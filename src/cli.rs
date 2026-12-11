@@ -13,10 +13,14 @@ use ubi_lang::{
 #[path = "edit_transaction_tests.rs"]
 mod edit_transaction_tests;
 
+#[path = "deps.rs"]
+mod deps;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
     Check,
     Test,
+    Dependencies(&'static str),
     Inspect,
     Edit,
     Build,
@@ -32,6 +36,7 @@ enum Command {
 #[derive(Debug)]
 struct Arguments {
     command: Command,
+    operands: Vec<String>,
     entry: Option<String>,
     target: Option<String>,
     root: Option<PathBuf>,
@@ -97,6 +102,9 @@ fn run_inner(
             "project root is not a directory: {}",
             root.display()
         ));
+    }
+    if let Command::Dependencies(command) = arguments.command {
+        return deps::run(&root, command, &arguments.operands, stdout);
     }
     let (entry, target) = match &arguments.entry {
         None if arguments.command == Command::Test => ("tests/main.ubi".to_owned(), None),
@@ -193,7 +201,7 @@ fn run_inner(
             Ok(status)
         }
         Command::Dev | Command::Ui => unreachable!(),
-        Command::Init | Command::Version => unreachable!(),
+        Command::Init | Command::Version | Command::Dependencies(_) => unreachable!(),
         Command::Format => format_project(&root, &compiler, arguments.format_check, stdout, stderr),
         Command::Build | Command::Run | Command::Package => {
             let build = compiler.build();
@@ -273,6 +281,10 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         match args.next().as_deref() {
             Some("check") => Command::Check,
             Some("test") => Command::Test,
+            Some("add") => Command::Dependencies("add"),
+            Some("list") => Command::Dependencies("list"),
+            Some("remove") => Command::Dependencies("remove"),
+            Some("install") => Command::Dependencies("install"),
             Some("build") => Command::Build,
             Some("run") => Command::Run,
             Some("inspect") => Command::Inspect,
@@ -284,12 +296,13 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `fmt`, `ui`, or `--version`"
+                "expected `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };
 
     let mut entry = None;
+    let mut operands = Vec::new();
     let mut target = None;
     let mut root = None;
     let mut out_dir = None;
@@ -310,6 +323,12 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             return Err("expected `new <directory>` or `init <directory>`".to_owned());
         }
         match argument.as_str() {
+            value if matches!(command, Command::Dependencies(_)) && value != "--root" => {
+                if value.starts_with('-') {
+                    return Err(format!("unknown option: {value}"));
+                }
+                operands.push(argument);
+            }
             "--request" if command == Command::Edit && request.is_none() => {
                 request = Some(PathBuf::from(
                     args.next().ok_or("`--request` needs a JSON file path")?,
@@ -457,6 +476,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     }
     Ok(Arguments {
         command,
+        operands,
         entry,
         target,
         root,
@@ -986,7 +1006,7 @@ fn add_source(compiler: &mut Compiler, id: &str, bytes: Vec<u8>) -> Result<(), S
 }
 
 #[derive(Default)]
-struct SourceBudget {
+pub(crate) struct SourceBudget {
     bytes: usize,
     modules: usize,
 }
@@ -1018,7 +1038,7 @@ fn load_import_graph(
     }
 }
 
-fn load_source(
+pub(crate) fn load_source(
     root: &Path,
     id: &str,
     required: bool,
