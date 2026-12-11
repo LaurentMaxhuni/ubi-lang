@@ -1,0 +1,34 @@
+{
+  "name": "ubi-lang",
+  "displayName": "Ubi",
+  "description": "Syntax highlighting, diagnostics, completion, navigation and formatting for Ubi.",
+  "publisher": "ubi-lang",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "languages": [{ "id": "ubi", "aliases": ["Ubi"], "extensions": [".ubi"] }],
+    "grammars": [{ "language": "ubi", "scopeName": "source.ubi", "path": "./syntaxes/ubi.tmLanguage.json" }],
+    "configuration": {
+      "title": "Ubi",
+      "properties": {
+        "ubi.serverPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "ubi",
+          "description": "Absolute path to the Ubi executable or ubi on PATH. Reload the window after changing it."
+        }
+      }
+    }
+  },
+  "dependencies": { "vscode-languageclient": "9.0.1" },
+  "scripts": {
+    "package": "npx --yes @vscode/vsce@3.6.2 package --allow-missing-repository --skip-license --out ../../target/ubi-lang.vsix"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "scopeName": "source.ubi",
+  "patterns": [
+    { "name": "comment.line.double-slash.ubi", "match": "//.*$" },
+    { "name": "comment.block.ubi", "begin": "/\\*", "end": "\\*/" },
+    {
+      "name": "string.quoted.double.ubi", "begin": "\"", "end": "\"",
+      "patterns": [{ "name": "constant.character.escape.ubi", "match": "\\\\." }]
+    },
+    {
+      "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z_0-9]*)",
+      "captures": { "1": { "name": "storage.type.function.ubi" }, "2": { "name": "entity.name.function.ubi" } }
+    },
+    { "name": "keyword.control.ubi", "match": "\\b(import|from|export|fn|record|enum|let|mut|return|if|else|match|async|await)\\b" },
+    { "name": "storage.type.ubi", "match": "\\b(int|float|bool|string|unit|[A-Z][A-Za-z_0-9]*)\\b" },
+    { "name": "constant.language.ubi", "match": "\\b(true|false)\\b" },
+    { "name": "constant.numeric.ubi", "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?\\b" }
+  ]
+}
