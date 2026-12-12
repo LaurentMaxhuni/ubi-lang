@@ -92,7 +92,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         .collect();
                     response["result"] = json!({"capabilities":{
                         "positionEncoding":"utf-16","textDocumentSync":1,
-                        "completionProvider":{},"hoverProvider":true,
+                        "completionProvider":{},"hoverProvider":true,"documentSymbolProvider":true,
                         "definitionProvider":true,"documentFormattingProvider":true
                     }});
                 }
@@ -126,6 +126,12 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         publish(&mut out, file, graph.diagnostics)?;
                     }
                     continue;
+                }
+                "textDocument/documentSymbol" => {
+                    response["result"] = workspace
+                        .open
+                        .get(uri)
+                        .map_or(Value::Null, |s| document_symbols(s));
                 }
                 "textDocument/formatting"
                 | "textDocument/completion"
@@ -194,6 +200,37 @@ fn file_uri(path: &Path) -> String {
         }
     }
     uri
+}
+
+fn document_symbols(source: &str) -> Value {
+    // Visit sorted spans once, including documents with many short declarations.
+    let (mut offset, mut line, mut character) = (0usize, 0usize, 0usize);
+    let mut advance = |end: usize| {
+        for c in source[offset..end].chars() {
+            if c == '\n' {
+                line += 1;
+                character = 0;
+            } else {
+                character += c.len_utf16();
+            }
+        }
+        offset = end;
+        json!({"line":line,"character":character})
+    };
+    Value::Array(
+        ubi_lang::editor_outline(source)
+            .into_iter()
+            .map(|(decl, name, kind)| {
+                let start = advance(decl.start);
+                let selection = advance(name.start);
+                let selection_end = advance(name.end);
+                let end = advance(decl.end);
+                json!({"name":&source[name.start..name.end],"kind":kind,
+            "range":{"start":start,"end":end},
+            "selectionRange":{"start":selection,"end":selection_end}})
+            })
+            .collect(),
+    )
 }
 
 fn position(source: &str, offset: usize) -> Value {
@@ -401,7 +438,11 @@ impl Graph {
             for (name, symbol) in symbols {
                 items.push(json!({"label":name,"kind":symbol.kind,"detail":symbol.detail}));
             }
-            for (names, kind) in [(KEYWORDS, 14), (BUILTINS, 3)] {
+            for (names, kind) in [
+                (KEYWORDS, 14),
+                (&["type", "interface"][..], 14),
+                (BUILTINS, 3),
+            ] {
                 items.extend(names.iter().map(|name| json!({"label":name,"kind":kind})));
             }
             return Value::Array(items);
@@ -485,9 +526,14 @@ fn declarations<'a>(
             && !KEYWORDS.contains(&here)
             && previous != "."
             && word(i + 1) != ".";
+        let contextual = matches!(here, "type" | "interface")
+            && word(i + 1).starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
         match here {
             "fn" if word(i + 1) == "(" => continue, // function type
-            "fn" | "record" | "enum" => {
+            _ if contextual || matches!(here, "fn" | "record" | "enum") => {
+                if visible {
+                    parameters.clear();
+                }
                 signature = here == "fn" && visible;
                 if cursor.is_none()
                     && previous != "export"
@@ -500,11 +546,12 @@ fn declarations<'a>(
                 };
                 let end = tokens[i + 1..]
                     .iter()
-                    .find(|s| matches!(&text[s.start..s.end], "{" | "record" | "enum"))
+                    .find(|s| matches!(&text[s.start..s.end], "{" | "=" | "record" | "enum"))
                     .map_or(name.end, |s| s.start);
                 let kind = match here {
                     "fn" => 3,
-                    "record" => 22,
+                    "record" | "type" => 22,
+                    "interface" => 8,
                     _ => 13,
                 };
                 symbols.insert(

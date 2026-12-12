@@ -36,6 +36,24 @@ pub use lexer::KEYWORDS;
 pub use runtime::{Runtime, RuntimeError};
 pub use source::SourceError;
 pub use span::Span;
+
+/// Declaration and name spans with LSP SymbolKind, independent of type checking.
+pub fn editor_outline(source: &str) -> Vec<(Span, Span, u8)> {
+    use parser::Declaration;
+    let Ok(module) = parser::parse("", source) else {
+        return Vec::new();
+    };
+    module
+        .declarations
+        .into_iter()
+        .map(|decl| match decl {
+            Declaration::Function(f) => (f.span, f.name.span, 12),
+            Declaration::Enum(e) => (e.span, e.name.span, 10),
+            Declaration::Record(r) => (r.span, r.name.span, if r.interface { 11 } else { 23 }),
+        })
+        .collect()
+}
+
 /// Byte spans for editor navigation excluding comments and EOF.
 pub fn editor_tokens(source: &str) -> Vec<Span> {
     if source.len() > MAX_SOURCE_BYTES {

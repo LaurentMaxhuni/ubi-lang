@@ -133,3 +133,39 @@ set `ubi.serverPath` to your executable. Other editors can launch `ubi lsp`
 over stdio. The server checks open buffers, reports diagnostics and offers
 formatting, completion, hover and definition navigation. Navigation uses
 lexical declarations and imports, so it cannot infer all expression types.
+
+## Short functions and interfaces
+
+```ubi
+type Input { value: int }
+interface Mapper<T> { map: fn(T) -> T }
+
+fn twice(x: int) int = x * 2
+fn apply<T>(m: Mapper<T>, x: T) T = m.map(x)
+
+export fn main() int {
+    let input = Input { value: 21 };
+    let mapper = Mapper { map: twice };
+    apply(mapper, input.value)
+}
+```
+
+This returns 42. Construct an interface explicitly with pure functions.
+The compiler checks the callback signatures and infers T. Existing record,
+arrow and block syntax still works. Exported functions still need result types.
+
+## Waiting for independent calls
+
+```ubi
+async fn number() int = 42
+async fn label() string = "ready"
+export async fn both() (int, string) = await (number(), label())
+```
+
+Generated JavaScript overlaps async work and returns results in the written
+order. All calls settle before the first thrown fault in source order escapes.
+Each Result stays available for separate handling. Use separate awaits for
+dependent operations. Interpreter fixtures run sequentially.
+
+In VS Code, open Outline or press Ctrl+Shift+O to jump to a declaration.
+The language server uses the open buffer, including unsaved changes.

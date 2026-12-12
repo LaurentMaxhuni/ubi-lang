@@ -1,5 +1,13 @@
 # Ubi implementation plan
 
+## Milestone 6 ergonomics, 2026-12-12
+
+SPEC §27 adds short functions, explicit generic callback interfaces, concurrent
+tuple await on JavaScript and a language server outline. Public checks live in
+`tests/ergonomics.rs` and `tests/developer_tools.rs`. Broader syntax migration,
+implicit interface satisfaction, channels, task cancellation, automatic imports,
+refactoring and debugging remain open. No milestone sign-off implied.
+
 ## Language and developer tools, 2026-12-12
 
 Implemented SPEC §26. The [developer guide](docs/DEVELOPER.md) covers

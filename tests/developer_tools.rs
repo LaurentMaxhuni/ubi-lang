@@ -371,7 +371,8 @@ fn lsp_uses_unsaved_buffers_utf16_and_framed_stdio() {
         json!({"id":4,"method":"textDocument/completion","params":cursor}),
         json!({"id":5,"method":"textDocument/formatting","params":{"textDocument":doc,"options":{"tabSize":4,"insertSpaces":true}}}),
         json!({"id":6,"method":"textDocument/definition","params":{"textDocument":doc,"position":arm_use}}),
-        json!({"id":7,"method":"shutdown","params":null}),
+        json!({"id":7,"method":"textDocument/documentSymbol","params":{"textDocument":doc}}),
+        json!({"id":8,"method":"shutdown","params":null}),
         json!({"method":"exit","params":null}),
     ];
     let mut child = Command::new(env!("CARGO_BIN_EXE_ubi"))
@@ -436,6 +437,23 @@ fn lsp_uses_unsaved_buffers_utf16_and_framed_stdio() {
     assert!(result(5)[0]["newText"].is_string());
     assert_eq!(definition(6)["uri"], uri);
     assert_eq!(definition(6)["range"]["start"], binding);
-    assert!(result(7).is_null());
+    assert_eq!(result(1)["capabilities"]["documentSymbolProvider"], true);
+    let symbols = result(7).as_array().unwrap();
+    assert_eq!(
+        symbols
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["answer", "main", "f"]
+    );
+    assert_eq!(
+        symbols[1]["selectionRange"],
+        json!({"start":{"line":1,"character":10},"end":{"line":1,"character":14}})
+    );
+    assert_eq!(
+        symbols[1]["range"]["end"],
+        json!({"line":1,"character":prefix.encode_utf16().count() + "answer()}".len()})
+    );
+    assert!(result(8).is_null());
     assert_eq!(fs::read_to_string(p.0.join("main.ubi")).unwrap(), disk);
 }
