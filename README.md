@@ -21,8 +21,11 @@ ubi dev
 
 This scaffolds Ubi source, project configuration, web assets and CLI/desktop/mobile
 hosts, then prints next steps. Existing template files are never overwritten.
-`ubi init my-app` remains an alias. Native packages need their documented tooling;
-scaffolding does not install dependencies or launch applications.
+`ubi init my-app` remains an alias. Run `ubi test` in the new directory for
+the starter tests. See the [developer guide](docs/DEVELOPER.md) for local packages,
+typed JSON, HTTP requests, file storage and the VS Code extension.
+Native packages need their documented tooling. Scaffolding leaves dependency
+installation and startup to you.
 
 From this compiler repository, use Cargo or run the persistent reference app:
 

@@ -1,0 +1,135 @@
+# Building and testing Ubi projects
+
+Build with `cargo build --locked`. In PowerShell at the repository root, add
+the debug directory to the current shell and try the sample.
+
+```powershell
+$env:Path = "$PWD\target\debug;$env:Path"
+ubi test --root examples/developer
+ubi build lib.ubi --root examples/developer
+node examples/developer/loopback.mjs
+```
+
+The last command runs a local HTTP server, sends a typed item through the
+compiled Ubi code and prints the 201 response and decoded item. It closes
+the server on exit. The sample uses Node 22.
+
+## Tests
+
+`ubi test` runs exported functions starting with `test_` in `tests/main.ubi`.
+Use `ubi test path/to/suite.ubi` to select another module. Import helpers or
+application functions with ordinary relative imports. Imported tests do not
+run automatically.
+
+```ubi
+export fn test_leap_day() -> bool {
+    daysInMonth(2024, 2) == 29
+}
+```
+
+Each test must be synchronous, pure, non-generic and take no arguments.
+The interpreter resets its execution budget per test and continues after a
+fault. Use `--json` for machine-readable outcomes. Compilation errors use the
+compiler diagnostic format. Exit 0 means all tests passed, 1 means test or
+compile failure (including no tests), and 2 means an operational error.
+
+## Local source dependencies
+
+From the repository root, try the [pattern library](../std/pattern/lib.ubi)
+in a new directory next to `std`.
+
+```powershell
+ubi new sample
+cd sample
+ubi add pattern ../std/pattern
+ubi list
+ubi install
+```
+
+In `tests/main.ubi`, place the import with the other imports and append the test.
+
+```ubi
+import { regexMatch } from "../ubi_modules/pattern/lib.ubi";
+
+export fn test_invoice() -> bool {
+    regexMatch("INV-830", "INV-\\d+") == Option.Some(true)
+}
+```
+
+`ubi add NAME PATH` checks the library's `lib.ubi` and reachable imports.
+It copies their bytes into `ubi_modules/NAME` and records the directory and
+per-file SHA-256 revisions in `ubi.lock.json`. Paths are relative to the project
+root unless absolute. Commit the lock and keep the local library accessible
+at the same relative path on other machines. Run `ubi install` to restore
+missing files and verify the source pins before building. Builds read the
+ordinary installed files directly. An install may leave newly created files
+if interrupted. Conflicting files are never overwritten.
+
+`ubi remove NAME` removes the lock entry only. Review any local edits and move
+the installed directory aside before adding a different revision. These
+commands work offline. They do not resolve registry versions or run scripts.
+Use `ubi package` separately to distribute an application.
+
+## Portable helpers
+
+- `asciiLower` and `asciiUpper` convert ASCII letters. `reverseString` and
+  `indexOf` operate on Unicode scalars. A missing substring gives -1.
+- `sortedInts` sorts integers ascending and `reverseList` reverses a list.
+  Both return new lists.
+- `isLeapYear` and `daysInMonth` use Gregorian rules. Months are 1–12.
+- `regexMatch` matches the entire string with literals, escapes, dot, ASCII
+  digit class `\d` and postfix `?`, `+`, `*`. It returns None for unsupported
+  syntax, patterns over 64 scalars or text over 256 scalars.
+
+## Typed JSON and requests
+
+See [lib.ubi](../examples/developer/lib.ubi) and the
+[Node host](../examples/developer/loopback.mjs) for working code.
+`jsonDecode(text)` uses the surrounding concrete `Option<T>` type. An
+incompatible shape or malformed input returns None. Records require exactly
+the declared fields. Lists and tuples use arrays. Maps use arrays of key/value
+pairs. Options and enums use the tagged host representation in
+[SPEC.md](../SPEC.md). `jsonEncode(value)` returns `Option<string>`.
+Both directions enforce resource limits, including 4 MiB of JSON text.
+
+`await httpRequest(client, method, url, headersJson, body)` requires an
+`Http` capability and `effects(http)`. It returns a Result containing a
+tuple of status, response headers encoded as JSON, and response text.
+Handle non-2xx status codes explicitly. The optional Fetch adapter accepts
+GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS. GET and HEAD need an empty body.
+Headers are a JSON object with string values. Construct the capability in
+trusted host code with `createFetchCapability({origins, timeoutMs, maxBytes, signal})`
+from the generated `.ubi-host.mjs`. Supply exact HTTP(S) origins including
+non-default ports. Defaults are 10 seconds and 4 MiB. Redirects and ambient
+credentials are disabled. Existing `createHttpCapability(get)` hosts can add a
+`request` callback in the second argument to support more methods.
+
+## Node file storage
+
+Use [the file adapter](../std/files/node.mjs) in a Node host. Pass the
+factory from the same generated host module as the compiled app.
+
+```js
+import { resolve } from "node:path";
+import { createFileStorage } from "./std/files/node.mjs";
+import { createAsyncStorageCapability } from "./.ubi-build/.ubi-host.mjs";
+
+const storage = createFileStorage(createAsyncStorageCapability, {
+  notes: resolve("notes.txt")
+});
+```
+
+Pass `storage` to an async Ubi function with `effects(storage)` and use
+`await storageGetAsync(storage, "notes")` or
+`await storageSetAsync(storage, "notes", text)`. Only the host selects paths.
+Use trusted parent directories. Missing files return Ok(None). Writes
+replace a file atomically. Deletion is disabled. The adapter accepts up to
+4 MiB of UTF-8 data per file.
+
+## Editor
+
+[Build or install the VS Code extension](../editors/vscode/README.md) and
+set `ubi.serverPath` to your executable. Other editors can launch `ubi lsp`
+over stdio. The server checks open buffers, reports diagnostics and offers
+formatting, completion, hover and definition navigation. Navigation uses
+lexical declarations and imports, so it cannot infer all expression types.

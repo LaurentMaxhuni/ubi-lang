@@ -1,6 +1,19 @@
 # Ubi implementation plan
 
-## Current work: project scaffolding command, authorized 2026-10-29
+## Language and developer tools, 2026-12-12
+
+Implemented SPEC §26. The [developer guide](docs/DEVELOPER.md) covers
+portable helpers, scoped file access, typed JSON, asynchronous HTTP,
+native tests, the editor extension and locked local dependencies.
+The package manager uses source directories and exact revisions. A hosted
+registry, version-range resolution and publication remain outside this slice.
+
+Public checks live in `tests/developer_tools.rs` and `tests/library_packages.rs`.
+Local verification includes a fresh project with a path dependency, all seven
+HTTP methods against loopback, and a VS Code Extension Host session using the
+optimized Windows binary. Hidden conformance and milestone sign-off remain open.
+
+## Project scaffolding command, authorized 2026-10-29
 
 Implemented `ubi new <directory>` using the existing four-target `init` starter,
 with actionable next steps. The completed
@@ -373,9 +386,3 @@ The compiler running in WASM and Ubi programs compiling to WASM are separate del
   maps, and scoped host access/effects. Implement each across parser, checker,
   typed IR, interpreter, JavaScript backend, and independently authored
   conformance; specify each slice first and commit after relevant checks.
-
-## 2026-12-11 — Language and developer tools
-
-Implement SPEC §26 in focused changes. Verify library behavior in Rust and JS,
-HTTP on loopback, tests and dependencies in temporary projects, and the LSP
-over stdio. Package the editor client locally. No publication or gate sign-off.
