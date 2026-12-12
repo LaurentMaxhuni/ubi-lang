@@ -3932,14 +3932,25 @@ impl FunctionChecker<'_> {
             }
             "jsonDecode" => {
                 check(self, 0, String);
+                // The JS backend erases generic parameters, even with Equatable.
+                let parameters = self
+                    .type_parameters
+                    .iter()
+                    .filter_map(|p| match p {
+                        ValueType::Parameter(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect();
                 if let Some(ty) = expected.filter(|ty| {
-                    self.option_inner(*ty).is_some() && is_equatable(*ty, self.records, self.types)
+                    self.option_inner(*ty).is_some()
+                        && is_equatable(*ty, self.records, self.types)
+                        && !contains_parameters(*ty, &parameters, self.records, self.types)
                 }) {
                     ty
                 } else {
                     self.error(
                         &call.span,
-                        "jsonDecode requires an expected Option<T> data type",
+                        "jsonDecode requires an expected Option<T> with a concrete data type",
                     );
                     Error
                 }

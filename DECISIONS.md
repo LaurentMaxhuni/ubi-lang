@@ -658,3 +658,9 @@ credentials or execution of dependency code. Keep application packaging separate
 Use ordinary source packages for portable helpers, and reuse async Storage
 for the Node file adapter so the application cannot select arbitrary paths.
 Keep the first pattern syntax bounded and deterministic in both runtimes.
+
+Require concrete JSON decode targets. The JavaScript backend erases generic
+parameters, so it cannot validate unknown T even when T supports equality.
+
+Keep GET-only HTTP capabilities valid for existing hosts. An unsupported
+request returns an explicit failure without expanding the host's authority.

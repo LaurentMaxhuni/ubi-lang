@@ -438,10 +438,53 @@ fn declarations<'a>(
     let mut scopes = vec![BTreeMap::new()];
     let mut parameters = BTreeMap::new();
     let mut signature = false;
+    // The subject and arm list open at the same delimiter depth. Only commas
+    // at that depth in the arm list end a binding's scope.
+    enum MatchPart {
+        Subject,
+        Pattern,
+        Body,
+    }
+    let mut matches = Vec::new();
+    let mut depth = 0usize;
     for (i, t) in tokens.iter().enumerate() {
         let previous = if i > 0 { word(i - 1) } else { "" };
         let here = word(i);
         let visible = cursor.is_some_and(|c| t.start <= c);
+        if visible {
+            if here == "(" && previous == "match" {
+                matches.push((depth + 1, MatchPart::Subject));
+            }
+            if let Some((level, part)) = matches.last_mut() {
+                if depth == *level {
+                    match here {
+                        ")" if matches!(part, MatchPart::Subject) => *part = MatchPart::Pattern,
+                        "," if matches!(part, MatchPart::Body) => {
+                            scopes.last_mut().unwrap().clear();
+                            *part = MatchPart::Pattern;
+                        }
+                        "if" | "=>" if matches!(part, MatchPart::Pattern) => {
+                            *part = MatchPart::Body
+                        }
+                        "}" => {
+                            matches.pop();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            match here {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        let binding = matches!(matches.last(), Some((_, MatchPart::Pattern)))
+            && here.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && here != "_"
+            && !KEYWORDS.contains(&here)
+            && previous != "."
+            && word(i + 1) != ".";
         match here {
             "fn" if word(i + 1) == "(" => continue, // function type
             "fn" | "record" | "enum" => {
@@ -507,7 +550,8 @@ fn declarations<'a>(
                 );
             }
             _ if visible
-                && (previous == "let" && here != "mut"
+                && (binding
+                    || previous == "let" && here != "mut"
                     || previous == "mut"
                     || previous == "(" && i > 1 && word(i - 2) == "for") =>
             {
@@ -518,7 +562,9 @@ fn declarations<'a>(
                     detail: here,
                     kind: 6,
                 };
-                if previous == "(" {
+                if binding {
+                    scopes.last_mut().unwrap().insert(here, symbol);
+                } else if previous == "(" {
                     parameters.insert(here, symbol);
                 } else if cursor.is_some_and(|c| c < t.end) {
                     scopes.last_mut().unwrap().insert(here, symbol);

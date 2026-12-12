@@ -30,7 +30,10 @@ export function createAsyncStorageCapability(adapter, { signal } = {}) {
 export function createHttpCapability(get, { signal, request } = {}) {
   if (typeof get !== "function") throw new TypeError("HTTP adapter requires get callback");
   if (request !== undefined && typeof request !== "function") throw new TypeError("Invalid HTTP request callback");
-  return register("http", { httpGet: get, httpRequest: request }, signal);
+  const httpRequest = request ?? (async () => JSON.stringify({
+    tag:"Err", values:[{tag:"Failure", values:["HTTP request adapter unavailable"]}]
+  }));
+  return register("http", { httpGet: get, httpRequest }, signal);
 }
 
 export function isCapability(value, kind) {

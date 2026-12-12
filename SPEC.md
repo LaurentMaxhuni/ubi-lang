@@ -995,7 +995,8 @@ and arithmetic constraints remain deferred pending separate library evidence.
   sorts ascending. isLeapYear(int) and daysInMonth(int, int) use proleptic
   Gregorian rules, months 1 through 12, invalid months return 0.
 - jsonEncode(value) returns Option<string> using the existing host JSON shapes.
-  jsonDecode(string) needs a contextual Option<T> and returns None for invalid
+  jsonDecode(string) needs a contextual Option<T> with a concrete data type
+  (no unresolved generic parameters, even if Equatable) and returns None for invalid
   JSON or incompatible data. No host authority, closure or range can be decoded.
   Use exact record shapes, tagged options/enums, arrays for tuples/lists/maps.
   Object order and numeric spelling are not contracts. Text limit 4 MiB,
@@ -1006,6 +1007,8 @@ and arithmetic constraints remain deferred pending separate library evidence.
   the capability are strings. Preserve httpGet and its existing callback ABI.
   createHttpCapability(get, { request, signal }) accepts an optional request
   callback receiving these four strings and signal, returning serialized Result.
+  A GET-only adapter returns Err(HostError.Failure) for httpRequest without
+  invoking the legacy callback.
   Provide an opt-in Fetch adapter with exact origin allowlist, bounded body,
   deadline, no redirects or ambient credentials, GET/HEAD/POST/PUT/PATCH/DELETE/
   OPTIONS support, validated header object and cancellation. Non-2xx responses
