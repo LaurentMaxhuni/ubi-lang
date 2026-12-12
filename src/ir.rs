@@ -644,7 +644,13 @@ impl FunctionLowerer<'_> {
                 object: Box::new(self.lower_expr(object)?),
                 index: Box::new(self.lower_expr(index)?),
             },
-            AstExprKind::Propagate(value) => ExprKind::Propagate(Box::new(self.lower_expr(value)?)),
+            AstExprKind::Propagate(value) => {
+                let value = self.lower_expr(value)?;
+                if matches!(value.ty, ValueType::Option(_)) {
+                    return Ok(value);
+                }
+                ExprKind::Propagate(Box::new(value))
+            }
         };
         Ok(ExprIr {
             kind,

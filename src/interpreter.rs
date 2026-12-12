@@ -1262,6 +1262,30 @@ impl Interpreter<'_> {
                 {
                     self.option(self.expression_type(expression)?, None)?
                 } else {
+                    if let ExprKind::Propagate(inner) = &object.kind {
+                        if matches!(self.expression_type(inner)?, ValueType::Option(_)) {
+                            let Value::Option { value, .. } = value!(self.eval_expr(inner)) else {
+                                return Err(invariant_error());
+                            };
+                            let field = match value {
+                                None => None,
+                                Some(record) => {
+                                    let Value::Record { fields, .. } = record.as_ref() else {
+                                        return Err(invariant_error());
+                                    };
+                                    Some(
+                                        fields
+                                            .get(&name.name)
+                                            .cloned()
+                                            .ok_or_else(invariant_error)?,
+                                    )
+                                }
+                            };
+                            return Ok(Completion::Value(
+                                self.option(self.expression_type(expression)?, field)?,
+                            ));
+                        }
+                    }
                     let Value::Record { fields, .. } = value!(self.eval_expr(object)) else {
                         return Err(invariant_error());
                     };

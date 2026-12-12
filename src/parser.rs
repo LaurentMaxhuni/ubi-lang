@@ -11,6 +11,7 @@ pub(crate) struct ParseError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Module {
+    pub(crate) breaks: Vec<usize>,
     pub(crate) imports: Vec<Import>,
     pub(crate) declarations: Vec<Declaration>,
     pub(crate) comments: Vec<Comment>,
@@ -261,6 +262,9 @@ pub(crate) fn parse(source_id: &str, source: &str) -> Result<Module, ParseError>
     }
 
     Parser {
+        source,
+        breaks: vec![],
+        header: false,
         tokens: lexed.tokens,
         comments: lexed.comments,
         position: 0,
@@ -277,14 +281,20 @@ fn from_lex_error(error: LexError) -> ParseError {
     }
 }
 
-struct Parser {
+struct Parser<'a> {
+    source: &'a str,
+    breaks: Vec<usize>,
+    header: bool,
     tokens: Vec<Token>,
     comments: Vec<Comment>,
     position: usize,
     depth: usize,
 }
 
-impl Parser {
+mod sugar;
+
+const AWAIT_POWER: u8 = 14;
+impl Parser<'_> {
     fn parse_module(mut self) -> Result<Module, ParseError> {
         let mut imports = Vec::new();
         while self.at_keyword("import") {
@@ -297,6 +307,7 @@ impl Parser {
         }
 
         Ok(Module {
+            breaks: self.breaks,
             imports,
             declarations,
             comments: self.comments,
@@ -329,7 +340,7 @@ impl Parser {
             }
             _ => return Err(self.error("Expected an import path string")),
         };
-        let end = self.expect_symbol(Symbol::Semicolon)?.span;
+        let end = self.statement_end()?;
         if names.is_empty() {
             return Err(ParseError {
                 code: "UBI0002".to_owned(),
@@ -681,20 +692,26 @@ impl Parser {
                 } else {
                     StatementKind::Continue
                 };
-                let end = self.expect_symbol(Symbol::Semicolon)?.span;
+                let end = self.statement_end()?;
                 statements.push(Statement {
                     kind,
                     span: cover(&token.span, &end),
                 });
                 continue;
             }
-            if self.at_keyword("let") {
+            if self.at_keyword("let")
+                || (self.word("var")
+                    && matches!(
+                        self.tokens[self.position + 1].kind,
+                        TokenKind::Identifier(_)
+                    ))
+            {
                 let statement = self.parse_let_statement()?;
                 child_nesting = child_nesting.max(statement_nesting(&statement));
                 statements.push(statement);
                 continue;
             }
-            if self.at_keyword("return") {
+            if self.at_keyword("return") || (self.word("fail") && self.prefix_argument()) {
                 let statement = self.parse_return_statement()?;
                 child_nesting = child_nesting.max(statement_nesting(&statement));
                 statements.push(statement);
@@ -708,7 +725,7 @@ impl Parser {
                     return Err(self.unsupported(target_span, "Assignment to fields or indexes"));
                 }
                 let value = self.parse_expression(0)?;
-                let end = self.expect_symbol(Symbol::Semicolon)?.span;
+                let end = self.statement_end()?;
                 let statement = Statement {
                     span: cover(&expression.span, &end),
                     kind: StatementKind::Assign {
@@ -725,9 +742,10 @@ impl Parser {
                 };
                 child_nesting = child_nesting.max(statement_nesting(&statement));
                 statements.push(statement);
-            } else if matches!(expression.kind, ExprKind::If { .. })
-                && !self.at_symbol(Symbol::RBrace)
+            } else if !self.at_symbol(Symbol::RBrace)
+                && (matches!(expression.kind, ExprKind::If { .. }) || self.newline())
             {
+                self.breaks.push(self.current().span.start);
                 let statement = Statement {
                     span: expression.span.clone(),
                     kind: StatementKind::Expression(expression),
@@ -755,8 +773,9 @@ impl Parser {
     }
 
     fn parse_let_statement(&mut self) -> Result<Statement, ParseError> {
-        let start = self.expect_keyword("let")?.span;
-        let mutable = self.eat_keyword("mut").is_some();
+        let var = self.word("var");
+        let start = self.advance().span.clone();
+        let mutable = var || self.eat_keyword("mut").is_some();
         if self.at_symbol(Symbol::LParen) {
             if mutable {
                 return Err(self.error("Mutable tuple destructuring is not supported"));
@@ -769,7 +788,7 @@ impl Parser {
             };
             self.expect_symbol(Symbol::Equal)?;
             let value = self.parse_expression(0)?;
-            let end = self.expect_symbol(Symbol::Semicolon)?.span;
+            let end = self.statement_end()?;
             return Ok(Statement {
                 span: cover(&start, &end),
                 kind: StatementKind::LetPattern {
@@ -787,7 +806,7 @@ impl Parser {
         };
         self.expect_symbol(Symbol::Equal)?;
         let value = self.parse_expression(0)?;
-        let end = self.expect_symbol(Symbol::Semicolon)?.span;
+        let end = self.statement_end()?;
         Ok(Statement {
             span: cover(&start, &end),
             kind: StatementKind::Let {
@@ -813,15 +832,14 @@ impl Parser {
 
     fn parse_loop_statement_inner(&mut self) -> Result<Statement, ParseError> {
         let token = self.advance().clone();
-        self.expect_symbol(Symbol::LParen)?;
+        let grouped = self.grouped_header();
         let header = if token.kind == TokenKind::Keyword("while".into()) {
-            (None, self.parse_expression(0)?)
+            (None, self.header_expression(grouped)?)
         } else {
             let name = self.parse_identifier()?;
             self.expect_keyword("in")?;
-            (Some(name), self.parse_expression(0)?)
+            (Some(name), self.header_expression(grouped)?)
         };
-        self.expect_symbol(Symbol::RParen)?;
         let body = self.parse_block()?;
         let end = self
             .eat_symbol(Symbol::Semicolon)
@@ -841,13 +859,16 @@ impl Parser {
     }
 
     fn parse_return_statement(&mut self) -> Result<Statement, ParseError> {
-        let start = self.expect_keyword("return")?.span;
-        let value = if self.at_symbol(Symbol::Semicolon) {
+        let fail = self.word("fail");
+        let start = self.advance().span.clone();
+        let value = if fail {
+            Some(self.failure(&start)?)
+        } else if self.at_symbol(Symbol::Semicolon) || self.at_symbol(Symbol::RBrace) {
             None
         } else {
             Some(self.parse_expression(0)?)
         };
-        let end = self.expect_symbol(Symbol::Semicolon)?.span;
+        let end = self.statement_end()?;
         Ok(Statement {
             span: cover(&start, &end),
             kind: StatementKind::Return(value),
@@ -880,7 +901,14 @@ impl Parser {
     ) -> Result<Expr, ParseError> {
         let mut left = self.parse_prefix_or_primary(comparison_seen)?;
         loop {
-            if self.at_symbol(Symbol::LBrace) {
+            if self.at_symbol(Symbol::LBrace)
+                && (!self.header
+                    || self
+                        .tokens
+                        .get(self.position + 2)
+                        .is_some_and(|t| t.kind == TokenKind::Symbol(Symbol::Colon))
+                    || self.tokens[self.position + 1].kind == TokenKind::Symbol(Symbol::Ellipsis))
+            {
                 if let ExprKind::Name(name) = &left.kind {
                     if left.span == name.span {
                         let name = name.clone();
@@ -970,7 +998,7 @@ impl Parser {
                 };
                 continue;
             }
-            if self.eat_symbol(Symbol::Question).is_some() {
+            if min_binding_power < AWAIT_POWER && self.eat_symbol(Symbol::Question).is_some() {
                 let end = self.previous().span.clone();
                 let span = cover(&left.span, &end);
                 let nesting = self.nested_depth(std::iter::once(left.nesting), &span)?;
@@ -982,16 +1010,19 @@ impl Parser {
                 continue;
             }
 
-            let Some((left_power, right_power)) = binary_binding_power(self.current()) else {
+            let operator = match &self.current().kind {
+                TokenKind::Symbol(op) => *op,
+                TokenKind::Identifier(s) if s == "and" => Symbol::AndAnd,
+                TokenKind::Identifier(s) if s == "or" => Symbol::OrOr,
+                _ => break,
+            };
+            let Some((left_power, right_power)) = binary_binding_power(operator) else {
                 break;
             };
             if left_power < min_binding_power {
                 break;
             }
-            let operator = match self.current().kind {
-                TokenKind::Symbol(operator) => operator,
-                _ => unreachable!("binding power only exists for symbols"),
-            };
+
             if is_comparison(operator) {
                 if *comparison_seen {
                     return Err(self.error("Comparison operators cannot be chained"));
@@ -1022,7 +1053,7 @@ impl Parser {
 
     fn parse_prefix_or_primary(&mut self, comparison_seen: &mut bool) -> Result<Expr, ParseError> {
         if let Some(token) = self.eat_keyword("await") {
-            let operand = self.parse_expression_with_comparison(13, comparison_seen)?;
+            let operand = self.parse_expression_with_comparison(AWAIT_POWER, comparison_seen)?;
             let span = cover(&token.span, &operand.span);
             let nesting = self.nested_depth(std::iter::once(operand.nesting), &span)?;
             return Ok(Expr {
@@ -1031,7 +1062,18 @@ impl Parser {
                 kind: ExprKind::Await(Box::new(operand)),
             });
         }
-        if let TokenKind::Symbol(operator @ (Symbol::Minus | Symbol::Bang)) = self.current().kind {
+        if let Some(token) = self.eat_keyword("try") {
+            return self.attempt(token.span);
+        }
+        if self.word("f") && matches!(self.tokens[self.position + 1].kind, TokenKind::String(_)) {
+            return self.interpolate();
+        }
+        let unary = match self.current().kind {
+            TokenKind::Symbol(op @ (Symbol::Minus | Symbol::Bang)) => Some(op),
+            _ if self.word("not") && self.prefix_argument() => Some(Symbol::Bang),
+            _ => None,
+        };
+        if let Some(operator) = unary {
             let start = self.advance().span.clone();
             let operand = self.parse_expression_with_comparison(13, comparison_seen)?;
             let span = cover(&start, &operand.span);
@@ -1099,7 +1141,7 @@ impl Parser {
             TokenKind::Keyword(_) if is_unsupported_keyword(&token) => {
                 Err(self.unsupported(token.span, "This language feature"))
             }
-            TokenKind::Symbol(Symbol::LParen) if self.arrow_follows_parentheses() => {
+            TokenKind::Symbol(Symbol::LParen) if self.after_parentheses(Symbol::FatArrow) => {
                 self.parse_arrow_expression(token.span)
             }
             TokenKind::Symbol(Symbol::LParen) => {
@@ -1170,9 +1212,8 @@ impl Parser {
     }
 
     fn parse_if_expression(&mut self, start: Span) -> Result<Expr, ParseError> {
-        self.expect_symbol(Symbol::LParen)?;
-        let condition = self.parse_expression(0)?;
-        self.expect_symbol(Symbol::RParen)?;
+        let grouped = self.grouped_header();
+        let condition = self.header_expression(grouped)?;
         let then_branch = self.parse_block()?;
         let has_else = self.eat_keyword("else").is_some();
         let else_branch = if !has_else {
@@ -1426,7 +1467,18 @@ impl Parser {
         Ok(arguments)
     }
 
-    fn arrow_follows_parentheses(&self) -> bool {
+    fn grouped_header(&mut self) -> bool {
+        if self.eat_symbol(Symbol::LParen).is_none() {
+            return false;
+        }
+        if self.after_parentheses(Symbol::LBrace) {
+            return true;
+        }
+        // A grouped subexpression may start a longer bare condition.
+        self.position -= 1;
+        false
+    }
+    fn after_parentheses(&self, symbol: Symbol) -> bool {
         let mut depth = 1usize;
         for (index, token) in self.tokens.iter().enumerate().skip(self.position) {
             match token.kind {
@@ -1437,7 +1489,7 @@ impl Parser {
                         return self
                             .tokens
                             .get(index + 1)
-                            .is_some_and(|next| next.kind == TokenKind::Symbol(Symbol::FatArrow));
+                            .is_some_and(|next| next.kind == TokenKind::Symbol(symbol));
                     }
                 }
                 TokenKind::Eof => return false,
@@ -1537,10 +1589,7 @@ impl Parser {
     }
 }
 
-fn binary_binding_power(token: &Token) -> Option<(u8, u8)> {
-    let TokenKind::Symbol(symbol) = token.kind else {
-        return None;
-    };
+fn binary_binding_power(symbol: Symbol) -> Option<(u8, u8)> {
     Some(match symbol {
         Symbol::OrOr => (1, 2),
         Symbol::AndAnd => (3, 4),

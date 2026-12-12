@@ -37,7 +37,9 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
     let mut delimiters = Vec::new();
     let mut previous: Option<&TokenKind> = None;
     for (index, item) in items.iter().enumerate() {
-        if declarations.next_if_eq(&item.span.start).is_some() && !output.is_empty() {
+        if declarations.next_if_eq(&item.span.start).is_some()
+            || module.breaks.binary_search(&item.span.start).is_ok()
+        {
             newline(&mut output);
         }
         let spelling = &source[item.span.start..item.span.end];
@@ -109,31 +111,35 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                         }
                     }
                     Some(Symbol::LParen | Symbol::LBracket) => {
-                        let spaced = symbol == Some(Symbol::LParen)
-                            && (matches!(previous, Some(TokenKind::Keyword(word)) if word != "fn")
-                                || matches!(
-                                    previous,
-                                    Some(TokenKind::Symbol(
-                                        Symbol::Comma
-                                            | Symbol::Colon
-                                            | Symbol::Equal
-                                            | Symbol::FatArrow
-                                            | Symbol::ThinArrow
-                                            | Symbol::Plus
-                                            | Symbol::Minus
-                                            | Symbol::Star
-                                            | Symbol::Slash
-                                            | Symbol::Percent
-                                            | Symbol::AndAnd
-                                            | Symbol::OrOr
-                                            | Symbol::EqualEqual
-                                            | Symbol::BangEqual
-                                            | Symbol::Less
-                                            | Symbol::LessEqual
-                                            | Symbol::Greater
-                                            | Symbol::GreaterEqual
-                                    ))
-                                ));
+                        // The gap distinguishes prefix syntax from a call or index.
+                        let prefix_gap = matches!(previous, Some(TokenKind::Identifier(word)) if matches!(word.as_str(), "not" | "fail"))
+                            && items[index - 1].span.end < item.span.start;
+                        let spaced = prefix_gap
+                            || symbol == Some(Symbol::LParen)
+                                && (matches!(previous, Some(TokenKind::Keyword(word)) if word != "fn")
+                                    || matches!(
+                                        previous,
+                                        Some(TokenKind::Symbol(
+                                            Symbol::Comma
+                                                | Symbol::Colon
+                                                | Symbol::Equal
+                                                | Symbol::FatArrow
+                                                | Symbol::ThinArrow
+                                                | Symbol::Plus
+                                                | Symbol::Minus
+                                                | Symbol::Star
+                                                | Symbol::Slash
+                                                | Symbol::Percent
+                                                | Symbol::AndAnd
+                                                | Symbol::OrOr
+                                                | Symbol::EqualEqual
+                                                | Symbol::BangEqual
+                                                | Symbol::Less
+                                                | Symbol::LessEqual
+                                                | Symbol::Greater
+                                                | Symbol::GreaterEqual
+                                        ))
+                                    ));
                         append(&mut output, spelling, indent, spaced);
                         delimiters.push((symbol.unwrap(), false));
                     }
@@ -157,12 +163,14 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                         append(&mut output, spelling, indent, false)
                     }
                     _ => {
-                        let spaced = !matches!(
-                            previous,
-                            Some(TokenKind::Symbol(
-                                Symbol::LParen | Symbol::LBracket | Symbol::Dot
-                            ))
-                        );
+                        let spaced = !(matches!(kind, TokenKind::String(_))
+                            && matches!(previous,Some(TokenKind::Identifier(s)) if s=="f"))
+                            && !matches!(
+                                previous,
+                                Some(TokenKind::Symbol(
+                                    Symbol::LParen | Symbol::LBracket | Symbol::Dot
+                                ))
+                            );
                         append(&mut output, spelling, indent, spaced);
                     }
                 }

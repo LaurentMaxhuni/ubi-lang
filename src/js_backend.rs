@@ -575,6 +575,13 @@ impl<'a> FunctionEmitter<'a> {
                     .join(", ");
                 format!("$ubi_make_enum({}, [{values}])", js_string(tag))
             }
+            ExprKind::Member { object, name } if matches!(object.ty, ValueType::Option(_)) => {
+                format!(
+                    "((v) => v.tag === \"None\" ? $ubi_none : $ubi_some(v.value[{}]))({})",
+                    js_string(name),
+                    self.expression(object, indent)?
+                )
+            }
             ExprKind::Member { object, name } => format!(
                 "({})[{}]",
                 self.expression(object, indent)?,

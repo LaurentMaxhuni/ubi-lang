@@ -2593,6 +2593,45 @@ impl FunctionChecker<'_> {
             .push(Diagnostic::error("UBI0020", message, span.clone()));
     }
 
+    fn propagate(&mut self, expression: &Expr, operand: &Expr, ty: ValueType) -> Option<ValueType> {
+        let result_args = |ty: ValueType, types: &[TypeInfo]| {
+            if let ValueType::Enum(id) = ty {
+                if let TypeInfo::Enum { key, arguments, .. } = &types[id] {
+                    (key.0.is_empty() && key.1 == "Result").then(|| arguments.clone())
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        };
+        let operand_args = result_args(ty, self.types);
+        let return_args = self
+            .expected_return
+            .and_then(|ty| result_args(ty, self.types));
+        if let (Some(operand_args), Some(return_args)) = (operand_args, return_args) {
+            if self.propagation_allowed && operand_args[1] == return_args[1] {
+                return Some(operand_args[0]);
+            }
+        }
+        self.diagnostics.push(Diagnostic::error(
+            "UBI0033",
+            "Propagation requires a named Result-returning function with identical error type",
+            if expression.span.start < operand.span.start && expression.span.end == operand.span.end
+            {
+                Span {
+                    end: expression.span.start + 3,
+                    ..expression.span.clone()
+                }
+            } else {
+                Span {
+                    start: expression.span.end - 1,
+                    ..expression.span.clone()
+                }
+            },
+        ));
+        Some(ValueType::Error)
+    }
     fn check_expr_inner(&mut self, expression: &Expr) -> Option<ValueType> {
         let expected = self.expected_expr.take();
         match &expression.kind {
@@ -2749,13 +2788,29 @@ impl FunctionChecker<'_> {
                     );
                     return Some(ValueType::Error);
                 }
-                let ty = self.check_expr(object)?;
+                let (ty, optional) = if let ExprKind::Propagate(inner) = &object.kind {
+                    let input = self.check_expr(inner)?;
+                    if let Some(item) = self.option_inner(input) {
+                        self.expression_types.insert(object.span.clone(), input);
+                        (item, true)
+                    } else {
+                        let record = self.propagate(object, inner, input)?;
+                        self.expression_types.insert(object.span.clone(), record);
+                        (record, false)
+                    }
+                } else {
+                    (self.check_expr(object)?, false)
+                };
                 if ty == ValueType::Error {
                     return Some(ty);
                 }
                 if let ValueType::Record(id) = ty {
-                    if let Some(field) = self.records[id].fields.get(&name.name) {
-                        return Some(*field);
+                    if let Some(&field) = self.records[id].fields.get(&name.name) {
+                        return Some(if optional {
+                            intern_type(self.types, TypeInfo::Option(field))
+                        } else {
+                            field
+                        });
                     }
                 }
                 self.diagnostics.push(Diagnostic::error(
@@ -2790,28 +2845,7 @@ impl FunctionChecker<'_> {
             }
             ExprKind::Propagate(operand) => {
                 let ty = self.check_expr(operand)?;
-                let result_args = |ty: ValueType, types: &[TypeInfo]| {
-                    if let ValueType::Enum(id) = ty {
-                        if let TypeInfo::Enum { key, arguments, .. } = &types[id] {
-                            (key.0.is_empty() && key.1 == "Result").then(|| arguments.clone())
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                };
-                let operand_args = result_args(ty, self.types);
-                let return_args = self
-                    .expected_return
-                    .and_then(|ty| result_args(ty, self.types));
-                if let (Some(operand_args), Some(return_args)) = (operand_args, return_args) {
-                    if self.propagation_allowed && operand_args[1] == return_args[1] {
-                        return Some(operand_args[0]);
-                    }
-                }
-                self.diagnostics.push(Diagnostic::error("UBI0033","Propagation requires a named Result-returning function with identical error type",Span { source_id: expression.span.source_id.clone(), start: expression.span.end-1, end: expression.span.end }));
-                Some(ValueType::Error)
+                self.propagate(expression, operand, ty)
             }
             ExprKind::Block(block) => {
                 self.expected_expr = expected;

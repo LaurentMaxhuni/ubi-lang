@@ -1,0 +1,259 @@
+//! Surface syntax lowered to ordinary checked expressions.
+use super::*;
+
+fn ident(name: &str, span: &Span) -> Identifier {
+    Identifier {
+        name: name.into(),
+        span: span.clone(),
+    }
+}
+fn name_expr(name: &str, span: &Span) -> Expr {
+    Expr {
+        span: span.clone(),
+        nesting: 1,
+        kind: ExprKind::Name(ident(name, span)),
+    }
+}
+impl Parser<'_> {
+    pub(super) fn newline(&self) -> bool {
+        self.source[self.previous().span.end..self.current().span.start].contains(['\n', '\r'])
+    }
+    pub(super) fn statement_end(&mut self) -> Result<Span, ParseError> {
+        if let Some(token) = self.eat_symbol(Symbol::Semicolon) {
+            return Ok(token.span);
+        }
+        if !self.at_symbol(Symbol::RBrace) && !self.at_eof() && !self.newline() {
+            return Err(self.error("Expected a semicolon or line break"));
+        }
+        self.breaks.push(self.current().span.start);
+        Ok(self.previous().span.clone())
+    }
+    pub(super) fn word(&self, word: &str) -> bool {
+        matches!(&self.current().kind, TokenKind::Identifier(s) if s == word)
+    }
+    pub(super) fn prefix_argument(&self) -> bool {
+        let next = &self.tokens[self.position + 1];
+        match &next.kind {
+            TokenKind::Identifier(_)
+            | TokenKind::Integer(_)
+            | TokenKind::Float(_)
+            | TokenKind::String(_) => true,
+            TokenKind::Keyword(s) => matches!(
+                s.as_str(),
+                "true" | "false" | "try" | "await" | "match" | "if"
+            ),
+            TokenKind::Symbol(Symbol::LParen | Symbol::LBracket | Symbol::Minus | Symbol::Bang) => {
+                self.current().span.end < next.span.start
+            }
+            _ => false,
+        }
+    }
+    pub(super) fn header_expression(&mut self, grouped: bool) -> Result<Expr, ParseError> {
+        let previous = std::mem::replace(&mut self.header, !grouped);
+        let value = self.parse_expression(0)?;
+        self.header = previous;
+        if grouped {
+            self.expect_symbol(Symbol::RParen)?;
+        }
+        Ok(value)
+    }
+
+    pub(super) fn failure(&mut self, start: &Span) -> Result<Expr, ParseError> {
+        let error = self.parse_expression(0)?;
+        let span = cover(start, &error.span);
+        let callee = Expr {
+            span: start.clone(),
+            nesting: 2,
+            kind: ExprKind::Member {
+                object: Box::new(name_expr("Result", start)),
+                name: ident("Err", start),
+            },
+        };
+        Ok(Expr {
+            nesting: self.nested_depth([callee.nesting, error.nesting].into_iter(), &span)?,
+            span,
+            kind: ExprKind::Call {
+                callee: Box::new(callee),
+                arguments: vec![error],
+            },
+        })
+    }
+
+    pub(super) fn attempt(&mut self, start: Span) -> Result<Expr, ParseError> {
+        let subject = self.parse_expression(13)?;
+        let Some(catch) = self.eat_keyword("catch") else {
+            return Ok(Expr {
+                span: cover(&start, &subject.span),
+                nesting: self.nested_depth([subject.nesting].into_iter(), &start)?,
+                kind: ExprKind::Propagate(Box::new(subject)),
+            });
+        };
+        let error = self.parse_identifier()?;
+        let fallback = self.parse_block()?;
+        let span = cover(&start, &fallback.span);
+        let nesting = self.nested_depth([subject.nesting, fallback.nesting].into_iter(), &span)?;
+        let arm = |tag: &str, binding: Identifier, body: Expr, at: &Span| MatchArm {
+            span: cover(at, &body.span),
+            guard: None,
+            body,
+            pattern: Pattern {
+                span: at.clone(),
+                kind: PatternKind::Variant {
+                    qualifier: ident("Result", at),
+                    name: ident(tag, at),
+                    called: true,
+                    payloads: vec![Pattern {
+                        span: binding.span.clone(),
+                        kind: PatternKind::Binding(binding),
+                    }],
+                },
+            },
+        };
+        // '$' is outside the source identifier alphabet.
+        let ok = arm("Ok", ident("$ok", &start), name_expr("$ok", &start), &start);
+        let err = arm(
+            "Err",
+            error,
+            Expr {
+                span: fallback.span.clone(),
+                nesting: fallback.nesting,
+                kind: ExprKind::Block(fallback),
+            },
+            &catch.span,
+        );
+        Ok(Expr {
+            span,
+            nesting,
+            kind: ExprKind::Match {
+                subject: Box::new(subject),
+                arms: vec![ok, err],
+            },
+        })
+    }
+
+    pub(super) fn interpolate(&mut self) -> Result<Expr, ParseError> {
+        let prefix = self.advance().span.clone();
+        let string = self.advance().span.clone();
+        let mut result = Expr {
+            span: prefix.clone(),
+            nesting: 1,
+            kind: ExprKind::String(String::new()),
+        };
+
+        let mut cursor = string.start + 1;
+        let end = string.end - 1;
+        let mut segment = cursor;
+        // Scan original UTF-8 so diagnostics point at the exact field even after escapes.
+        while cursor < end {
+            let rest = &self.source[cursor..end];
+            if rest.starts_with("\\u{") {
+                cursor += rest.find('}').unwrap() + 1;
+            } else if rest.starts_with('\\') || rest.starts_with("{{") || rest.starts_with("}}") {
+                cursor += 2;
+            } else if rest.starts_with('}') {
+                return Err(self.error_previous("Unmatched closing brace in interpolation"));
+            } else if rest.starts_with('{') {
+                let Some(close) = rest.find('}') else {
+                    return Err(self.error_previous("Unclosed interpolation"));
+                };
+                let path = &rest[1..close];
+                let span = |start, end| Span {
+                    source_id: string.source_id.clone(),
+                    start,
+                    end,
+                };
+                if cursor > segment {
+                    result = self.append_string(
+                        result,
+                        &self.source[segment..cursor],
+                        span(segment, cursor),
+                    )?;
+                }
+                let mut offset = cursor + 1;
+                let mut field: Option<Expr> = None;
+                for part in path.split('.') {
+                    if !part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                        || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        || part == "_"
+                        || crate::KEYWORDS.contains(&part)
+                    {
+                        return Err(
+                            self.error_previous("Interpolation requires a name or field path")
+                        );
+                    }
+                    let at = span(offset, offset + part.len());
+                    field = Some(if let Some(object) = field {
+                        Expr {
+                            span: cover(&object.span, &at),
+                            nesting: self.nested_depth([object.nesting].into_iter(), &at)?,
+                            kind: ExprKind::Member {
+                                object: Box::new(object),
+                                name: ident(part, &at),
+                            },
+                        }
+                    } else {
+                        name_expr(part, &at)
+                    });
+                    offset += part.len() + 1;
+                }
+                let field = field.unwrap();
+                let call = Expr {
+                    span: span(cursor, cursor + close + 1),
+                    nesting: self.nested_depth([field.nesting].into_iter(), &string)?,
+                    kind: ExprKind::Call {
+                        callee: Box::new(name_expr("toString", &span(cursor, cursor + 1))),
+                        arguments: vec![field],
+                    },
+                };
+                result = self.concat(result, call)?;
+                cursor += close + 1;
+                segment = cursor;
+            } else {
+                cursor += rest.chars().next().unwrap().len_utf8();
+            }
+        }
+        if segment < end {
+            result = self.append_string(
+                result,
+                &self.source[segment..end],
+                Span {
+                    start: segment,
+                    end,
+                    ..string.clone()
+                },
+            )?;
+        }
+        result.span = cover(&prefix, &string);
+        Ok(result)
+    }
+    fn append_string(&self, left: Expr, raw: &str, span: Span) -> Result<Expr, ParseError> {
+        let decoded = lex(
+            &span.source_id,
+            &format!("\"{}\"", raw.replace("{{", "{").replace("}}", "}")),
+        )
+        .map_err(from_lex_error)?;
+        let TokenKind::String(value) = &decoded.tokens[0].kind else {
+            unreachable!()
+        };
+        self.concat(
+            left,
+            Expr {
+                span,
+                nesting: 1,
+                kind: ExprKind::String(value.clone()),
+            },
+        )
+    }
+    fn concat(&self, left: Expr, right: Expr) -> Result<Expr, ParseError> {
+        let span = cover(&left.span, &right.span);
+        Ok(Expr {
+            nesting: self.nested_depth([left.nesting, right.nesting].into_iter(), &span)?,
+            span,
+            kind: ExprKind::Binary {
+                left: Box::new(left),
+                operator: Symbol::Plus,
+                right: Box::new(right),
+            },
+        })
+    }
+}

@@ -672,3 +672,13 @@ short functions and explicit dictionaries of operations. This avoids implicit
 conformance and dynamic method lookup. Tuple await opts into overlap without
 escaping tasks or changing sequential code. Joining even on rejection keeps
 work inside the invocation. Use parsed declarations for editor outlines.
+
+## Milestone 6 readability, 2026-12-12
+
+Use contextual syntax and opt-in f strings to preserve literal JSON and
+existing identifiers. Reuse typed Result, Option and match behavior for
+recovery. Keep permissions in the host by mapping explicit environment names
+to Storage and reusing HTTP capabilities. Extend the bounded pattern engine
+for substring search instead of invoking a host regex implementation.
+Bind await more tightly than postfix propagation so an async Result needs
+no surrounding parentheses. Existing parenthesized calls remain valid.

@@ -1069,3 +1069,34 @@ execute sequentially with ordinary fault handling. Separate awaits stay sequenti
 
 LSP document symbols list top-level declarations in source order with UTF-16
 declaration and name ranges. Completion includes the new declaration spellings.
+
+## 28. Readable control flow and host helpers (2026-12-12)
+
+- `var x = value` means `let mut x = value`. Infix `and` and `or` and prefix
+  `not` have the precedence and short-circuit behavior of &&, || and !.
+  Use ! for negating a parenthesized expression when calling a function named not.
+- Statement semicolons may be omitted at a line break after a complete
+  statement or before a closing brace. Operators and postfix expressions
+  continue a line. The last unterminated expression remains the block value.
+  Parentheses around if, while and for headers are optional. Parenthesize
+  ambiguous record literals in headers.
+- `f"Hello, {user.name} ({count})"` interpolates names and dotted field paths
+  using toString (string, int, bool). Double braces produce literal braces.
+  Ordinary quoted strings remain literal.
+- `try call()` propagates a Result error like postfix ?. Alternatively
+  `try call() catch err { fallback }` evaluates once, yielding the success
+  payload or evaluating the recovery block with the error bound to err.
+  A statement `fail message` returns Result.Err(message) immediately.
+  Neither form handles runtime faults. `await call()?` applies propagation
+  to the awaited Result. `maybe?.field` maps an Option of a
+  record to an Option of the field, preserving None. Result propagation
+  before field access remains supported.
+- std/date/lib.ubi exposes validDate(year, month, day) and isoDate returning
+  Option<string> for Gregorian years 1 through 9999. std/pattern adds
+  regexSearch with regexMatch limits and syntax, matching any substring.
+  std/net/lib.ubi adds async postJson(client, url, body) with httpRequest
+  response type and HTTP effect, sending supplied JSON text as application/json.
+  std/files/node.mjs accepts an optional third {readOnly:true} setting to deny
+  writes. std/env/node.mjs createEnvStorage(factory, names, env = process.env)
+  snapshots only listed environment names as read-only synchronous Storage.
+  Missing listed names yield Ok(None), unknown names and mutations yield Err.
