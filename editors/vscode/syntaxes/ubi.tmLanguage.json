@@ -4,6 +4,18 @@
     { "name": "comment.line.double-slash.ubi", "match": "//.*$" },
     { "name": "comment.block.ubi", "begin": "/\\*", "end": "\\*/" },
     {
+      "name": "string.interpolated.ubi", "begin": "\\bf\"", "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.ubi", "match": "\\\\u\\{[0-9a-fA-F]+\\}|\\\\.|\\{\\{|\\}\\}" },
+        {
+          "begin": "\\{", "end": "\\}", "contentName": "meta.embedded.inline.ubi",
+          "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.ubi" } },
+          "endCaptures": { "0": { "name": "punctuation.section.embedded.end.ubi" } },
+          "patterns": [{ "name": "variable.other.readwrite.ubi", "match": "[A-Za-z_][A-Za-z_0-9]*" }]
+        }
+      ]
+    },
+    {
       "name": "string.quoted.double.ubi", "begin": "\"", "end": "\"",
       "patterns": [{ "name": "constant.character.escape.ubi", "match": "\\\\." }]
     },
@@ -14,6 +26,8 @@
     { "name": "keyword.control.ubi", "match": "\\b(import|from|export|fn|record|enum|let|mut|var|and|or|not|try|catch|fail|return|if|else|match|async|await|while|for|in|break|continue|(?:type|interface)(?=\\s+[A-Za-z_]))\\b" },
     { "name": "storage.type.ubi", "match": "\\b(int|float|bool|string|unit|[A-Z][A-Za-z_0-9]*)\\b" },
     { "name": "constant.language.ubi", "match": "\\b(true|false)\\b" },
+    { "name": "entity.name.function.call.ubi", "match": "\\b[a-z_][A-Za-z_0-9]*(?=\\s*\\()" },
+    { "name": "keyword.operator.ubi", "match": "->|=>|\\?\\.|&&|\\|\\||[!=<>]=|[-+*/%=!?<>]" },
     { "name": "constant.numeric.ubi", "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?\\b" }
   ]
 }

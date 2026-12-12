@@ -13,7 +13,10 @@
     "virtualWorkspaces": { "supported": false }
   },
   "contributes": {
-    "languages": [{ "id": "ubi", "aliases": ["Ubi"], "extensions": [".ubi"] }],
+    "languages": [{
+      "id": "ubi", "aliases": ["Ubi"], "extensions": [".ubi"],
+      "icon": { "light": "./icons/ubi.svg", "dark": "./icons/ubi.svg" }
+    }],
     "grammars": [{ "language": "ubi", "scopeName": "source.ubi", "path": "./syntaxes/ubi.tmLanguage.json" }],
     "configuration": {
       "title": "Ubi",
