@@ -1028,3 +1028,21 @@ and arithmetic constraints remain deferred pending separate library evidence.
   missing pinned packages, ubi list shows dependencies, ubi remove NAME stops
   tracking without deleting sources. Reject source drift, symlink escapes,
   unsafe names and conflicting files. No lifecycle scripts or network required.
+
+### Portable library packages and starter tests
+
+New starter projects include tests/main.ubi with runnable domain examples.
+The source library std/pattern exposes regexMatch(text, pattern) -> Option<bool>
+for full-string matching of Unicode scalar literals, dot (any scalar), escaped
+metacharacters, ASCII digit class \d and postfix ?, +, *. No grouping,
+alternation, anchors, character sets or counted repetitions. Unsupported or
+invalid syntax, patterns over 64 scalars and text over 256 scalars return None.
+The empty pattern matches only empty text. No recursive backtracking.
+
+The optional Node module std/files/node.mjs exports createFileStorage(factory,
+paths) for use with the generated createAsyncStorageCapability. The trusted
+host maps logical names to specific absolute regular-file paths. Ubi receives
+only Storage authority. Reads return optional UTF-8 text and writes replace
+one mapped file atomically. Reject unknown keys, final symlinks, non-files
+and values over 4 MiB. Removal is disabled. Hosts supply trusted parent
+directories. This adapter grants no directory enumeration or arbitrary paths.

@@ -9,6 +9,10 @@ const TEMPLATE: &[(&str, &str)] = &[
     ("README.md", include_str!("../examples/v1/README.md")),
     ("src/main.ubi", include_str!("../examples/v1/src/main.ubi")),
     (
+        "tests/main.ubi",
+        include_str!("../examples/v1/tests/main.ubi"),
+    ),
+    (
         "web/index.html",
         include_str!("../examples/v1/web/index.html"),
     ),

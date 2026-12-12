@@ -654,3 +654,7 @@ Reuse the interpreter for project tests, the existing ABI for JSON, scoped
 capabilities for HTTP and compiler diagnostics for editor support. Use pinned
 local source dependencies so installation works offline without service
 credentials or execution of dependency code. Keep application packaging separate.
+
+Use ordinary source packages for portable helpers, and reuse async Storage
+for the Node file adapter so the application cannot select arbitrary paths.
+Keep the first pattern syntax bounded and deterministic in both runtimes.

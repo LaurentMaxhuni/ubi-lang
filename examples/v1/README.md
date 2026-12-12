@@ -9,6 +9,7 @@ macOS 13+, or an Electron-supported Linux distribution. Mobile: Android 7/API24+
 or iOS 15+. Dependency versions are exact and locked separately per native target.
 
 ```sh
+ubi test
 ubi dev --root . --target web
 ubi package --root . --target web
 ubi package --root . --target cli

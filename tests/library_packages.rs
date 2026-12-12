@@ -1,0 +1,189 @@
+//! Public conformance tests for SPEC §26 portable packages and starter tests.
+use serde_json::{json, Value};
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use ubi_lang::Compiler;
+
+struct Project(PathBuf);
+
+impl Project {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("ubi-{name}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn ubi(&self, args: &[&str]) -> Vec<u8> {
+        let output = Command::new(env!("CARGO_BIN_EXE_ubi"))
+            .current_dir(&self.0)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        output.stdout
+    }
+
+    fn node(&self, source: &str, script: &str) {
+        fs::write(self.0.join("main.ubi"), source).unwrap();
+        self.ubi(&["build", "main.ubi"]);
+        fs::write(self.0.join("verify.mjs"), script).unwrap();
+        let output = Command::new("node")
+            .current_dir(&self.0)
+            .arg("verify.mjs")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn starters_ship_runnable_tests_and_protect_existing_tests() {
+    for command in ["new", "init"] {
+        let p = Project::new(command);
+        p.ubi(&[command, "app"]);
+        assert!(p.0.join("app/tests/main.ubi").is_file());
+        let report: Value =
+            serde_json::from_slice(&p.ubi(&["test", "--root", "app", "--json"])).unwrap();
+        assert_eq!(report["failed"], 0);
+        assert!(report["passed"].as_u64().unwrap() > 0);
+        let existing = p.0.join("existing/tests/main.ubi");
+        fs::create_dir_all(existing.parent().unwrap()).unwrap();
+        fs::write(&existing, "user tests").unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_ubi"))
+            .current_dir(&p.0)
+            .args([command, "existing"])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+        assert_eq!(fs::read_to_string(existing).unwrap(), "user tests");
+        assert!(!p.0.join("existing/ubi.json").exists());
+    }
+}
+
+#[test]
+fn pattern_matches_unicode_and_rejects_unsupported_syntax_on_both_backends() {
+    let p = Project::new("pattern");
+    let path = "std/pattern/lib.ubi";
+    let library = fs::read_to_string(path).unwrap();
+    fs::create_dir_all(p.0.join("std/pattern")).unwrap();
+    fs::write(p.0.join(path), &library).unwrap();
+    let source = r#"
+import { regexMatch } from "./std/pattern/lib.ubi";
+export fn check(text: string, pattern: string) -> Option<bool> { regexMatch(text, pattern) }
+"#;
+    let yes = json!({"tag":"Some","value":true});
+    let no = json!({"tag":"Some","value":false});
+    let none = json!({"tag":"None"});
+    let mut cases = vec![
+        json!(["", "", yes]),
+        json!(["x", "", no]),
+        json!(["ab", "a", no]),
+        json!(["ab", "b", no]),
+        json!(["🦀\n", "..", yes]),
+        json!(["🦀", "..", no]),
+        json!(["é🦀🦀", "é🦀+", yes]),
+        json!(["a", "a?a", yes]),
+        json!(["aa", "a?", no]),
+        json!(["", "a*b?", yes]),
+        json!(["", "a+", no]),
+        json!(["aaab", "a+ab", yes]),
+        json!(["a123", r"a\d+", yes]),
+        json!(["١", r"\d", no]),
+        json!([r".?+*\", r"\.\?\+\*\\", yes]),
+        json!(["🦀".repeat(64), "🦀".repeat(64), yes]),
+        json!(["🦀".repeat(65), "🦀".repeat(65), none]),
+        json!(["🦀".repeat(256), ".*", yes]),
+        json!(["🦀".repeat(257), ".*", none]),
+        json!(["a".repeat(30), format!("{}b", "a*".repeat(14)), no]),
+    ];
+    for pattern in [
+        "(a)", "a|b", "^a", "a$", "[ab]", "a{2}", "*", "+a", "?a", "a**", "a+?", "a\\", r"\w",
+    ] {
+        cases.push(json!(["a", pattern, none]));
+    }
+    let mut compiler = Compiler::new();
+    compiler.add_source(path, library).unwrap();
+    compiler.add_source("main.ubi", source).unwrap();
+    let runtime = compiler.runtime().unwrap();
+    for case in &cases {
+        let args = &case.as_array().unwrap()[..2];
+        let actual = runtime.invoke("main.ubi", "check", args).unwrap();
+        assert_eq!(actual, case[2], "{args:?}");
+    }
+    fs::write(p.0.join("cases.json"), serde_json::to_vec(&cases).unwrap()).unwrap();
+    p.node(
+        source,
+        r#"
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { check } from "./.ubi-build/main.mjs";
+for (const [text, pattern, expected] of JSON.parse(readFileSync("cases.json", "utf8"))) {
+  assert.deepEqual(check(text, pattern), expected, pattern);
+}
+"#,
+    );
+}
+
+#[test]
+fn mapped_file_storage_through_compiled_ubi() {
+    let p = Project::new("mapped-files");
+    fs::copy("std/files/node.mjs", p.0.join("files.mjs")).unwrap();
+    p.node(r#"
+export async fn read(s: Storage, key: string) -> Result<Option<string>, HostError> effects(storage) {
+    await storageGetAsync(s, key)
+}
+export async fn write(s: Storage, key: string, text: string) -> Result<unit, HostError> effects(storage) {
+    await storageSetAsync(s, key, text)
+}
+export async fn erase(s: Storage, key: string) -> Result<unit, HostError> effects(storage) {
+    await storageRemoveAsync(s, key)
+}
+"#, r#"
+import assert from "node:assert/strict";
+import { statSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createFileStorage } from "./files.mjs";
+import { createAsyncStorageCapability as factory } from "./.ubi-build/.ubi-host.mjs";
+import { read, write, erase } from "./.ubi-build/main.mjs";
+const file = resolve("data.txt");
+const cap = createFileStorage(factory, {note:file, dir:resolve("."), link:resolve("link")});
+const failure = result => {
+  assert.equal(result.tag, "Err");
+  assert.equal(result.values[0].tag, "Failure");
+};
+assert.deepEqual(await read(cap,"note"), {tag:"Ok",values:[{tag:"None"}]});
+assert.equal((await write(cap,"note","old")).tag, "Ok");
+const previous = statSync(file,{bigint:true}).ino;
+assert.equal((await write(cap,"note","🍊\n")).tag, "Ok");
+assert.notEqual(statSync(file,{bigint:true}).ino, previous);
+assert.deepEqual(await read(cap,"note"), {tag:"Ok",values:[{tag:"Some",value:"🍊\n"}]});
+for (const key of ["unknown","../data.txt",file,"constructor","__proto__","dir"]) {
+  failure(await read(cap,key));
+  failure(await write(cap,key,"bad"));
+}
+let linked = false;
+try {
+  symlinkSync(file,"link","file");
+  linked = true;
+} catch (error) {
+  if (process.platform !== "win32" || error.code !== "EPERM") throw error;
+}
+if (linked) {
+  failure(await read(cap,"link"));
+  failure(await write(cap,"link","bad"));
+}
+failure(await erase(cap,"note"));
+const big = "🍊".repeat(1024 * 1024) + "x";
+failure(await write(cap,"note",big));
+assert.equal(readFileSync(file,"utf8"), "🍊\n");
+writeFileSync(file,big);
+failure(await read(cap,"note"));
+"#);
+}

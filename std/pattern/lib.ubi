@@ -1,0 +1,46 @@
+// Each column records whether this prefix of the text matches the pattern
+// consumed so far. Only the previous and current rows are needed.
+fn flag(bits: List<bool>, i: int) -> bool {
+    match (bits[i]) { Option.Some(bit) => bit, Option.None => false }
+}
+
+/// Full match with literals, dot, \d, escaped punctuation and ?, +, *.
+/// Invalid or oversized inputs return None.
+export fn regexMatch(text: string, pattern: string) -> Option<bool> {
+    let n = length(pattern);
+    if (n > 64 || length(text) > 256) { return Option.None; }
+    let mut row = [true];
+    let mut i = 0;
+    while (i < n) {
+        let mut atom = slice(pattern, i, i + 1);
+        i = i + 1;
+        let escaped = atom == "\\";
+        if (escaped) {
+            if (i == n) { return Option.None; }
+            atom = slice(pattern, i, i + 1);
+            i = i + 1;
+            if (!contains("d\\.*+?^$()[]{}|", atom)) { return Option.None; }
+        } else if (contains("*+?^$()[]{}|", atom)) { return Option.None; }
+        let suffix = slice(pattern, i, i + 1);
+        let optional = suffix == "*" || suffix == "?";
+        let repeated = suffix == "*" || suffix == "+";
+        if (optional || repeated) { i = i + 1; }
+
+        let mut left = optional && flag(row, 0);
+        let mut next = [left];
+        let mut j = 0;
+        for (ch in text) {
+            let accepts = if (escaped && atom == "d") {
+                contains("0123456789", ch)
+            } else {
+                (!escaped && atom == ".") || ch == atom
+            };
+            left = (optional && flag(row, j + 1))
+                || (accepts && ((repeated && left) || flag(row, j)));
+            next = append(next, left);
+            j = j + 1;
+        }
+        row = next;
+    }
+    Option.Some(flag(row, length(text)))
+}

@@ -1,0 +1,9 @@
+import { validateTitle, TaskError } from "../src/main.ubi";
+
+export fn test_trims_title() -> bool {
+    validateTitle("  Read a book  ") == Result.Ok("Read a book")
+}
+
+export fn test_rejects_blank_title() -> bool {
+    validateTitle("  ") == Result.Err(TaskError.EmptyTitle)
+}

@@ -84,7 +84,7 @@ fn run_inner(
         crate::package::init(&destination)?;
         writeln!(
             stdout,
-            "Created Ubi project: {}\nFrom that directory:\n  ubi dev\n  ubi check --target web\n  ubi package --target cli",
+            "Created Ubi project: {}\nFrom that directory:\n  ubi test\n  ubi dev\n  ubi check --target web\n  ubi package --target cli",
             destination.display()
         )
         .map_err(|error| format!("cannot write project instructions: {error}"))?;
