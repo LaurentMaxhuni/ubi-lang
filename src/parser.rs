@@ -48,6 +48,7 @@ pub(crate) struct Variant {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Record {
+    pub(crate) interface: bool,
     pub(crate) exported: bool,
     pub(crate) name: Identifier,
     pub(crate) type_parameters: Vec<TypeParameter>,
@@ -352,7 +353,12 @@ impl Parser {
                 .parse_function(exported, export_span)
                 .map(Declaration::Function);
         }
-        if self.at_keyword("record") {
+        let interface =
+            matches!(&self.current().kind, TokenKind::Identifier(s) if s == "interface");
+        if self.at_keyword("record")
+            || interface
+            || matches!(&self.current().kind, TokenKind::Identifier(s) if s == "type")
+        {
             let start = self.advance().span.clone();
             let name = self.parse_identifier()?;
             let type_parameters = self.parse_generics()?;
@@ -362,6 +368,13 @@ impl Parser {
                 let name = self.parse_identifier()?;
                 self.expect_symbol(Symbol::Colon)?;
                 let ty = self.parse_type()?;
+                if interface && ty.name != "fn" {
+                    return Err(ParseError {
+                        code: "UBI0020".into(),
+                        message: "Interface members require a function type".into(),
+                        primary: ty.span,
+                    });
+                }
                 fields.push(Parameter {
                     span: cover(&name.span, &ty.span),
                     name,
@@ -371,8 +384,12 @@ impl Parser {
                     break;
                 }
             }
+            if interface && fields.is_empty() {
+                return Err(self.error("An interface requires at least one function"));
+            }
             let end = self.expect_symbol(Symbol::RBrace)?.span;
             return Ok(Declaration::Record(Record {
+                interface,
                 exported,
                 name,
                 type_parameters,
@@ -452,7 +469,12 @@ impl Parser {
             }
         }
         self.expect_symbol(Symbol::RParen)?;
-        let return_type = if self.eat_symbol(Symbol::ThinArrow).is_some() {
+        let return_type = if self.eat_symbol(Symbol::ThinArrow).is_some()
+            || (!self.at_symbol(Symbol::LBrace)
+                && !self.at_symbol(Symbol::Equal)
+                && !matches!(&self.current().kind, TokenKind::Identifier(s) if s == "effects"
+                    && self.tokens.get(self.position + 1).is_some_and(|t| t.kind == TokenKind::Symbol(Symbol::LParen))))
+        {
             Some(self.parse_type()?)
         } else {
             None
@@ -471,7 +493,19 @@ impl Parser {
             }
             self.expect_symbol(Symbol::RParen)?;
         }
-        let body = self.parse_block()?;
+        let body = if let Some(equal) = self.eat_symbol(Symbol::Equal) {
+            let tail = self.parse_expression(0)?;
+            let end = self.eat_symbol(Symbol::Semicolon);
+            let span = cover(&equal.span, end.as_ref().map_or(&tail.span, |t| &t.span));
+            Block {
+                statements: Vec::new(),
+                nesting: self.nested_depth(std::iter::once(tail.nesting), &span)?,
+                tail: Some(Box::new(tail)),
+                span,
+            }
+        } else {
+            self.parse_block()?
+        };
         let span = cover(
             declaration_start
                 .as_ref()

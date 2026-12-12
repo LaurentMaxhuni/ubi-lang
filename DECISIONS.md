@@ -664,3 +664,11 @@ parameters, so it cannot validate unknown T even when T supports equality.
 
 Keep GET-only HTTP capabilities valid for existing hosts. An unsupported
 request returns an explicit failure without expanding the host's authority.
+
+## Milestone 6 language ergonomics, 2026-12-12
+
+Keep old programs valid and reuse tail expressions and generic records for
+short functions and explicit dictionaries of operations. This avoids implicit
+conformance and dynamic method lookup. Tuple await opts into overlap without
+escaping tasks or changing sequential code. Joining even on rejection keeps
+work inside the invocation. Use parsed declarations for editor outlines.

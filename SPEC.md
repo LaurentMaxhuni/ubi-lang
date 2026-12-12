@@ -1049,3 +1049,23 @@ only Storage authority. Reads return optional UTF-8 text and writes replace
 one mapped file atomically. Reject unknown keys, final symlinks, non-files
 and values over 4 MiB. Removal is disabled. Hosts supply trusted parent
 directories. This adapter grants no directory enumeration or arbitrary paths.
+
+## 27. Language ergonomics and editor outline (2026-12-12)
+
+Named functions may omit the arrow before an explicit result type and may
+replace a block with an equals sign and a tail expression (optional trailing
+semicolon). For example, `fn twice(x: int) int = x * 2`. Existing annotation
+requirements still apply. Contextual `type` is another spelling of `record`.
+A contextual `interface Mapper<T> { map: fn(T) -> T }` declares a nominal
+record requiring one or more function fields. Construct it explicitly with
+callbacks. Normal generic bounds, inference, purity and visibility rules apply.
+
+Inside async functions, `await (a(), b())` joins two or more direct async
+calls as a heterogeneous tuple. Each branch follows normal await checks.
+JavaScript starts branches in source order, shares the invocation budget,
+waits for all branches and reports the first thrown fault in source order.
+Result errors remain values. No sibling cancellation. Interpreter fixtures
+execute sequentially with ordinary fault handling. Separate awaits stay sequential.
+
+LSP document symbols list top-level declarations in source order with UTF-16
+declaration and name ranges. Completion includes the new declaration spellings.

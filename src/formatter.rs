@@ -5,8 +5,17 @@ use crate::span::Span;
 
 /// Format valid Ubi syntax without rewriting token spellings or comment contents.
 pub fn format_source(source: &str) -> Result<String, Diagnostic> {
-    parser::parse("format.ubi", source)
+    let module = parser::parse("format.ubi", source)
         .map_err(|error| Diagnostic::error(&error.code, error.message, error.primary))?;
+    let mut declarations = module
+        .declarations
+        .iter()
+        .map(|decl| match decl {
+            parser::Declaration::Function(f) => f.span.start,
+            parser::Declaration::Record(r) => r.span.start,
+            parser::Declaration::Enum(e) => e.span.start,
+        })
+        .peekable();
     let lexed = lexer::lex("format.ubi", source)
         .map_err(|error| Diagnostic::error(&error.code, error.message, error.primary))?;
     let mut items: Vec<_> = lexed
@@ -28,6 +37,9 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
     let mut delimiters = Vec::new();
     let mut previous: Option<&TokenKind> = None;
     for (index, item) in items.iter().enumerate() {
+        if declarations.next_if_eq(&item.span.start).is_some() && !output.is_empty() {
+            newline(&mut output);
+        }
         let spelling = &source[item.span.start..item.span.end];
         let next = items.get(index + 1);
         let trailing_comment = next.is_some_and(|next| {
