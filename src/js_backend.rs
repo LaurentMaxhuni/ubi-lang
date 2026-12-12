@@ -396,7 +396,23 @@ impl<'a> FunctionEmitter<'a> {
         let value = match &expression.kind {
             ExprKind::Await(operand) => {
                 self.awaits += 1;
-                format!("(await {})", self.expression(operand, indent)?)
+                if let ExprKind::Tuple(branches) = &operand.kind {
+                    // Capture even synchronous argument faults so every branch is joined.
+                    let calls = branches
+                        .iter()
+                        .map(|branch| {
+                            self.expression(branch, indent)
+                                .map(|call| format!("(async () => {call})()"))
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    // Charge the tuple operand as well as the enclosing await.
+                    format!(
+                        "($ubi_tick($ubi_budget), await $ubi_join([{}]))",
+                        calls.join(", ")
+                    )
+                } else {
+                    format!("(await {})", self.expression(operand, indent)?)
+                }
             }
             ExprKind::Integer(value) => value.to_string(),
             ExprKind::Float(value) => value.to_string(),
@@ -967,6 +983,13 @@ function $ubi_update_record(base, entries) { return $ubi_make_record(Object.entr
 function $ubi_make_list(values) {
   if (values.length > 2147483647) $ubi_fault("UBI-R0003", "List length limit exceeded");
   return $ubi_freeze(values, values);
+}
+async function $ubi_join(calls) {
+  const results = await Promise.allSettled(calls);
+  return $ubi_make_tuple(results.map(result => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  }));
 }
 function $ubi_make_tuple(values) {
   if (values.length > 2147483647) $ubi_fault("UBI-R0003", "Tuple length limit exceeded");

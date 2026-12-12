@@ -419,16 +419,22 @@ impl Checker<'_> {
                         "Await requires an async named function outside arrows",
                     );
                 }
-                if !matches!(&operand.kind, ExprKind::Call { callee, .. } if self.async_callee(callee))
-                {
-                    self.async_error(
-                        operand,
-                        "Await requires a direct async function or host call",
-                    );
+                let branches = match &operand.kind {
+                    ExprKind::Tuple(values) if values.len() >= 2 => values.as_slice(),
+                    _ => std::slice::from_ref(operand.as_ref()),
+                };
+                for branch in branches {
+                    if !matches!(&branch.kind, ExprKind::Call { callee, .. } if self.async_callee(callee))
+                    {
+                        self.async_error(
+                            branch,
+                            "Await requires a direct async function or host call",
+                        );
+                    }
+                    let previous = self.awaited.replace(branch.span.clone());
+                    self.expression(branch, arrow, false);
+                    self.awaited = previous;
                 }
-                let previous = self.awaited.replace(operand.span.clone());
-                self.expression(operand, arrow, false);
-                self.awaited = previous;
             }
             ExprKind::Call { callee, arguments } => {
                 if self.async_callee(callee)
