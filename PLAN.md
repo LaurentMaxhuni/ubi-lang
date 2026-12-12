@@ -1,5 +1,12 @@
 # Ubi implementation plan
 
+## Milestone 6 readability, 2026-12-12
+
+SPEC §28 covers shorter statements and headers, interpolation, typed recovery,
+optional field selection, calendar and pattern helpers, HTTP POST, read-only
+files and explicit environment snapshots. See `tests/readability.rs` and the
+[developer guide](docs/DEVELOPER.md). Hidden checks and human review remain open.
+
 ## Milestone 6 ergonomics, 2026-12-12
 
 SPEC §27 adds short functions, explicit generic callback interfaces, concurrent

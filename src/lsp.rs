@@ -440,7 +440,10 @@ impl Graph {
             }
             for (names, kind) in [
                 (KEYWORDS, 14),
-                (&["type", "interface"][..], 14),
+                (
+                    &["type", "interface", "var", "and", "or", "not", "fail"][..],
+                    14,
+                ),
                 (BUILTINS, 3),
             ] {
                 items.extend(names.iter().map(|name| json!({"label":name,"kind":kind})));
@@ -477,6 +480,9 @@ fn declarations<'a>(
 ) {
     let word = |i: usize| tokens.get(i).map_or("", |t| &text[t.start..t.end]);
     let mut scopes = vec![BTreeMap::new()];
+    let breaks = cursor
+        .map(|_| ubi_lang::editor_statement_breaks(text))
+        .unwrap_or_default();
     let mut parameters = BTreeMap::new();
     let mut signature = false;
     // The subject and arm list open at the same delimiter depth. Only commas
@@ -600,6 +606,8 @@ fn declarations<'a>(
                 && (binding
                     || previous == "let" && here != "mut"
                     || previous == "mut"
+                    || previous == "var" && matches!(word(i + 1), "=" | ":")
+                    || matches!(previous, "for" | "catch") && here != "("
                     || previous == "(" && i > 1 && word(i - 2) == "for") =>
             {
                 let symbol = Symbol {
@@ -611,7 +619,7 @@ fn declarations<'a>(
                 };
                 if binding {
                     scopes.last_mut().unwrap().insert(here, symbol);
-                } else if previous == "(" {
+                } else if matches!(previous, "(" | "for" | "catch") {
                     parameters.insert(here, symbol);
                 } else if cursor.is_some_and(|c| c < t.end) {
                     scopes.last_mut().unwrap().insert(here, symbol);
@@ -619,6 +627,10 @@ fn declarations<'a>(
                     // A local only shadows the outer binding after its initializer.
                     let mut depth = 0;
                     for token in tokens[i + 1..].iter().take_while(|s| Some(s.end) <= cursor) {
+                        if depth == 0 && breaks.binary_search(&token.start).is_ok() {
+                            scopes.last_mut().unwrap().insert(here, symbol);
+                            break;
+                        }
                         match &text[token.start..token.end] {
                             "{" => depth += 1,
                             "}" if depth == 0 => break,

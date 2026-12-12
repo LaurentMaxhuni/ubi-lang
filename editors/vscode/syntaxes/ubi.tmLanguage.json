@@ -11,7 +11,7 @@
       "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z_0-9]*)",
       "captures": { "1": { "name": "storage.type.function.ubi" }, "2": { "name": "entity.name.function.ubi" } }
     },
-    { "name": "keyword.control.ubi", "match": "\\b(import|from|export|fn|record|enum|let|mut|return|if|else|match|async|await|while|for|in|break|continue|(?:type|interface)(?=\\s+[A-Za-z_]))\\b" },
+    { "name": "keyword.control.ubi", "match": "\\b(import|from|export|fn|record|enum|let|mut|var|and|or|not|try|catch|fail|return|if|else|match|async|await|while|for|in|break|continue|(?:type|interface)(?=\\s+[A-Za-z_]))\\b" },
     { "name": "storage.type.ubi", "match": "\\b(int|float|bool|string|unit|[A-Z][A-Za-z_0-9]*)\\b" },
     { "name": "constant.language.ubi", "match": "\\b(true|false)\\b" },
     { "name": "constant.numeric.ubi", "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?\\b" }

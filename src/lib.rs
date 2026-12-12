@@ -54,6 +54,13 @@ pub fn editor_outline(source: &str) -> Vec<(Span, Span, u8)> {
         .collect()
 }
 
+/// Token offsets where a new statement starts without an explicit delimiter.
+pub fn editor_statement_breaks(source: &str) -> Vec<usize> {
+    parser::parse("", source)
+        .map(|module| module.breaks)
+        .unwrap_or_default()
+}
+
 /// Byte spans for editor navigation excluding comments and EOF.
 pub fn editor_tokens(source: &str) -> Vec<Span> {
     if source.len() > MAX_SOURCE_BYTES {

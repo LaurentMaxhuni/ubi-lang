@@ -169,3 +169,62 @@ dependent operations. Interpreter fixtures run sequentially.
 
 In VS Code, open Outline or press Ctrl+Shift+O to jump to a declaration.
 The language server uses the open buffer, including unsaved changes.
+
+## Readable control flow
+
+```ubi
+type User { name: string, active: bool }
+
+fn greeting(user: User) Result<string, string> {
+    if not user.active { fail "Account inactive" }
+    Result.Ok(f"Welcome, {user.name}!")
+}
+
+export fn main() string {
+    var count = 0
+    for n in [1, 2, 3] {
+        if n > 1 and n < 4 { count = count + 1 }
+    }
+    let user = User { name: "Ada", active: count == 2 }
+    try greeting(user) catch reason { f"Unavailable: {reason}" }
+}
+```
+
+This returns "Welcome, Ada!". Use `var` for reassignment and `let` otherwise.
+Semicolons still separate statements on one line. Operators and calls can
+continue onto the next line. A final expression supplies the block value.
+Use `not (a or b)` with a space. The adjacent spelling `not(x)` calls a
+function named not. In f strings, interpolate a name or field path of type
+string, int or bool. Write `{{` and `}}` for literal braces.
+
+Use `try operation()` or `operation()?` to return an error to the caller.
+The enclosing function must return Result with the same error type.
+`await operation()?` waits before propagating. A catch block handles an Err
+locally and must produce the same type as the Ok payload. Runtime faults still
+stop execution. For `user: Option<User>`, `user?.name` yields Option<string>.
+For a Result, the same spelling propagates the error and selects the field.
+
+## Standard packages and host settings
+
+Install a source package with `ubi add date ./std/date` from the checkout,
+or supply the corresponding relative path from your project. Import its
+exports from `./ubi_modules/date/lib.ubi` relative to a root entry file.
+
+- **date** provides `validDate(2024, 2, 29)` and `isoDate(2024, 2, 29)`.
+  The latter returns `Option.Some("2024-02-29")`. Invalid dates yield None.
+- **pattern** provides `regexSearch("box 42", "\\d+")` for substring matching
+  with the same bounds as regexMatch.
+- **net** provides `await postJson(client, url, body)`. Pass JSON text, for
+  example the success value from jsonEncode. Check the returned HTTP status.
+- **files** supports `createFileStorage(createAsyncStorageCapability, paths,
+  {readOnly: true})` for a read-only file mapping.
+- **env** provides a read-only snapshot. Pass the capability to a Ubi function
+  with `effects(storage)` and call `storageGet(env, "APP_MODE")`. A missing
+  allowed name yields Ok(None). Unlisted names and writes yield Err.
+
+```js
+import { createStorageCapability } from "./.ubi-build/.ubi-host.mjs";
+import { createEnvStorage } from "./std/env/node.mjs";
+
+const env = createEnvStorage(createStorageCapability, ["APP_MODE"]);
+```
