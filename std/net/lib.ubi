@@ -1,0 +1,4 @@
+/// Send pre-encoded JSON text. The caller handles HTTP status and response decoding.
+export async fn postJson(client: Http, url: string, body: string) Result<(int, string, string), HostError> effects(http) {
+    await httpRequest(client, "POST", url, "{\"Content-Type\":\"application/json\"}", body)
+}

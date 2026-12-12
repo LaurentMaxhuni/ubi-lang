@@ -7,9 +7,21 @@ fn flag(bits: List<bool>, i: int) -> bool {
 /// Full match with literals, dot, \d, escaped punctuation and ?, +, *.
 /// Invalid or oversized inputs return None.
 export fn regexMatch(text: string, pattern: string) -> Option<bool> {
+    matchesPattern(text, pattern, false)
+}
+
+/// Accept a match starting and ending anywhere, including an empty match.
+export fn regexSearch(text: string, pattern: string) -> Option<bool> {
+    matchesPattern(text, pattern, true)
+}
+
+fn matchesPattern(text: string, pattern: string, search: bool) -> Option<bool> {
     let n = length(pattern);
     if (n > 64 || length(text) > 256) { return Option.None; }
     let mut row = [true];
+    if (search) {
+        for (ch in text) { row = append(row, true); }
+    }
     let mut i = 0;
     while (i < n) {
         let mut atom = slice(pattern, i, i + 1);
@@ -41,6 +53,10 @@ export fn regexMatch(text: string, pattern: string) -> Option<bool> {
             j = j + 1;
         }
         row = next;
+    }
+    if (search) {
+        for (accepted in row) { if (accepted) { return Option.Some(true); } }
+        return Option.Some(false);
     }
     Option.Some(flag(row, length(text)))
 }

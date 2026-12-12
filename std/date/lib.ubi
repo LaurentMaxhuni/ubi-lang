@@ -1,0 +1,14 @@
+export fn validDate(year: int, month: int, day: int) bool =
+    year >= 1 and year <= 9999 and month >= 1 and month <= 12
+    and day >= 1 and day <= daysInMonth(year, month)
+
+fn padded(n: int, width: int) string {
+    let digits = toString(n)
+    slice("0000", 0, width - length(digits)) + digits
+}
+
+export fn isoDate(year: int, month: int, day: int) Option<string> {
+    if validDate(year, month, day) {
+        Option.Some(padded(year, 4) + "-" + padded(month, 2) + "-" + padded(day, 2))
+    } else { Option.None }
+}

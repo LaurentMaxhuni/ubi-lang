@@ -8,7 +8,8 @@ const ok = value => JSON.stringify({tag:"Ok", values:[value]});
 const failed = JSON.stringify({tag:"Err", values:[{tag:"Failure", values:["File operation failed"]}]});
 
 // The host selects files in trusted directories. Keys never become paths.
-export function createFileStorage(factory, paths) {
+export function createFileStorage(factory, paths, {readOnly = false} = {}) {
+  if (typeof readOnly !== "boolean") throw new TypeError("Expected a boolean readOnly setting");
   const allowed = new Map(Object.entries(paths));
   for (const path of allowed.values()) {
     if (!isAbsolute(path)) throw new TypeError("File storage needs absolute paths");
@@ -50,7 +51,7 @@ export function createFileStorage(factory, paths) {
       } catch { return failed; }
     },
     async set(key, value) {
-      if (Buffer.byteLength(value) > limit) return failed;
+      if (readOnly || Buffer.byteLength(value) > limit) return failed;
       try {
         const {path, info} = await lookup(key);
         const tmp = join(dirname(path), ".ubi-" + randomUUID());
