@@ -207,3 +207,80 @@ fn scoped_imports_run_from_nested_modules() {
         "42"
     );
 }
+
+impl Project {
+    fn refuses(&self, args: &[&str]) {
+        let result = Command::new(env!("CARGO_BIN_EXE_ubi"))
+            .current_dir(&self.0)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2), "{args:?} {result:?}");
+    }
+}
+
+#[test]
+fn bundled_packages_and_generators_work_offline() {
+    let parent = Project::new("catalog");
+    parent.ubi(&["new", "app"]);
+    let p = Project(parent.0.join("app"));
+    assert_eq!(
+        String::from_utf8(p.ubi(&["search", "date"]))
+            .unwrap()
+            .trim(),
+        "@ubi/date 0.1.0"
+    );
+    for name in ["@ubi/http", "@ubi/date", "@ubi/pattern"] {
+        p.ubi(&["add", name]);
+    }
+    let path = p.0.join("tests/date.ubi");
+    p.ubi(&["generate", "date-test", "--dry-run"]);
+    assert!(!path.exists());
+    p.ubi(&["generate", "date-test"]);
+    fs::remove_dir_all(p.0.join("ubi_modules")).unwrap();
+    p.ubi(&["install"]);
+    p.ubi(&["test", "tests/date.ubi"]);
+    fs::write(&path, "user edits").unwrap();
+    p.refuses(&["generate", "date-test"]);
+    assert_eq!(fs::read_to_string(path).unwrap(), "user edits");
+}
+
+#[test]
+fn exact_dependencies_and_recipe_paths_are_checked_before_writes() {
+    let p = Project::new("recipes");
+    fs::create_dir(p.0.join("vendor")).unwrap();
+    fs::write(
+        p.0.join("vendor/lib.ubi"),
+        r#"import { validDate } from "@ubi/date"; export fn valid() bool = validDate(2024,2,29)"#,
+    )
+    .unwrap();
+    let file = p.0.join("vendor/ubi.package.json");
+    let mut m = json!({"name":"@demo/cal","version":"1.0.0","exports":"lib.ubi","dependencies":{"@ubi/date":"0.1.0"},"generators":{"cal":{"src/a.ubi":"a","src/z.ubi":"z"}}});
+    fs::write(&file, m.to_string()).unwrap();
+    let add = ["add", "@demo/cal", "vendor"];
+    p.refuses(&add);
+    p.ubi(&["add", "@ubi/date"]);
+    for bad in [
+        "src/../escape.ubi",
+        "tests/con.ubi",
+        "src/.git/x.ubi",
+        "foo.ubi",
+        "src/evil.cmd",
+    ] {
+        m["generators"]["cal"] = json!({(bad):"x"});
+        fs::write(&file, m.to_string()).unwrap();
+        p.refuses(&add);
+    }
+    m["generators"]["cal"] = json!({"src/a.ubi":"a","src/z.ubi":"z"});
+    fs::write(&file, m.to_string()).unwrap();
+    p.ubi(&add);
+    p.refuses(&["remove", "@ubi/date"]);
+    fs::remove_dir_all(p.0.join("ubi_modules")).unwrap();
+    p.ubi(&["install"]);
+    fs::create_dir(p.0.join("src")).unwrap();
+    fs::write(p.0.join("src/z.ubi"), "existing").unwrap();
+    p.refuses(&["generate", "cal"]);
+    assert!(!p.0.join("src/a.ubi").exists());
+    fs::write(&file, "{}").unwrap();
+    p.refuses(&["install"]);
+}

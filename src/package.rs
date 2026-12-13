@@ -350,7 +350,7 @@ fn reject_links(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn check_parents(path: &Path) -> Result<(), String> {
+pub(crate) fn check_parents(path: &Path) -> Result<(), String> {
     for parent in path.ancestors().skip(1) {
         match fs::symlink_metadata(parent) {
             Ok(metadata) if !metadata.is_dir() => {

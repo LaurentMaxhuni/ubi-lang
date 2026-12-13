@@ -1,0 +1,10 @@
+{
+  "name": "@ubi/date",
+  "version": "0.1.0",
+  "exports": "lib.ubi",
+  "generators": {
+    "date-test": {
+      "tests/date.ubi": "import { validDate } from \"@ubi/date\";\n\nexport fn test_leap_year() bool = validDate(2024, 2, 29) and not validDate(2023, 2, 29)\n"
+    }
+  }
+}

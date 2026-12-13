@@ -281,6 +281,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         match args.next().as_deref() {
             Some("check") => Command::Check,
             Some("test") => Command::Test,
+            Some("generate") => Command::Dependencies("generate"),
+            Some("search") => Command::Dependencies("search"),
             Some("add") => Command::Dependencies("add"),
             Some("list") => Command::Dependencies("list"),
             Some("remove") => Command::Dependencies("remove"),
@@ -296,7 +298,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
+                "expected `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `generate`, `search`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };
@@ -324,7 +326,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         }
         match argument.as_str() {
             value if matches!(command, Command::Dependencies(_)) && value != "--root" => {
-                if value.starts_with('-') {
+                if value.starts_with('-')
+                    && !(command == Command::Dependencies("generate") && value == "--dry-run")
+                {
                     return Err(format!("unknown option: {value}"));
                 }
                 operands.push(argument);

@@ -1,4 +1,4 @@
-use crate::cli::{load_compiler, load_source, replace_artifact, valid_source_id, SourceBudget};
+use crate::cli::{load_source, replace_artifact, valid_source_id, SourceBudget};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -18,7 +18,101 @@ struct Lock {
 #[serde(deny_unknown_fields)]
 struct Package {
     path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    manifest: Option<Manifest>,
     files: BTreeMap<String, String>,
+}
+
+const MANIFEST: &str = "ubi.package.json";
+const BUNDLED: &str = "bundled:";
+const LIBRARIES: &[(&str, &str)] = &[
+    (
+        include_str!("../std/date/ubi.package.json"),
+        include_str!("../std/date/lib.ubi"),
+    ),
+    (
+        include_str!("../std/net/ubi.package.json"),
+        include_str!("../std/net/lib.ubi"),
+    ),
+    (
+        include_str!("../std/pattern/ubi.package.json"),
+        include_str!("../std/pattern/lib.ubi"),
+    ),
+];
+
+#[derive(Deserialize, Serialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    name: String,
+    version: String,
+    exports: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    dependencies: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    generators: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+fn valid_version(value: &str) -> bool {
+    value.split('.').count() == 3
+        && value
+            .split('.')
+            .all(|n| n.parse::<u32>().is_ok_and(|v| v.to_string() == n))
+}
+
+impl Manifest {
+    fn validate(&self, name: &str) -> Result<(), String> {
+        validate_name(&self.name)?;
+        if !(self.name == name
+            || (!name.starts_with('@') && self.name.strip_prefix("@ubi/") == Some(name)))
+            || !valid_version(&self.version)
+            || self.exports != ENTRY
+        {
+            return Err(format!(
+                "expected {name}, numeric major.minor.patch and exports lib.ubi in {MANIFEST}"
+            ));
+        }
+        for (dep, version) in &self.dependencies {
+            validate_name(dep)?;
+            if !dep.starts_with('@') || dep == name || !valid_version(version) {
+                return Err(format!("invalid dependency {dep}"));
+            }
+        }
+        for (key, files) in &self.generators {
+            validate_name(key)?;
+            if key.starts_with('@') || files.is_empty() || files.len() > MAX_MODULES {
+                return Err(format!("invalid generator {key}"));
+            }
+            let mut seen = BTreeSet::new();
+            for id in files.keys() {
+                if !id.starts_with("src/") && !id.starts_with("tests/")
+                    || !valid_source_id(id)
+                    || !id.split('/').all(|p| portable(p) && !p.starts_with('.'))
+                    || !seen.insert(id.to_lowercase())
+                {
+                    return Err(format!("invalid generated path {id}"));
+                }
+            }
+            reject_collisions(&seen)?;
+        }
+        Ok(())
+    }
+}
+
+fn parse_manifest(bytes: &[u8]) -> Result<Manifest, String> {
+    let m: Manifest =
+        serde_json::from_slice(bytes).map_err(|e| format!("invalid {MANIFEST}: {e}"))?;
+    m.validate(&m.name)?;
+    Ok(m)
+}
+
+fn bundled(name: &str) -> Result<(Manifest, &'static str), String> {
+    for (json, source) in LIBRARIES {
+        let m = parse_manifest(json.as_bytes())?;
+        if m.name == name {
+            return Ok((m, source));
+        }
+    }
+    Err(format!("unknown bundled package {name}; try ubi search"))
 }
 
 pub(crate) fn run(
@@ -40,10 +134,51 @@ pub(crate) fn run(
         if !names.insert(name.to_ascii_lowercase()) {
             return Err(format!("duplicate package name: {name}"));
         }
-        validate_path(&package.path)?;
+        if package.path != BUNDLED {
+            validate_path(&package.path)?;
+        }
+        if let Some(m) = &package.manifest {
+            m.validate(name)?;
+        }
         validate_files(&package.files)?;
     }
     match (command, args) {
+        ("search", [] | [_]) => {
+            for (json, _) in LIBRARIES {
+                let m = parse_manifest(json.as_bytes())?;
+                if m.name.contains(args.first().map_or("", String::as_str)) {
+                    writeln!(stdout, "{} {}", m.name, m.version).map_err(|e| e.to_string())?;
+                }
+            }
+            return Ok(0);
+        }
+        ("generate", [key]) | ("generate", [key, _])
+            if args.len() == 1 || args[1] == "--dry-run" =>
+        {
+            let mut matches = lock
+                .dependencies
+                .values()
+                .filter_map(|p| p.manifest.as_ref())
+                .filter_map(|m| m.generators.get(key));
+            let files = matches.next().ok_or("unknown generator")?;
+            if matches.next().is_some() {
+                return Err("ambiguous generator name".into());
+            }
+            for id in files.keys() {
+                let path = inspect_components(root, Path::new(id))?;
+                crate::package::check_parents(&path)?;
+                if metadata(&path)?.is_some() {
+                    return Err(format!("conflicting file: {id}"));
+                }
+                writeln!(stdout, "{id}").map_err(|e| e.to_string())?;
+            }
+            if args.len() == 1 {
+                for (id, text) in files {
+                    create(root, Path::new(id), text.as_bytes())?;
+                }
+            }
+            return Ok(0);
+        }
         ("list", []) => {
             for (name, package) in lock.dependencies {
                 writeln!(stdout, "{name} {}", package.path).map_err(|e| e.to_string())?;
@@ -51,58 +186,65 @@ pub(crate) fn run(
             return Ok(0);
         }
         ("install", []) => {
-            for (name, package) in lock.dependencies {
-                let dir = source_dir(root, &package.path)?;
-                let compiler = restore(&dir, &package.files)?;
-                install(root, &name, &compiler)?;
+            let mut remaining: BTreeSet<_> = lock.dependencies.keys().collect();
+            while !remaining.is_empty() {
+                let name = *remaining
+                    .iter()
+                    .find(|name| {
+                        lock.dependencies[**name]
+                            .manifest
+                            .as_ref()
+                            .is_none_or(|m| m.dependencies.keys().all(|d| !remaining.contains(d)))
+                    })
+                    .ok_or("cyclic package dependencies")?;
+                let pin = &lock.dependencies[name];
+                let (_, compiler) = library(root, name, &pin.path, &lock, Some(pin))?;
+                install(root, name, &compiler)?;
+                remaining.remove(name);
             }
             return Ok(0);
         }
-        ("add", [name, path]) => {
+        ("add", [name]) | ("add", [name, _]) => {
             validate_name(name)?;
             if names.contains(&name.to_ascii_lowercase()) {
                 return Err(format!("package already tracked: {name}"));
             }
-            validate_path(path)?;
-            let dir = source_dir(root, path)?;
-            let compiler = load_compiler(&dir, ENTRY)?;
-            let files = revisions(&compiler);
-            validate_files(&files)?;
-            for id in files.keys() {
-                inspect_components(&dir, Path::new(id))?;
+            let path = args.get(1).map_or(BUNDLED, String::as_str);
+            if path != BUNDLED {
+                validate_path(path)?;
             }
-            check(&compiler)?;
+            let (package, compiler) = library(root, name, path, &lock, None)?;
+            lock.dependencies.insert(name.clone(), package);
+            let bytes = encode(&lock)?;
             install(root, name, &compiler)?;
-            lock.dependencies.insert(
-                name.clone(),
-                Package {
-                    path: path.clone(),
-                    files,
-                },
-            );
+            replace_artifact(&lock_path, &bytes)?;
+            return Ok(0);
         }
         ("remove", [name]) => {
+            if lock.dependencies.values().any(|p| {
+                p.manifest
+                    .as_ref()
+                    .is_some_and(|m| m.dependencies.contains_key(name))
+            }) {
+                return Err(format!("package still required: {name}"));
+            }
             if lock.dependencies.remove(name).is_none() {
                 return Err(format!("package not tracked: {name}"));
             }
         }
         _ => return Err(format!("invalid arguments for ubi {command}")),
     }
-    let mut bytes = serde_json::to_vec_pretty(&lock).map_err(|e| e.to_string())?;
+    replace_artifact(&lock_path, &encode(&lock)?)?;
+    Ok(0)
+}
+
+fn encode(lock: &Lock) -> Result<Vec<u8>, String> {
+    let mut bytes = serde_json::to_vec_pretty(lock).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
     if bytes.len() > MAX_PROJECT_BYTES {
         return Err("ubi.lock.json exceeds size limit".into());
     }
-    replace_artifact(&lock_path, &bytes)?;
-    Ok(0)
-}
-
-fn revisions(compiler: &Compiler) -> BTreeMap<String, String> {
-    compiler
-        .source_revisions()
-        .into_iter()
-        .map(|s| (s.id, s.revision))
-        .collect()
+    Ok(bytes)
 }
 
 fn check(compiler: &Compiler) -> Result<(), String> {
@@ -117,50 +259,150 @@ fn check(compiler: &Compiler) -> Result<(), String> {
     Ok(())
 }
 
-// Follow only reachable, pinned imports. Verify each batch before trusting
-// its import declarations, even if the lock contains unrelated entries.
-fn restore(dir: &Path, files: &BTreeMap<String, String>) -> Result<Compiler, String> {
+// Check the same graph the consumer will see. Dependency files are read
+// from installed packages and verified against their own pins.
+fn library(
+    root: &Path,
+    name: &str,
+    path: &str,
+    lock: &Lock,
+    pin: Option<&Package>,
+) -> Result<(Package, Compiler), String> {
+    let (manifest, dir, embedded) = if path == BUNDLED {
+        let (m, src) = bundled(name)?;
+        (Some(m), None, Some(src))
+    } else {
+        let dir = source_dir(root, path)?;
+        let m = read_file(&dir.join(MANIFEST))?
+            .as_deref()
+            .map(parse_manifest)
+            .transpose()?;
+        // Legacy locks pin only source bytes. Never adopt recipes on restore.
+        let m = if pin.is_some_and(|p| p.manifest.is_none()) {
+            None
+        } else {
+            m
+        };
+        (m, Some(dir), None)
+    };
+    if pin.is_some_and(|p| p.manifest != manifest) {
+        return Err("package manifest changed since add".into());
+    }
+    if let Some(m) = &manifest {
+        m.validate(name)?;
+        for (dep, version) in &m.dependencies {
+            if lock
+                .dependencies
+                .get(dep)
+                .and_then(|p| p.manifest.as_ref())
+                .map(|m| &m.version)
+                != Some(version)
+            {
+                return Err(format!("add {dep} version {version} first"));
+            }
+        }
+    }
     let mut compiler = Compiler::new();
     let mut budget = SourceBudget::default();
     let mut pending = BTreeSet::from([ENTRY.to_owned()]);
+    let mut files = BTreeMap::new();
     while !pending.is_empty() {
         for id in pending {
-            if !files.contains_key(&id) {
-                return Err(format!("unpinned library source: {id}"));
+            if !valid_source_id(&id) || !id.split('/').all(portable) {
+                return Err(format!("invalid source path {id}"));
             }
-            inspect_components(dir, Path::new(&id))?;
-            let bytes = load_source(dir, &id, true, &mut budget)?
-                .ok_or_else(|| format!("missing library source: {id}"))?;
+            let dependency = id
+                .strip_prefix("ubi_modules/")
+                .map(|tail| {
+                    let (scope, rest) = tail.split_once('/').ok_or("invalid dependency")?;
+                    let (pkg, file) = rest.split_once('/').ok_or("invalid dependency")?;
+                    let key = format!("{scope}/{pkg}");
+                    let revision = lock
+                        .dependencies
+                        .get(&key)
+                        .and_then(|p| p.files.get(file))
+                        .ok_or("unlocked dependency")?;
+                    Ok::<_, String>(revision)
+                })
+                .transpose()?;
+            let expected = if let Some(rev) = dependency {
+                Some(rev)
+            } else if let Some(p) = pin {
+                Some(p.files.get(&id).ok_or("unpinned library source")?)
+            } else {
+                None
+            };
+            let bytes = if dependency.is_none() && embedded.is_some() {
+                if id != ENTRY {
+                    return Err("missing bundled module".into());
+                }
+                embedded.unwrap_or_default().as_bytes().to_vec()
+            } else {
+                let base = if dependency.is_some() {
+                    root
+                } else {
+                    dir.as_deref().ok_or("missing package root")?
+                };
+                inspect_components(base, Path::new(&id))?;
+                load_source(base, &id, true, &mut budget)?
+                    .ok_or_else(|| format!("missing library source: {id}"))?
+            };
             compiler
-                .add_source(id, bytes)
+                .add_source(&id, bytes)
                 .map_err(|e| format!("invalid library source: {e:?}"))?;
+            let revision = compiler
+                .source_revisions()
+                .into_iter()
+                .find(|s| s.id == id)
+                .ok_or("missing source revision")?
+                .revision;
+            if expected.is_some_and(|r| r != &revision) {
+                return Err("library source changed since add".into());
+            }
+            if dependency.is_none() {
+                files.insert(id, revision);
+            }
         }
-        if compiler
-            .source_revisions()
-            .iter()
-            .any(|s| files.get(&s.id) != Some(&s.revision))
-        {
-            return Err("library source changed since add".into());
+        pending = BTreeSet::new();
+        for import in compiler.check().imports {
+            let Some(target) = import.target_id else {
+                continue;
+            };
+            if !import.importer_id.starts_with("ubi_modules/")
+                && target.starts_with("ubi_modules/")
+                && !manifest
+                    .as_ref()
+                    .is_some_and(|m| m.dependencies.contains_key(&import.path))
+            {
+                return Err(format!("undeclared dependency {}", import.path));
+            }
+            if !compiler.contains_source(&target) {
+                pending.insert(target);
+            }
         }
-        pending = compiler
-            .check()
-            .imports
-            .into_iter()
-            .filter_map(|i| i.target_id)
-            .filter(|id| !compiler.contains_source(id))
-            .collect();
     }
-    if revisions(&compiler) != *files {
+    validate_files(&files)?;
+    if pin.is_some_and(|p| p.files != files) {
         return Err("library graph differs from ubi.lock.json".into());
     }
     check(&compiler)?;
-    Ok(compiler)
+    Ok((
+        Package {
+            path: path.into(),
+            manifest,
+            files,
+        },
+        compiler,
+    ))
 }
 
 fn install(root: &Path, name: &str, compiler: &Compiler) -> Result<(), String> {
     let base = Path::new("ubi_modules").join(name);
     let mut missing = Vec::new();
     for source in compiler.source_revisions() {
+        if source.id.starts_with("ubi_modules/") {
+            continue;
+        }
         let bytes = compiler
             .source_bytes(&source.id)
             .ok_or("missing source snapshot")?;
@@ -175,19 +417,23 @@ fn install(root: &Path, name: &str, compiler: &Compiler) -> Result<(), String> {
         }
     }
     for (relative, bytes) in missing {
-        let path = inspect_components(root, &relative)?;
-        let parent = path.parent().ok_or("missing package directory")?;
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-        inspect_components(root, &relative)?;
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
-        file.write_all(bytes)
-            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        create(root, &relative, bytes)?;
     }
+    Ok(())
+}
+
+fn create(root: &Path, relative: &Path, bytes: &[u8]) -> Result<(), String> {
+    let path = inspect_components(root, relative)?;
+    let parent = path.parent().ok_or("missing package directory")?;
+    fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+    inspect_components(root, relative)?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+    file.write_all(bytes)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(())
 }
 
@@ -329,7 +575,11 @@ fn validate_files(files: &BTreeMap<String, String>) -> Result<(), String> {
             return Err(format!("invalid library pin: {id}"));
         }
     }
-    for id in &paths {
+    reject_collisions(&paths)
+}
+
+fn reject_collisions(paths: &BTreeSet<String>) -> Result<(), String> {
+    for id in paths {
         for (slash, _) in id.match_indices('/') {
             if paths.contains(&id[..slash]) {
                 return Err(format!("file used as a directory: {id}"));
