@@ -8,9 +8,15 @@ use ubi_lang::{Compiler, Severity, MAX_MODULES, MAX_PROJECT_BYTES};
 
 #[path = "git_source.rs"]
 mod git_source;
+#[path = "registry.rs"]
+mod registry;
 
 fn validate_location(path: &str) -> Result<(), String> {
-    if path.starts_with("git+") {
+    if let Some(version) = path.strip_prefix("registry:") {
+        if !valid_version(version) {
+            return Err("invalid registry version".into());
+        }
+    } else if path.starts_with("git+") {
         git_source::parse(path)?;
     } else if path != BUNDLED {
         validate_path(path)?;
@@ -153,11 +159,20 @@ pub(crate) fn run(
         validate_files(&package.files)?;
     }
     match (command, args) {
+        ("publish", []) => {
+            let spec = registry::publish(root, &lock)?;
+            writeln!(stdout, "{spec}").map_err(|e| e.to_string())?;
+            return Ok(0);
+        }
         ("search", [] | [_]) => {
+            let mut results = registry::search()?;
             for (json, _) in LIBRARIES {
                 let m = parse_manifest(json.as_bytes())?;
-                if m.name.contains(args.first().map_or("", String::as_str)) {
-                    writeln!(stdout, "{} {}", m.name, m.version).map_err(|e| e.to_string())?;
+                results.insert((m.name, m.version));
+            }
+            for (name, version) in results {
+                if name.contains(args.first().map_or("", String::as_str)) {
+                    writeln!(stdout, "{name} {version}").map_err(|e| e.to_string())?;
                 }
             }
             return Ok(0);
@@ -209,22 +224,37 @@ pub(crate) fn run(
                     .ok_or("cyclic package dependencies")?;
                 let pin = &lock.dependencies[name];
                 let (_, compiler) = library(root, name, &pin.path, &lock, Some(pin))?;
-                install(root, name, &compiler)?;
+                install(root, &format!("ubi_modules/{name}"), &compiler)?;
                 remaining.remove(name);
             }
             return Ok(0);
         }
-        ("add", [name]) | ("add", [name, _]) => {
+        ("add", [spec, ..]) => {
+            let source = args.last().is_some_and(|v| v == "--source");
+            let operands = &args[..args.len() - usize::from(source)];
+            let (name, path) = match operands {
+                [_] => match spec.rsplit_once('@') {
+                    Some((name, version)) if name.starts_with('@') => {
+                        (name, format!("registry:{version}"))
+                    }
+                    _ => (spec.as_str(), BUNDLED.to_owned()),
+                },
+                [_, path] => (spec.as_str(), path.clone()),
+                _ => return Err("expected ubi add NAME [PATH] [--source]".into()),
+            };
             validate_name(name)?;
-            if names.contains(&name.to_ascii_lowercase()) {
+            if !source && names.contains(&name.to_ascii_lowercase()) {
                 return Err(format!("package already tracked: {name}"));
             }
-            let path = args.get(1).map_or(BUNDLED, String::as_str);
-            validate_location(path)?;
-            let (package, compiler) = library(root, name, path, &lock, None)?;
-            lock.dependencies.insert(name.clone(), package);
+            validate_location(&path)?;
+            let (package, compiler) = library(root, name, &path, &lock, None)?;
+            if source {
+                install(root, &format!("src/vendor/{name}"), &compiler)?;
+                return Ok(0);
+            }
+            lock.dependencies.insert(name.to_owned(), package);
             let bytes = encode(&lock)?;
-            install(root, name, &compiler)?;
+            install(root, &format!("ubi_modules/{name}"), &compiler)?;
             replace_artifact(&lock_path, &bytes)?;
             return Ok(0);
         }
@@ -280,7 +310,12 @@ fn library(
         .starts_with("git+")
         .then(|| git_source::Snapshot::fetch(root, path))
         .transpose()?;
-    let (manifest, dir, embedded) = if let Some(git) = &snapshot {
+    let mut published = None;
+    let (manifest, dir, embedded) = if let Some(version) = path.strip_prefix("registry:") {
+        let release = registry::load(name, version)?;
+        published = Some(release.sources);
+        (Some(release.manifest), None, None)
+    } else if let Some(git) = &snapshot {
         (Some(parse_manifest(&git.read(MANIFEST)?)?), None, None)
     } else if path == BUNDLED {
         let (m, src) = bundled(name)?;
@@ -346,7 +381,12 @@ fn library(
             } else {
                 None
             };
-            let bytes = if let Some(git) = snapshot.as_ref().filter(|_| dependency.is_none()) {
+            let bytes = if let Some(files) = published.as_mut().filter(|_| dependency.is_none()) {
+                files
+                    .remove(&id)
+                    .ok_or("missing published source")?
+                    .into_bytes()
+            } else if let Some(git) = snapshot.as_ref().filter(|_| dependency.is_none()) {
                 git.read(&id)?
             } else if dependency.is_none() && embedded.is_some() {
                 if id != ENTRY {
@@ -413,7 +453,7 @@ fn library(
 }
 
 fn install(root: &Path, name: &str, compiler: &Compiler) -> Result<(), String> {
-    let base = Path::new("ubi_modules").join(name);
+    let base = Path::new(name);
     let mut missing = Vec::new();
     for source in compiler.source_revisions() {
         if source.id.starts_with("ubi_modules/") {

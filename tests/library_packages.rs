@@ -344,3 +344,44 @@ fn git_install_reads_only_committed_sources() {
     p.ubi(&["generate", "math-test"]);
     p.ubi(&["test", "tests/example.ubi"]);
 }
+
+#[test]
+fn registry_round_trip_and_editable_copies() {
+    let p = Project::new("ubi-registry");
+    let registry = p.0.join("registry");
+    fs::create_dir(&registry).unwrap();
+    let run = |args: &[&str], code: i32| {
+        let result = Command::new(env!("CARGO_BIN_EXE_ubi"))
+            .current_dir(&p.0)
+            .args(args)
+            .env("UBI_REGISTRY", &registry)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{args:?}: {result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    p.ubi(&["new", "math", "--template", "library"]);
+    fs::write(p.0.join("math/private.ubi"), "unrelated").unwrap();
+    let publish = ["publish", "--root", "math"];
+    assert_eq!(run(&publish, 0).trim(), "@local/math@0.1.0");
+    run(&publish, 2);
+    assert_eq!(run(&["search", "math"], 0).trim(), "@local/math 0.1.0");
+    let release = registry.join("@local+math@0.1.0.json");
+    let original = fs::read_to_string(&release).unwrap();
+    assert!(!original.contains("unrelated"));
+    run(&["add", "@local/math@0.2.0"], 2);
+    run(&["add", "@local/math@0.1.0", "--source"], 0);
+    assert!(!p.0.join("ubi.lock.json").exists());
+    let file = p.0.join("src/vendor/@local/math/lib.ubi");
+    fs::write(&file, "edited").unwrap();
+    run(&["add", "@local/math@0.1.0", "--source"], 2);
+    run(&["add", "@local/math@0.1.0"], 0);
+    fs::remove_dir_all(p.0.join("ubi_modules")).unwrap();
+    fs::write(&release, original.replace("value * 2", "value * 3")).unwrap();
+    run(&["install"], 2);
+    fs::write(&release, original).unwrap();
+    run(&["install"], 0);
+    p.ubi(&["generate", "math-test"]);
+    p.ubi(&["test", "tests/example.ubi"]);
+    assert_eq!(fs::read_to_string(file).unwrap(), "edited");
+}
