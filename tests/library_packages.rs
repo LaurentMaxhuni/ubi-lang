@@ -385,3 +385,16 @@ fn registry_round_trip_and_editable_copies() {
     p.ubi(&["test", "tests/example.ubi"]);
     assert_eq!(fs::read_to_string(file).unwrap(), "edited");
 }
+
+#[test]
+fn bundled_ui_counter_builds_and_updates() {
+    let p = Project::new("ui-package");
+    p.ubi(&["add", "@ubi/ui"]);
+    p.ubi(&["generate", "counter"]);
+    p.ubi(&["test", "tests/counter.ubi"]);
+    p.ubi(&["build", "src/counter.ubi"]);
+    assert!(p
+        .0
+        .join("ubi_modules/@ubi/ui/components/button.ubi")
+        .is_file());
+}

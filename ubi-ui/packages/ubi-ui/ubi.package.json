@@ -1,0 +1,11 @@
+{
+  "name": "@ubi/ui",
+  "version": "0.1.0",
+  "exports": "lib.ubi",
+  "generators": {
+    "counter": {
+      "src/counter.ubi": "import { View, Event, Prop } from \"../ubi_modules/@ubi/ui/core.ubi\";\nimport { window, button } from \"@ubi/ui\";\nexport enum Message { Increment }\nexport fn init() -> int { 0 }\nexport fn update(model: int, event: Event<Message>) -> int {\n    match (event) {\n        Event.Activate(Message.Increment) => model + 1,\n        _ => model\n    }\n}\nexport fn view(model: int) -> View<Message> {\n    window(\"app\", [], [\n        button(\"counter\", \"Count: \" + toString(model), Message.Increment, [Prop.Width(180)])\n    ])\n}\n",
+      "tests/counter.ubi": "import { init, update, Message } from \"../src/counter.ubi\";\nimport { Event } from \"../ubi_modules/@ubi/ui/core.ubi\";\n\nexport fn test_increment() bool = update(init(), Event.Activate(Message.Increment)) == 1\n"
+    }
+  }
+}

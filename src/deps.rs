@@ -45,6 +45,10 @@ const MANIFEST: &str = "ubi.package.json";
 const BUNDLED: &str = "bundled:";
 const LIBRARIES: &[(&str, &str)] = &[
     (
+        include_str!("../ubi-ui/packages/ubi-ui/ubi.package.json"),
+        include_str!("../ubi-ui/packages/ubi-ui/components.ubi"),
+    ),
+    (
         include_str!("../std/date/ubi.package.json"),
         include_str!("../std/date/lib.ubi"),
     ),
@@ -388,11 +392,15 @@ fn library(
                     .into_bytes()
             } else if let Some(git) = snapshot.as_ref().filter(|_| dependency.is_none()) {
                 git.read(&id)?
-            } else if dependency.is_none() && embedded.is_some() {
-                if id != ENTRY {
+            } else if let Some(entry) = embedded.filter(|_| dependency.is_none()) {
+                let source = if id == ENTRY {
+                    entry
+                } else if name == "@ubi/ui" {
+                    include!(concat!(env!("OUT_DIR"), "/ui_sources.rs"))
+                } else {
                     return Err("missing bundled module".into());
-                }
-                embedded.unwrap_or_default().as_bytes().to_vec()
+                };
+                source.as_bytes().to_vec()
             } else {
                 let base = if dependency.is_some() {
                     root
