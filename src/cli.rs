@@ -81,10 +81,17 @@ fn run_inner(
         .map_err(|error| format!("cannot read current working directory: {error}"))?;
     if arguments.command == Command::Init {
         let destination = working_directory.join(arguments.entry.as_deref().unwrap());
-        crate::package::init(&destination)?;
+        let template = arguments.operands.first().map_or("app", String::as_str);
+        crate::package::init(&destination, template)?;
+        let steps = match template {
+            "library" => "ubi check lib.ubi\n  ubi build lib.ubi",
+            "cli" => "ubi run src/main.ubi\n  ubi package --target cli",
+            "mobile" => "ubi check --target mobile\n  ubi package --target mobile",
+            _ => "ubi dev\n  ubi check --target web\n  ubi package --target cli",
+        };
         writeln!(
             stdout,
-            "Created Ubi project: {}\nFrom that directory:\n  ubi test\n  ubi dev\n  ubi check --target web\n  ubi package --target cli",
+            "Created Ubi project: {}\nFrom that directory:\n  ubi test\n  {steps}",
             destination.display()
         )
         .map_err(|error| format!("cannot write project instructions: {error}"))?;
@@ -320,6 +327,14 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     while let Some(argument) = args.next() {
         if command == Command::Version {
             return Err("`--version` accepts no additional arguments".to_owned());
+        }
+        if command == Command::Init
+            && argument == "--template"
+            && entry.is_some()
+            && operands.is_empty()
+        {
+            operands.push(args.next().ok_or("missing template name")?);
+            continue;
         }
         if command == Command::Init && (argument.starts_with('-') || entry.is_some()) {
             return Err("expected `new <directory>` or `init <directory>`".to_owned());

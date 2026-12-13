@@ -64,11 +64,36 @@ const TEMPLATE: &[(&str, &str)] = &[
     ),
 ];
 
-/// Create the four-host reference app, refusing every existing template file.
-pub(crate) fn init(destination: &Path) -> Result<(), String> {
+pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
+    let manifest;
+    let files = match template {
+        "app" => TEMPLATE.to_vec(),
+        "mobile" => TEMPLATE.iter().copied().filter(|(name,_)| !name.starts_with("desktop/") && !name.starts_with("cli/") && !matches!(*name,"README.md"|"ubi.json")).chain([("ubi.json",r#"{"schemaVersion":1,"name":"ubi-mobile","entry":"src/main.ubi","targets":["mobile","web"]}"#)]).collect(),
+        "cli" => vec![
+            ("ubi.json",r#"{"schemaVersion":1,"name":"ubi-cli","entry":"src/main.ubi","targets":["cli"]}"#),
+            ("src/main.ubi","export fn main() int = 42\n"),
+            ("tests/main.ubi","import { main } from \"../src/main.ubi\";\nexport fn test_main() bool = main() == 42\n"),
+            ("cli/run.mjs","import { main } from './modules/src/main.mjs';\nconsole.log(main());\n"),
+            (".gitignore",".ubi-build/\n.ubi-dist/\nubi_modules/\n"),
+        ],
+        "library" => {
+            let name = destination.file_name().and_then(|s|s.to_str()).filter(|s|ubi_lang::valid_package_name(s)).ok_or("use a portable library directory name")?;
+            manifest = serde_json::to_string_pretty(&serde_json::json!({
+                "name":format!("@local/{name}"),"version":"0.1.0","exports":"lib.ubi",
+                "generators":{format!("{name}-test"):{"tests/example.ubi":format!("import {{ double }} from \"@local/{name}\";\nexport fn test_double() bool = double(21) == 42\n")}}
+            })).map_err(|e|e.to_string())? + "\n";
+            vec![
+                ("ubi.package.json",manifest.as_str()),
+                ("lib.ubi","export fn double(value: int) int = value * 2\n"),
+                ("tests/main.ubi","import { double } from \"../lib.ubi\";\nexport fn test_double() bool = double(21) == 42\n"),
+                (".gitignore",".ubi-build/\nubi_modules/\n"),
+            ]
+        }
+        _ => return Err("expected template app, cli, mobile or library".into()),
+    };
     let destination = absolute(destination)?;
     reject_links(&destination)?;
-    for (name, _) in TEMPLATE {
+    for (name, _) in &files {
         let path = destination.join(name);
         reject_links(&path)?;
         if fs::symlink_metadata(&path).is_ok() {
@@ -76,7 +101,7 @@ pub(crate) fn init(destination: &Path) -> Result<(), String> {
         }
         check_parents(&path)?;
     }
-    for (name, contents) in TEMPLATE {
+    for (name, contents) in files {
         let path = destination.join(name);
         fs::create_dir_all(path.parent().unwrap())
             .map_err(|error| format!("cannot create app directory: {error}"))?;

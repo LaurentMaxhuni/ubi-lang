@@ -284,3 +284,21 @@ fn exact_dependencies_and_recipe_paths_are_checked_before_writes() {
     fs::write(&file, "{}").unwrap();
     p.refuses(&["install"]);
 }
+
+#[test]
+fn template_library_installs_into_a_cli_project() {
+    let p = Project::new("templates");
+    p.refuses(&["new", "bad", "--template", "missing"]);
+    assert!(!p.0.join("bad").exists());
+    for (dir, kind) in [("math", "library"), ("app", "cli"), ("phone", "mobile")] {
+        p.ubi(&["new", dir, "--template", kind]);
+        p.ubi(&["test", "--root", dir]);
+        p.refuses(&["new", dir, "--template", kind]);
+    }
+    p.ubi(&["add", "@local/math", "../math", "--root", "app"]);
+    p.ubi(&["generate", "math-test", "--root", "app"]);
+    p.ubi(&["test", "tests/example.ubi", "--root", "app"]);
+    for (dir, target) in [("app", "cli"), ("phone", "mobile")] {
+        p.ubi(&["package", "--target", target, "--root", dir]);
+    }
+}
