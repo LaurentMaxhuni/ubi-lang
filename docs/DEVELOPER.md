@@ -33,6 +33,102 @@ fault. Use `--json` for machine-readable outcomes. Compilation errors use the
 compiler diagnostic format. Exit 0 means all tests passed, 1 means test or
 compile failure (including no tests), and 2 means an operational error.
 
+## Packages and generators
+
+Use `ubi new NAME --template KIND` to choose `app` (the default four hosts),
+`cli`, `mobile` (mobile and web), or `library`. The library starter includes
+a manifest, a pure function, tests and a generator. Try both sides from an
+empty directory with the freshly built CLI on PATH.
+
+```powershell
+ubi new math --template library
+ubi test --root math
+ubi new demo --template cli
+ubi add @local/math ../math --root demo
+ubi generate math-test --dry-run --root demo
+ubi generate math-test --root demo
+ubi test tests/example.ubi --root demo
+```
+
+The generator writes a normal test you can edit. It runs only when requested.
+Use `ubi search` for bundled names and `ubi search date` to filter. The CLI
+includes `@ubi/date`, `@ubi/http` (postJson), and `@ubi/pattern`. Installing
+them needs no network. A scoped import works from any project directory.
+
+```ubi
+import { validDate } from "@ubi/date";
+
+export fn test_calendar() bool = validDate(2024, 2, 29)
+```
+
+For an editable copy, run `ubi add @ubi/date --source`. Import it from
+`./vendor/@ubi/date/lib.ubi` in `src/main.ubi`. This writes to `src/vendor`
+without recording a package or its generators. Commit these copies as source.
+For managed dependencies commit `ubi.lock.json`, review changes to sources
+and recipes, and run `ubi install` after checkout. Restore checks the original
+source, including exact versions and file hashes. A different CLI with changed
+bundled source can fail that check. `ubi remove` leaves files in place.
+
+### Authoring packages
+
+Example `ubi.package.json` beside `lib.ubi`, with an optional dependency
+and a generator that creates a consumer test.
+
+```json
+{
+  "name": "@demo/calendar",
+  "version": "0.1.0",
+  "exports": "lib.ubi",
+  "dependencies": { "@ubi/date": "0.1.0" },
+  "generators": {
+    "calendar-test": {
+      "tests/calendar.ubi": "import { validDate } from \"@ubi/date\";\nexport fn test_date() bool = validDate(2024, 2, 29)\n"
+    }
+  }
+}
+```
+
+Add dependencies first in both the author and consumer projects. Versions
+are exact numeric triples. One version per name is supported. Use named exports
+in `lib.ubi` and relative imports for internal modules. Generator names must
+be unique among installed packages. Each generator maps new `src/` or `tests/`
+paths to literal Ubi source. Review the manifest before generating. Preview
+lists destinations and checks for conflicts. Run `ubi check` or `ubi test`
+on the output. No template scripts execute.
+
+### Git and local publishing
+
+For a package at a Git repository root, supply a full commit ID. For example,
+given a sibling Git repository named `math` containing the committed library:
+
+```powershell
+$commit = git -C ../math rev-parse HEAD
+ubi add @local/math "git+../math#$commit"
+```
+
+For public HTTPS repositories use `git+https://HOST/OWNER/REPO.git#COMMIT`.
+Git must be installed. Restore fetches again. Branches, tags, credentials
+in URLs, SSH and submodules are unsupported. Only use trusted repositories.
+
+For a local registry, start in the directory containing `math` above.
+
+```powershell
+$env:UBI_REGISTRY = (New-Item -ItemType Directory registry).FullName
+ubi publish --root math
+ubi search math
+ubi new consumer --template cli
+ubi add @local/math@0.1.0 --root consumer
+ubi generate math-test --root consumer
+ubi test tests/example.ubi --root consumer
+```
+
+`UBI_REGISTRY` selects an existing absolute directory. Each release is a
+create-only JSON file containing the manifest and reachable Ubi sources.
+Tests, credentials, native hosts and arbitrary project files are excluded
+unless included in source or the manifest. Review both before sharing.
+Use a trusted directory and configure it on every restoring machine. No
+hosted service, account system, signing or version ranges are provided.
+
 ## Local source dependencies
 
 From the repository root, try the [pattern library](../std/pattern/lib.ubi)
@@ -66,8 +162,8 @@ ordinary installed files directly. An install may leave newly created files
 if interrupted. Conflicting files are never overwritten.
 
 `ubi remove NAME` removes the lock entry only. Review any local edits and move
-the installed directory aside before adding a different revision. These
-commands work offline. They do not resolve registry versions or run scripts.
+the installed directory aside before adding a different revision. Local path installs
+work offline and do not run scripts.
 Use `ubi package` separately to distribute an application.
 
 ## Portable helpers

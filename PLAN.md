@@ -1,5 +1,13 @@
 # Ubi implementation plan
 
+## Source packages and templates, 2026-12-13
+
+SPEC §29 and the [package guide](docs/DEVELOPER.md#packages-and-generators)
+cover scoped imports, exact manifest dependencies, Git snapshots, bundled
+libraries, local registry releases, editable copies and generators. Public
+coverage lives in `tests/library_packages.rs`. Hosted distribution, automatic
+dependency resolution and version ranges remain open.
+
 ## Milestone 6 readability, 2026-12-12
 
 SPEC §28 covers shorter statements and headers, interpolation, typed recovery,

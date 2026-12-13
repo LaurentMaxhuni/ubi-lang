@@ -832,8 +832,8 @@ mobile suspend/resume preserve data through the host storage adapter.
 `ubi new <directory>` (alias `ubi init <directory>`) creates a runnable four-target
 app without replacing existing files. Both commands use the same starter and
 accept exactly one directory, relative to the process working directory or
-absolute, with no options. Missing/extra arguments or unsupported options exit 2.
-On success they exit 0 and print the created directory plus these next steps to
+absolute, optionally followed by `--template app|cli|mobile|library` (section 29). Missing/extra arguments or unsupported options exit 2.
+On success they exit 0 and print the created directory plus template-specific next steps. For the default app these are commands to
 run from that directory: `ubi dev`, `ubi check --target web`,
 `ubi package --target cli`. They do not run those commands, install dependencies,
 initialize Git or open applications. Existing generator preflight, no-clobber and
@@ -1107,3 +1107,22 @@ A literal `@scope/name` resolves to `ubi_modules/@scope/name/lib.ubi` from
 any module. Both components use ASCII letters, digits, underscores and hyphens,
 cannot start with a hyphen and exclude Windows device names. Resolution is
 case-sensitive. The compiler never reads a lockfile or fetches dependencies.
+
+The `app` template preserves the default. `mobile` includes mobile and web,
+`cli` includes a CLI host, and `library` creates `@local/NAME` with tests,
+`lib.ubi` and a manifest. All templates preflight paths before creation.
+
+`ubi.package.json` declares name, numeric major.minor.patch version and
+`exports` equal to `lib.ubi`. Optional dependencies map scoped names to
+exact versions already installed. Optional generators map names to maps of
+literal source text by destination. `ubi generate NAME [--dry-run]` checks
+for conflicts and permits only new .ubi files under src or tests. No scripts
+run. Managed installs pin the manifest and reachable source revisions.
+`ubi install` restores in dependency order. `ubi add NAME [PATH] --source`
+copies into src/vendor/NAME without changing the lock.
+
+`ubi add @scope/name` selects a bundled library. PATH may instead specify
+a local directory or git+REPOSITORY#COMMIT (HTTPS or local Git, full SHA-1).
+`ubi publish` creates a new version file in the selected UBI_REGISTRY
+directory. `ubi search [FILTER]` lists bundled and configured registry names
+and versions. `ubi add @scope/name@VERSION` selects an exact registry release.

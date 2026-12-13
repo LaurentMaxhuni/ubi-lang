@@ -27,6 +27,23 @@ typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
 
+## Install a library or generate editable code
+
+From a new app directory, try a bundled package offline.
+
+```powershell
+ubi search
+ubi add @ubi/date
+ubi generate date-test --dry-run
+ubi generate date-test
+ubi test tests/date.ubi
+```
+
+Import `{ validDate }` from `"@ubi/date"` anywhere in the project.
+Create your own library with `ubi new math --template library`.
+See the [package guide](docs/DEVELOPER.md#packages-and-generators) for editable
+copies, Git pins, generators, and publishing to a local directory.
+
 From this compiler repository, use Cargo or run the persistent reference app:
 
 ```powershell
