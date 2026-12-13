@@ -6,6 +6,18 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use ubi_lang::{Compiler, Severity, MAX_MODULES, MAX_PROJECT_BYTES};
 
+#[path = "git_source.rs"]
+mod git_source;
+
+fn validate_location(path: &str) -> Result<(), String> {
+    if path.starts_with("git+") {
+        git_source::parse(path)?;
+    } else if path != BUNDLED {
+        validate_path(path)?;
+    }
+    Ok(())
+}
+
 const ENTRY: &str = "lib.ubi";
 
 #[derive(Default, Deserialize, Serialize)]
@@ -134,9 +146,7 @@ pub(crate) fn run(
         if !names.insert(name.to_ascii_lowercase()) {
             return Err(format!("duplicate package name: {name}"));
         }
-        if package.path != BUNDLED {
-            validate_path(&package.path)?;
-        }
+        validate_location(&package.path)?;
         if let Some(m) = &package.manifest {
             m.validate(name)?;
         }
@@ -210,9 +220,7 @@ pub(crate) fn run(
                 return Err(format!("package already tracked: {name}"));
             }
             let path = args.get(1).map_or(BUNDLED, String::as_str);
-            if path != BUNDLED {
-                validate_path(path)?;
-            }
+            validate_location(path)?;
             let (package, compiler) = library(root, name, path, &lock, None)?;
             lock.dependencies.insert(name.clone(), package);
             let bytes = encode(&lock)?;
@@ -268,7 +276,13 @@ fn library(
     lock: &Lock,
     pin: Option<&Package>,
 ) -> Result<(Package, Compiler), String> {
-    let (manifest, dir, embedded) = if path == BUNDLED {
+    let snapshot = path
+        .starts_with("git+")
+        .then(|| git_source::Snapshot::fetch(root, path))
+        .transpose()?;
+    let (manifest, dir, embedded) = if let Some(git) = &snapshot {
+        (Some(parse_manifest(&git.read(MANIFEST)?)?), None, None)
+    } else if path == BUNDLED {
         let (m, src) = bundled(name)?;
         (Some(m), None, Some(src))
     } else {
@@ -332,7 +346,9 @@ fn library(
             } else {
                 None
             };
-            let bytes = if dependency.is_none() && embedded.is_some() {
+            let bytes = if let Some(git) = snapshot.as_ref().filter(|_| dependency.is_none()) {
+                git.read(&id)?
+            } else if dependency.is_none() && embedded.is_some() {
                 if id != ENTRY {
                     return Err("missing bundled module".into());
                 }

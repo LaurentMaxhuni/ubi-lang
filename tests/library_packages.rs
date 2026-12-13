@@ -302,3 +302,45 @@ fn template_library_installs_into_a_cli_project() {
         p.ubi(&["package", "--target", target, "--root", dir]);
     }
 }
+
+#[test]
+fn git_install_reads_only_committed_sources() {
+    let p = Project::new("git-snapshot");
+    p.ubi(&["new", "math", "--template", "library"]);
+    let dir = p.0.join("math");
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&dir)
+            .args([
+                "-c",
+                "core.hooksPath=disabled-hooks",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    git(&["init", "--template="]);
+    git(&["add", "lib.ubi", "ubi.package.json"]);
+    git(&["commit", "-m", "fixture"]);
+    let commit = git(&["rev-parse", "HEAD"]);
+    fs::write(dir.join("lib.ubi"), "uncommitted").unwrap();
+    let add = |url: &str| p.refuses(&["add", "@local/math", url]);
+    add("git+math#main");
+    add(&format!(
+        "git+https://user:token@example.invalid/math#{}",
+        commit.trim()
+    ));
+    p.ubi(&["add", "@local/math", &format!("git+math#{}", commit.trim())]);
+    fs::remove_dir_all(p.0.join("ubi_modules")).unwrap();
+    p.ubi(&["install"]);
+    p.ubi(&["generate", "math-test"]);
+    p.ubi(&["test", "tests/example.ubi"]);
+}
