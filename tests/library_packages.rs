@@ -187,3 +187,23 @@ writeFileSync(file,big);
 failure(await read(cap,"note"));
 "#);
 }
+
+#[test]
+fn scoped_imports_run_from_nested_modules() {
+    let p = Project::new("scoped");
+    fs::create_dir(p.0.join("vendor")).unwrap();
+    fs::write(p.0.join("vendor/lib.ubi"), "export fn answer() int = 42").unwrap();
+    p.ubi(&["add", "@demo/math", "vendor"]);
+    fs::create_dir(p.0.join("src")).unwrap();
+    fs::write(
+        p.0.join("src/main.ubi"),
+        r#"import { answer } from "@demo/math"; export fn main() int = answer()"#,
+    )
+    .unwrap();
+    assert_eq!(
+        String::from_utf8(p.ubi(&["run", "src/main.ubi"]))
+            .unwrap()
+            .trim(),
+        "42"
+    );
+}

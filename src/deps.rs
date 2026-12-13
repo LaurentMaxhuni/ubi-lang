@@ -285,12 +285,7 @@ fn validate_path(path: &str) -> Result<(), String> {
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
-    if !portable(name)
-        || name.starts_with('-')
-        || !name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-    {
+    if !ubi_lang::valid_package_name(name) {
         return Err(format!("invalid package name: {name}"));
     }
     Ok(())

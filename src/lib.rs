@@ -34,7 +34,7 @@ pub use inspect::{
 };
 pub use lexer::KEYWORDS;
 pub use runtime::{Runtime, RuntimeError};
-pub use source::SourceError;
+pub use source::{valid_package_name, SourceError};
 pub use span::Span;
 
 /// Declaration and name spans with LSP SymbolKind, independent of type checking.

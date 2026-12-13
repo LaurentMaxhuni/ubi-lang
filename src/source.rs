@@ -162,7 +162,34 @@ fn valid_source_id(id: &str) -> bool {
         })
 }
 
+/// Scoped imports map to one canonical, project-relative library entry.
+pub fn valid_package_name(name: &str) -> bool {
+    fn component(value: &str) -> bool {
+        let upper = value.to_ascii_uppercase();
+        !value.is_empty()
+            && !value.starts_with('-')
+            && value
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            && !matches!(upper.as_str(), "CON" | "NUL" | "AUX" | "PRN")
+            && !["COM", "LPT"].iter().any(|prefix| {
+                upper.strip_prefix(prefix).is_some_and(|suffix| {
+                    suffix.len() == 1 && suffix.as_bytes()[0].is_ascii_digit()
+                })
+            })
+    }
+    match name.strip_prefix('@') {
+        Some(pair) => pair
+            .split_once('/')
+            .is_some_and(|(scope, package)| component(scope) && component(package)),
+        None => component(name),
+    }
+}
+
 pub(crate) fn resolve_import_id(importer_id: &str, path: &str) -> Result<String, ()> {
+    if path.starts_with('@') && valid_package_name(path) {
+        return Ok(format!("ubi_modules/{path}/lib.ubi"));
+    }
     if !(path.starts_with("./") || path.starts_with("../"))
         || path.contains('\\')
         || !path.ends_with(".ubi")

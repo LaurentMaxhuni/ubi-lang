@@ -131,3 +131,17 @@ fn import_paths_normalize_within_the_virtual_project_root() {
         );
     }
 }
+
+#[test]
+fn scoped_imports_are_root_relative_and_portable() {
+    use crate::source::resolve_import_id;
+    assert_eq!(
+        resolve_import_id("app/src/main.ubi", "@ubi/date").unwrap(),
+        "ubi_modules/@ubi/date/lib.ubi"
+    );
+    for path in [
+        "@a/..", "@/foo", "@a/con", "@a/b/c", "@a/", "@a/c:d", "@a/COM3",
+    ] {
+        assert!(resolve_import_id("main.ubi", path).is_err());
+    }
+}
