@@ -1,0 +1,11 @@
+export enum FieldError { Required, TooShort(int), TooLong(int), InvalidBounds }
+
+/// Trim before validating inclusive character limits.
+export fn textField(raw: string, minimum: int, maximum: int) Result<string, FieldError> {
+    let clean = trim(raw)
+    if minimum < 0 or maximum < minimum { Result.Err(FieldError.InvalidBounds) }
+    else if minimum > 0 and length(clean) == 0 { Result.Err(FieldError.Required) }
+    else if length(clean) < minimum { Result.Err(FieldError.TooShort(minimum)) }
+    else if length(clean) > maximum { Result.Err(FieldError.TooLong(maximum)) }
+    else { Result.Ok(clean) }
+}

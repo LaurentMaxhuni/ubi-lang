@@ -398,3 +398,48 @@ fn bundled_ui_counter_builds_and_updates() {
         .join("ubi_modules/@ubi/ui/components/button.ubi")
         .is_file());
 }
+
+#[test]
+fn application_libraries_work_in_tests_and_javascript() {
+    let p = Project::new("application-libraries");
+    for name in ["@ubi/router", "@ubi/state", "@ubi/forms"] {
+        p.ubi(&["add", name]);
+    }
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+import { navigate, current, back } from "@ubi/router";
+import { history, commit, undo, redo, value } from "@ubi/state";
+import { textField, FieldError } from "@ubi/forms";
+
+export fn test_router() bool {
+    let stack = navigate(["home"], "edit")
+    let empty: List<string> = []
+    current(stack) == Option.Some("edit") and current(back(back(stack))) == Option.Some("home")
+        and current(back(empty)) == Option.None
+}
+export fn test_state() bool {
+    let edited = commit(history(1), 2)
+    let before = undo(edited)
+    value(undo(before)) == Option.Some(1) and value(redo(before)) == Option.Some(2)
+        and value(redo(commit(before, 3))) == Option.Some(3)
+}
+export fn test_forms() bool {
+    textField("  hi  ", 2, 2) == Result.Ok("hi")
+        and textField(" ", 1, 4) == Result.Err(FieldError.Required)
+        and textField("a", 2, 4) == Result.Err(FieldError.TooShort(2))
+        and textField("abc", 1, 2) == Result.Err(FieldError.TooLong(2))
+        and textField("ok", 3, 1) == Result.Err(FieldError.InvalidBounds)
+}
+export fn main() bool = test_router() and test_state() and test_forms()
+"#,
+    )
+    .unwrap();
+    p.ubi(&["test", "main.ubi"]);
+    assert_eq!(
+        String::from_utf8(p.ubi(&["run", "main.ubi"]))
+            .unwrap()
+            .trim(),
+        "true"
+    );
+}

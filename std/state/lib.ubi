@@ -1,0 +1,25 @@
+/// The cursor selects the active snapshot. A new edit drops the redo branch.
+export record History<T> { snapshots: List<T>, cursor: int }
+
+export fn history<T>(initial: T) History<T> {
+    History { snapshots: [initial], cursor: 0 }
+}
+
+export fn value<T>(state: History<T>) Option<T> = state.snapshots[state.cursor]
+
+export fn undo<T>(state: History<T>) History<T> {
+    if state.cursor <= 0 { state } else { History { ...state, cursor: state.cursor - 1 } }
+}
+
+export fn redo<T>(state: History<T>) History<T> {
+    if state.cursor >= length(state.snapshots) - 1 { state }
+    else { History { ...state, cursor: state.cursor + 1 } }
+}
+
+export fn commit<T>(state: History<T>, next: T) History<T> {
+    let mut kept: List<T> = []
+    for item in state.snapshots {
+        if length(kept) <= state.cursor { kept = append(kept, item); }
+    }
+    History { snapshots: append(kept, next), cursor: length(kept) }
+}

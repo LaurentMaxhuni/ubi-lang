@@ -45,6 +45,18 @@ const MANIFEST: &str = "ubi.package.json";
 const BUNDLED: &str = "bundled:";
 const LIBRARIES: &[(&str, &str)] = &[
     (
+        include_str!("../std/router/ubi.package.json"),
+        include_str!("../std/router/lib.ubi"),
+    ),
+    (
+        include_str!("../std/state/ubi.package.json"),
+        include_str!("../std/state/lib.ubi"),
+    ),
+    (
+        include_str!("../std/forms/ubi.package.json"),
+        include_str!("../std/forms/lib.ubi"),
+    ),
+    (
         include_str!("../ubi-ui/packages/ubi-ui/ubi.package.json"),
         include_str!("../ubi-ui/packages/ubi-ui/components.ubi"),
     ),

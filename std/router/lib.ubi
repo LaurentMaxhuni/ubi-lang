@@ -1,0 +1,13 @@
+/// Keep the root screen when navigating back. Routes may carry typed data.
+export fn navigate<T>(routes: List<T>, next: T) List<T> = append(routes, next)
+
+export fn current<T>(routes: List<T>) Option<T> = routes[length(routes) - 1]
+
+export fn back<T>(routes: List<T>) List<T> {
+    if length(routes) <= 1 { return routes }
+    let mut prior: List<T> = []
+    for route in routes {
+        if length(prior) < length(routes) - 1 { prior = append(prior, route); }
+    }
+    prior
+}

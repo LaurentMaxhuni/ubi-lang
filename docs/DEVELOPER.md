@@ -52,8 +52,33 @@ ubi test tests/example.ubi --root demo
 
 The generator writes a normal test you can edit. It runs only when requested.
 Use `ubi search` for bundled names and `ubi search date` to filter. The CLI
-includes `@ubi/date`, `@ubi/http` (postJson), and `@ubi/pattern`. Installing
-them needs no network. A scoped import works from any project directory.
+includes seven offline packages. A scoped import works from any project directory.
+
+| Package | What it provides |
+| --- | --- |
+| `@ubi/ui` | Component functions backed by the existing Ubi UI source library |
+| `@ubi/router` | Typed screen stacks with `navigate`, `current` and root-preserving `back` |
+| `@ubi/state` | Immutable snapshot history with `history`, `commit`, `value`, `undo` and `redo` |
+| `@ubi/forms` | `textField(raw, minimum, maximum)` returns trimmed text or a typed field error |
+| `@ubi/date` | Calendar validation and ISO dates |
+| `@ubi/http` | Asynchronous `postJson` with an explicit HTTP capability |
+| `@ubi/pattern` | Pattern matching and search |
+
+Run these commands in an app to generate a standalone UI example.
+
+```powershell
+ubi add @ubi/ui
+ubi generate counter
+ubi test tests/counter.ubi
+ubi build src/counter.ubi
+```
+
+The generator leaves your app entry untouched. The example imports components
+from `@ubi/ui` and shared types from `../ubi_modules/@ubi/ui/core.ubi`.
+Rendering requires a UI host. Keep screen stacks and history in your model.
+The app handles URL changes, rendering, and history limits.
+
+For example, import the date helper in a test module.
 
 ```ubi
 import { validDate } from "@ubi/date";

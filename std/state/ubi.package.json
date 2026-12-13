@@ -1,0 +1,5 @@
+{
+  "name": "@ubi/state",
+  "version": "0.1.0",
+  "exports": "lib.ubi"
+}
