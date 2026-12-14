@@ -1,7 +1,6 @@
 body:has(.showcase) {--iris:var(--accent);--light-field:#a497ff42}
 [data-theme=dark] body:has(.showcase) {--light-field:#6448fd33}
-body:has(.showcase) .site-header {background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:blur(22px)}
-body:has(.showcase) .header-inner,.showcase,body:has(.showcase) .site-footer {max-width:1420px;margin:auto;padding-inline:clamp(20px,5.5vw,84px)}
+.showcase,body:has(.showcase) .site-footer {max-width:1420px;margin:auto;padding-inline:clamp(20px,5.5vw,84px)}
 .brand-slash {color:var(--iris,var(--accent))}
 .opening {display:grid;grid-template-columns:47% 53%;align-items:center;min-height:clamp(565px,47vw,740px);position:relative;isolation:isolate}
 .pitch {padding-block:48px;z-index:1;pointer-events:none}
