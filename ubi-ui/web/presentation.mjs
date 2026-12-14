@@ -180,6 +180,22 @@ export function createPresentation(root, options = {}) {
   let currentFrame = { channels: new Map(), exits: [], active: false, nextWakeMs: null };
   const exitLayers = new Map(), indicators = new Map(), disclosureLayers = new Map();
 
+  // Text metrics can change after the first frame (fonts, density, viewport).
+  const indicatorSizes = view.ResizeObserver && new view.ResizeObserver(() => {
+    if (disposed || !currentView) return;
+    let changed = false;
+    for (const [key, {channels}] of collectIndicatorTargets(currentView, currentEntries)) {
+      const target = currentTargets.get(key);
+      if (!target || !Object.keys(channels).some(name => channels[name] !== target.channels[name])) continue;
+      Object.assign(target.channels, channels);
+      changed = true;
+    }
+    if (!changed) return;
+    const now = clock.now();
+    state.commit([...currentTargets.values()], now, isReduced());
+    sampleAt(now);
+  });
+
   function isReduced() { return mode === 'reduced' || (mode === 'system' && Boolean(reducedMedia?.matches)); }
   function cancelFrame() { if (frameId !== null) { clock.cancelFrame(frameId); frameId = null; } }
   function schedule() { if (!disposed && !hidden && !isReduced() && frameId === null && currentFrame.active) frameId = clock.requestFrame(onFrame); }
@@ -265,13 +281,13 @@ export function createPresentation(root, options = {}) {
         indicators.set(parent.key, indicator);
       }
       if (indicator.parentElement !== container) container.prepend(indicator);
-      const containerRect = container.getBoundingClientRect(), tabRect = tab.getBoundingClientRect();
+
       const motion = parent.props.Motion ?? selection;
       targets.set(key, {
         channels: {
-          'indicator-x': tabRect.left - containerRect.left + container.scrollLeft,
-          'indicator-y': tabRect.top - containerRect.top + container.scrollTop,
-          'indicator-width': tabRect.width, 'indicator-height': tabRect.height,
+          'indicator-x': tab.offsetLeft,
+          'indicator-y': tab.offsetTop,
+          'indicator-width': tab.offsetWidth, 'indicator-height': tab.offsetHeight,
         }, motion,
       });
     }
@@ -343,6 +359,14 @@ export function createPresentation(root, options = {}) {
     if (!prepared || prepared.owner !== api || prepared.used) throw new TypeError('Invalid prepared presentation');
     const nextEntries = entries ?? new Map();
     const indicatorTargets = collectIndicatorTargets(prepared.nextView, nextEntries);
+    indicatorSizes?.disconnect();
+    for (const key of indicatorTargets.keys()) {
+      const container = nextEntries.get(key)?.element;
+      if (container && indicatorSizes) {
+        indicatorSizes.observe(container);
+        for (const child of container.children) if (child !== indicators.get(key)) indicatorSizes.observe(child);
+      }
+    }
     const targets = prepared.targets.map(target => {
       const indicator = indicatorTargets.get(target.key);
       if (!indicator) return target;
@@ -412,7 +436,7 @@ export function createPresentation(root, options = {}) {
     setMotion,
     dispose() {
       if (disposed) return;
-      disposed = true; cancelFrame();
+      disposed = true; cancelFrame(); indicatorSizes?.disconnect();
       reducedMedia?.removeEventListener?.('change', onPreference);
       document.removeEventListener('visibilitychange', onVisibility);
       for (const record of exitLayers.values()) record.layer.remove();
