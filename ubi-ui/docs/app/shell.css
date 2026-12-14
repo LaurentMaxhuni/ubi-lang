@@ -17,11 +17,12 @@
 .site-footer {justify-content:center;text-align:center;min-height:96px;padding:24px;font-size:13px}
 .site-footer a {text-decoration:underline;text-underline-offset:4px;font-weight:500}
 .example-nav {display:block;font-weight:600;padding-block:16px}
-@media(max-width:860px){
+@media(max-width:900px){
   .site-header {padding:10px 10px 0;height:66px}
   .header-inner {padding:0 10px 0 18px;gap:4px}
   .site-header .top-nav,.site-header .search-trigger :is(span,kbd){display:none}
   .site-header .mobile-menu {display:flex;order:2}
+  .header-inner>.brand {font-size:22px;gap:4px}
   .site-header .mobile-menu svg {width:20px;height:20px}
   .site-header .search-trigger {width:36px;justify-content:center;border:none;padding:0}
   .header-actions {gap:0}

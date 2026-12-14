@@ -1,8 +1,8 @@
 .exhibits {padding:64px 0 90px;max-width:1200px;width:89%;margin:auto}
-.exhibits.curated {width:100%;padding-top:32px;border-top:1px solid var(--border);display:grid;grid-template-columns:1fr auto}
+.exhibits.curated {width:100%;padding-top:32px;border-top:1px solid var(--border);display:grid;grid-template-columns:minmax(0,1fr) auto}
 .gallery-head,.gallery-tools,.gallery-head a,.collection-tabs,.gallery-tools label,.exhibit-line,.exhibit-line a {display:flex;align-items:center}
 .gallery-head {justify-content:space-between;gap:18px;flex-wrap:wrap}
-.gallery-head h1,.gallery-head h2 {font-weight:550;line-height:1.1;letter-spacing:-.065em;font-size:clamp(42px,6vw,80px)}
+.gallery-head h1,.gallery-head h2 {font-weight:550;line-height:1.1;letter-spacing:-.065em;font-size:clamp(min(10vw,42px),6vw,80px)}
 .gallery-head h2 {font-size:clamp(30px,3vw,42px)}
 .gallery-head sup {font:400 14px monospace;vertical-align:top;color:var(--muted);margin-left:10px}
 .curated .gallery-head {display:contents}
@@ -44,6 +44,12 @@
   .gallery-tools label,.gallery-tools input {flex:1;min-width:0}
   .collection-tabs button {padding:8px 10px}
   .exhibits {padding-top:42px}
+}
+@media(max-width:330px){
+  .curated .gallery-head a {font-size:12px;gap:4px}
+  .gallery-head h2 {font-size:24px}
+  .exhibit-line small,.gallery-list small {display:none}
+  .gallery-list a {grid-template-columns:1fr auto}
 }
 @media(prefers-reduced-motion:no-preference){
   .exhibit {animation:exhibit-in .65s var(--delay) cubic-bezier(.16,1,.3,1) backwards}

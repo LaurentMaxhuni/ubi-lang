@@ -5,7 +5,7 @@
 .mast h1 {font-weight:570;line-height:.96;letter-spacing:-.068em;font-size:clamp(68px,7.55vw,105px);margin:28px 0 22px}
 .mast h1 em {font-style:normal;color:var(--muted)}
 .mast p {max-width:425px;font-size:clamp(16px,1.3vw,18px);line-height:1.56;letter-spacing:-.02em;color:color-mix(in srgb,var(--fg) 74%,var(--bg))}
-.mast-links {display:flex;gap:22px;align-items:center;margin-top:32px}
+.mast-links {display:flex;flex-wrap:wrap;gap:22px;align-items:center;margin-top:32px}
 .mast-links a {display:flex;gap:10px;align-items:center;font-weight:550;font-size:14px;white-space:nowrap}
 .mast-links a:first-child {background:var(--fg);color:var(--bg);border-radius:32px;padding:13px 21px;transition:transform .4s cubic-bezier(.2,1.7,.3,1)}
 .mast-links svg {width:17px;height:17px;transition:transform .4s cubic-bezier(.18,1.7,.3,1)}
@@ -18,11 +18,20 @@
 .kinetic button:hover {background:var(--hover)}
 @media(max-width:800px){
   .mast {grid-template-columns:1fr;gap:10px;padding:54px 0 18px}
-  .mast h1 {font-size:clamp(54px,14vw,88px);margin:20px 0}
+  .mast h1 {font-size:clamp(40px,15vw,88px);margin:20px 0}
   .mast-links {gap:16px;margin-top:24px}
   .mast-links a {font-size:13px;gap:5px}
   .mast-links a:first-child {padding:12px 14px}
   .kinetic {width:min(100%,420px);margin:auto;aspect-ratio:1.35}
+}
+@media(max-width:330px){
+  .mast-copy {min-width:0}
+  .mast-links {gap:14px}
+  .mast-links a {font-size:12px}
+  .folio {font-size:10px;gap:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  .mast-links a:first-child,.mast-links svg {transition:none}
 }
 @media(prefers-reduced-motion:no-preference){
   .mast-copy>* {animation:ubi-rise .85s cubic-bezier(.19,1,.22,1) backwards}
