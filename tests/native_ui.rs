@@ -63,6 +63,13 @@ fn real_ubi_gallery_handles_controlled_events_and_derived_views() {
     app.dispatch(&event("name", "Input", "Name", Some(json!("árvíz 🦀"))))
         .unwrap();
     assert_eq!(app.view().nodes["name"].value, "árvíz 🦀");
+    assert_eq!(app.view().nodes["workspace"].content, "árvíz 🦀");
+    app.dispatch(&event("name", "Input", "Name", Some(json!(""))))
+        .unwrap();
+    assert_eq!(app.view().nodes["workspace"].content, "Untitled workspace");
+    app.dispatch(&event("notify", "Toggle", "Notify", Some(json!(true))))
+        .unwrap();
+    assert_eq!(app.view().nodes["status"].content, "Notifications on");
     app.dispatch(&event("level", "Select", "Level", Some(json!("98"))))
         .unwrap();
     assert_eq!(app.view().nodes["progress"].progress, 98);
