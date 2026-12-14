@@ -1,19 +1,22 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import Dashboard from "./dashboard";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import KineticMark from "./kinetic-mark";
+import { components } from "./lib/content";
 import "./home.css";
 
 export default function Home() {
   return <main className="library-home" id="content">
-    <section className="library-intro">
-      <Link className="announcement" href="/examples">Sculpture, Gradient Text and more <ArrowRight/></Link>
-      <h1>The Foundation for your Design System</h1>
-      <p>Composable, accessible components with thoughtful defaults. Build your own Ubi library with source you can customize, extend, and make your own.</p>
-      <div>
-        <Link href="/docs/installation">Get Started</Link>
-        <Link href="/docs/components">View Components</Link>
+    <section className="mast">
+      <div className="mast-copy">
+        <div className="folio"><i/> Ubi UI  /  {components.length} components</div>
+        <h1>Interfaces<br/><em>in motion.</em></h1>
+        <p>Build for web and desktop with the same Ubi source. Try the controls, explore their motion, and take the code.</p>
+        <div className="mast-links">
+          <Link href="/docs/components">Browse components <ArrowRight/></Link>
+          <Link href="/docs/installation">Get started <ArrowUpRight/></Link>
+        </div>
       </div>
+      <KineticMark/>
     </section>
-    <Dashboard/>
   </main>;
 }
