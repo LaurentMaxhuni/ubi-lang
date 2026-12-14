@@ -6,7 +6,7 @@ import { join, sep } from "node:path";
 const root = "out";
 for (const file of readdirSync(root, { recursive: true })) {
   const parts = file.split(sep);
-  const start = parts.indexOf("__next.docs");
+  const start = parts.findIndex(part => part === "__next.docs" || part === "__next.examples");
   if (start < 0 || parts.at(-1) !== "__PAGE__.txt") continue;
   const alias = join(root, ...parts.slice(0, start), parts.slice(start).join("."));
   copyFileSync(join(root, file), alias);

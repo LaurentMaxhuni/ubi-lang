@@ -20,7 +20,11 @@ HTTP server. Webpack is selected explicitly because the installed Next 16.4.2
 Turbopack worker exits prematurely on this Windows environment. Both the source
 and renderer are local; the website needs no external fonts or services.
 
-The homepage pairs a pointer-responsive canvas with ten live Ubi compositions.
+The homepage uses a monochrome layout based on [shadcn/ui](https://ui.shadcn.com/).
+The dashboard is a local React demo. Its forms, charts and sample chat do not send data.
+The QR code links to the Ubi repository.
+
+The Examples page pairs a pointer-responsive canvas with ten live Ubi compositions.
 The hero mounts the compiled Sculpture example and uses the Gradient Text renderer. Each playground frame runs
 the same compiled example as its documentation page with showcase styling.
 

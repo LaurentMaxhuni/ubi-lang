@@ -10,6 +10,17 @@
     "examples": "cargo run --locked --manifest-path ../../Cargo.toml --example ui-web-export -- public/previews",
     "test": "node --test tests/*.test.mjs ../web/tests/*.test.mjs"
   },
-  "dependencies": { "next": "16.4.2", "react": "19.3.1", "react-dom": "19.3.1" },
-  "devDependencies": { "@tailwindcss/postcss": "4.3.3", "tailwindcss": "4.3.3", "postcss": "8.5.8" }
+  "dependencies": {
+    "geist": "^1.10.0",
+    "lucide-react": "^1.91.0",
+    "next": "16.4.2",
+    "qrcode.react": "^4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.3",
+    "postcss": "8.5.8",
+    "tailwindcss": "4.3.3"
+  }
 }
