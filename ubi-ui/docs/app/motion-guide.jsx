@@ -34,7 +34,7 @@ export default function MotionGuide() {
     </Section>
     <Section id="motion-support" title="Shared behavior, visible boundaries">
       <p>The Ubi model and typed component API are shared by the browser and Rust desktop hosts. Some decorative effects use a static native treatment; each component documents its visual support.</p>
-      <p>Native screenshots show a sampled frame. Use the live preview to inspect browser motion and run the source application to check your own native environment. See <Link href="/docs/platforms">platform status</Link> for current verification boundaries.</p>
+      <p>Use Preview for browser motion. Run the command in Native to test the desktop renderer on your machine. See <Link href="/docs/platforms">platform status</Link> for current verification boundaries.</p>
     </Section>
   </>;
 }
