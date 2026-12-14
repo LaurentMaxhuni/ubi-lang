@@ -14,12 +14,35 @@ pub struct Text {
 }
 impl Text {
     pub fn new() -> Result<Self, Error> {
+        Self::named("inter")
+    }
+    /// Only bundled face identifiers are accepted, never file paths.
+    pub fn named(name: &str) -> Result<Self, Error> {
+        let bytes: &[u8] = match name {
+            "inter" => include_bytes!("../../../assets/Inter.ttf"),
+            "manrope" => include_bytes!("../../../docs/public/fonts/manrope.ttf"),
+            "space-grotesk" => include_bytes!("../../../docs/public/fonts/space-grotesk.ttf"),
+            "dm-sans" => include_bytes!("../../../docs/public/fonts/dm-sans.ttf"),
+            "outfit" => include_bytes!("../../../docs/public/fonts/outfit.ttf"),
+            "sora" => include_bytes!("../../../docs/public/fonts/sora.ttf"),
+            "nunito" => include_bytes!("../../../docs/public/fonts/nunito.ttf"),
+            "plus-jakarta-sans" => {
+                include_bytes!("../../../docs/public/fonts/plus-jakarta-sans.ttf")
+            }
+            "figtree" => include_bytes!("../../../docs/public/fonts/figtree.ttf"),
+            "quicksand" => include_bytes!("../../../docs/public/fonts/quicksand.ttf"),
+            "playfair-display" => include_bytes!("../../../docs/public/fonts/playfair-display.ttf"),
+            "lora" => include_bytes!("../../../docs/public/fonts/lora.ttf"),
+            "merriweather" => include_bytes!("../../../docs/public/fonts/merriweather.ttf"),
+            "source-serif-4" => include_bytes!("../../../docs/public/fonts/source-serif-4.ttf"),
+            "ibm-plex-mono" => include_bytes!("../../../docs/public/fonts/ibm-plex-mono.ttf"),
+            "jetbrains-mono" => include_bytes!("../../../docs/public/fonts/jetbrains-mono.ttf"),
+            "space-mono" => include_bytes!("../../../docs/public/fonts/space-mono.ttf"),
+            _ => return Err(Error(format!("Unknown Ubi font: {name}"))),
+        };
         Ok(Self {
-            font: Font::from_bytes(
-                include_bytes!("../../../assets/Inter.ttf") as &[u8],
-                FontSettings::default(),
-            )
-            .map_err(|e| Error(format!("bundled font: {e}")))?,
+            font: Font::from_bytes(bytes, FontSettings::default())
+                .map_err(|e| Error(format!("bundled font: {e}")))?,
             layout: Layout::new(CoordinateSystem::PositiveYDown),
             cache: HashMap::new(),
         })
@@ -250,4 +273,19 @@ mod tests {
         input.key_with_text_layout(&view, Key::Up, true, false, Some(&geometry));
         assert_eq!(input.caret, 6);
     }
+}
+
+#[test]
+fn every_preview_font_loads_in_the_native_text_engine() {
+    let directory =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/public/fonts");
+    for file in std::fs::read_dir(directory).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "ttf") {
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            Text::named(name).unwrap();
+            assert!(path.with_extension("LICENSE.txt").exists());
+        }
+    }
+    assert!(Text::named("../unknown").is_err());
 }
