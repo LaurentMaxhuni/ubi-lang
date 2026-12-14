@@ -7,3 +7,28 @@ html{color-scheme:light dark}body{margin:0;font-family:Inter,system-ui,sans-seri
 #app[data-slug="gallery"] [data-ubi-key="panels"] > .ubi-card { flex-basis:0; min-width:min(304px,100%) !important; }
 #app[data-slug="gallery"] :is(.ubi-textinput,.ubi-passwordinput,.ubi-slider) { width:100%; }
 #app[data-slug="gallery"] :is(.ubi-textinput,.ubi-passwordinput,.ubi-slider) > .ubi-caption { display:none; }
+/* Embedded showcase uses the same Ubi runtime and reducer as the docs. */
+#app[data-ubi-mount] { --ubi-accent-light:#5034de; --ubi-on-accent-light:white; --ubi-accent-dark:#bcafff; --ubi-on-accent-dark:#161036; }
+#app[data-showcase] > .ubi-window {
+  background:transparent; padding:20px !important; gap:20px !important;
+  --ubi-accent:#c2b4ff; --ubi-accent-fg:#18102f; --ubi-panel:#201934;
+  --ubi-fg:#fff; --ubi-muted:#cdc6e2; --ubi-border:#ffffff29; --ubi-bg:#100e1d;
+}
+#app[data-showcase] > .ubi-window > [data-ubi-key="title"] { display:none }
+#app[data-showcase] [data-ubi-key="demo"]:is(.ubi-column,.ubi-effectsurface,.ubi-flex) { width:min(100%,320px); }
+#app[data-showcase] .ubi-button { border-radius:100px; font-weight:600; min-height:44px; padding-inline:22px; }
+#app[data-showcase] [data-ubi-effect="NumberTicker"] { font-weight:650; letter-spacing:-.065em; font-variant-numeric:tabular-nums; }
+#app[data-showcase] [data-ubi-effect="TextReveal"] { letter-spacing:-.045em; font-weight:580; }
+#app[data-showcase] [data-ubi-effect="TiltCard"] { background:linear-gradient(125deg,#442a8e99,#101125dd),repeating-linear-gradient(60deg,#ffffff25 0 1px,transparent 1px 8px); }
+#app[data-showcase] [data-ubi-effect="SpotlightCard"] { background:linear-gradient(120deg,#121526bb,#201639bb); }
+#app[data-showcase][data-slug="signal-bars"] .ubi-progressbar { --ubi-accent:#71ead5; }
+#app[data-showcase][data-slug="signal-bars"] [data-ubi-key="demo-mid"] { --ubi-accent:#f9b1ef; }
+#app[data-showcase][data-slug="signal-bars"] [data-ubi-key="demo-high"] { --ubi-accent:#a4b3ff; }
+#app[data-showcase][data-slug="rank-swap"] .ubi-heading { background:#ffffff14; padding:12px 20px; border-radius:12px; }
+#app[data-showcase][data-slug="rank-swap"] [data-ubi-key="demo-a"] { color:#94f4d8; }
+#app[data-showcase][data-slug="kinetic-title"] .ubi-column { align-items:center; }
+@media (prefers-reduced-motion:no-preference) {
+  #app[data-showcase] .ubi-button { transition:scale 320ms cubic-bezier(.2,1.8,.4,1),filter 200ms; }
+  #app[data-showcase] .ubi-button:hover { scale:1.06; filter:brightness(1.12); }
+  #app[data-showcase] .ubi-button:active { scale:.92; }
+}

@@ -4,6 +4,7 @@ const root = document.getElementById('app');
 const error = document.getElementById('error');
 const slug = root.dataset.slug;
 const params = new URLSearchParams(location.search);
+if (params.get('showcase') === 'true') root.dataset.showcase = '';
 const validTheme = value => ['light', 'dark', 'system'].includes(value);
 let theme = validTheme(params.get('theme')) ? params.get('theme') : 'system';
 let handle;

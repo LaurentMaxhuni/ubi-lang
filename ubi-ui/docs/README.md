@@ -20,8 +20,12 @@ HTTP server. Webpack is selected explicitly because the installed Next 16.4.2
 Turbopack worker exits prematurely on this Windows environment. Both the source
 and native captures are local; the website needs no external fonts or services.
 
-The static portal exports `/`, `/docs`, six guide pages, `/docs/components`, and
-40 individual component pages. The grouped sidebar, page outlines, breadcrumbs,
+The homepage pairs a pointer-responsive canvas with ten live Ubi compositions.
+The three sculpture shapes belong to the website. Each playground frame runs
+the same compiled example as its documentation page with showcase styling.
+
+The static portal exports `/`, `/docs`, seven guide pages, `/docs/components`, and
+80 individual component pages. The grouped sidebar, page outlines, breadcrumbs,
 previous/next links, search dialog (Ctrl/Cmd+K), theme switch, copy feedback, and
 Preview/Native/Code tabs are documentation controls. Preview executes compiled
 Ubi init/update/view functions through the shared browser host; Native retains
@@ -35,11 +39,11 @@ live in `app/component-notes.js`; guide content lives in `app/guide-content.jsx`
 
 Public gallery PNGs and `public/components/<slug>-{light,dark}.png` come from the
 actual Ubi application and wgpu renderer. Generate the component captures before
-building or publishing, and check that all 80 files are present. Both appearance
+building or publishing, and check that all 160 files are present. Both appearance
 images are selected by the website theme. Regeneration commands and no-overwrite
 behavior are documented in the [framework README](../README.md).
 
-`predev` and `prebuild` export all forty browser examples and the gallery into
+`predev` and `prebuild` export all eighty browser examples and the gallery into
 ignored `public/previews/` using the Rust compiler. These are standalone static
 applications, not React replicas. Theme messages preserve model state, Reset
 remounts the application, and Open example runs it outside its preview frame.
