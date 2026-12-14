@@ -60,7 +60,8 @@ await test('checkbox, switch, slider and disabled bindings',root=>{
   const handle=mount(root,app);
   root.querySelector('input[type="checkbox"]').click();assert(events.at(-1).tag==='Toggle'&&handle.getModel()===true,'native checkbox');
   root.querySelector('[role="switch"]').click();assert(handle.getModel()===false,'native switch');
-  const slider=root.querySelector('input[type="range"]');slider.value='63';slider.dispatchEvent(new Event('input',{bubbles:true}));assert(events.at(-1).tag==='Select'&&events.at(-1).values[1]==='63','slider Select');
+  const slider=root.querySelector('input[type="range"]');assert(slider.closest('label').querySelector('.ubi-caption').dataset.value==='40','slider shows controlled value');
+  slider.value='63';slider.dispatchEvent(new Event('input',{bubbles:true}));assert(events.at(-1).tag==='Select'&&events.at(-1).values[1]==='63','slider Select');
   const count=events.length;root.querySelector('button').click();assert(events.length===count,'disabled ignored');handle.dispose();
 });
 await test('reordering keyed controls retains focus and scroll',root=>{

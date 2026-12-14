@@ -187,7 +187,12 @@ export function mount(root, app, options = {}) {
       }
       if(['Checkbox','Switch','Radio'].includes(node.kind)) control.checked=p.Checked;
       if(node.kind==='Radio') {control.name=`${id}-${p.Group||node.key}`; control.value=p.Option;}
-      if(node.kind==='Slider') {control.min='0';control.max='100';control.step='1';control.value=String(p.Progress);control.style.setProperty('--ubi-range-progress',`${p.Progress}%`);}
+      if(node.kind==='Slider') {
+        control.min='0';control.max='100';control.step='1';
+        control.value=String(p.Progress);
+        caption.dataset.value=control.value;
+        control.style.setProperty('--ubi-range-progress',`${p.Progress}%`);
+      }
       if(node.kind==='ProgressBar') {
         attr(element,'aria-valuemin','0');attr(element,'aria-valuemax','100');attr(element,'aria-valuenow',String(p.Progress));
         attr(element,'aria-label',p.Label);
