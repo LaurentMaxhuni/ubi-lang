@@ -1,0 +1,19 @@
+import { View, Prop, Space } from "../core.ubi";
+import { column } from "./column.ubi";
+import { heading } from "./heading.ubi";
+import { row } from "./row.ubi";
+import { numberTicker } from "./number-ticker.ubi";
+import { progressBar } from "./progress.ubi";
+
+export fn goalMeterComponent<M>(key: string, title: string, value: int) -> View<M> {
+    column(key, [Prop.Gap(Space.Md)], [
+        heading(key + "-title", title, 4),
+        row(key + "-readout", [Prop.Gap(Space.Xs)], [
+            numberTicker(key + "-value", clamp(value, 0, 100), [Prop.FontSize(42)]),
+            heading(key + "-unit", "%", 2)
+        ]),
+        progressBar(key + "-bar", title, clamp(value, 0, 100))
+    ])
+}
+
+export fn goalMeter<M>(key: string, title: string, value: int) -> View<M> { goalMeterComponent(key, title, value) }

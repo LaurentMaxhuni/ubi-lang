@@ -1,0 +1,13 @@
+import { View, Prop, Space } from "../core.ubi";
+import { animatedList } from "./animated-list.ubi";
+import { heading } from "./heading.ubi";
+
+export fn rankSwapComponent<M>(key: string, first: string, second: string, reverse: bool) -> View<M> {
+    animatedList(key, [Prop.Gap(Space.Md)], if (reverse) {
+        [heading(key + "-b", second, 3), heading(key + "-a", first, 3)]
+    } else {
+        [heading(key + "-a", first, 3), heading(key + "-b", second, 3)]
+    })
+}
+
+export fn rankSwap<M>(key: string, first: string, second: string, reverse: bool) -> View<M> { rankSwapComponent(key, first, second, reverse) }

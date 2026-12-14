@@ -1,0 +1,13 @@
+import { View, Prop, Space, ButtonVariant } from "../core.ubi";
+import { flex } from "./flex.ubi";
+import { button } from "./button.ubi";
+import { numberTicker } from "./number-ticker.ubi";
+
+export fn reactionCounterComponent<M>(key: string, active: bool, value: int, action: M) -> View<M> {
+    flex(key, [Prop.Gap(Space.Md)], [
+        button(key + "-action", if (active) { "Unlike" } else { "Like" }, action, [Prop.Variant(if (active) { ButtonVariant.Outline } else { ButtonVariant.Primary })]),
+        numberTicker(key + "-count", value, [Prop.FontSize(28)])
+    ])
+}
+
+export fn reactionCounter<M>(key: string, active: bool, value: int, action: M) -> View<M> { reactionCounterComponent(key, active, value, action) }

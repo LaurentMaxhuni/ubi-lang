@@ -1,0 +1,13 @@
+import { View, Prop, Space } from "../core.ubi";
+import { auroraBackground } from "./aurora-background.ubi";
+import { textRevealBlur } from "./text-reveal.ubi";
+import { text } from "./text.ubi";
+
+export fn auroraQuoteComponent<M>(key: string, quote: string, author: string) -> View<M> {
+    auroraBackground(key, [Prop.Padding(24), Prop.Gap(Space.Lg)], [
+        textRevealBlur(key + "-quote", quote, [Prop.FontSize(24)]),
+        text(key + "-author", author)
+    ])
+}
+
+export fn auroraQuote<M>(key: string, quote: string, author: string) -> View<M> { auroraQuoteComponent(key, quote, author) }

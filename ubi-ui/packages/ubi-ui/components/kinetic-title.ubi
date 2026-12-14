@@ -1,0 +1,13 @@
+import { View, Prop, Space } from "../core.ubi";
+import { column } from "./column.ubi";
+import { textRevealCharacters } from "./text-reveal.ubi";
+import { textRevealBlur } from "./text-reveal.ubi";
+
+export fn kineticTitleComponent<M>(key: string, title: string, detail: string) -> View<M> {
+    column(key, [Prop.Gap(Space.Sm)], [
+        textRevealCharacters(key + "-title", title, [Prop.FontSize(36)]),
+        textRevealBlur(key + "-detail", detail, [Prop.FontSize(18)])
+    ])
+}
+
+export fn kineticTitle<M>(key: string, title: string, detail: string) -> View<M> { kineticTitleComponent(key, title, detail) }

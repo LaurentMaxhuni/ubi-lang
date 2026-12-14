@@ -1,0 +1,13 @@
+import { View, Prop, ButtonVariant } from "../core.ubi";
+import { button } from "./button.ubi";
+import { shimmerButton } from "./shimmer-button.ubi";
+
+export fn saveButtonComponent<M>(key: string, active: bool, action: M) -> View<M> {
+    if (active) {
+        button(key, "Remove bookmark", action, [Prop.Variant(ButtonVariant.Outline)])
+    } else {
+        shimmerButton(key, "Bookmark", action, [])
+    }
+}
+
+export fn saveButton<M>(key: string, active: bool, action: M) -> View<M> { saveButtonComponent(key, active, action) }

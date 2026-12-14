@@ -69,4 +69,15 @@ export const notes = {
   "border-beam": ["Use as decoration around a bounded surface; content remains in ordinary child views.", "No extra tab stop or semantic content is added. Native uses a static border treatment; reduced motion also settles the browser effect."],
   "aurora-background": ["Keep foreground text and controls in caller-owned children; the background is purely decorative.", "Native may use a static bounded multiquad treatment. Preserve contrast and do not rely on the effect to convey state."],
   "grid-background": ["Use the grid as a background for readable caller-owned content, not as an interactive surface.", "The decorative layer adds no hit target. Native may use a static grid treatment; foreground focus remains visible."],
-  "scroll-reveal": ["Use for a one-shot entrance while keeping content in the view and focus tree from the start.", "Keyboard focus settles the entrance and reduced motion reveals content immediately. Never use visibility as an access gate."],};
+  "scroll-reveal": ["Use for a one-shot entrance while keeping content in the view and focus tree from the start.", "Keyboard focus settles the entrance and reduced motion reveals content immediately. Never use visibility as an access gate."],
+  "metric-tile": ["Keep the key stable so the ticker can interpolate between samples.","Use Tab to reach the example action and Enter or Space to update the preview."],
+  "goal-meter": ["Pass a percentage. Both displays clamp to the same 0–100 range.","Use Tab to reach the example action and Enter or Space to update the preview."],
+  "profile-pass": ["Use short initials and supply a full display name for the avatar.","Use Tab to reach the action and Enter or Space to activate it. The label describes the next action."],
+  "release-banner": ["Use for a single announcement with a reversible action.","Use Tab to reach the action and Enter or Space to activate it. The label describes the next action."],
+  "kinetic-title": ["Replace the key to replay the entrance on a new scene.","Use Tab to reach the example action and Enter or Space to update the preview."],
+  "aurora-quote": ["Keep quotations short enough to read comfortably on compact screens.","Use Tab to reach the example action and Enter or Space to update the preview."],
+  "save-button": ["Commit the saved state in the reducer, keeping the action key stable.","Use Tab to reach the action and Enter or Space to activate it. The label describes the next action."],
+  "reaction-counter": ["Pass the committed reaction state and total together.","Use Tab to reach the action and Enter or Space to activate it. The label describes the next action."],
+  "signal-bars": ["Use for sampled levels. Each track carries its own accessible name.","Use Tab to reach the example action and Enter or Space to update the preview."],
+  "rank-swap": ["Keep each title associated with its original key when the ranking changes.","Use Tab to reach the example action and Enter or Space to update the preview."],
+};

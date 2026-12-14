@@ -1,0 +1,14 @@
+import { View, Prop, Space } from "../core.ubi";
+import { spotlightCard } from "./spotlight-card.ubi";
+import { text } from "./text.ubi";
+import { numberTicker } from "./number-ticker.ubi";
+
+export fn metricTileComponent<M>(key: string, title: string, value: int, detail: string) -> View<M> {
+    spotlightCard(key, [Prop.Padding(20), Prop.Gap(Space.Sm)], [
+        text(key + "-title", title),
+        numberTicker(key + "-value", value, [Prop.FontSize(52)]),
+        text(key + "-detail", detail)
+    ])
+}
+
+export fn metricTile<M>(key: string, title: string, value: int, detail: string) -> View<M> { metricTileComponent(key, title, value, detail) }

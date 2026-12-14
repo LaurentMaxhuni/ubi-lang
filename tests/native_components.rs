@@ -89,6 +89,31 @@ fn every_catalog_entry_compiles_and_mounts_its_individual_source_example() {
 }
 
 #[test]
+fn motion_compositions_round_trip_their_controls() {
+    for (slug, key) in [
+        ("metric-tile", "change"),
+        ("goal-meter", "change"),
+        ("profile-pass", "demo-action"),
+        ("release-banner", "demo-action"),
+        ("kinetic-title", "change"),
+        ("aurora-quote", "change"),
+        ("save-button", "demo"),
+        ("reaction-counter", "demo-action"),
+        ("signal-bars", "change"),
+        ("rank-swap", "change"),
+    ] {
+        let mut app = example(slug);
+        for expected in [true, false] {
+            let changes = app
+                .dispatch(&event(key, "Activate", "Change", None))
+                .unwrap();
+            assert!(!changes.is_empty(), "{slug} did not update its view");
+            assert_eq!(app.model(), &json!(expected), "{slug}");
+        }
+    }
+}
+
+#[test]
 fn source_selection_components_round_trip_controlled_state() {
     for slug in ["radio-group", "segmented-control", "tabs"] {
         let mut app = example(slug);

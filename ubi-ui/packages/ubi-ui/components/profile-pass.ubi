@@ -1,0 +1,17 @@
+import { View, Prop, Space } from "../core.ubi";
+import { tiltCard } from "./tilt-card.ubi";
+import { avatar } from "./avatar.ubi";
+import { heading } from "./heading.ubi";
+import { text } from "./text.ubi";
+import { button } from "./button.ubi";
+
+export fn profilePassComponent<M>(key: string, initials: string, title: string, detail: string, label: string, action: M) -> View<M> {
+    tiltCard(key, [Prop.Padding(20), Prop.Gap(Space.Md)], [
+        avatar(key + "-avatar", initials, title, []),
+        heading(key + "-title", title, 3),
+        text(key + "-detail", detail),
+        button(key + "-action", label, action, [])
+    ])
+}
+
+export fn profilePass<M>(key: string, initials: string, title: string, detail: string, label: string, action: M) -> View<M> { profilePassComponent(key, initials, title, detail, label, action) }

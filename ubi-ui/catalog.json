@@ -2843,5 +2843,370 @@
         "source": "examples/components/scroll-reveal.ubi"
       }
     ]
+  },
+  {
+    "slug": "metric-tile",
+    "name": "Metric Tile",
+    "category": "Compositions",
+    "description": "A spotlight surface with a rolling value and a caption.",
+    "function": "metricTile",
+    "module": "packages/ubi-ui/components/metric-tile.ubi",
+    "keyboard": "Use Tab to reach the example action and Enter or Space to update the preview.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "description": "Visible heading."
+      },
+      {
+        "name": "value",
+        "type": "int",
+        "description": "Current numeric value."
+      },
+      {
+        "name": "detail",
+        "type": "string",
+        "description": "Supporting text."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Metric Tile example",
+        "source": "examples/components/metric-tile.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "goal-meter",
+    "name": "Goal Meter",
+    "category": "Compositions",
+    "description": "An animated count and progress track driven by the same percentage.",
+    "function": "goalMeter",
+    "module": "packages/ubi-ui/components/goal-meter.ubi",
+    "keyboard": "Use Tab to reach the example action and Enter or Space to update the preview.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "description": "Visible heading."
+      },
+      {
+        "name": "value",
+        "type": "int",
+        "description": "Current numeric value."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Goal Meter example",
+        "source": "examples/components/goal-meter.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "profile-pass",
+    "name": "Profile Pass",
+    "category": "Compositions",
+    "description": "A tilting identity card with initials and a primary action.",
+    "function": "profilePass",
+    "module": "packages/ubi-ui/components/profile-pass.ubi",
+    "keyboard": "Use Tab to reach the action and Enter or Space to activate it. The label describes the next action.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "initials",
+        "type": "string",
+        "description": "Short avatar text."
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "description": "Visible heading."
+      },
+      {
+        "name": "detail",
+        "type": "string",
+        "description": "Supporting text."
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "description": "Visible action label."
+      },
+      {
+        "name": "action",
+        "type": "M",
+        "description": "Message emitted on activation."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Profile Pass example",
+        "source": "examples/components/profile-pass.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "release-banner",
+    "name": "Release Banner",
+    "category": "Compositions",
+    "description": "A traveling border around a release note and its action.",
+    "function": "releaseBanner",
+    "module": "packages/ubi-ui/components/release-banner.ubi",
+    "keyboard": "Use Tab to reach the action and Enter or Space to activate it. The label describes the next action.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "description": "Visible heading."
+      },
+      {
+        "name": "detail",
+        "type": "string",
+        "description": "Supporting text."
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "description": "Visible action label."
+      },
+      {
+        "name": "action",
+        "type": "M",
+        "description": "Message emitted on activation."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Release Banner example",
+        "source": "examples/components/release-banner.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "kinetic-title",
+    "name": "Kinetic Title",
+    "category": "Compositions",
+    "description": "A character entrance with a separate blur reveal for supporting copy.",
+    "function": "kineticTitle",
+    "module": "packages/ubi-ui/components/kinetic-title.ubi",
+    "keyboard": "Use Tab to reach the example action and Enter or Space to update the preview.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "description": "Visible heading."
+      },
+      {
+        "name": "detail",
+        "type": "string",
+        "description": "Supporting text."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Kinetic Title example",
+        "source": "examples/components/kinetic-title.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "aurora-quote",
+    "name": "Aurora Quote",
+    "category": "Compositions",
+    "description": "A luminous backdrop with a softly revealed quotation and attribution.",
+    "function": "auroraQuote",
+    "module": "packages/ubi-ui/components/aurora-quote.ubi",
+    "keyboard": "Use Tab to reach the example action and Enter or Space to update the preview.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "quote",
+        "type": "string",
+        "description": "Quotation text."
+      },
+      {
+        "name": "author",
+        "type": "string",
+        "description": "Visible attribution."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Aurora Quote example",
+        "source": "examples/components/aurora-quote.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "save-button",
+    "name": "Save Button",
+    "category": "Compositions",
+    "description": "An action that switches from shimmering invitation to quiet confirmation.",
+    "function": "saveButton",
+    "module": "packages/ubi-ui/components/save-button.ubi",
+    "keyboard": "Use Tab to reach the action and Enter or Space to activate it. The label describes the next action.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "active",
+        "type": "bool",
+        "description": "Current state supplied by the caller."
+      },
+      {
+        "name": "action",
+        "type": "M",
+        "description": "Message emitted on activation."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Save Button example",
+        "source": "examples/components/save-button.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "reaction-counter",
+    "name": "Reaction Counter",
+    "category": "Compositions",
+    "description": "A reaction and animated total with independent keyboard and display elements.",
+    "function": "reactionCounter",
+    "module": "packages/ubi-ui/components/reaction-counter.ubi",
+    "keyboard": "Use Tab to reach the action and Enter or Space to activate it. The label describes the next action.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "active",
+        "type": "bool",
+        "description": "Current state supplied by the caller."
+      },
+      {
+        "name": "value",
+        "type": "int",
+        "description": "Current numeric value."
+      },
+      {
+        "name": "action",
+        "type": "M",
+        "description": "Message emitted on activation."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Reaction Counter example",
+        "source": "examples/components/reaction-counter.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "signal-bars",
+    "name": "Signal Bars",
+    "category": "Compositions",
+    "description": "Three animated level tracks with individual labels and values.",
+    "function": "signalBars",
+    "module": "packages/ubi-ui/components/signal-bars.ubi",
+    "keyboard": "Use Tab to reach the example action and Enter or Space to update the preview.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "bass",
+        "type": "int",
+        "description": "Low range, 0–100."
+      },
+      {
+        "name": "mid",
+        "type": "int",
+        "description": "Middle range, 0–100."
+      },
+      {
+        "name": "high",
+        "type": "int",
+        "description": "Upper range, 0–100."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Signal Bars example",
+        "source": "examples/components/signal-bars.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "rank-swap",
+    "name": "Rank Swap",
+    "category": "Compositions",
+    "description": "Two keyed entries that trade places when the lead changes.",
+    "function": "rankSwap",
+    "module": "packages/ubi-ui/components/rank-swap.ubi",
+    "keyboard": "Use Tab to reach the example action and Enter or Space to update the preview.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable key for this group and its children."
+      },
+      {
+        "name": "first",
+        "type": "string",
+        "description": "First entry."
+      },
+      {
+        "name": "second",
+        "type": "string",
+        "description": "Second entry."
+      },
+      {
+        "name": "reverse",
+        "type": "bool",
+        "description": "Show the second entry first."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Rank Swap example",
+        "source": "examples/components/rank-swap.ubi"
+      }
+    ]
   }
 ]

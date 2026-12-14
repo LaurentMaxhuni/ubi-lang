@@ -1,0 +1,17 @@
+import { View, Prop, Space } from "../core.ubi";
+import { column } from "./column.ubi";
+import { text } from "./text.ubi";
+import { progressBar } from "./progress.ubi";
+
+export fn signalBarsComponent<M>(key: string, bass: int, mid: int, high: int) -> View<M> {
+    column(key, [Prop.Gap(Space.Sm)], [
+        text(key + "-low-label", "Bass"),
+        progressBar(key + "-low", "Bass", clamp(bass, 0, 100)),
+        text(key + "-mid-label", "Mid"),
+        progressBar(key + "-mid", "Mid", clamp(mid, 0, 100)),
+        text(key + "-high-label", "High"),
+        progressBar(key + "-high", "High", clamp(high, 0, 100))
+    ])
+}
+
+export fn signalBars<M>(key: string, bass: int, mid: int, high: int) -> View<M> { signalBarsComponent(key, bass, mid, high) }

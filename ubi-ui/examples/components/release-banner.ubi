@@ -1,0 +1,16 @@
+import { View, Event, Prop, Space } from "../../packages/ubi-ui/core.ubi";
+import { window } from "../../packages/ubi-ui/components/window.ubi";
+import { heading } from "../../packages/ubi-ui/components/heading.ubi";
+import { releaseBanner } from "../../packages/ubi-ui/components/release-banner.ubi";
+
+export enum Message { Change }
+export fn init() -> bool { false }
+export fn update(model: bool, event: Event<Message>) -> bool {
+    match (event) { Event.Activate(Message.Change) => !model, _ => model }
+}
+export fn view(model: bool) -> View<Message> {
+    window("app", [Prop.Padding(24), Prop.Gap(Space.Lg)], [
+        heading("title", "Release Banner", 2),
+        releaseBanner("demo", "New sound pack", if (model) { "Added to your library" } else { "12 analog loops" }, if (model) { "Remove" } else { "Add to library" }, Message.Change)
+    ])
+}

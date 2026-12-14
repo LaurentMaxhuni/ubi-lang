@@ -73,7 +73,7 @@ cargo run --locked --example ui-web-export -- target/ubi-web
 python -m http.server 4319 --bind 127.0.0.1 --directory target/ubi-web
 ```
 
-Open `/` for links to all seventy components and the gallery. The complete output
+Open `/` for links to all eighty components and the gallery. The complete output
 is a standalone static directory: `runtime/` contains the host, stylesheet, font
 and codec; each application directory contains its own checked JavaScript
 modules. Copy this output, rather than isolated repository source files, to a

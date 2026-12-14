@@ -14,7 +14,7 @@ cargo run --locked --example ui-web-export -- target/ubi-web
 python -m http.server 4319 --bind 127.0.0.1 --directory target/ubi-web
 ```
 
-Open `/` on that server for seventy interactive component applications and the
+Open `/` on that server for eighty interactive component applications and the
 gallery. The output is a portable static directory with relative assets; bundle
 it in mobile or desktop WebViews, or deploy it to a web host. The same source
 modules and reducers run in the native Rust host below. See the [browser host
@@ -99,7 +99,7 @@ retain their order. There is no claim of GPU performance based on CPU timings.
 
 ## Implemented components
 
-The [catalog](catalog.json) contains 70 components, each with a separate module,
+The [catalog](catalog.json) contains 80 components, each with a separate module,
 runnable example and documentation page:
 
 - Layout: Window, View, Column, Row, Flex, Grid, ScrollView, Card, Separator.
@@ -114,6 +114,8 @@ runnable example and documentation page:
 - Effects: SpotlightCard, TiltCard, CardStack, Carousel, Dock, Marquee,
   NumberTicker, TextReveal, RotatingText, ShimmerButton, BorderBeam,
   AuroraBackground, GridBackground, ScrollReveal and AnimatedList.
+- Compositions include Metric Tile, Goal Meter, Profile Pass, Release Banner,
+  Kinetic Title, Aurora Quote, Save Button, Reaction Counter, Signal Bars and Rank Swap.
 
 Controls are controlled by Ubi state. RadioGroup/Tabs select during arrow
 navigation. SegmentedControl/ToggleGroup arrows move focus; Space/Enter select or
@@ -140,7 +142,7 @@ npm run build
 
 Next.js/React/Tailwind are confined to this documentation portal. It reads actual
 Ubi declarations, the catalog and complete examples during build. The portal has
-eight guides and 70 component pages, grouped navigation, Ctrl/Cmd+K search, theme
+eight guides and 80 component pages, grouped navigation, Ctrl/Cmd+K search, theme
 switching, source copying and Preview/Native/Code tabs. Preview runs the actual
 compiled Ubi application with working web controls; Native shows its desktop GPU
 capture; Code shows highlighted Ubi source. Reset restarts the preview, while
@@ -156,9 +158,9 @@ cargo run --locked --features native-ui -- ui examples/gallery.ubi --root ubi-ui
 cargo run --locked --features native-ui -- ui examples/gallery.ubi --root ubi-ui --smoke
 ```
 
-Component capture mode renders all 70 real examples at 900×480 in light and dark
+Component capture mode renders all 80 real examples at 900×480 in light and dark
 themes. Overlay examples first dispatch their source-owned opening action. Copy
-the resulting 140 PNGs into `docs/public/components/` before building. Motion mode
+the resulting 160 PNGs into `docs/public/components/` before building. Motion mode
 samples real component updates at fixed timestamps using the native presentation
 and GPU path.
 

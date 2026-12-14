@@ -1,0 +1,15 @@
+import { View, Prop, Space } from "../core.ubi";
+import { borderBeam } from "./border-beam.ubi";
+import { heading } from "./heading.ubi";
+import { text } from "./text.ubi";
+import { shimmerButton } from "./shimmer-button.ubi";
+
+export fn releaseBannerComponent<M>(key: string, title: string, detail: string, label: string, action: M) -> View<M> {
+    borderBeam(key, [Prop.Padding(20), Prop.Gap(Space.Md)], [
+        heading(key + "-title", title, 3),
+        text(key + "-detail", detail),
+        shimmerButton(key + "-action", label, action, [])
+    ])
+}
+
+export fn releaseBanner<M>(key: string, title: string, detail: string, label: string, action: M) -> View<M> { releaseBannerComponent(key, title, detail, label, action) }

@@ -69,6 +69,16 @@ import { borderBeamComponent } from "./components/border-beam.ubi";
 import { auroraBackgroundComponent } from "./components/aurora-background.ubi";
 import { gridBackgroundComponent } from "./components/grid-background.ubi";
 import { scrollRevealComponent } from "./components/scroll-reveal.ubi";
+import { metricTileComponent } from "./components/metric-tile.ubi";
+import { goalMeterComponent } from "./components/goal-meter.ubi";
+import { profilePassComponent } from "./components/profile-pass.ubi";
+import { releaseBannerComponent } from "./components/release-banner.ubi";
+import { kineticTitleComponent } from "./components/kinetic-title.ubi";
+import { auroraQuoteComponent } from "./components/aurora-quote.ubi";
+import { saveButtonComponent } from "./components/save-button.ubi";
+import { reactionCounterComponent } from "./components/reaction-counter.ubi";
+import { signalBarsComponent } from "./components/signal-bars.ubi";
+import { rankSwapComponent } from "./components/rank-swap.ubi";
 
 export fn window<M>(key: string, props: List<Prop<M>>, children: List<View<M>>) -> View<M> { windowComponent(key, props, children) }
 export fn view<M>(key: string, props: List<Prop<M>>, children: List<View<M>>) -> View<M> { viewComponent(key, props, children) }
@@ -144,3 +154,13 @@ export fn scrollReveal<M>(key: string, props: List<Prop<M>>, children: List<View
 export fn progressBarVariant<M>(key: string, label: string, value: int, variant: ButtonVariant, tone: Tone) -> View<M> { progressBarVariantComponent(key, label, value, variant, tone) }
 export fn textRevealBlur<M>(key: string, content: string, props: List<Prop<M>>) -> View<M> { textRevealBlurComponent(key, content, props) }
 export fn textRevealCharacters<M>(key: string, content: string, props: List<Prop<M>>) -> View<M> { textRevealCharactersComponent(key, content, props) }
+export fn metricTile<M>(key: string, title: string, value: int, detail: string) -> View<M> { metricTileComponent(key, title, value, detail) }
+export fn goalMeter<M>(key: string, title: string, value: int) -> View<M> { goalMeterComponent(key, title, value) }
+export fn profilePass<M>(key: string, initials: string, title: string, detail: string, label: string, action: M) -> View<M> { profilePassComponent(key, initials, title, detail, label, action) }
+export fn releaseBanner<M>(key: string, title: string, detail: string, label: string, action: M) -> View<M> { releaseBannerComponent(key, title, detail, label, action) }
+export fn kineticTitle<M>(key: string, title: string, detail: string) -> View<M> { kineticTitleComponent(key, title, detail) }
+export fn auroraQuote<M>(key: string, quote: string, author: string) -> View<M> { auroraQuoteComponent(key, quote, author) }
+export fn saveButton<M>(key: string, active: bool, action: M) -> View<M> { saveButtonComponent(key, active, action) }
+export fn reactionCounter<M>(key: string, active: bool, value: int, action: M) -> View<M> { reactionCounterComponent(key, active, value, action) }
+export fn signalBars<M>(key: string, bass: int, mid: int, high: int) -> View<M> { signalBarsComponent(key, bass, mid, high) }
+export fn rankSwap<M>(key: string, first: string, second: string, reverse: bool) -> View<M> { rankSwapComponent(key, first, second, reverse) }
