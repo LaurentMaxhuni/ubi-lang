@@ -552,6 +552,9 @@ impl Painter<'_> {
                 );
                 self.border(b, t.surface, t.border, t.card_radius, clip);
             }
+            Kind::Row if n.role == "toolbar" || n.role == "tablist" => {
+                self.border(b, t.surface, t.border, t.radius, clip);
+            }
             Kind::Button | Kind::IconButton | Kind::Tab | Kind::Toggle | Kind::ToggleItem => {
                 if n.expanded.is_some() {
                     let fill = if hovered { t.raised } else { t.surface };
@@ -600,7 +603,10 @@ impl Painter<'_> {
                     .unwrap_or(if n.checked { 1.0 } else { 0.0 })
                     .clamp(0.0, 1.0);
                 let (fill, ink) = if matches!(n.kind, Kind::Tab | Kind::Toggle | Kind::ToggleItem) {
-                    (t.surface.mix(t.raised, selection), fg)
+                    (
+                        t.surface.mix(t.accent, selection),
+                        if n.checked { t.on_accent } else { fg },
+                    )
                 } else {
                     match n.variant.as_str() {
                         "Primary" => (t.accent, t.on_accent),
@@ -682,7 +688,7 @@ impl Painter<'_> {
             }
             Kind::Badge => {
                 let tone = t.tone(&n.tone);
-                self.rect(b, t.surface.mix(tone, 0.12), b.height * 0.5, clip);
+                self.rect(b, t.surface.mix(tone, 0.12), t.radius, clip);
                 self.label(
                     &n.content,
                     b,
@@ -718,8 +724,8 @@ impl Painter<'_> {
                 self.label(&n.content, b, 16.0, t.text, clip, true, false)?;
             }
             Kind::Kbd => {
-                self.rect(Rect { y: b.y + 2.0, ..b }, t.border, 5.0, clip);
-                self.border(b, t.surface, t.border, 5.0, clip);
+                self.rect(Rect { y: b.y + 2.0, ..b }, t.border, t.radius, clip);
+                self.border(b, t.surface, t.border, t.radius, clip);
                 self.label(&n.content, b, 12.0, t.muted, clip, true, false)?;
             }
             Kind::Skeleton => {
@@ -857,7 +863,7 @@ impl Painter<'_> {
                     } else {
                         t.border
                     },
-                    if n.kind == Kind::Switch { 11.0 } else { 5.0 },
+                    t.radius,
                     clip,
                 );
                 if n.kind == Kind::Switch {
@@ -890,32 +896,68 @@ impl Painter<'_> {
                 )?;
             }
             Kind::Slider => {
-                let track = Rect {
-                    x: b.x + 8.0,
-                    y: b.y + b.height * 0.5 - 2.0,
-                    width: (b.width - 16.0).max(0.0),
-                    height: 4.0,
+                let labeled = b.height >= 44.0 + n.style.font_size * 1.5;
+                let center = if labeled {
+                    let number = n.progress.to_string();
+                    let (width, _) = self.text.measure(&number, n.style.font_size, f32::INFINITY);
+                    let caption = Rect {
+                        height: n.style.font_size * 1.5,
+                        width: (b.width - width - 8.).max(0.),
+                        ..b
+                    };
+                    self.label(
+                        &n.label,
+                        caption,
+                        n.style.font_size,
+                        fg,
+                        clip.intersect(caption),
+                        false,
+                        false,
+                    )?;
+                    self.label(
+                        &number,
+                        Rect {
+                            x: b.x + b.width - width,
+                            width,
+                            ..caption
+                        },
+                        n.style.font_size,
+                        t.muted,
+                        clip,
+                        false,
+                        false,
+                    )?;
+                    b.y + b.height - 22.
+                } else {
+                    b.y + b.height * 0.5
                 };
-                self.rect(track, t.border, 2.0, clip);
+                let track = Rect {
+                    x: b.x,
+                    y: center - 3.,
+                    width: b.width,
+                    height: 6.,
+                };
+                let thumb_x = b.x + 9. + (b.width - 18.).max(0.) * n.progress as f32 / 100.;
+                let fill = if disabled { t.muted } else { t.accent };
+                self.rect(track, t.border, t.radius, clip);
                 self.rect(
                     Rect {
-                        width: track.width * n.progress as f32 / 100.0,
+                        width: thumb_x - b.x,
                         ..track
                     },
-                    if disabled { t.muted } else { t.accent },
-                    2.0,
+                    fill,
+                    t.radius,
                     clip,
                 );
-                self.border(
+                self.rect(
                     Rect {
-                        x: track.x + track.width * n.progress as f32 / 100.0 - 8.0,
-                        y: b.y + b.height * 0.5 - 8.0,
-                        width: 16.0,
-                        height: 16.0,
+                        x: thumb_x - 9.,
+                        y: center - 9.,
+                        width: 18.,
+                        height: 18.,
                     },
-                    t.surface,
-                    if disabled { t.muted } else { t.accent },
-                    8.0,
+                    fill,
+                    9.,
                     clip,
                 );
             }
@@ -1005,14 +1047,14 @@ impl Painter<'_> {
                     .channel(&n.key, "progress-fill")
                     .unwrap_or(n.progress as f32 / 100.0)
                     .clamp(0.0, 1.0);
-                self.rect(b, t.raised, b.height * 0.5, clip);
+                self.rect(b, t.raised, t.radius, clip);
                 self.rect(
                     Rect {
                         width: b.width * progress,
                         ..b
                     },
                     t.accent,
-                    b.height * 0.5,
+                    t.radius,
                     clip,
                 );
             }

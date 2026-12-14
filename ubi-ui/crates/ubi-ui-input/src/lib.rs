@@ -1319,7 +1319,7 @@ fn slider(view: &View, scene: &Scene, key: &str, x: f32) -> Option<Event> {
     }
     let b = scene.boxes.get(key)?.bounds;
     let value =
-        (((x - b.x - 8.0) / (b.width - 16.0).max(1.0)).clamp(0.0, 1.0) * 100.0).round() as i32;
+        (((x - b.x - 9.0) / (b.width - 18.0).max(1.0)).clamp(0.0, 1.0) * 100.0).round() as i32;
     n.change
         .as_ref()
         .map(|m| event(key, "Select", vec![m.clone(), json!(value.to_string())]))
