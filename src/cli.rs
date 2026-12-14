@@ -47,6 +47,7 @@ struct Arguments {
     port: u16,
     format_check: bool,
     smoke: bool,
+    style: Option<String>,
     capture: Option<PathBuf>,
     request: Option<PathBuf>,
     apply: bool,
@@ -158,8 +159,17 @@ fn run_inner(
                     .collect::<Vec<_>>()
                     .join("\n")
             })?;
-            let app =
-                ubi_lang::ui::NativeApplication::new(runtime, &entry).map_err(|e| e.to_string())?;
+            let app = ubi_lang::ui::NativeApplication::new_styled(
+                runtime,
+                &entry,
+                arguments
+                    .style
+                    .as_deref()
+                    .map(str::parse::<ubi_ui_platform::PreviewStyle>)
+                    .transpose()
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
             if let Some(path) = arguments.capture {
                 let adapter = ubi_ui_platform::capture(&app, &path, 1100, 820, false)
                     .map_err(|e| e.to_string())?;
@@ -183,7 +193,7 @@ fn run_inner(
         }
         #[cfg(not(feature = "native-ui"))]
         {
-            let _ = (arguments.smoke, arguments.capture);
+            let _ = (arguments.smoke, arguments.capture, arguments.style);
             return Err("native UI requires building with `cargo run --features native-ui -- ui <entry.ubi> --root <root>`".into());
         }
     }
@@ -322,6 +332,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut port = None;
     let mut format_check = false;
     let mut smoke = false;
+    let mut style = None;
     let mut capture = None;
     let mut request = None;
     let mut apply = false;
@@ -361,6 +372,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--apply" if command == Command::Edit && !apply => apply = true,
             "--apply" if command == Command::Edit => {
                 return Err("`--apply` may be specified only once".into())
+            }
+            "--style" if command == Command::Ui && style.is_none() => {
+                style = Some(args.next().ok_or("--style requires a style snapshot")?)
             }
             "--smoke" if command == Command::Ui && !smoke => smoke = true,
             "--capture" if command == Command::Ui && capture.is_none() => {
@@ -470,7 +484,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
         return Err(
-            "expected `ui <entry.ubi> [--root <directory>] [--smoke | --capture <new.png>]`".into(),
+            "expected `ui <entry.ubi> [--root <directory>] [--style <snapshot>] [--smoke | --capture <new.png>]`".into(),
         );
     }
 
@@ -508,6 +522,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         port: port.unwrap_or(3000),
         format_check,
         smoke,
+        style,
         capture,
         request,
         apply,

@@ -17,7 +17,7 @@ impl Text {
         Self::named("inter")
     }
     /// Only bundled face identifiers are accepted, never file paths.
-    pub fn named(name: &str) -> Result<Self, Error> {
+    pub fn font_bytes(name: &str) -> Result<&'static [u8], Error> {
         let bytes: &[u8] = match name {
             "inter" => include_bytes!("../../../assets/Inter.ttf"),
             "manrope" => include_bytes!("../../../docs/public/fonts/manrope.ttf"),
@@ -40,6 +40,10 @@ impl Text {
             "space-mono" => include_bytes!("../../../docs/public/fonts/space-mono.ttf"),
             _ => return Err(Error(format!("Unknown Ubi font: {name}"))),
         };
+        Ok(bytes)
+    }
+    pub fn named(name: &str) -> Result<Self, Error> {
+        let bytes = Self::font_bytes(name)?;
         Ok(Self {
             font: Font::from_bytes(bytes, FontSettings::default())
                 .map_err(|e| Error(format!("bundled font: {e}")))?,

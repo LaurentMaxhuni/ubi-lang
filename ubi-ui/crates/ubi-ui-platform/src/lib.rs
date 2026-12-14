@@ -1,5 +1,6 @@
 //! winit desktop host. Component, layout and rendering logic stay platform-neutral.
 pub mod motion;
+mod style;
 mod timing;
 pub use motion::MotionPreference;
 use std::{
@@ -7,6 +8,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+pub use style::PreviewStyle;
 use ubi_ui_core::motion::{MotionFrame, MotionState};
 pub use ubi_ui_core::{Changes, Error, Tree, View};
 use ubi_ui_core::{Effect, Kind, OverlayKind};
@@ -28,6 +30,9 @@ use winit::{
 /// Application-owned state. Dispatch validates before committing; returned
 /// unmounts let the host release keyed focus/capture resources immediately.
 pub trait Application {
+    fn preview_style(&self) -> Option<&PreviewStyle> {
+        None
+    }
     fn view(&self) -> &View;
     fn dispatch(&mut self, event: &Event) -> Result<Changes, Error>;
 }
@@ -103,7 +108,12 @@ pub fn capture(
     dark: bool,
 ) -> Result<String, Error> {
     let mut session = CaptureSession::new()?;
-    session.write(app.view(), path, width, height, dark)?;
+    if let Some(style) = app.preview_style() {
+        session.renderer.text = ubi_ui_render::Text::named(&style.font)?;
+        session.write_themed(app.view(), path, width, height, &style.theme)?;
+    } else {
+        session.write(app.view(), path, width, height, dark)?;
+    }
     Ok(session.adapter_name().into())
 }
 
@@ -150,6 +160,17 @@ impl CaptureSession {
         height: u32,
         dark: bool,
     ) -> Result<(), Error> {
+        let theme = if dark { Theme::dark() } else { Theme::light() };
+        self.write_themed(view, path, width, height, &theme)
+    }
+    fn write_themed(
+        &mut self,
+        view: &View,
+        path: &Path,
+        width: u32,
+        height: u32,
+        theme: &Theme,
+    ) -> Result<(), Error> {
         if width == 0 || height == 0 || width > 8192 || height > 8192 {
             return Err("capture dimensions must be 1..8192".into());
         }
@@ -159,13 +180,12 @@ impl CaptureSession {
             height as f32,
             &mut self.renderer.text,
         )?;
-        let theme = if dark { Theme::dark() } else { Theme::light() };
         let frame = self.renderer.prepare(
             view,
             &scene,
             &Input::default(),
-            &theme,
-            dark,
+            theme,
+            theme.dark,
             1.0,
             (width as f32, height as f32),
         )?;
@@ -274,10 +294,11 @@ struct SurfaceState {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
+    theme: Theme,
     renderer: Renderer,
 }
 impl SurfaceState {
-    fn new(window: Arc<Window>) -> Result<Self, Error> {
+    fn new(window: Arc<Window>, style: Option<&PreviewStyle>) -> Result<Self, Error> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone()).map_err(err)?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -293,7 +314,13 @@ impl SurfaceState {
             .find(|f| f.is_srgb())
             .or(capabilities.formats.first().copied())
             .ok_or("surface has no supported format")?;
-        let renderer = pollster::block_on(Renderer::with_adapter(&adapter, format))?;
+        let mut renderer = pollster::block_on(Renderer::with_adapter(&adapter, format))?;
+        let theme = if let Some(style) = style {
+            renderer.text = ubi_ui_render::Text::named(&style.font)?;
+            style.theme.clone()
+        } else {
+            Theme::light()
+        };
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
@@ -307,6 +334,7 @@ impl SurfaceState {
             window,
             surface,
             config,
+            theme,
             renderer,
         })
     }
@@ -360,7 +388,7 @@ impl SurfaceState {
             view,
             presented,
             input,
-            &Theme::light(),
+            &self.theme,
             dark,
             dpi,
             (w, h),
@@ -592,7 +620,7 @@ impl<A: Application> ApplicationHandler for Host<A> {
         let result = event_loop
             .create_window(attributes)
             .map_err(err)
-            .and_then(|w| SurfaceState::new(Arc::new(w)));
+            .and_then(|w| SurfaceState::new(Arc::new(w), self.app.preview_style()));
         match result {
             Ok(state) => {
                 self.state = Some(state);

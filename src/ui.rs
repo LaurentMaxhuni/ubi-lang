@@ -9,10 +9,18 @@ pub struct NativeApplication {
     module: String,
     model: Value,
     tree: Tree,
+    style: Option<ubi_ui_platform::PreviewStyle>,
     pub view_evaluations: u64,
 }
 impl NativeApplication {
     pub fn new(runtime: Runtime, module: impl Into<String>) -> Result<Self, Error> {
+        Self::new_styled(runtime, module, None)
+    }
+    pub fn new_styled(
+        runtime: Runtime,
+        module: impl Into<String>,
+        style: Option<ubi_ui_platform::PreviewStyle>,
+    ) -> Result<Self, Error> {
         let module = module.into();
         let model = runtime
             .invoke(&module, "init", &[])
@@ -20,11 +28,16 @@ impl NativeApplication {
         let view = runtime
             .invoke(&module, "view", std::slice::from_ref(&model))
             .map_err(|e| Error(e.to_string()))?;
+        let mut view = View::decode(view)?;
+        if let Some(style) = &style {
+            style.apply(&mut view);
+        }
         Ok(Self {
+            style,
             runtime,
             module,
             model,
-            tree: Tree::new(View::decode(view)?),
+            tree: Tree::new(view),
             view_evaluations: 1,
         })
     }
@@ -36,6 +49,9 @@ impl NativeApplication {
     }
 }
 impl Application for NativeApplication {
+    fn preview_style(&self) -> Option<&ubi_ui_platform::PreviewStyle> {
+        self.style.as_ref()
+    }
     fn view(&self) -> &View {
         self.tree.view()
     }
@@ -100,7 +116,10 @@ impl Application for NativeApplication {
             .runtime
             .invoke(&self.module, "view", std::slice::from_ref(&next))
             .map_err(|e| Error(e.to_string()))?;
-        let view = View::decode(view)?;
+        let mut view = View::decode(view)?;
+        if let Some(style) = &self.style {
+            style.apply(&mut view);
+        }
         let changes = self.tree.reconcile(view);
         self.model = next;
         self.view_evaluations += 1;
