@@ -1,0 +1,14 @@
+/* Trim the page introduction only inside compact gallery embeds. */
+#app[data-showcase] > .ubi-window {
+  padding:16px!important;
+  gap:14px!important;
+  --ubi-accent:#eee;
+  --ubi-accent-fg:#111;
+  --ubi-fg:white;
+  --ubi-panel:#252525;
+  --ubi-bg:#151515;
+  --ubi-muted:#bbb;
+}
+#app[data-showcase] > .ubi-window > [data-ubi-key="description"] {display:none}
+#app[data-showcase][data-slug="sculpture"] [data-ubi-key="art"] {height:175px!important}
+html {scrollbar-width:thin;scrollbar-color:#444 transparent}

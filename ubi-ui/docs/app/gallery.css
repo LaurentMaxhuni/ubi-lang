@@ -1,0 +1,56 @@
+.exhibits {padding:64px 0 90px;max-width:1200px;width:89%;margin:auto}
+.exhibits.curated {width:100%;padding-top:32px;border-top:1px solid var(--border);display:grid;grid-template-columns:1fr auto}
+.gallery-head,.gallery-tools,.gallery-head a,.collection-tabs,.gallery-tools label,.exhibit-line,.exhibit-line a {display:flex;align-items:center}
+.gallery-head {justify-content:space-between;gap:18px;flex-wrap:wrap}
+.gallery-head h1,.gallery-head h2 {font-weight:550;line-height:1.1;letter-spacing:-.065em;font-size:clamp(42px,6vw,80px)}
+.gallery-head h2 {font-size:clamp(30px,3vw,42px)}
+.gallery-head sup {font:400 14px monospace;vertical-align:top;color:var(--muted);margin-left:10px}
+.curated .gallery-head {display:contents}
+.curated .gallery-head a {grid-column:2;grid-row:1;gap:8px;justify-self:end;font-size:14px;font-weight:500}
+.curated .gallery-head a:hover {text-decoration:underline;text-underline-offset:5px}
+.gallery-tools {gap:5px}
+.gallery-tools label {border:1px solid var(--border);border-radius:30px;padding:0 14px;gap:8px;margin-right:10px;height:42px}
+.gallery-tools input {width:170px;font:inherit;color:inherit;background:none;border:none}
+.gallery-tools label:focus-within {outline:2px solid currentColor}
+.gallery-tools input:focus {outline:none}
+.collection-tabs {gap:4px;margin:32px 0 24px;grid-column:1/-1;flex-wrap:wrap}
+.curated .collection-tabs {margin:20px 0}
+.collection-tabs button,.gallery-tools button,.exhibit-line button {border-radius:30px;padding:8px 14px;font-size:13px;font-weight:500;transition:color .22s,background .22s,transform .42s;display:grid;place-items:center}
+.gallery-tools button,.exhibit-line button {width:36px;height:36px;padding:0}
+.exhibits button:hover {background:var(--hover)}
+.exhibits button[aria-pressed=true] {background:var(--fg);color:var(--bg)}
+.gallery-grid {display:grid;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 18px}
+.exhibit {min-width:0}
+.exhibit-stage {border-radius:20px;overflow:hidden;position:relative;height:310px;background:radial-gradient(ellipse at 20% 0%,#292929,transparent 75%),#141414;box-shadow:inset 0 0 0 1px #ffffff12}
+.exhibit:nth-child(3n+2) .exhibit-stage {background:radial-gradient(#ffffff15 .8px,transparent 1px) center/13px 13px,#151515}
+.exhibit:nth-child(3n) .exhibit-stage {background:repeating-radial-gradient(ellipse at 90% 135%,#ffffff0a 0 1px,transparent 1px 12px),#191919}
+.exhibit-stage iframe {display:block;position:absolute;width:100%;height:100%;border:none;filter:grayscale(1);color-scheme:dark}
+.exhibit-line {margin-top:10px;gap:10px}
+.exhibit-line a {font-size:17px;letter-spacing:-.03em;font-weight:550;flex:1;gap:6px;min-height:40px}
+.exhibit-line small,.gallery-list small {font:400 11px monospace;letter-spacing:0;color:var(--muted);margin-left:auto}
+.exhibit-line button {color:var(--muted)}
+.gallery-list a {display:grid;grid-template-columns:1fr 2fr 120px 24px;gap:24px;align-items:center;padding:22px 8px;border-top:1px solid var(--border)}
+.gallery-list strong {font-size:18px;letter-spacing:-.035em;font-weight:550}
+.gallery-list span {color:var(--muted)}
+.gallery-list a:hover {background:var(--hover)}
+.gallery-empty {padding-block:60px}
+.gallery-empty button {text-decoration:underline}
+@media(max-width:1020px){.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:740px){
+  .gallery-grid {grid-template-columns:1fr;gap:20px}
+  .gallery-list a {grid-template-columns:1fr auto 18px;gap:10px}
+  .gallery-list span {display:none}
+  .gallery-tools {width:100%}
+  .gallery-tools label,.gallery-tools input {flex:1;min-width:0}
+  .collection-tabs button {padding:8px 10px}
+  .exhibits {padding-top:42px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .exhibit {animation:exhibit-in .65s var(--delay) cubic-bezier(.16,1,.3,1) backwards}
+  .exhibit-stage,.exhibit-line svg {transition:transform .5s cubic-bezier(.16,1,.3,1)}
+  .exhibit:hover .exhibit-stage {transform:translateY(-4px)}
+  .exhibit-line a:hover svg {transform:translate(3px,-3px)}
+  .exhibit-line button:hover {transform:rotate(-70deg)}
+  .exhibit-stage iframe {animation:exhibit-in .45s ease-out}
+}
+@keyframes exhibit-in {from{opacity:0;transform:translateY(14px)}}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
+import Gallery from "./gallery";
 import KineticMark from "./kinetic-mark";
 import { components } from "./lib/content";
 import "./home.css";
@@ -18,5 +19,6 @@ export default function Home() {
       </div>
       <KineticMark/>
     </section>
+    <Gallery compact items={components.map(({name,category,slug})=>({name,category,slug}))}/>
   </main>;
 }

@@ -2,7 +2,7 @@
 .mast {display:grid;grid-template-columns:1fr 1fr;align-items:center;min-height:clamp(500px,44vw,665px);padding-block:36px;gap:2%}
 .folio {display:flex;align-items:center;gap:12px;color:var(--muted);font:500 11px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}
 .folio i {width:28px;height:12px;background:repeating-linear-gradient(115deg,currentColor 0 2px,transparent 2px 5px)}
-.mast h1 {font-weight:570;line-height:.96;letter-spacing:-.079em;font-size:clamp(68px,7.55vw,105px);margin:28px 0 22px}
+.mast h1 {font-weight:570;line-height:.96;letter-spacing:-.068em;font-size:clamp(68px,7.55vw,105px);margin:28px 0 22px}
 .mast h1 em {font-style:normal;color:var(--muted)}
 .mast p {max-width:425px;font-size:clamp(16px,1.3vw,18px);line-height:1.56;letter-spacing:-.02em;color:color-mix(in srgb,var(--fg) 74%,var(--bg))}
 .mast-links {display:flex;gap:22px;align-items:center;margin-top:32px}
