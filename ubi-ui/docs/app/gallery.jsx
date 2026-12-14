@@ -21,7 +21,7 @@ function Exhibit({item, index}) {
     return ()=>observer.disconnect();
   },[]);
   return <article className="exhibit" style={{"--delay":Math.min(index,5)*48+"ms"}}>
-    <div className="exhibit-stage" ref={stage}>
+    <div className="exhibit-stage" ref={stage} style={{viewTransitionName:"demo-"+slug}}>
       {mounted && <iframe key={revision} title={name+" interactive demo"}
         src={"/previews/"+slug+"/index.html?preview=true&theme=dark&showcase=true"}
         onLoad={({currentTarget})=>{
@@ -33,7 +33,7 @@ function Exhibit({item, index}) {
         }}/>}
     </div>
     <div className="exhibit-line">
-      <Link prefetch={false} href={"/docs/components/"+slug}>{name}<ArrowUpRight size={17}/><small>{category}</small></Link>
+      <a href={"/docs/components/"+slug+"/"}>{name}<ArrowUpRight size={17}/><small>{category}</small></a>
       <button onClick={()=>replay(n=>n+1)} aria-label={"Replay "+name}><RotateCcw size={15}/></button>
     </div>
   </article>;
