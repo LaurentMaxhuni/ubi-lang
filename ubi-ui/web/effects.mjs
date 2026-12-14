@@ -1,5 +1,6 @@
+import { createSculpture } from './sculpture.mjs';
 const pointerEffects=new Set(['SpotlightCard','TiltCard','GridBackground','Dock']);
-const animatedEffects=new Set(['BorderBeam','AuroraBackground','GridBackground','Marquee','RotatingText','Shimmer','Skeleton','CardStack','Carousel',...pointerEffects]);
+const animatedEffects=new Set(['Sculpture','GradientText','BorderBeam','AuroraBackground','GridBackground','Marquee','RotatingText','Shimmer','Skeleton','CardStack','Carousel',...pointerEffects]);
 const selectionEffects=new Set(['Carousel','CardStack','RotatingText']);
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 const effectOf=node=>node?.props.Effect??(node?.kind==='Skeleton'?'Skeleton':undefined);
@@ -46,6 +47,8 @@ export function createEffects(root,options={}) {
     const effect=effectOf(node);
     if(animatedEffects.has(effect))element.toggleAttribute('data-ubi-static',staticEffect(node));
     if(pointerEffects.has(effect)&&staticEffect(node))resetPointer(node,element);
+    if(effect==='Sculpture') records.get(key)?.art?.update(node.props.Index,staticEffect(node)||node.props.Paused);
+    if(effect==='GradientText'||effect==='Sculpture') element.toggleAttribute('data-ubi-paused',node.props.Paused);
     if(effect==='Marquee') {
       const reasons=pauseReasons.get(key)??new Set();
       element.toggleAttribute('data-ubi-paused',node.props.Paused||staticEffect(node)||reasons.size>0);
@@ -267,6 +270,10 @@ export function createEffects(root,options={}) {
     const nextByKey=new Map(view.nodes.map(item=>[item.key,item]));
     for(const [key,record] of records) {
       const node=nextByKey.get(key),effect=effectOf(node);
+      if(record.art && record.canvas!==entries.get(key)?.canvas) {
+        record.art.dispose();
+        delete record.art;
+      }
       if(record.selectionEffect&&(!node||node.props.Effect!==record.selectionEffect))restoreSelection(key,entries);
       if(record.listManaged&&effect!=='AnimatedList')restoreAnimatedList(key,entries);
       if(record.textRevealElement&&effect!=='TextReveal')restoreTextReveal(key,entries, node);
@@ -277,6 +284,11 @@ export function createEffects(root,options={}) {
       const effect=effectOf(node);if(!effect)continue;
       active.add(node.key);const element=entries.get(node.key)?.element;if(!element)continue;
       records.set(node.key,records.get(node.key)??{});
+      if(effect==='Sculpture'){
+        const record=records.get(node.key);
+        record.canvas=entries.get(node.key).canvas;
+        record.art??=createSculpture(record.canvas);
+      }
       if(['SpotlightCard','TiltCard','CardStack','Carousel','Dock'].includes(effect))element.classList.add('ubi-expressive-surface');
       if(animatedEffects.has(effect))element.toggleAttribute('data-ubi-static',staticEffect(node));
       if(effect==='Marquee')cloneMarquee(node,element);
@@ -314,6 +326,6 @@ export function createEffects(root,options={}) {
   doc.addEventListener('visibilitychange',onVisibility);media?.addEventListener?.('change',onPreference);
   return {
     prepare,commit,setMotion,
-    dispose(){if(disposed)return;disposed=true;root.removeEventListener('pointermove',onPointerMove);root.removeEventListener('pointerout',onPointerOut,true);root.removeEventListener('pointerover',onPointerOverPause);root.removeEventListener('pointerout',onPointerOutPause);root.removeEventListener('focusin',onFocusIn);root.removeEventListener('focusout',onFocusOut);doc.removeEventListener('visibilitychange',onVisibility);media?.removeEventListener?.('change',onPreference);intersection?.disconnect();for(const timer of timers.values())if(timer.id!==null)win.clearTimeout(timer.id);timers.clear();for(const [key,record] of records){cancelAnimations(record.wordAnimations,true);cancelAnimations(record.listAnimations?.values(),true);cancelAnimations(record.selectionAnimations?.values(),true);restoreSelection(key,currentEntries);}records.clear();revealed.clear();visible.clear();},
+    dispose(){if(disposed)return;disposed=true;root.removeEventListener('pointermove',onPointerMove);root.removeEventListener('pointerout',onPointerOut,true);root.removeEventListener('pointerover',onPointerOverPause);root.removeEventListener('pointerout',onPointerOutPause);root.removeEventListener('focusin',onFocusIn);root.removeEventListener('focusout',onFocusOut);doc.removeEventListener('visibilitychange',onVisibility);media?.removeEventListener?.('change',onPreference);intersection?.disconnect();for(const timer of timers.values())if(timer.id!==null)win.clearTimeout(timer.id);timers.clear();for(const [key,record] of records){record.art?.dispose();cancelAnimations(record.wordAnimations,true);cancelAnimations(record.listAnimations?.values(),true);cancelAnimations(record.selectionAnimations?.values(),true);restoreSelection(key,currentEntries);}records.clear();revealed.clear();visible.clear();},
   };
 }

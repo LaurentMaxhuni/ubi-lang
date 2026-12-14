@@ -80,4 +80,6 @@ export const notes = {
   "reaction-counter": ["Pass the committed reaction state and total together.","Use Tab to reach the action and Enter or Space to activate it. The label describes the next action."],
   "signal-bars": ["Use for sampled levels. Each track carries its own accessible name.","Use Tab to reach the example action and Enter or Space to update the preview."],
   "rank-swap": ["Keep each title associated with its original key when the ranking changes.","Use Tab to reach the example action and Enter or Space to update the preview."],
+  "sculpture": ["Choose 0 for Knot, 1 for Bloom or 2 for Orbit. Set a height and keep the key stable across shape changes. The browser draws responsive rings and native renders a rotating point cloud.","Tab to a shape or the pause control and activate with Enter or Space. Pointer movement only changes the viewing angle."],
+  "gradient-text": ["Set the type size with Prop.FontSize. The browser sweeps a highlight across italic text. The native renderer uses a moving color gradient over the bundled face.","Tab to Pause or Play and activate it with Enter or Space. The text remains readable with motion reduced."],
 };

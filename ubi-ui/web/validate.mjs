@@ -15,7 +15,7 @@ const variants = {
   Enter:'None Fade Rise Scale', Exit:'None Fade Rise Scale',
   OverlayKind:'Dialog AlertDialog Drawer Popover Tooltip Toast Select Combobox DropdownMenu ContextMenu CommandPalette',
   Placement:'Top Right Bottom Left Center',
-  Effect:'NumberTicker TextReveal AnimatedList Shimmer SpotlightCard TiltCard CardStack Carousel Dock Marquee RotatingText BorderBeam AuroraBackground GridBackground ScrollReveal',
+  Effect:'NumberTicker TextReveal AnimatedList Shimmer SpotlightCard TiltCard CardStack Carousel Dock Marquee RotatingText BorderBeam AuroraBackground GridBackground ScrollReveal Sculpture GradientText',
 };
 const bytes = text => new TextEncoder().encode(text).length;
 const fail = message => { throw new TypeError(message); };
@@ -51,10 +51,11 @@ function validateNodeProperties(node, seen) {
     if (!((kind === 'EffectSurface' && p.Effect !== 'Shimmer') || (kind === 'Button' && p.Effect === 'Shimmer'))) fail('Effect is valid only on EffectSurface or Button.Shimmer');
   } else if (kind === 'EffectSurface') fail('EffectSurface requires Effect');
   if (has('Number') !== (p.Effect === 'NumberTicker')) fail('Number is required only for NumberTicker');
-  if (has('Index') && !['CardStack','Carousel','RotatingText'].includes(p.Effect)) fail('Index is valid only for CardStack, Carousel or RotatingText');
+  if (has('Index') && !['CardStack','Carousel','RotatingText','Sculpture'].includes(p.Effect)) fail('Index is valid only for CardStack, Carousel, Sculpture or RotatingText');
   const rotating=p.Effect==='RotatingText',marquee=p.Effect==='Marquee';
   if ((has('AutoPlay')||has('PeriodMs')||has('Advance'))&&!rotating) fail('Rotation property on non-RotatingText node');
-  if (has('Paused')&&!rotating&&!marquee) fail('Paused is valid only for RotatingText or Marquee');
+  if (p.Effect==='Sculpture' && p.Index>2) fail('Sculpture index must be 0, 1 or 2');
+  if (has('Paused')&&!rotating&&!marquee&&!['Sculpture','GradientText'].includes(p.Effect)) fail('Paused is unsupported for this effect');
   if (rotating&&p.AutoPlay&& !has('Advance')) fail('AutoPlay requires Advance');
   if (has('Disclosure')&&!containers.has(kind)) fail('Disclosure is valid only on containers');
   if ((has('Page')||has('PageCount')) !== (kind==='Pagination') || (kind==='Pagination'&&(!has('Page')||!has('PageCount')))) fail('Pagination requires Page and PageCount');
@@ -114,7 +115,7 @@ function validateRelationships(nodes, byKey) {
   }
   for (const node of nodes.filter(item=>item.kind==='EffectSurface')) {
     const effect=node.props.Effect;
-    if (['NumberTicker','TextReveal'].includes(effect)&&node.children.length) fail('Leaf effect cannot own children');
+    if (['NumberTicker','TextReveal','Sculpture','GradientText'].includes(effect)&&node.children.length) fail('Leaf effect cannot own children');
     if (effect==='RotatingText'&&!node.children.length) fail('RotatingText requires phrases');
     if (['CardStack','Carousel','RotatingText'].includes(effect) && (node.children.length ? node.props.Index>=node.children.length : node.props.Index!==0)) fail('Effect Index is outside its child range');
   }

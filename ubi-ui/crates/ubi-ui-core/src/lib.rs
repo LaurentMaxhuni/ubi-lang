@@ -109,6 +109,8 @@ pub enum Effect {
     BorderBeam,
     AuroraBackground,
     GridBackground,
+    Sculpture,
+    GradientText,
     ScrollReveal,
 }
 
@@ -939,18 +941,27 @@ fn validate_node_properties(node: &mut Node, seen: &BTreeSet<String>) -> Result<
     if has("Index")
         && !matches!(
             node.effect,
-            Some(Effect::CardStack | Effect::Carousel | Effect::RotatingText)
+            Some(Effect::CardStack | Effect::Carousel | Effect::RotatingText | Effect::Sculpture)
         )
     {
-        return Err("Index is valid only for CardStack, Carousel or RotatingText".into());
+        return Err(
+            "Index is valid only for CardStack, Carousel, Sculpture or RotatingText".into(),
+        );
     }
     let rotating = node.effect == Some(Effect::RotatingText);
     let marquee = node.effect == Some(Effect::Marquee);
     if (has("AutoPlay") || has("PeriodMs") || has("Advance")) && !rotating {
         return Err("rotation property on non-RotatingText node".into());
     }
-    if has("Paused") && !rotating && !marquee {
-        return Err("Paused is valid only for RotatingText or Marquee".into());
+    if node.effect == Some(Effect::Sculpture) && node.index > 2 {
+        return Err("Sculpture index must be 0, 1 or 2".into());
+    }
+    if has("Paused")
+        && !rotating
+        && !marquee
+        && !matches!(node.effect, Some(Effect::Sculpture | Effect::GradientText))
+    {
+        return Err("Paused is unsupported for this effect".into());
     }
     if rotating && node.auto_play && node.advance.is_none() {
         return Err("AutoPlay requires Advance".into());
@@ -998,8 +1009,15 @@ fn validate_effect_indices(view: &View) -> Result<(), Error> {
         {
             return Err("effect Index is outside its child range".into());
         }
-        if matches!(node.effect, Some(Effect::NumberTicker | Effect::TextReveal))
-            && !node.children.is_empty()
+        if matches!(
+            node.effect,
+            Some(
+                Effect::NumberTicker
+                    | Effect::TextReveal
+                    | Effect::Sculpture
+                    | Effect::GradientText
+            )
+        ) && !node.children.is_empty()
         {
             return Err("leaf EffectSurface cannot own children".into());
         }
@@ -1209,6 +1227,8 @@ fn effect(value: &Value) -> Result<Effect, Error> {
                 "BorderBeam",
                 "AuroraBackground",
                 "GridBackground",
+                "Sculpture",
+                "GradientText",
                 "ScrollReveal",
             ],
         )?
@@ -1227,6 +1247,8 @@ fn effect(value: &Value) -> Result<Effect, Error> {
             "RotatingText" => Effect::RotatingText,
             "BorderBeam" => Effect::BorderBeam,
             "AuroraBackground" => Effect::AuroraBackground,
+            "Sculpture" => Effect::Sculpture,
+            "GradientText" => Effect::GradientText,
             "GridBackground" => Effect::GridBackground,
             "ScrollReveal" => Effect::ScrollReveal,
             _ => unreachable!(),

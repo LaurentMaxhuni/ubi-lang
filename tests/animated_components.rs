@@ -42,12 +42,14 @@ const ADDITIONS: &[&str] = &[
     "reaction-counter",
     "signal-bars",
     "rank-swap",
+    "sculpture",
+    "gradient-text",
 ];
 
 #[test]
-fn expanded_catalog_contains_forty_real_source_components() {
+fn expanded_catalog_contains_forty_two_real_source_components() {
     let catalog: Vec<Value> = serde_json::from_str(include_str!("../ubi-ui/catalog.json")).unwrap();
-    assert_eq!(catalog.len(), 80);
+    assert_eq!(catalog.len(), 82);
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
     let slugs: BTreeSet<_> = catalog
         .iter()

@@ -154,6 +154,16 @@ pub(crate) fn targets_at(
         if node.effect == Some(Effect::TextReveal) {
             channels.insert("text-reveal-progress".into(), 1.0);
         }
+        let ambient = matches!(node.effect, Some(Effect::Sculpture | Effect::GradientText));
+        if ambient {
+            let phase = if reduced || node.paused || node.motion.is_some_and(|m| m.duration_ms == 0)
+            {
+                0.0
+            } else {
+                (now_ms % 12000) as f64 / 12000.0
+            };
+            channels.insert("ambient-phase".into(), phase);
+        }
         if node.kind == Kind::Skeleton {
             channels.insert(
                 "skeleton-phase".into(),
@@ -320,7 +330,7 @@ pub(crate) fn targets_at(
             key: key.clone(),
             kind: node.kind,
             channels,
-            motion: if node.kind == Kind::Skeleton {
+            motion: if node.kind == Kind::Skeleton || ambient {
                 Motion {
                     duration_ms: 0,
                     delay_ms: 0,

@@ -1278,6 +1278,64 @@ impl Painter<'_> {
         t: &Theme,
     ) -> Result<(), Error> {
         let effect = n.effect.unwrap_or(Effect::AnimatedList);
+        let phase =
+            self.channel(&n.key, "ambient-phase").unwrap_or_default() * std::f32::consts::TAU;
+        if effect == Effect::Sculpture {
+            // Bound the point count independently of the window size.
+            let radius = b.width.min(b.height) * 0.48;
+            let (sin, cos) = phase.sin_cos();
+            for i in 0..144 {
+                let u = std::f32::consts::TAU * i as f32 / 144.0;
+                let r = 0.57 + 0.17 * (5.0 * u + phase).cos();
+                let (x, y) = match n.index {
+                    1 => (r * u.cos(), r * u.sin()),
+                    2 => (0.76 * u.cos(), 0.54 * (2.0 * u).sin()),
+                    _ => (
+                        0.24 * u.sin() + 0.48 * (2.0 * u).sin(),
+                        0.24 * u.cos() - 0.48 * (2.0 * u).cos(),
+                    ),
+                };
+                for j in 0..6 {
+                    let a = std::f32::consts::TAU * j as f32 / 6.0 + 3.0 * u + phase;
+                    let px = x * cos - y * sin + 0.18 * a.cos();
+                    let py = x * sin + y * cos + 0.18 * a.sin() * (2.0 * u).cos();
+                    let d = (radius * 0.026).clamp(1.0, 5.0);
+                    self.rect(
+                        Rect {
+                            x: b.x + (b.width - d) * 0.5 + px * radius,
+                            y: b.y + (b.height - d) * 0.5 + py * radius,
+                            width: d,
+                            height: d,
+                        },
+                        t.accent.mix(t.success, 0.5 + 0.5 * a.cos()),
+                        d * 0.5,
+                        clip.intersect(b),
+                    );
+                }
+            }
+            return Ok(());
+        }
+        if effect == Effect::GradientText {
+            let width = b.width / 12.0;
+            for i in 0..12 {
+                let strip = Rect {
+                    x: b.x + width * i as f32,
+                    width,
+                    ..b
+                };
+                let tint = 0.45 + 0.45 * (i as f32 * 0.45 - phase).cos();
+                self.label(
+                    &n.content,
+                    b,
+                    n.style.font_size,
+                    t.accent.mix(t.text, tint),
+                    clip.intersect(strip),
+                    false,
+                    true,
+                )?;
+            }
+            return Ok(());
+        }
         if matches!(
             effect,
             Effect::GridBackground | Effect::AuroraBackground | Effect::Marquee
@@ -1431,7 +1489,9 @@ impl Painter<'_> {
                 );
                 self.alpha = old_alpha;
             }
-            Effect::AnimatedList
+            Effect::Sculpture
+            | Effect::GradientText
+            | Effect::AnimatedList
             | Effect::Marquee
             | Effect::RotatingText
             | Effect::ScrollReveal => {}

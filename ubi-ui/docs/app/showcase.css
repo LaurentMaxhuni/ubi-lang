@@ -2,7 +2,7 @@ body:has(.showcase) {--iris:var(--accent);--light-field:#a497ff42}
 [data-theme=dark] body:has(.showcase) {--light-field:#6448fd33}
 body:has(.showcase) .site-header {background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:blur(22px)}
 body:has(.showcase) .header-inner,.showcase,body:has(.showcase) .site-footer {max-width:1420px;margin:auto;padding-inline:clamp(20px,5.5vw,84px)}
-body:has(.showcase) .mark,.brand-slash {color:var(--iris,var(--accent))}
+.brand-slash {color:var(--iris,var(--accent))}
 .opening {display:grid;grid-template-columns:47% 53%;align-items:center;min-height:clamp(565px,47vw,740px);position:relative;isolation:isolate}
 .pitch {padding-block:48px;z-index:1;pointer-events:none}
 .pitch a {pointer-events:auto}
@@ -10,21 +10,26 @@ body:has(.showcase) .mark,.brand-slash {color:var(--iris,var(--accent))}
 .pulse {width:8px;aspect-ratio:1;border-radius:50%;background:currentColor;box-shadow:0 0 0 5px color-mix(in srgb,currentColor 14%,transparent)}
 .showcase h1,.showcase h2 {font-weight:590;letter-spacing:-.059em;line-height:.98;text-wrap:balance}
 .showcase h1 {font-size:clamp(64px,7.9vw,118px);margin:25px 0}
-.showcase h1 em {font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.056em;font-size:1.1em;line-height:.88;padding-right:.1em;color:var(--iris);background:linear-gradient(112deg,var(--iris) 10%,color-mix(in srgb,var(--iris) 55%,#427aff) 36%,var(--fg) 52%,var(--iris) 75%);background-size:240% 100%;background-clip:text;-webkit-text-fill-color:transparent}
+.showcase h1 em {--ubi-accent:var(--iris);--ubi-fg:var(--fg);font-weight:400;font-size:1.1em;line-height:.88;color:var(--iris)}
 .pitch p,.instrument>p {color:var(--muted);font-size:clamp(16px,1.36vw,20px);letter-spacing:-.018em;line-height:1.55;max-width:440px}
 .hero-links {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:30px}
-.hero-links a,.filters button,.morph button {border-radius:100px;font-weight:550;line-height:1.2;transition:background .24s,color .24s,transform .4s cubic-bezier(.16,1.8,.4,1)}
+.hero-links a,.filters button {border-radius:100px;font-weight:550;line-height:1.2;transition:background .24s,color .24s,transform .4s cubic-bezier(.16,1.8,.4,1)}
 .hero-links a {display:inline-flex;gap:16px;align-items:center;background:var(--fg);color:var(--bg);padding:0 23px;min-height:52px;font-size:15px;letter-spacing:-.02em}
 .hero-links a+a {background:transparent;color:var(--fg);border:1px solid var(--border)}
 .hero-links a:hover {background:var(--iris);color:var(--bg);transform:translateY(-3px)}
 .hero-links a:active,.filters button:active {transform:scale(.94)}
-.sculpture {height:100%;position:relative;display:grid;place-items:end center;padding-bottom:34px}
-.sculpture canvas {position:absolute;width:112%;height:96%;left:-6%;top:-2%;background:radial-gradient(ellipse closest-side,var(--light-field),transparent);touch-action:pan-y}
-.morph {display:flex;align-items:center;gap:3px;padding:5px;background:color-mix(in srgb,var(--paper) 74%,transparent);border:1px solid var(--border);border-radius:50px;backdrop-filter:blur(16px)}
-.morph button,.filters button {padding:9px 16px;color:var(--muted);font-size:13px}
-.morph button:hover,.filters button:hover {color:var(--fg)}
-.morph button[aria-pressed=true] {background:var(--hover);color:var(--fg)}
-.morph .pause-art {padding:9px 12px;display:grid;place-content:center}
+.sculpture {height:100%;position:relative;display:grid;place-items:end center;padding-bottom:16px}
+.art-mount {position:absolute;inset:0}
+.sculpture .art-mount>.ubi-window {background:transparent;height:100%!important;overflow:visible;align-items:center;justify-content:end}
+.sculpture .art-mount [data-ubi-key=art] {position:absolute;top:-1%;left:-6%;height:90%!important;width:112%!important;max-width:none;background:radial-gradient(ellipse closest-side,var(--light-field),transparent)}
+.sculpture .art-mount [data-ubi-key=controls] {margin-bottom:31px;border-radius:50px;border:1px solid var(--border);padding:5px;backdrop-filter:blur(16px);background:color-mix(in srgb,var(--paper) 74%,transparent)}
+.sculpture .art-mount button.ubi-node {border:0;padding:9px 15px;min-height:36px;height:auto;background:transparent;color:var(--muted);border-radius:50px;font-size:13px;line-height:1.2;font-weight:550}
+.sculpture .art-mount button.ubi-node:hover {color:var(--fg)}
+.sculpture .art-mount button.ubi-node[aria-pressed=true] {background:var(--hover);color:var(--fg)}
+.art-source {display:flex;gap:18px;font-size:12px;color:var(--muted);z-index:1}
+.art-source a:hover {text-decoration:underline}
+.filters button {padding:9px 16px;color:var(--muted);font-size:13px}
+.filters button:hover {color:var(--fg)}
 #playground,.instrument {border-top:1px solid var(--border);padding:52px 0 72px}
 .showcase h2 {font-size:clamp(36px,4vw,60px);letter-spacing:-.06em}
 .play-heading,.sample-label {display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -49,18 +54,17 @@ body:has(.showcase) .mark,.brand-slash {color:var(--iris,var(--accent))}
 .instrument>p {max-width:650px;margin:20px 0 32px}
 .showcase :focus-visible {outline:3px solid var(--iris);outline-offset:4px}
 @keyframes lift-in {from{opacity:0;transform:translateY(18px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
-@keyframes glisten {to{background-position:100% 50%}}
 @media(prefers-reduced-motion:no-preference){
   .pitch>* {animation:lift-in .72s cubic-bezier(.16,1,.3,1) backwards}
   .pitch h1 {animation-delay:.08s}.pitch p {animation-delay:.15s}.pitch .hero-links {animation-delay:.22s}
-  .showcase h1 em {animation:glisten 6s ease-in-out infinite alternate}
-  .opening:has([aria-label="Play sculpture"]) h1 em {animation-play-state:paused}
+  .opening:has([data-ubi-effect=Sculpture][data-ubi-paused]) h1 em {animation-play-state:paused}
   .sample {animation:lift-in .6s cubic-bezier(.16,1,.3,1) backwards}
   .sample:nth-child(3n+2) {animation-delay:.06s}.sample:nth-child(3n+3) {animation-delay:.12s}
 }
 @media(prefers-reduced-motion:reduce){
   .showcase * {transition:none!important}
-  .showcase .pause-art {display:none}
+  .showcase h1 em {animation:none}
+  .art-mount [data-ubi-key=pause] {display:none}
 }
 @media(max-width:1080px){
   .samples {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -73,7 +77,7 @@ body:has(.showcase) .mark,.brand-slash {color:var(--iris,var(--accent))}
   .hero-links {justify-content:center}
   .showcase h1 {font-size:clamp(60px,12vw,86px);margin:20px 0}
   .sculpture {height:clamp(376px,98vw,470px);padding-bottom:22px}
-  .sculpture canvas {width:100%;left:0;height:84%;top:0}
+  .sculpture .art-mount [data-ubi-key=art] {width:100%!important;left:0;height:79%!important;top:0}
   .play-heading {align-items:start;flex-direction:column}
   #playground,.instrument {padding:38px 0}
   .filters {margin-top:18px}
@@ -84,5 +88,5 @@ body:has(.showcase) .mark,.brand-slash {color:var(--iris,var(--accent))}
   .hero-links {gap:8px;margin-top:20px}
   .hero-links a {min-height:46px;padding-inline:14px;gap:6px;font-size:13px}
   body:has(.showcase) .header-inner {padding-inline:12px}
-  .morph button {padding:10px 14px}
+  .sculpture .art-mount button.ubi-node {padding:10px clamp(6px,2.6vw,14px)}
 }

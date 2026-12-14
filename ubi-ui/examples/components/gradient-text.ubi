@@ -1,0 +1,16 @@
+import { View, Event, Prop, Space, ButtonVariant } from "../../packages/ubi-ui/core.ubi";
+import { window } from "../../packages/ubi-ui/components/window.ubi";
+import { button } from "../../packages/ubi-ui/components/button.ubi";
+import { gradientText } from "../../packages/ubi-ui/components/gradient-text.ubi";
+
+export enum Message { Pause }
+export fn init() -> bool { false }
+export fn update(paused: bool, event: Event<Message>) -> bool {
+    match (event) { Event.Activate(Message.Pause) => !paused, _ => paused }
+}
+export fn view(paused: bool) -> View<Message> {
+    window("app", [Prop.Padding(24), Prop.Gap(Space.Lg)], [
+        gradientText("headline", "in motion.", paused, [Prop.FontSize(48)]),
+        button("pause", if (paused) { "Play" } else { "Pause" }, Message.Pause, [Prop.Variant(ButtonVariant.Secondary)])
+    ])
+}

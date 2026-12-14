@@ -3208,5 +3208,79 @@
         "source": "examples/components/rank-swap.ubi"
       }
     ]
+  },
+  {
+    "slug": "sculpture",
+    "name": "Sculpture",
+    "category": "Effects",
+    "description": "A kinetic ring sculpture with three controlled shapes.",
+    "function": "sculpture",
+    "module": "packages/ubi-ui/components/sculpture.ubi",
+    "keyboard": "Tab to a shape or the pause control and activate with Enter or Space. Pointer movement only changes the viewing angle.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable node identity."
+      },
+      {
+        "name": "shape",
+        "type": "int",
+        "description": "Knot (0), Bloom (1) or Orbit (2)."
+      },
+      {
+        "name": "paused",
+        "type": "bool",
+        "description": "Hold the effect still."
+      },
+      {
+        "name": "props",
+        "type": "List<Prop<M>>",
+        "description": "Additional layout or motion properties."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Sculpture example",
+        "source": "examples/components/sculpture.ubi"
+      }
+    ]
+  },
+  {
+    "slug": "gradient-text",
+    "name": "Gradient Text",
+    "category": "Effects",
+    "description": "A moving highlight across a line of display text.",
+    "function": "gradientText",
+    "module": "packages/ubi-ui/components/gradient-text.ubi",
+    "keyboard": "Tab to Pause or Play and activate it with Enter or Space. The text remains readable with motion reduced.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Stable node identity."
+      },
+      {
+        "name": "content",
+        "type": "string",
+        "description": "Visible text."
+      },
+      {
+        "name": "paused",
+        "type": "bool",
+        "description": "Hold the effect still."
+      },
+      {
+        "name": "props",
+        "type": "List<Prop<M>>",
+        "description": "Additional layout or motion properties."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Gradient Text example",
+        "source": "examples/components/gradient-text.ubi"
+      }
+    ]
   }
 ]

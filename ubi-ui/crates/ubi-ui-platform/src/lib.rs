@@ -71,6 +71,7 @@ pub fn run_with_motion(
         presented: PresentedScene::default(),
         motion: MotionState::default(),
         motion_frame: MotionFrame::default(),
+        last_frame_ms: 0,
         preference,
         reduced: preference.is_reduced(),
         started: Instant::now(),
@@ -381,6 +382,7 @@ struct Host<A> {
     presented: PresentedScene,
     motion: MotionState,
     motion_frame: MotionFrame,
+    last_frame_ms: u64,
     preference: MotionPreference,
     reduced: bool,
     started: Instant,
@@ -486,12 +488,20 @@ impl<A: Application> Host<A> {
             }
         }
     }
-    fn ambient_skeleton_visible(&self) -> bool {
+    fn ambient_motion_visible(&self) -> bool {
         self.visible()
             && !self.reduced
             && self.scene.order.iter().any(|key| {
                 self.app.view().nodes.get(key).is_some_and(|node| {
-                    node.kind == ubi_ui_core::Kind::Skeleton
+                    (node.kind == ubi_ui_core::Kind::Skeleton
+                        || (!node.paused
+                            && matches!(
+                                node.effect,
+                                Some(
+                                    ubi_ui_core::Effect::Sculpture
+                                        | ubi_ui_core::Effect::GradientText
+                                )
+                            )))
                         && !node.motion.is_some_and(|motion| motion.duration_ms == 0)
                 }) && self.scene.boxes.get(key).is_some_and(|layout| {
                     let visible = layout
@@ -521,7 +531,7 @@ impl<A: Application> Host<A> {
         )?;
         let previous = self.last_view.as_ref().map(|view| (view, &self.scene));
         let now_ms = self.now_ms();
-        let targets = motion::targets_at(
+        let mut targets = motion::targets_at(
             &view,
             &scene,
             &self.input,
@@ -530,6 +540,36 @@ impl<A: Application> Host<A> {
             now_ms,
             self.reduced,
         );
+        // Continue from the displayed phase, excluding time spent paused.
+        let elapsed = now_ms.saturating_sub(self.last_frame_ms).min(100);
+        self.last_frame_ms = now_ms;
+        for target in &mut targets {
+            let Some(phase) = target.channels.get_mut("ambient-phase") else {
+                continue;
+            };
+            let Some(last) = self
+                .motion_frame
+                .channels
+                .get(&target.key)
+                .and_then(|c| c.get("ambient-phase"))
+            else {
+                continue;
+            };
+            let node = &view.nodes[&target.key];
+            let paused = self.reduced
+                || node.paused
+                || node.motion.is_some_and(|m| m.duration_ms == 0)
+                || self
+                    .last_view
+                    .as_ref()
+                    .and_then(|v| v.nodes.get(&target.key))
+                    .is_some_and(|n| n.paused);
+            *phase = if paused {
+                *last
+            } else {
+                (*last + elapsed as f64 / 12000.0).fract()
+            };
+        }
         self.motion.commit(&targets, self.now_ms(), self.reduced)?;
         self.motion_frame = self.motion.sample(self.now_ms(), self.reduced);
         self.presented = present(&view, &scene, &self.motion_frame);
@@ -618,7 +658,7 @@ impl<A: Application> ApplicationHandler for Host<A> {
         self.sync_timers();
         let now = self.now_ms();
         let ambient_wake = self
-            .ambient_skeleton_visible()
+            .ambient_motion_visible()
             .then_some(now.saturating_add(32));
         let timer_wake = self.active().then(|| self.timers.next_wake_ms()).flatten();
         let deadline_ms = [self.motion_frame.next_wake_ms, timer_wake, ambient_wake]

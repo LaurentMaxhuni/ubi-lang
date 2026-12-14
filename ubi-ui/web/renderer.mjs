@@ -74,6 +74,10 @@ function create(document,node) {
   if(node.kind==='ProgressBar') {
     entry.progressFill=document.createElement('span');entry.progressFill.className='ubi-progress-fill';entry.progressFill.setAttribute('aria-hidden','true');element.append(entry.progressFill);
   }
+  if(node.props.Effect==='Sculpture') {
+    entry.canvas=document.createElement('canvas');
+    entry.canvas.setAttribute('aria-hidden','true');
+  }
   if(node.props.Effect==='NumberTicker'||node.props.Effect==='TextReveal') {
     entry.semantic=document.createElement('span');entry.semantic.className='ubi-sr-only';
     entry.visual=document.createElement('span');entry.visual.setAttribute('aria-hidden','true');
@@ -198,7 +202,7 @@ export function mount(root, app, options = {}) {
         if(entry.effect==='NumberTicker') {attr(element,'role','status');element.setAttribute('aria-live','polite');element.setAttribute('aria-atomic','true');attr(element,'aria-label',p.Label);}
       }
       if(caption && caption.textContent!==(p.Label||p.Content)) caption.textContent=p.Label||p.Content;
-      if(!caption && !entry.semantic && !node.children.length && node.kind!=='ProgressBar' && element.textContent!==p.Content) element.textContent=p.Content;
+      if(!caption && !entry.canvas && !entry.semantic && !node.children.length && node.kind!=='ProgressBar' && element.textContent!==p.Content) element.textContent=p.Content;
       if(node.kind==='Separator') attr(element,'aria-orientation','horizontal');
       if(isActionable(node)) nextBindings.set(control,{node,revision:revision+1,control});
       nextElements.set(node.key,entry);
@@ -217,7 +221,8 @@ export function mount(root, app, options = {}) {
     for(const node of next.nodes) if(containers.has(node.kind)) {
       const entry=nextElements.get(node.key);
       // Leaf content and effect spans belong to the renderer, not the source child list.
-      if(entry.semantic) place(entry.element,[entry.semantic,entry.visual]);
+      if(entry.canvas) place(entry.element,[entry.canvas]);
+      else if(entry.semantic) place(entry.element,[entry.semantic,entry.visual]);
       else if(node.children.length || !node.props.Content) place(entry.element,node.children.map(key=>nextElements.get(key).element));
     }
     // Roving focus is scoped to this mount and source group identity.
@@ -371,7 +376,7 @@ export function mount(root, app, options = {}) {
   const handle={
     dispose() {if(closed)return;closed=true;disconnect();for(const entry of elements.values())entry.numberAnimation?.cancel();effects.dispose();overlays.dispose();presentation.dispose();bindings.clear();if(owners.get(root)===handle)owners.delete(root);},
     setMotion(mode) {if(!['system','full','reduced'].includes(mode))throw new TypeError('Unsupported Ubi motion mode');if(closed)return;motionMode=mode;presentation.setMotion(mode);effects.setMotion(mode);if(root.dataset.ubiMotion==='reduced')for(const entry of elements.values())entry.numberAnimation?.cancel();},
-    setTheme(mode) {if(!['light','dark','system'].includes(mode))throw new TypeError('Unsupported Ubi theme');if(closed)return;theme=mode;applyTheme();},
+    setTheme(mode) {if(!['light','dark','system'].includes(mode))throw new TypeError('Unsupported Ubi theme');if(closed)return;theme=mode;applyTheme();effects.setMotion(motionMode);},
     getModel:()=>clone(model),getView:()=>clone(rawView),
   };
   owners.set(root,handle);

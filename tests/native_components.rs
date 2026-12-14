@@ -285,3 +285,24 @@ fn new_leaf_controls_and_composite_children_use_real_source_reducers() {
         assert_eq!(app.view().nodes[key].value, "Orbit team");
     }
 }
+
+#[test]
+fn showcase_effects_are_controlled_by_ubi_messages() {
+    let mut art = example("sculpture");
+    for (key, message, index) in [
+        ("orbit", "Orbit", 2),
+        ("bloom", "Bloom", 1),
+        ("knot", "Knot", 0),
+    ] {
+        art.dispatch(&event(key, "Activate", message, None))
+            .unwrap();
+        assert_eq!(art.view().nodes["art"].index, index);
+    }
+    for (mut app, key) in [(art, "art"), (example("gradient-text"), "headline")] {
+        for paused in [true, false] {
+            app.dispatch(&event("pause", "Activate", "Pause", None))
+                .unwrap();
+            assert_eq!(app.view().nodes[key].paused, paused);
+        }
+    }
+}

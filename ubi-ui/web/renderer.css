@@ -225,3 +225,15 @@
   [data-ubi-mount]:not([data-ubi-motion="full"]) button.ubi-node,[data-ubi-mount]:not([data-ubi-motion="full"]) .ubi-switch input,[data-ubi-mount]:not([data-ubi-motion="full"]) .ubi-switch input::before,[data-ubi-mount]:not([data-ubi-motion="full"]) .ubi-effectsurface[data-ubi-effect="ScrollReveal"] { transition:none; }
   [data-ubi-mount]:not([data-ubi-motion="full"]) .ubi-marquee-track,[data-ubi-mount]:not([data-ubi-motion="full"]) button.ubi-node[data-ubi-effect="Shimmer"]::after,[data-ubi-mount]:not([data-ubi-motion="full"]) .ubi-effectsurface[data-ubi-effect="BorderBeam"]::before { animation:none; }
 }
+
+[data-ubi-mount] [data-ubi-effect="Sculpture"] { position:relative; min-height:1px; }
+[data-ubi-mount] [data-ubi-effect="Sculpture"] canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:pan-y; }
+[data-ubi-mount] [data-ubi-effect="GradientText"] {
+  font-family:Georgia,"Times New Roman",serif; font-style:italic; letter-spacing:-.056em; padding-right:.1em;
+  background:linear-gradient(112deg,var(--ubi-accent) 10%,color-mix(in srgb,var(--ubi-accent) 55%,#427aff) 36%,var(--ubi-fg) 52%,var(--ubi-accent) 75%);
+  background-size:240% 100%; background-clip:text; -webkit-text-fill-color:transparent;
+  animation:ubi-glisten 6s ease-in-out infinite alternate;
+}
+[data-ubi-mount] [data-ubi-effect="GradientText"]:is([data-ubi-static],[data-ubi-paused]) { animation-play-state:paused; }
+@keyframes ubi-glisten { to { background-position:100% 50%; } }
+@media(forced-colors:active) { [data-ubi-mount] [data-ubi-effect="GradientText"] { -webkit-text-fill-color:currentColor; } }

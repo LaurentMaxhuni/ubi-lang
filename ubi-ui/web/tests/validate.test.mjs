@@ -149,3 +149,15 @@ test('table schema keeps sortable action contract and rejects duplicate keys or 
   const tooFew=table(); tooFew.nodes.find(item=>item.key==='r1').children.pop();
   assert.throws(()=>validateView(tooFew),TypeError);
 });
+
+test('showcase effects accept pause, reject children and bound shape indices', () => {
+  const surface = (effect, props = [], children = []) => node('root', 'EffectSurface',
+    [tag('Effect', tag(effect)), tag('Paused', true), ...props], children);
+  for (const effect of ['Sculpture', 'GradientText']) {
+    assert.doesNotThrow(() => validateView(view(surface(effect))));
+    assert.throws(() => validateView(view(surface(effect, [], ['child']), node('child'))), /children/);
+  }
+  assert.doesNotThrow(() => validateView(view(surface('Sculpture', [tag('Index', 2)]))));
+  assert.throws(() => validateView(view(surface('Sculpture', [tag('Index', 3)]))), /Sculpture/);
+  assert.throws(() => validateView(view(surface('GradientText', [tag('Index', 1)]))), /Index/);
+});

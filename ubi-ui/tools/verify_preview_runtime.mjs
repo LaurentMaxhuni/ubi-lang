@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const tools = dirname(fileURLToPath(import.meta.url));
 export const previewRuntimeSources = new Map([
-  ...['renderer.mjs', 'renderer.css', 'validate.mjs', 'motion.mjs', 'presentation.mjs', 'overlays.mjs', 'effects.mjs'].map(file => [file, resolve(tools, '../web', file)]),
+  ...['renderer.mjs', 'renderer.css', 'validate.mjs', 'motion.mjs', 'presentation.mjs', 'overlays.mjs', 'effects.mjs', 'sculpture.mjs'].map(file => [file, resolve(tools, '../web', file)]),
   ['codec.mjs', resolve(tools, '../../examples/ui/web/codec.mjs')],
   ['boot.mjs', resolve(tools, 'web_boot.mjs')],
   ['shell.css', resolve(tools, 'web_shell.css')],

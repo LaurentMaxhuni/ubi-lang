@@ -1,0 +1,8 @@
+import { View, Kind, Prop, Effect, node } from "../core.ubi";
+
+export fn gradientTextComponent<M>(key: string, content: string, paused: bool, props: List<Prop<M>>) -> View<M> {
+    let effect = append(props, Prop.Effect(Effect.GradientText));
+    node(key, Kind.EffectSurface, append(append(effect, Prop.Paused(paused)), Prop.Content(content)))
+}
+
+export fn gradientText<M>(key: string, content: string, paused: bool, props: List<Prop<M>>) -> View<M> { gradientTextComponent(key, content, paused, props) }

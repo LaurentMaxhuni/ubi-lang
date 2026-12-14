@@ -1,0 +1,8 @@
+import { View, Kind, Prop, Effect, node } from "../core.ubi";
+
+export fn sculptureComponent<M>(key: string, shape: int, paused: bool, props: List<Prop<M>>) -> View<M> {
+    let effect = append(props, Prop.Effect(Effect.Sculpture));
+    node(key, Kind.EffectSurface, append(append(effect, Prop.Paused(paused)), Prop.Index(shape)))
+}
+
+export fn sculpture<M>(key: string, shape: int, paused: bool, props: List<Prop<M>>) -> View<M> { sculptureComponent(key, shape, paused, props) }

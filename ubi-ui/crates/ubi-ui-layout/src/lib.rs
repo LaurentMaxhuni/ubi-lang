@@ -561,7 +561,15 @@ fn intrinsic(node: &Node, max: f32, text: &mut impl TextMeasure) -> (f32, f32) {
             let (w, h) = text.measure(&value, node.style.font_size, max);
             (w, h.max(24.0))
         }
-        Kind::EffectSurface if node.effect == Some(ubi_ui_core::Effect::TextReveal) => {
+        Kind::EffectSurface if node.effect == Some(ubi_ui_core::Effect::Sculpture) => {
+            (240.0, 240.0)
+        }
+        Kind::EffectSurface
+            if matches!(
+                node.effect,
+                Some(ubi_ui_core::Effect::TextReveal | ubi_ui_core::Effect::GradientText)
+            ) =>
+        {
             let (w, h) = text.measure(&node.content, node.style.font_size, max);
             (w, h.max(node.style.font_size * 1.5))
         }

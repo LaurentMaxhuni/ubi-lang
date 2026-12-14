@@ -126,6 +126,7 @@ pub fn export(destination: &Path) -> Result<usize, String> {
         "presentation.mjs",
         "overlays.mjs",
         "effects.mjs",
+        "sculpture.mjs",
         "renderer.css",
     ] {
         write(

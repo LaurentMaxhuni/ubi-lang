@@ -17,7 +17,7 @@ export enum Placement { Top, Right, Bottom, Left, Center }
 export enum Effect {
     NumberTicker, TextReveal, AnimatedList, Shimmer, SpotlightCard, TiltCard,
     CardStack, Carousel, Dock, Marquee, RotatingText, BorderBeam,
-    AuroraBackground, GridBackground, ScrollReveal
+    AuroraBackground, GridBackground, ScrollReveal, Sculpture, GradientText
 }
 export enum Space { None, Xs, Sm, Md, Lg, Xl, Xxl }
 export enum Tone { Neutral, Primary, Success, Warning, Danger }

@@ -1,0 +1,32 @@
+import { View, Event, Prop, Space, ButtonVariant } from "../../packages/ubi-ui/core.ubi";
+import { window } from "../../packages/ubi-ui/components/window.ubi";
+import { button } from "../../packages/ubi-ui/components/button.ubi";
+import { flex } from "../../packages/ubi-ui/components/flex.ubi";
+import { sculpture } from "../../packages/ubi-ui/components/sculpture.ubi";
+
+export record Model { shape: int, paused: bool }
+export enum Message { Knot, Bloom, Orbit, Pause }
+export fn init() -> Model { Model { shape: 0, paused: false } }
+export fn update(model: Model, event: Event<Message>) -> Model {
+    match (event) {
+        Event.Activate(Message.Knot) => Model { ...model, shape: 0 },
+        Event.Activate(Message.Bloom) => Model { ...model, shape: 1 },
+        Event.Activate(Message.Orbit) => Model { ...model, shape: 2 },
+        Event.Activate(Message.Pause) => Model { ...model, paused: !model.paused },
+        _ => model
+    }
+}
+fn choice(key: string, name: string, action: Message, active: bool) -> View<Message> {
+    button(key, name, action, [Prop.Pressed(active), Prop.Variant(if (active) { ButtonVariant.Primary } else { ButtonVariant.Ghost })])
+}
+export fn view(model: Model) -> View<Message> {
+    window("app", [Prop.Padding(12), Prop.Gap(Space.Sm)], [
+        sculpture("art", model.shape, model.paused, [Prop.Height(248), Prop.WidthPercent(100)]),
+        flex("controls", [Prop.Center(true), Prop.Gap(Space.Xs)], [
+            choice("knot", "Knot", Message.Knot, model.shape == 0),
+            choice("bloom", "Bloom", Message.Bloom, model.shape == 1),
+            choice("orbit", "Orbit", Message.Orbit, model.shape == 2),
+            button("pause", if (model.paused) { "Play" } else { "Pause" }, Message.Pause, [Prop.Variant(ButtonVariant.Secondary)])
+        ])
+    ])
+}
