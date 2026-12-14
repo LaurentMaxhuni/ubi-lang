@@ -20,6 +20,18 @@ it in mobile or desktop WebViews, or deploy it to a web host. The same source
 modules and reducers run in the native Rust host below. See the [browser host
 API](web/README.md) for custom applications, lifecycle and deployment details.
 
+## Shared preview styles
+
+Choose Style in the documentation header and copy a component's Native command.
+The optional `--style` argument accepts a colon-separated snapshot with these fields
+in order: font slug, size (12–18), padding (6–18), radius (0–32), light or dark,
+accent, text on accent, surface, border, background and text. Colors are six hex
+digits without a prefix. Omit the flag for the application's original defaults.
+
+```powershell
+cargo run --locked --features native-ui -- ui examples/components/slider.ubi --root ubi-ui --style space-grotesk:14:10:22:dark:76ffdb:000000:232323:454545:111111:f3f3f3
+```
+
 ## Run
 
 From the repository root, with Rust/Cargo and a desktop GPU driver:

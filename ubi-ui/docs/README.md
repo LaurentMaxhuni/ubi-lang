@@ -26,10 +26,14 @@ Its grid mounts compiled Ubi examples near the viewport. Scrolling far away
 unmounts them and resets their demo state. Open the component name for the
 full preview, source and native command.
 
-The header's Style panel sets typeface, font size, padding and palette on
-embedded web examples. Preferences are stored locally under `ubi-preview-style`.
-Reset styles restores the monochrome defaults. Project source and native
-examples keep their own styling.
+The header's Style panel sets typeface, size, padding, corner radius and colors.
+The 17 bundled faces and 24 palettes work offline. Pick a color or enter six
+hex digits to override the accent, surface, border or background. Preferences
+are stored under `ubi-preview-style`. Reset restores the monochrome defaults.
+
+The Native tab includes these values in the copied command. After a change,
+copy the new command and relaunch the desktop window. Live editing affects
+embedded previews only. The command does not rewrite the Ubi source.
 
 The Examples page pairs a pointer-responsive canvas with ten live Ubi compositions.
 The hero mounts the compiled Sculpture example and uses the Gradient Text renderer. Each playground frame runs

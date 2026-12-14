@@ -148,3 +148,25 @@ fn compiled_carousel_excludes_inactive_slides_from_geometry_and_semantics() {
     }
     assert!(app.view().nodes["highlights-next"].disabled);
 }
+
+#[test]
+fn native_style_survives_reducer_updates() {
+    let source = "examples/components/button.ubi";
+    let compiler = sources::compiler(source).unwrap();
+    let style = "space-grotesk:17:12:0:dark:76ffdb:000000:232323:454545:111111:f3f3f3"
+        .parse()
+        .unwrap();
+    let mut app = NativeApplication::new_styled(compiler.runtime().unwrap(), source, Some(style))
+        .unwrap();
+    for count in 0..=1 {
+        let view = app.view();
+        let button = &view.nodes["demo"];
+        assert_eq!(button.content, format!("Count: {count}"));
+        assert_eq!(button.style.padding, 12.0);
+        assert_eq!(button.style.font_size, 17.0);
+        assert_eq!(view.nodes["app"].theme.as_deref(), Some("Dark"));
+        if count == 0 {
+            activate(&mut app, "demo");
+        }
+    }
+}

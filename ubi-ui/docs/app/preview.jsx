@@ -1,7 +1,12 @@
 "use client";
-import { PreviewFrame } from "./preview-style";
+import { PreviewFrame, useNativeStyle } from "./preview-style";
 import { useEffect, useId, useRef, useState } from "react";
 import { Code } from "./controls";
+
+export function NativeCommand({source,theme="site"}) {
+  const snapshot=useNativeStyle(theme);
+  return <Code language="terminal" title="Native command">{`cargo run --locked --features native-ui -- ui ${source} --root ubi-ui --style ${snapshot}`}</Code>;
+}
 
 export function NativePreview({ slug, name, code, home = false }) {
   const [tab, setTab] = useState("preview");
@@ -59,7 +64,8 @@ export function NativePreview({ slug, name, code, home = false }) {
     <div id={`${id}-native-panel`} role="tabpanel" aria-labelledby={`${id}-native`} hidden={tab !== "native"} className="native-run">
       <h3>Run {name} on your desktop</h3>
       <p>With Rust and Cargo installed, run this from the root of your <a href="/docs/installation/">Ubi checkout</a>. The first build compiles the native renderer and opens a desktop window.</p>
-      <Code language="terminal" title="Native command">{`cargo run --locked --features native-ui -- ui ${source} --root ubi-ui`}</Code>
+      <NativeCommand source={source} theme={theme}/>
+      <p>Includes your current styles. Copy and rerun after changing them to refresh the desktop window.</p>
       <p>Edit <code>ubi-ui/{source}</code> and rerun the command to see changes.</p>
     </div>
     <div id={`${id}-code-panel`} role="tabpanel" aria-labelledby={`${id}-code`} hidden={tab !== "code"}><Code title="Ubi example">{code}</Code></div>
