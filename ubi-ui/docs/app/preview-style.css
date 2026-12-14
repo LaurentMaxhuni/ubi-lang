@@ -1,0 +1,22 @@
+.header-actions .style-trigger {display:flex;align-items:center;justify-content:center;gap:7px;border-radius:24px;padding:0 12px;height:34px;font-weight:500;font-size:13px;background:var(--hover)}
+.style-panel {position:fixed;inset:88px max(12px,calc((100vw - 1080px)/2)) auto auto;margin:0;padding:20px;width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 104px);overflow:auto;pointer-events:auto;background:var(--paper);color:var(--fg);border:1px solid var(--strong-border);border-radius:20px;box-shadow:0 20px 70px #0003;font-size:13px}
+.style-panel header,.style-panel label {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:500}
+.style-panel strong {font-size:18px;letter-spacing:-.04em}
+.style-panel header button {padding:8px;border-radius:50%}
+.style-panel p {color:var(--muted);line-height:1.5;margin:6px 0 20px}
+.style-panel label,.style-panel fieldset {margin-block:16px}
+.style-panel select,.style-panel fieldset button,.style-panel .reset-styles {border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--fg);padding:7px 12px;font:inherit}
+.style-panel input,.style-panel .reset-styles {width:100%;accent-color:var(--fg);cursor:pointer}
+.style-panel output {font:12px monospace;color:var(--muted)}
+.style-panel fieldset {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.style-panel legend {padding-bottom:6px;font-weight:500}
+.style-panel fieldset button {display:flex;align-items:center;gap:8px}
+.style-panel fieldset button[aria-pressed=true] {border-color:var(--fg)}
+.style-panel i {width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px var(--border)}
+@media(max-width:900px){
+  .header-actions .style-trigger {width:34px;padding:0}
+  .style-trigger span {display:none}
+  .style-panel {top:74px}
+}
+@media(max-width:340px){.header-actions .repository-link {display:none}}
+@media(prefers-reduced-motion:no-preference){.style-panel:popover-open {animation:stage-enter .24s ease-out}}

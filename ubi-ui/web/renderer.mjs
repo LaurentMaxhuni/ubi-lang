@@ -98,8 +98,12 @@ function styles(element,node) {
   if(node.kind==='Window'||node.kind==='Card') style.padding=`${s.padding}px`;
   if(node.kind==='Heading') style.fontSize=`${s.fontSize}px`;
   // Explicit Ubi values outrank component and compact-preview CSS defaults.
-  if(p.Padding!==undefined) style.setProperty('padding',`${s.padding}px`,'important');
-  if(p.Gap!==undefined) style.setProperty('gap',`${s.gap}px`,'important');
+  if(p.Padding!==undefined) {
+    const padding = `${s.padding}px`;
+    const inset = node.kind==='Window'||node.kind==='Card' ? `var(--ubi-inset,${padding})` : padding;
+    style.setProperty('padding',inset,'important');
+  }
+  if(p.Gap!==undefined) style.setProperty('gap',node.kind==='Row' ? `var(--ubi-row-gap,${s.gap}px)` : `${s.gap}px`,'important');
   if(p.FontSize!==undefined) style.setProperty('font-size',`${s.fontSize}px`,'important');
   if(s.width!==undefined) style.width=s.width;
   if(s.height!==undefined) style.height=s.height;

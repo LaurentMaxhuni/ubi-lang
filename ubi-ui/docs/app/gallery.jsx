@@ -1,4 +1,5 @@
 "use client";
+import { PreviewFrame } from "./preview-style";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ArrowRight, RotateCcw, Search, LayoutGrid, List } from "lucide-react";
@@ -22,15 +23,8 @@ function Exhibit({item, index}) {
   },[]);
   return <article className="exhibit" style={{"--delay":Math.min(index,5)*48+"ms"}}>
     <div className="exhibit-stage" ref={stage} style={{viewTransitionName:"demo-"+slug}}>
-      {mounted && <iframe key={revision} title={name+" interactive demo"}
-        src={"/previews/"+slug+"/index.html?preview=true&theme=dark&showcase=true"}
-        onLoad={({currentTarget})=>{
-          const doc=currentTarget.contentDocument;
-          const style=doc.createElement("link");
-          style.rel="stylesheet";
-          style.href="/exhibit.css";
-          doc.head.append(style);
-        }}/>}
+      {mounted && <PreviewFrame key={revision} title={name+" interactive demo"}
+        src={"/previews/"+slug+"/index.html?preview=true&theme=dark&showcase=true"}/>}
     </div>
     <div className="exhibit-line">
       <a href={"/docs/components/"+slug+"/"}>{name}<ArrowUpRight size={17}/><small>{category}</small></a>

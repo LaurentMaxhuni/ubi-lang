@@ -35,8 +35,9 @@
 .preview-preferences label {flex-wrap:wrap;gap:5px}
 .preview-preferences select {min-height:32px}
 .live-stage {background:radial-gradient(var(--strong-border) .8px,transparent 1px) center/16px 16px}
-.live-stage iframe {width:min(100%,var(--stage-width));margin-inline:auto;filter:grayscale(1)}
-.showcase {filter:grayscale(1)}
+.live-stage iframe {width:min(100%,var(--stage-width));margin-inline:auto}
+.showcase .opening,.showcase .stage,iframe[data-palette="Mono"] {filter:grayscale(1)}
+.showcase .sample .stage:has(iframe:not([data-palette="Mono"])) {background:#171717;filter:none}
 .desktop-sidebar {top:84px;height:calc(100dvh - 84px)}
 @media(prefers-reduced-motion:no-preference){
   @view-transition {navigation:auto}

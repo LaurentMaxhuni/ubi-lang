@@ -1,14 +1,45 @@
 /* Trim the page introduction only inside compact gallery embeds. */
 #app[data-showcase] > .ubi-window {
-  padding:16px!important;
-  gap:14px!important;
-  --ubi-accent:#eee;
-  --ubi-accent-fg:#111;
-  --ubi-fg:white;
-  --ubi-panel:#252525;
-  --ubi-bg:#151515;
+  --ubi-inset:min(5cqw,calc(var(--preview-pad) + 6px));
+  padding:var(--ubi-inset)!important;
+  gap:calc(var(--preview-pad) + 4px)!important;
   --ubi-muted:#bbb;
 }
 #app[data-showcase] > .ubi-window > [data-ubi-key="description"] {display:none}
 #app[data-showcase][data-slug="sculpture"] [data-ubi-key="art"] {height:175px!important}
 html {scrollbar-width:thin;scrollbar-color:#444 transparent}
+
+/* Shared by compact, full-size and playground previews. */
+#app [data-ubi-theme="light"],#app[data-ubi-theme="light"] {
+  --ubi-accent:var(--preview-light-accent);
+  --ubi-accent-fg:var(--preview-light-ink);
+  --ubi-panel:var(--preview-light-panel);
+  --ubi-border:var(--preview-light-border);
+}
+#app [data-ubi-theme="dark"],#app[data-ubi-theme="dark"] {
+  --ubi-accent:var(--preview-dark-accent);
+  --ubi-accent-fg:var(--preview-dark-ink);
+  --ubi-panel:var(--preview-dark-panel);
+  --ubi-border:var(--preview-dark-border);
+}
+#app[data-showcase] > .ubi-window {
+  --ubi-accent:var(--preview-dark-accent);
+  --ubi-accent-fg:var(--preview-dark-ink);
+  --ubi-panel:var(--preview-dark-panel);
+  --ubi-border:var(--preview-dark-border);
+}
+#app .ubi-node {font-family:var(--preview-font)}
+#app .ubi-window,#app button.ubi-node,#app label.ubi-node,#app .ubi-caption,#app .ubi-tablecell {font-size:var(--preview-size)}
+#app:not([data-showcase]) > .ubi-window {--ubi-inset:min(6cqw,calc(var(--preview-pad) * 2));padding:var(--ubi-inset)!important}
+#app button:is(.ubi-button,.ubi-toggle,.ubi-tab,.ubi-toggleitem):not([data-ubi-effect="Dock"] > button) {
+  padding:var(--preview-pad) calc(var(--preview-pad) + 6px)!important;
+}
+#app .ubi-segmented {--ubi-row-gap:2px;overflow-x:auto;scrollbar-width:thin;padding:calc(var(--preview-pad) * .35)!important}
+#app .ubi-segmented button.ubi-node.ubi-toggleitem {
+  white-space:nowrap;
+  min-width:max-content;
+  padding-inline:clamp(3px,calc((88cqw - 18ch - 28px) / 6),var(--preview-pad) + 4px)!important;
+}
+#app label.ubi-slider {max-width:min(100%,320px);gap:calc(var(--preview-pad) * .25)!important}
+#app .ubi-node :is(input[type=text],input[type=password],textarea) {padding-block:var(--preview-pad)}
+#app .ubi-card {--ubi-inset:calc(var(--preview-pad) * 1.5);padding:var(--ubi-inset)!important}

@@ -26,6 +26,11 @@ Its grid mounts compiled Ubi examples near the viewport. Scrolling far away
 unmounts them and resets their demo state. Open the component name for the
 full preview, source and native command.
 
+The header's Style panel sets typeface, font size, padding and palette on
+embedded web examples. Preferences are stored locally under `ubi-preview-style`.
+Reset styles restores the monochrome defaults. Project source and native
+examples keep their own styling.
+
 The Examples page pairs a pointer-responsive canvas with ten live Ubi compositions.
 The hero mounts the compiled Sculpture example and uses the Gradient Text renderer. Each playground frame runs
 the same compiled example as its documentation page with showcase styling.

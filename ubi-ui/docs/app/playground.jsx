@@ -1,4 +1,5 @@
 "use client";
+import { PreviewFrame } from "./preview-style";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -31,7 +32,7 @@ function Demo({ example }) {
   return <article className="sample" data-demo={slug}>
     <div className="stage">
       <NearViewport>
-        <iframe key={revision} title={name+" interactive preview"} loading="lazy"
+        <PreviewFrame key={revision} title={name+" interactive preview"} loading="lazy"
           src={`/previews/${slug}/index.html?preview=true&theme=dark&showcase=true`}/>
       </NearViewport>
     </div>

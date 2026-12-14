@@ -1,4 +1,5 @@
 "use client";
+import { PreviewFrame } from "./preview-style";
 import { useEffect, useId, useRef, useState } from "react";
 import { Code } from "./controls";
 
@@ -51,7 +52,7 @@ export function NativePreview({ slug, name, code, home = false }) {
         </select></label>
         <label>Motion <select aria-label={`${name} preview motion`} value={motion} onChange={event=>setMotion(event.target.value)}><option value="system">System preference</option><option value="full">Full motion</option><option value="reduced">Reduced motion</option></select></label></div>
       {status === "loading" && <p className="live-status" role="status">Loading interactive Ubi example…</p>}
-      <div className="live-stage" style={{"--stage-width":width,viewTransitionName:"demo-"+slug}}><iframe key={version} ref={frame} title={`${name} live web example`} src={`/previews/${example}/index.html?preview=true`} style={{height:slug==='text-reveal'?'540px':slug==='popover'?'620px':undefined}} loading={home ? "eager" : "lazy"} onLoad={syncFrame}/></div>
+      <div className="live-stage" style={{"--stage-width":width,viewTransitionName:"demo-"+slug}}><PreviewFrame key={version} ref={frame} title={`${name} live web example`} src={`/previews/${example}/index.html?preview=true`} style={{height:slug==='text-reveal'?'540px':slug==='popover'?'620px':undefined}} loading={home ? "eager" : "lazy"} onLoad={syncFrame}/></div>
       {status === "error" && <p className="live-error" role="alert">Unable to run this example: {error}</p>}
       <div className="capture-caption">Interactive Ubi preview<a href={`/previews/${example}/index.html`} target="_blank" rel="noreferrer">Open example ↗</a></div>
     </div>
