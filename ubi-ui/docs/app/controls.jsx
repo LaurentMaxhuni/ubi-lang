@@ -55,7 +55,7 @@ export function SiteShell({ children, guides, components, searchEntries }) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); const next = Math.max(0, Math.min(results.length - 1, active + (event.key === "ArrowDown" ? 1 : -1))); setActive(next); resultsRef.current?.children[next]?.scrollIntoView({ block: "nearest" }); }
     if (event.key === "Enter" && results.length) { event.preventDefault(); resultsRef.current?.children[active]?.click(); }
   }
-  return <PreviewStyles>
+  return <PreviewStyles theme={theme}>
     <a className="skip" href="#content">Skip to content</a>
     <header className="site-header"><div className="header-inner">
       <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => drawer.current.showModal()}>

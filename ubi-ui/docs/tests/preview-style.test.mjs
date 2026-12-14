@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaults, normalize, palettes } from "../app/preview-tokens.mjs";
+import { defaults, normalize, palettes, nativeStyle, resolveColors, fonts } from "../app/preview-tokens.mjs";
 
 test("stored styles only admit named options and bounded integer sizes",()=>{
   assert.deepEqual(normalize(null),defaults);
   assert.deepEqual(normalize({font:"__proto__",palette:"constructor",size:14.5,padding:"12"}),defaults);
   assert.deepEqual(normalize({font:"Mono",palette:"Ice",size:100,padding:-1}),
-    {font:"Mono",palette:"Ice",size:18,padding:6});
+    {...defaults,font:"IBM Plex Mono",palette:"Ice",size:18,padding:6});
 });
 
 function luminance(hex) {
@@ -22,4 +22,14 @@ test("accent text has at least 4.5:1 contrast in every preview palette",()=>{
       assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,name+" "+theme);
     }
   }
+});
+
+test("native commands serialize the same bounded tokens as web previews",()=>{
+  const value=normalize({font:"Space Grotesk",size:17,padding:12,radius:0,palette:"Mint",custom:{accent:"#aabbcc",border:"#123456",surface:"red; echo unsafe"}});
+  assert.deepEqual(value.custom,{accent:"#aabbcc",border:"#123456"});
+  const snapshot=nativeStyle(value,"dark");
+  assert.equal(snapshot,"space-grotesk:17:12:0:dark:"+resolveColors(value,"dark").map(color=>color.slice(1)).join(":"));
+  assert.equal(normalize({radius:55}).radius,32);
+  assert.equal(normalize({radius:-1}).radius,0);
+  for(const font of Object.keys(fonts)) assert.match(nativeStyle({font},"light"),/^[a-z0-9-]+:14:10:12:light(:[a-f0-9]{6}){6}$/);
 });
