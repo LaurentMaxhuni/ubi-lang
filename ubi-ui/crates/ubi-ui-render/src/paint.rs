@@ -525,24 +525,17 @@ impl Painter<'_> {
         let hovered = input.hovered.as_deref() == Some(&n.key) && !disabled;
         let pressed = (input.pressed(&n.key) || n.pressed) && !disabled;
         let focused = input.focused.as_deref() == Some(&n.key);
-        let fg = if disabled {
-            t.muted.mix(t.surface, 0.35)
-        } else {
-            t.text
-        };
+        let fg = if disabled { t.muted } else { t.text };
         if focused {
-            self.rect(
-                Rect {
-                    x: b.x - 3.0,
-                    y: b.y - 3.0,
-                    width: b.width + 6.0,
-                    height: b.height + 6.0,
-                },
-                t.accent,
-                t.radius + 3.0,
-                clip,
-            );
-            self.rect(b, t.surface, t.radius, clip);
+            let ring = |gap: f32| Rect {
+                x: b.x - gap,
+                y: b.y - gap,
+                width: b.width + 2.0 * gap,
+                height: b.height + 2.0 * gap,
+            };
+            let outset = t.focus_width + 2.0;
+            self.rect(ring(outset), t.accent, t.radius + outset, clip);
+            self.rect(ring(2.0), t.surface, t.radius + 2.0, clip);
         }
         match n.kind {
             Kind::Window => {}
@@ -617,7 +610,9 @@ impl Painter<'_> {
                         _ => (t.surface, fg),
                     }
                 };
-                let fill = if disabled && n.variant == "Secondary" {
+                let fill = if disabled
+                    && matches!(n.variant.as_str(), "Primary" | "Secondary" | "Destructive")
+                {
                     t.raised
                 } else if disabled {
                     fill.mix(t.surface, 0.65)
@@ -842,7 +837,9 @@ impl Painter<'_> {
                     height: 22.0,
                 };
                 let fill = if n.kind == Kind::Switch {
-                    t.muted.mix(t.accent, switch_position)
+                    t.muted
+                        .mix(t.surface, 0.22)
+                        .mix(if disabled { t.muted } else { t.accent }, switch_position)
                 } else if n.checked {
                     if disabled {
                         t.muted
@@ -916,8 +913,8 @@ impl Painter<'_> {
                         width: 16.0,
                         height: 16.0,
                     },
-                    if disabled { t.muted } else { t.accent },
                     t.surface,
+                    if disabled { t.muted } else { t.accent },
                     8.0,
                     clip,
                 );

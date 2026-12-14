@@ -489,7 +489,10 @@ fn style(view: &View, key: &str, node: &Node) -> taffy::Style {
         result.gap.width = LengthPercentage::length(0.0);
         result.gap.height = LengthPercentage::length(0.0);
     }
-    if matches!(node.kind, Kind::Avatar | Kind::Kbd | Kind::Link) {
+    if matches!(
+        node.kind,
+        Kind::Avatar | Kind::Badge | Kind::Kbd | Kind::Link
+    ) {
         result.align_self = Some(AlignSelf::START);
     }
     if node.kind == Kind::Avatar {
