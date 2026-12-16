@@ -283,6 +283,7 @@ function animate() {
   }, 80);
 }
 function repaint(canvas) {
+  if (!canvas.clientWidth || !canvas.clientHeight) return;
   const frame = draw(canvas);
   frames.set(canvas, frame);
   frame(time);

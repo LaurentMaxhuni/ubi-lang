@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Install Ubi on Windows, macOS or Linux and build your first task app step by step.">
+  <title>Get started — Ubi</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/get-started.js"></script>
+  <link rel="stylesheet" href="/components.css">
+  <link rel="stylesheet" href="/platforms.css">
+  <link rel="stylesheet" href="/get-started.css">
+</head>
+<body class="gallery platforms getting-started">
+<a class="skip" href="#guide">Skip to content</a>
+  <header>
+    <a class="brand" href="/"><img src="/mark.svg" alt="">Ubi</a>
+    <button id="menu" aria-controls="links" aria-expanded="false" aria-label="Menu"></button>
+    <nav id="links" aria-label="Main">
+      <a href="/playground.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></svg>Playground</a>
+      <a href="/platforms.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Platforms</a>
+      <a href="/components.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Ubi UI</a>
+      <a href="/examples.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M9 9v11"/></svg>Examples</a>
+      <a href="/packages.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg>Packages</a>
+      <a href="/docs.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs</a>
+      <a class="start-link" aria-current="page" href="/get-started.html">Get started <span aria-hidden="true">→</span></a>
+    </nav>
+    <div class="tools">
+    <button id="theme" aria-label="Night mode" aria-pressed="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>
+        <g><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+      </svg>
+    </button>
+    <a class="github" aria-label="GitHub" href="https://github.com/LaurentMaxhuni/ubi-lang">
+      <svg viewBox="0 0 24 24" width="20" fill="currentColor" aria-hidden="true"><path d="M12 .6a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.3 1.2-3.12-.12-.29-.52-1.48.11-3.08 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.79.11 3.08a4.5 4.5 0 0 1 1.2 3.12c0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.06.79 2.15v3.19c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .6Z"/></svg>GitHub
+    </a>
+    </div>
+  </header>
+<div class="sky" id="top">
+  <canvas aria-hidden="true"></canvas>
+  <h1>Get started</h1>
+  <img class="airship" src="/balloon.svg" alt="">
+  <button id="motion" aria-label="Pause motion">Ⅱ</button>
+</div>
+<main id="guide">
+  <div class="switcher" role="group" aria-label="Operating system">
+    <a href="?os=windows" data-os="windows"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h9v8H2zm11 0h9v8h-9zM2 13h9v8H2zm11 0h9v8h-9z"/></svg>Windows</a>
+    <a href="?os=macos" data-os="macos"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16.8 1c.2 2.7-1.9 5.1-4.6 5.1C12 3.6 14.3 1.2 16.8 1Zm3.7 7.5c-4 2.4-3.5 7.2.6 8.9-1 2.4-2.9 5.6-5.2 5.6-1.5 0-2.3-.9-3.9-.9s-2.4.9-3.8.9C5 23 2 16.9 2 12.9 2 9 4.6 6.4 7.8 6.4c1.8 0 3.1 1.1 4.2 1.1 1 0 2.7-1.2 4.5-1.2 1.7 0 3.1.7 4 2.2Z"/></svg>macOS</a>
+    <a href="?os=linux" data-os="linux"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Linux</a>
+  </div>
+  <div class="layout">
+    <div class="overview">
+      <h2>Your first Ubi app</h2>
+      <p>Install Ubi on <span id="os-name"></span>, create a task list and write a rule that keeps task titles short. You’ll test it in your terminal and run the app in your browser.</p>
+    </div>
+    <div class="requirements">
+      <div class="flight" aria-hidden="true"><canvas></canvas><img src="/balloon.svg" alt=""></div>
+      <div class="progress-title"><h3>Your progress</h3><span aria-live="polite" id="count-done"></span></div>
+      <progress aria-label="Steps completed" max="5" value="0"></progress>
+      <div id="steps"></div>
+    </div>
+    <article>
+      <ol>
+        <li id="tools">
+          <h3>Set up your tools</h3>
+          <div data-for="windows">
+            <p>Install <a href="https://git-scm.com/install/windows">Git for Windows</a> and run the <a href="https://rust-lang.org/tools/install/">Rust installer</a>. Choose the default Rust toolchain. If prompted, install the Visual Studio C++ build tools with the Windows SDK.</p>
+            <p>Open a new PowerShell window and check that all three commands print versions.</p>
+          </div>
+          <div data-for="macos">
+            <p>Open Terminal and install Apple’s Command Line Tools for Git and the system linker. Finish the installation dialog before continuing.</p>
+            <div class="source"><div class="bar">Terminal<button class="copy">Copy</button></div><pre><code>xcode-select --install</code></pre></div>
+          </div>
+          <div data-for="linux">
+            <p>On Ubuntu or Debian, install Git, curl and a C compiler. On other distributions, use your package manager to install the equivalent tools.</p>
+            <div class="source"><div class="bar">Ubuntu / Debian<button class="copy">Copy</button></div><pre><code>sudo apt update
+sudo apt install git curl build-essential</code></pre></div>
+          </div>
+          <div data-for="macos linux">
+            <p>Install Rust and Cargo using the <a href="https://rust-lang.org/tools/install/">official rustup installer</a>. Accept the default toolchain, then reopen your terminal.</p>
+            <div class="source"><div class="bar">Terminal<button class="copy">Copy</button></div><pre><code>curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh</code></pre></div>
+            <p>Check that all three commands print versions.</p>
+          </div>
+          <div class="source"><div class="bar"><span class="shell"></span><button class="copy">Copy</button></div><pre><code>git --version
+rustc --version
+cargo --version</code></pre></div>
+        </li>
+        <li id="install">
+          <h3>Install Ubi</h3>
+          <p>Open your projects folder in <span class="shell"></span>. Clone the development branch and build the CLI from source. The first build downloads dependencies and may take a few minutes.</p>
+          <div class="source"><div class="bar"><span class="shell"></span><button class="copy">Copy</button></div><pre><code>git clone --depth 1 --branch feat/ubi-ui-foundation https://github.com/LaurentMaxhuni/ubi-lang.git
+cargo install --locked --path ubi-lang
+ubi --version</code></pre></div>
+          <p>Look for <code>ubi</code> followed by a version number. Stay in the parent folder of <code>ubi-lang</code> for the next step.</p>
+          <details><summary>What if my terminal can’t find Ubi?</summary>
+            <p>Restart the terminal. Cargo normally installs binaries in <code data-for="windows">$HOME\.cargo\bin</code><code data-for="linux macos">$HOME/.cargo/bin</code>. Check that this folder is on your PATH. If you set a custom install location, use the directory printed by Cargo.</p>
+          </details>
+        </li>
+        <li id="create">
+          <h3>Create a task list</h3>
+          <p>Choose a new folder name for your app. These commands create <code>my-app</code>, check the web target and run the starter tests.</p>
+          <div class="source"><div class="bar"><span class="shell"></span><button class="copy">Copy</button></div><pre><code>ubi new my-app
+cd my-app
+ubi check --target web
+ubi test</code></pre></div>
+          <p>Expect <code>2 passed, 0 failed</code>. Open <code>my-app</code> in your editor. The rules live in <code>src/main.ubi</code>, the tests in <code>tests/main.ubi</code> and the browser interface in <code>web/</code>.</p>
+        </li>
+        <li id="customize">
+          <h3>Write a title rule</h3>
+          <p>Keep tasks short enough for a daily checklist. In <code>src/main.ubi</code>, find <code>validateTitle</code>. Change <code>length(clean) &gt; 200</code> to <code>length(clean) &gt; 24</code> and save the file.</p>
+          <p>Append this test to the bottom of <code>tests/main.ubi</code>. It checks that a 24-character title fits and one extra character triggers <code>TitleTooLong</code>.</p>
+          <div class="source"><div class="bar">tests/main.ubi<button class="copy">Copy</button></div><pre><code class="ubi">export fn test_title_limit() -&gt; bool {
+    let title = "Plan my weekend in Paris";
+    validateTitle(title) == Result.Ok(title) &amp;&amp;
+        validateTitle(title + "!") == Result.Err(TaskError.TitleTooLong)
+}</code></pre></div>
+          <p>Save both files, then run the tests again from <code>my-app</code>.</p>
+          <div class="source"><div class="bar">my-app<button class="copy">Copy</button></div><pre><code>ubi test</code></pre></div>
+          <p>Expect <code>3 passed, 0 failed</code>. If the new test fails, check that you used <code>&gt;</code> instead of <code>&gt;=</code>.</p>
+        </li>
+        <li id="run">
+          <h3>Run your app</h3>
+          <p>Start the web server from <code>my-app</code> and open the local URL it prints.</p>
+          <div class="source"><div class="bar">my-app<button class="copy">Copy</button></div><pre><code>ubi dev --target web</code></pre></div>
+          <p>Add <strong>Plan my weekend in Paris</strong>. Try it again with an exclamation mark at the end. You should see <code>TitleTooLong</code>, and the original task should still be there.</p>
+          <p>Press <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal to stop the server. To build a static site, package the web target.</p>
+          <div class="source"><div class="bar">my-app<button class="copy">Copy</button></div><pre><code>ubi package --target web</code></pre></div>
+          <p>Serve the contents of <code>.ubi-dist/web</code> over HTTP. The <a href="/platforms.html#web">web guide</a> shows how to preview this folder locally.</p>
+        </li>
+      </ol>
+      <p class="more"><a href="/examples.html">Explore example apps →</a><a href="/docs.html#functions">Learn the language →</a></p>
+    </article>
+  </div>
+</main>
+<footer><a class="brand" href="/"><img src="/mark.svg" alt="">Ubi</a><a href="#top">Back to top ↑</a></footer>
+<div role="status"></div>
+</body>
+</html>
