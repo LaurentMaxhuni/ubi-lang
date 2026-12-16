@@ -1,0 +1,45 @@
+export record Attribute { name: string, value: string }
+export record Element {
+    tag: string,
+    attributes: List<Attribute>,
+    children: List<Element>,
+    content: string
+}
+
+export fn attr(name: string, value: string) Attribute = Attribute { name: name, value: value }
+
+export fn el(tag: string, attributes: List<Attribute>, children: List<Element>) Element {
+    Element { tag: tag, attributes: attributes, children: children, content: "" }
+}
+
+export fn text(value: string) Element {
+    Element { tag: "", attributes: [], children: [], content: value }
+}
+
+export fn box(style: string, children: List<Element>) Element = el("div", [attr("class", style)], children)
+
+export fn paragraph(children: List<Element>) Element = el("p", [], children)
+
+export fn link(url: string, label: string) Element = el("a", [attr("href", url)], [text(label)])
+
+export fn inlineCode(value: string) Element = el("code", [], [text(value)])
+
+export fn heading(level: int, value: string) Element = el("h" + toString(level), [], [text(value)])
+
+export fn action(id: string, label: string) Element = el("button", [attr("id", id)], [text(label)])
+
+export fn snippet(label: string, source: string) Element {
+    box("source", [
+        box("bar", [text(label), el("button", [attr("class", "copy")], [text("Copy")])]),
+        el("pre", [], [inlineCode(source)])
+    ])
+}
+
+export fn concat(first: List<Element>, rest: List<Element>) List<Element> {
+    fold(rest, first, (items: List<Element>, item: Element) => append(items, item))
+}
+
+export fn topic(group: string, id: string, title: string, body: List<Element>) Element {
+    el("div", [attr("class", "topic"), attr("data-group", group), attr("id", id)],
+        concat([el("h2", [], [link("#" + id, title)])], body))
+}

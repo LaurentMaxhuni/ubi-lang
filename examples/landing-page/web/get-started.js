@@ -1,22 +1,23 @@
+import { setup, updateProgress } from '/__ubi/modules/src/get_started.mjs';
 import { feedback } from './site.js';
 import { highlight } from './highlight.js';
 
 const $ = (selector) => document.querySelector(selector);
 const guide = $('#guide');
-const links = [...guide.querySelectorAll('[data-os]')];
+const links = guide.querySelectorAll('[data-os]');
 const steps = [...guide.querySelectorAll('ol > li')];
+const ids = JSON.stringify(steps.map((step) => step.id));
 const platform = navigator.userAgentData?.platform || navigator.platform;
-const detected = /^Mac/i.test(platform) ? 'macos' : /^Linux/i.test(platform) ? 'linux' : 'windows';
-let storageKey;
-let done = new Set();
+let storageKey, saved;
 
-function progress() {
-  const count = done.size;
-  $('#count-done').textContent = count === steps.length ? 'All done!' : count + ' of ' + steps.length;
-  $('progress').value = count;
-  $('.flight').style.setProperty('--progress', count / steps.length);
+function progress(toggle = '') {
+  const { done, label } = updateProgress(ids, saved, toggle);
+  saved = JSON.stringify(done);
+  $('#count-done').textContent = label;
+  $('progress').value = done.length;
+  $('.flight').style.setProperty('--progress', done.length / steps.length);
   for (const step of steps) {
-    const complete = done.has(step.id);
+    const complete = done.includes(step.id);
     const button = step.querySelector('.complete');
     button.setAttribute('aria-pressed', String(complete));
     button.textContent = complete ? 'Completed' : 'Mark complete';
@@ -26,51 +27,40 @@ function progress() {
 }
 
 for (const [i, step] of steps.entries()) {
-  const title = step.querySelector('h3').textContent;
-  const link = document.createElement('a');
-  link.href = '#' + step.id;
-  link.dataset.number = i + 1;
-  link.textContent = title;
-  $('#steps').append(link);
-  const button = document.createElement('button');
-  button.className = 'complete';
+  $('#steps a[href="#' + step.id + '"]').dataset.number = i + 1;
+  const button = step.querySelector('.complete');
   button.onclick = () => {
-    if (done.has(step.id)) done.delete(step.id);
-    else done.add(step.id);
-    progress();
+    progress(step.id);
     feedback(button, { scale: [0.95, 1.03, 1] });
     try {
-      localStorage.setItem(storageKey, JSON.stringify([...done]));
+      localStorage.setItem(storageKey, saved);
     } catch {
-      // Progress works in memory when browser storage is unavailable.
+      // Storage is optional.
     }
   };
-  step.append(button);
 }
 
 function selectOS() {
-  const requested = new URLSearchParams(location.search).get('os');
-  const selected =
-    links.find((link) => link.dataset.os === requested) ||
-    links.find((link) => link.dataset.os === detected);
-  const os = selected.dataset.os;
+  const { os, name, shell } = setup(new URLSearchParams(location.search).get('os') ?? '', platform);
   if (guide.dataset.system === os) return;
   guide.dataset.system = os;
   for (const link of links) {
-    if (link === selected) link.setAttribute('aria-current', 'true');
+    if (link.dataset.os === os) link.setAttribute('aria-current', 'true');
     else link.removeAttribute('aria-current');
   }
   for (const block of guide.querySelectorAll('[data-for]'))
     block.hidden = !block.dataset.for.split(' ').includes(os);
-  for (const shell of guide.querySelectorAll('.shell'))
-    shell.textContent = os === 'windows' ? 'PowerShell' : 'Terminal';
-  $('#os-name').textContent = selected.textContent;
+  for (const label of guide.querySelectorAll('.shell')) label.textContent = shell;
+  $('#os-name').textContent = name;
   storageKey = 'ubi:get-started:' + os;
-  done = new Set();
+  saved = '[]';
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved))
-      done = new Set(steps.map((step) => step.id).filter((id) => saved.includes(id)));
+    const stored = localStorage.getItem(storageKey);
+    if (stored && stored.length < 1024) {
+      const values = JSON.parse(stored);
+      if (Array.isArray(values))
+        saved = JSON.stringify(values.filter((id) => steps.some((s) => s.id === id)));
+    }
   } catch {
     // Ignore invalid or unavailable local progress.
   }

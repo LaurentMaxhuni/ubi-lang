@@ -1,22 +1,15 @@
+import { selectTarget } from '/__ubi/modules/src/platforms.mjs';
 import { feedback } from './site.js';
 
 const guide = document.querySelector('#guide');
-const labels = { web: 'the web', desktop: 'desktop', mobile: 'mobile', cli: 'the CLI' };
 const links = guide.querySelectorAll('.switcher a, .systems a');
 
 function showTarget() {
-  const hash = location.hash.slice(1);
-  const system = hash === 'ios' ? 'ios' : 'android';
-  const target = hash === system ? 'mobile' : Object.hasOwn(labels, hash) ? hash : 'web';
+  const { target, system, label, title, folder } = selectTarget(location.hash.slice(1));
   guide.dataset.target = target;
-  document.querySelector('#platform').textContent = labels[target];
-  document.querySelector('#folder').textContent = '.ubi-dist/' + target;
-  document.title =
-    (target === 'mobile'
-      ? system === 'ios'
-        ? 'iOS'
-        : 'Android'
-      : document.querySelector('.switcher a[href="#' + target + '"]').textContent) + ' · Ubi Platforms';
+  document.querySelector('#platform').textContent = label;
+  document.querySelector('#folder').textContent = folder;
+  document.title = title;
   for (const link of links) {
     const active = link.hash === '#' + target || (target === 'mobile' && link.hash === '#' + system);
     if (active) link.setAttribute('aria-current', 'location');

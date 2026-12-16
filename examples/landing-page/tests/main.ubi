@@ -1,0 +1,36 @@
+import { view, altitude } from "../src/main.ubi";
+import { Element } from "../src/dom.ubi";
+import { setup, updateProgress } from "../src/get_started.ubi";
+import { selectTarget } from "../src/platforms.ubi";
+
+export fn test_pages() bool {
+    let routes = ["index", "get-started", "docs", "platforms", "packages", "examples", "components", "playground"];
+    for (route in routes) {
+        let nodes = view(route);
+        if (length(filter(nodes, (node: Element) => node.tag == "main")) != 1) {
+            return false;
+        }
+    }
+    true
+}
+
+export fn test_platforms() bool {
+    selectTarget("ios").folder == ".ubi-dist/mobile" &&
+        selectTarget("android").title == "Android · Ubi Platforms" &&
+        selectTarget("unknown").target == "web"
+}
+
+export fn test_setup() bool {
+    setup("", "MacIntel").os == "macos" &&
+        setup("linux", "Win32").name == "Linux" &&
+        setup("", "Win32").shell == "PowerShell"
+}
+
+export fn test_progress() bool {
+    let ids = ["tools", "run"];
+    let saved = updateProgress(ids, ["tools", "invalid", "tools"], "run");
+    let undone = updateProgress(ids, saved.done, "tools");
+    saved.label == "All done!" && undone.done == ["run"] && undone.label == "1 of 2"
+}
+
+export fn test_balloon() bool = altitude(-1) == 0 && altitude(55) == 660 && altitude(102) == 1200

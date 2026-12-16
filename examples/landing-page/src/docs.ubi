@@ -1,0 +1,301 @@
+import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, topic } from "./dom.ubi";
+import { page } from "./layout.ubi";
+
+export fn docsPage() List<Element> {
+    page("/docs.html", "#reading", el("div", [attr("class", "sky"), attr("id", "top")], [
+        el("canvas", [attr("aria-hidden", "true")], []),
+        box("mast", [
+            heading(1, "Ubi Docs"),
+            el("button", [attr("id", "search"), attr("aria-haspopup", "dialog")], [
+                el("svg", [attr("width", "20"), attr("height", "20"), attr("viewBox", "0 0 24 24"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "2"), attr("aria-hidden", "true")], [
+                    el("circle", [attr("cx", "10"), attr("cy", "10"), attr("r", "7")], []),
+                    el("path", [attr("d", "m15 15 6 6")], [])
+                ]),
+                text(" Search documentation "),
+                el("kbd", [], [text("/")])
+            ])
+        ]),
+        el("img", [attr("class", "airship"), attr("src", "/balloon.svg"), attr("alt", "")], []),
+        el("button", [attr("id", "motion"), attr("aria-label", "Pause motion")], [text("Ⅱ")])
+    ]), [
+        el("main", [attr("id", "guide")], [
+            el("aside", [attr("aria-label", "Documentation contents")], [
+                el("button", [attr("id", "browse"), attr("aria-expanded", "false"), attr("aria-controls", "contents")], [text("Browse docs "), el("span", [], [text("⌄")])]),
+                el("div", [attr("id", "contents")], [])
+            ]),
+            el("article", [attr("id", "reading")], [
+                topic("Getting started", "install", "Install Ubi", [
+                    paragraph([
+                        text("Ubi is a typed language that compiles to JavaScript modules. In this guide you’ll build a task app, add a module of your own, and test it from the command line.")
+                    ]),
+                    paragraph([
+                        text("Follow the "),
+                        link("/get-started.html", "step-by-step setup guide"),
+                        text(" for Windows, macOS or Linux, or start here with Git and Cargo installed. From a directory where you keep projects, build the CLI from the same development branch as this site.")
+                    ]),
+                    snippet("Terminal", "git clone --branch feat/ubi-ui-foundation https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version"),
+                    paragraph([
+                        text("If your shell can’t find "),
+                        inlineCode("ubi"),
+                        text(", check that Cargo’s "),
+                        inlineCode("bin"),
+                        text(" directory is on your PATH and reopen the terminal.")
+                    ])
+                ]),
+                topic("Getting started", "first-app", "Your first app", [
+                    paragraph([
+                        text("Run these commands beside the compiler checkout. The default template creates a working task list with web, CLI, desktop, and mobile hosts.")
+                    ]),
+                    snippet("Terminal", "ubi new my-app\ncd my-app\nubi test\nubi dev"),
+                    paragraph([
+                        text("Expect two passing tests. Open the local URL printed by "),
+                        inlineCode("ubi dev"),
+                        text(" and add a task. Stop the server with "),
+                        el("kbd", [], [text("Ctrl")]),
+                        text(" + "),
+                        el("kbd", [], [text("C")]),
+                        text(" before continuing in the same terminal.")
+                    ]),
+                    el("ul", [], [
+                        el("li", [], [inlineCode("src/main.ubi"), text(" defines the shared task rules.")]),
+                        el("li", [], [inlineCode("tests/main.ubi"), text(" checks title trimming and blank titles.")]),
+                        el("li", [], [inlineCode("web/"), text(" contains the browser interface.")]),
+                        el("li", [], [inlineCode("ubi.json"), text(" lists the entry module and targets.")])
+                    ])
+                ]),
+                topic("Language", "functions", "Functions and types", [
+                    paragraph([
+                        text("Create "),
+                        inlineCode("src/flight.ubi"),
+                        text(" in your app. This is the function behind the "),
+                        link("/#playground", "balloon playground"),
+                        text(". It clamps heat to a safe range and converts it to metres.")
+                    ]),
+                    snippet("src/flight.ubi", "export fn altitude(heat: int) -> int {\n    if (heat < 0) { 0 } else {\n        if (heat > 100) { 1200 } else { heat * 12 }\n    }\n}"),
+                    paragraph([
+                        inlineCode("export"),
+                        text(" makes the function available to other modules. The parameter and return value are both integers. Each branch evaluates to a value, so the final expression supplies the result.")
+                    ]),
+                    paragraph([
+                        text("A single expression can use the short form. Append this helper to the same file.")
+                    ]),
+                    snippet("src/flight.ubi", "export fn isFlying(heat: int) bool = altitude(heat) > 0")
+                ]),
+                topic("Language", "records", "Records and strings", [
+                    paragraph([
+                        text("Group named fields in a record. Add the following declarations below your functions. The compiler checks each field when you construct the record.")
+                    ]),
+                    snippet("src/flight.ubi", "export record Flight {\n    pilot: string,\n    heat: int,\n}\n\nexport fn describe(flight: Flight) -> string {\n    let metres = altitude(flight.heat)\n    f\"{flight.pilot} reached {metres} m\"\n}"),
+                    paragraph([
+                        text("Use "),
+                        inlineCode("let"),
+                        text(" for a fixed binding. An "),
+                        inlineCode("f"),
+                        text(" string inserts a name or field path of type "),
+                        inlineCode("int"),
+                        text(", "),
+                        inlineCode("bool"),
+                        text(", or "),
+                        inlineCode("string"),
+                        text(". Double the braces to print literal braces.")
+                    ])
+                ]),
+                topic("Language", "control", "Lists and loops", [
+                    paragraph([
+                        text("Use "),
+                        inlineCode("var"),
+                        text(" when you need to reassign a local value. This function walks a list of three readings and returns 900, the altitude at 75% heat.")
+                    ]),
+                    snippet("src/flight.ubi", "export fn peak() -> int {\n    var highest = 0\n    for heat in [25, 75, 50] {\n        let metres = altitude(heat)\n        if metres > highest { highest = metres }\n    }\n    highest\n}")
+                ]),
+                topic("Language", "errors", "Handling errors", [
+                    paragraph([
+                        text("When invalid input needs an explanation, return a "),
+                        inlineCode("Result"),
+                        text(". The first type describes success and the second describes the error. A "),
+                        inlineCode("catch"),
+                        text(" block turns an error into a local fallback.")
+                    ]),
+                    snippet("src/flight.ubi", "fn checkHeat(heat: int) Result<int, string> {\n    if heat < 0 or heat > 100 { fail \"Out of range\" }\n    Result.Ok(heat)\n}\n\nexport fn safeHeat(heat: int) int {\n    try checkHeat(heat) catch reason { 0 }\n}"),
+                    paragraph([
+                        text("To pass an error back to the caller, use "),
+                        inlineCode("checkHeat(heat)?"),
+                        text(" inside a function returning a compatible "),
+                        inlineCode("Result"),
+                        text(". Use "),
+                        inlineCode("Option"),
+                        text(" when a value can simply be absent.")
+                    ])
+                ]),
+                topic("Language", "async", "Async and await", [
+                    paragraph([
+                        text("Independent calls can share one "),
+                        inlineCode("await"),
+                        text(". Generated JavaScript overlaps their work and preserves the order of results. Use separate awaits if one operation needs another’s result.")
+                    ]),
+                    snippet("src/flight.ubi", "async fn reading() int = 55\nasync fn location() string = \"Valley\"\n\nexport async fn telemetry() (int, string) =\n    await (reading(), location())"),
+                    paragraph([
+                        text("The interpreter runs fixtures sequentially. Use a JavaScript host to evaluate concurrent behavior.")
+                    ])
+                ]),
+                topic("Tooling", "playground", "Browser playground", [
+                    paragraph([
+                        text("Open the "),
+                        link("/playground.html", "playground"),
+                        text(" and choose "),
+                        el("strong", [], [text("Dates · Two files")]),
+                        text(". The entry file imports a helper from a second tab. The helper imports a bundled package. Change the year to 2027 and press "),
+                        el("kbd", [], [text("Ctrl")]),
+                        text(" or "),
+                        el("kbd", [], [text("Command")]),
+                        text(" with "),
+                        el("kbd", [], [text("Enter")]),
+                        text(" to see the result change to "),
+                        inlineCode("false"),
+                        text(".")
+                    ]),
+                    snippet("main.ubi", "import { leapDay } from \"./calendar.ubi\";\n\nexport fn main() bool = leapDay(2028)"),
+                    snippet("calendar.ubi", "import { validDate } from \"@ubi/date\";\n\nexport fn leapDay(year: int) bool = validDate(year, 2, 29)"),
+                    paragraph([
+                        text("Use "),
+                        el("strong", [], [text("+")]),
+                        text(" to add a file. Paths like "),
+                        inlineCode("helpers/math.ubi"),
+                        text(" work too. Use "),
+                        el("strong", [], [text("Packages")]),
+                        text(" to insert imports or write them directly. The "),
+                        link("/packages.html#http", "HTTP example"),
+                        text(" receives an in-memory echo client through "),
+                        inlineCode("main(client: Http)"),
+                        text(". It returns the request details locally. Real network and filesystem access require an external host.")
+                    ]),
+                    paragraph([
+                        text("For an interactive app, choose "),
+                        el("strong", [], [text("Ubi UI · Stars")]),
+                        text(". Click "),
+                        el("strong", [], [text("Add a star")]),
+                        text(", then edit the label in "),
+                        inlineCode("score.ubi"),
+                        text(". UI preview calls "),
+                        inlineCode("init()"),
+                        text(" after each rebuild, renders "),
+                        inlineCode("view(model)"),
+                        text(", and sends control events to "),
+                        inlineCode("update(model, event)"),
+                        text(". Output mode calls a pure synchronous "),
+                        inlineCode("main()"),
+                        text(" instead.")
+                    ]),
+                    paragraph([
+                        text("Each example keeps its own browser draft. Format and download act on the selected file. Reset restores every file in the current example.")
+                    ])
+                ]),
+                topic("Tooling", "testing", "Modules and tests", [
+                    paragraph([
+                        text("Create "),
+                        inlineCode("tests/flight.ubi"),
+                        text(". A relative import starts at the file that contains it. Export each test with a "),
+                        inlineCode("test_"),
+                        text(" prefix, no parameters, and a boolean return value.")
+                    ]),
+                    snippet("tests/flight.ubi", "import { altitude, Flight, describe } from \"../src/flight.ubi\";\n\nexport fn test_limits() -> bool {\n    altitude(-1) == 0 and altitude(101) == 1200\n}\n\nexport fn test_pilot() -> bool {\n    let flight = Flight { pilot: \"Ada\", heat: 55 }\n    describe(flight) == \"Ada reached 660 m\"\n}"),
+                    snippet("Terminal", "ubi test tests/flight.ubi"),
+                    paragraph([
+                        text("Both tests should pass. Plain "),
+                        inlineCode("ubi test"),
+                        text(" runs "),
+                        inlineCode("tests/main.ubi"),
+                        text(". Choose a different test file explicitly. Tests must be pure, synchronous, and non-generic.")
+                    ])
+                ]),
+                topic("Tooling", "packages", "Packages and generators", [
+                    paragraph([
+                        link("/packages.html", "Browse the bundled packages"),
+                        text(" and run examples in the playground. To use a date helper locally, run these commands inside a Ubi project. The dry run previews the files the generator would create.")
+                    ]),
+                    snippet("Terminal", "ubi search\nubi add @ubi/date\nubi generate date-test --dry-run\nubi generate date-test\nubi test tests/date.ubi"),
+                    paragraph([
+                        text("Import the helper with "),
+                        inlineCode("import { validDate } from \"@ubi/date\";"),
+                        text(". Use "),
+                        inlineCode("ubi list"),
+                        text(" to see installed dependencies and "),
+                        inlineCode("ubi install"),
+                        text(" to restore them after a checkout.")
+                    ]),
+                    el("dl", [], [
+                        el("div", [], [
+                            el("dt", [], [inlineCode("@ubi/ui")]),
+                            el("dd", [], [text("UI components and a counter generator")])
+                        ]),
+                        el("div", [], [
+                            el("dt", [], [inlineCode("@ubi/router")]),
+                            el("dd", [], [text("A stack of screens with forward and back navigation")])
+                        ]),
+                        el("div", [], [
+                            el("dt", [], [inlineCode("@ubi/state")]),
+                            el("dd", [], [text("Snapshot history with undo and redo")])
+                        ]),
+                        el("div", [], [
+                            el("dt", [], [inlineCode("@ubi/forms")]),
+                            el("dd", [], [text("Trimmed text fields with length checks")])
+                        ]),
+                        el("div", [], [
+                            el("dt", [], [inlineCode("@ubi/date")]),
+                            el("dd", [], [text("Calendar validation and ISO dates")])
+                        ]),
+                        el("div", [], [
+                            el("dt", [], [inlineCode("@ubi/http")]),
+                            el("dd", [], [text("JSON requests through an HTTP capability")])
+                        ]),
+                        el("div", [], [
+                            el("dt", [], [inlineCode("@ubi/pattern")]),
+                            el("dd", [], [text("Pattern matching and search")])
+                        ])
+                    ])
+                ]),
+                topic("Tooling", "ui", "Ubi UI", [
+                    paragraph([
+                        text("Generate a counter alongside the task app. The generator adds a module and tests while keeping your original entry point.")
+                    ]),
+                    snippet("Terminal", "ubi add @ubi/ui\nubi generate counter\nubi test tests/counter.ubi\nubi build src/counter.ubi"),
+                    paragraph([
+                        text("Building the module checks and compiles the component. To see a native window, run the gallery from the compiler checkout with the optional Rust UI feature.")
+                    ]),
+                    snippet("Compiler checkout", "cargo run --locked --features native-ui -- ui examples/gallery.ubi --root ubi-ui")
+                ]),
+                topic("Tooling", "build", "Build and package", [
+                    paragraph([
+                        text("Return to "),
+                        inlineCode("my-app"),
+                        text(". Check the web target, compile it, then package the browser and terminal hosts.")
+                    ]),
+                    snippet("Terminal", "ubi check --target web\nubi build --target web\nubi package --target web\nubi package --target cli\nnode .ubi-dist/cli/run.mjs list active"),
+                    paragraph([
+                        text("Serve "),
+                        inlineCode(".ubi-dist/web"),
+                        text(" over HTTP. The starter CLI runs with Node.js. Use Node 22.12 or later and npm 10 or later for host tooling.")
+                    ]),
+                    paragraph([
+                        text("For Electron or Capacitor, run "),
+                        inlineCode("ubi package --target desktop"),
+                        text(" or "),
+                        inlineCode("ubi package --target mobile"),
+                        text(". Follow the "),
+                        link("/platforms.html#desktop", "desktop"),
+                        text(" or "),
+                        link("/platforms.html#mobile", "mobile guide"),
+                        text(" for dependencies and launch steps. Packaging the host alone doesn’t sign or publish an app.")
+                    ])
+                ])
+            ])
+        ]),
+        el("dialog", [attr("aria-label", "Search documentation")], [
+            el("form", [], [
+                el("input", [attr("type", "search"), attr("placeholder", "Search Ubi Docs"), attr("aria-label", "Search Ubi Docs"), attr("autofocus", "")], []),
+                el("button", [attr("type", "button"), attr("aria-label", "Close search")], [text("Close")])
+            ]),
+            el("div", [attr("id", "matches")], [])
+        ])
+    ])
+}

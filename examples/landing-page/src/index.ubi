@@ -1,0 +1,109 @@
+import { Element, el, attr, text, box, paragraph, inlineCode, heading, snippet } from "./dom.ubi";
+import { page } from "./layout.ubi";
+
+export fn indexPage() List<Element> {
+    page("/index.html", "#main", el("div", [attr("class", "sky"), attr("id", "home")], [
+        el("canvas", [attr("aria-hidden", "true")], []),
+        el("div", [attr("id", "main")], [
+            el("h1", [], [text("One language."), el("br", [], []), text("Everywhere.")]),
+            paragraph([
+                text("Ubi is a typed programming language that compiles to JavaScript. "),
+                el("br", [], []),
+                text("Share logic across web, desktop, mobile, and CLI apps.")
+            ]),
+            box("actions", [
+                el("a", [attr("class", "button"), attr("href", "/get-started.html")], [text("Get started "), el("span", [], [text("→")])]),
+                el("a", [attr("class", "button light"), attr("href", "/playground.html")], [
+                    el("svg", [attr("aria-hidden", "true"), attr("width", "18"), attr("height", "18"), attr("viewBox", "0 0 18 18")], [
+                        el("path", [attr("d", "M4 2L15 9 4 16Z"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "1.8"), attr("stroke-linejoin", "round")], [])
+                    ]),
+                    text("Try Ubi")
+                ])
+            ])
+        ]),
+        el("a", [attr("class", "balloon"), attr("href", "#playground"), attr("aria-label", "Control the balloon in the playground")], [el("img", [attr("src", "/balloon.svg"), attr("alt", "")], [])]),
+        el("button", [attr("id", "motion"), attr("aria-label", "Pause motion")], [text("Ⅱ")])
+    ]), [
+        el("main", [], [
+            el("section", [attr("id", "playground")], [
+                heading(2, "Fly the balloon."),
+                paragraph([
+                    text("Adjust the heat to pass an integer to a compiled Ubi function. The browser uses its return value to move the balloon.")
+                ]),
+                box("demo", [
+                    box("source", [
+                        box("bar", [text("main.ubi "), el("button", [attr("class", "copy")], [text("Copy")])]),
+                        el("pre", [], [
+                            el("code", [], [
+                                el("b", [], [text("export fn")]),
+                                text(" "),
+                                el("em", [], [text("altitude")]),
+                                text("(heat: "),
+                                el("i", [], [text("int")]),
+                                text(") -> "),
+                                el("i", [], [text("int")]),
+                                text(" {\n    "),
+                                el("b", [], [text("if")]),
+                                text(" (heat < 0) { 0 } "),
+                                el("b", [], [text("else")]),
+                                text(" {\n        "),
+                                el("b", [], [text("if")]),
+                                text(" (heat > 100) { 1200 } "),
+                                el("b", [], [text("else")]),
+                                text(" { heat * 12 }\n    }\n}")
+                            ])
+                        ]),
+                        el("div", [attr("class", "result"), attr("id", "result")], [])
+                    ]),
+                    box("preview", [
+                        box("scene", [
+                            el("canvas", [attr("aria-hidden", "true")], []),
+                            el("img", [attr("src", "/balloon.svg"), attr("alt", "")], [])
+                        ]),
+                        el("label", [attr("for", "heat")], [text("Heat "), el("output", [attr("for", "heat")], [])]),
+                        el("input", [attr("id", "heat"), attr("type", "range"), attr("value", "55"), attr("disabled", "")], [])
+                    ])
+                ])
+            ]),
+            el("section", [attr("id", "platforms")], [
+                heading(2, "Where will it run?"),
+                box("targets", [
+                    el("button", [attr("aria-pressed", "true")], [text("Web")]),
+                    el("button", [attr("aria-pressed", "false")], [text("Desktop")]),
+                    el("button", [attr("aria-pressed", "false")], [text("Mobile")]),
+                    el("button", [attr("aria-pressed", "false")], [text("CLI")])
+                ]),
+                el("p", [attr("id", "note"), attr("aria-live", "polite")], []),
+                box("actions", [
+                    el("a", [attr("class", "button"), attr("id", "platform-guide"), attr("href", "/platforms.html")], [text("Web guide →")])
+                ])
+            ]),
+            el("section", [attr("id", "start")], [
+                heading(2, "Start building."),
+                paragraph([
+                    el("a", [attr("href", "/get-started.html")], [el("strong", [], [text("Follow the setup guide →")])])
+                ]),
+                paragraph([
+                    text("With Git and Rust installed, build the Ubi CLI from source. Then create an app and start its local development server.")
+                ]),
+                snippet("Terminal", "git clone --branch feat/ubi-ui-foundation https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi new my-app\ncd my-app\nubi dev"),
+                el("details", [], [
+                    el("summary", [], [text("How do I check my code?")]),
+                    text("Run "),
+                    inlineCode("ubi check --target web"),
+                    text(" in your app directory for type errors, then "),
+                    inlineCode("ubi test"),
+                    text(" for the starter tests.")
+                ]),
+                el("details", [], [
+                    el("summary", [], [text("How do I add packages?")]),
+                    text("Run "),
+                    inlineCode("ubi search"),
+                    text(" to explore available packages. Try "),
+                    inlineCode("ubi add @ubi/date"),
+                    text(" for calendar helpers.")
+                ])
+            ])
+        ])
+    ])
+}

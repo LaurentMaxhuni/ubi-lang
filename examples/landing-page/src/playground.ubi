@@ -1,0 +1,81 @@
+import { Element, el, attr, text, box, paragraph, link, inlineCode, action } from "./dom.ubi";
+import { page, sky } from "./layout.ubi";
+
+export fn playgroundPage() List<Element> {
+    page("/playground.html", "#editor", sky("Playground"), [
+        el("main", [attr("class", "workbench")], [
+            box("toolbar", [
+                el("select", [attr("id", "example"), attr("aria-label", "Example program")], []),
+                el("button", [attr("id", "packages"), attr("aria-haspopup", "dialog")], [text("Packages")]),
+                el("button", [attr("id", "reset"), attr("title", "Restore this example")], [text("Reset")]),
+                el("button", [attr("id", "format"), attr("title", "Format main.ubi")], [text("Format")]),
+                el("button", [attr("id", "download"), attr("title", "Download main.ubi"), attr("aria-label", "Download main.ubi")], [
+                    el("svg", [attr("viewBox", "0 0 24 24"), attr("width", "20"), attr("height", "20"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "2"), attr("stroke-linecap", "round"), attr("stroke-linejoin", "round"), attr("aria-hidden", "true")], [el("path", [attr("d", "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4")], [])])
+                ]),
+                el("button", [attr("id", "run"), attr("aria-keyshortcuts", "Control+Enter Meta+Enter"), attr("title", "Run (Ctrl or Command + Enter)")], [
+                    el("span", [attr("aria-hidden", "true")], []),
+                    el("strong", [], [text("Run")]),
+                    el("kbd", [], [text("Ctrl ↵")])
+                ])
+            ]),
+            box("panes", [
+                box("code-pane", [
+                    box("pane-title files", [
+                        el("div", [attr("id", "tabs"), attr("role", "group"), attr("aria-label", "Project files")], []),
+                        el("button", [attr("id", "add"), attr("aria-label", "Add Ubi file"), attr("title", "Add file")], [text("+")])
+                    ]),
+                    box("surface", [
+                        el("div", [attr("class", "numbers"), attr("aria-hidden", "true")], []),
+                        el("pre", [attr("id", "highlight"), attr("aria-hidden", "true")], []),
+                        el("textarea", [attr("id", "editor"), attr("spellcheck", "false"), attr("autocomplete", "off"), attr("autocorrect", "off"), attr("autocapitalize", "off"), attr("wrap", "off"), attr("aria-describedby", "hint"), attr("maxlength", "65536")], [])
+                    ]),
+                    box("foot", [
+                        el("span", [attr("id", "cursor")], []),
+                        el("span", [attr("id", "saved")], []),
+                        action("remove", "Delete file")
+                    ])
+                ]),
+                box("console", [
+                    box("pane-title", [
+                        action("output", "Output"),
+                        action("preview", "UI preview"),
+                        el("span", [attr("id", "state")], [])
+                    ]),
+                    el("div", [attr("id", "result"), attr("aria-live", "polite"), attr("tabindex", "0")], []),
+                    el("div", [attr("id", "stage"), attr("hidden", "")], [el("div", [attr("id", "mount")], [])]),
+                    box("foot", [
+                        el("span", [attr("id", "timing")], []),
+                        el("button", [attr("id", "copy-result"), attr("disabled", "")], [text("Copy output")])
+                    ])
+                ])
+            ]),
+            el("p", [attr("id", "hint")], [
+                text("Run "),
+                inlineCode("main.ubi"),
+                text(" with a pure "),
+                inlineCode("main()"),
+                text(", or choose UI preview for "),
+                inlineCode("init"),
+                text(", "),
+                inlineCode("update"),
+                text(" and "),
+                inlineCode("view"),
+                text(". Import files with "),
+                inlineCode("./name.ubi"),
+                text(". Drafts stay in this browser. "),
+                link("/docs.html#playground", "Playground guide →")
+            ])
+        ]),
+        el("dialog", [attr("id", "catalog"), attr("aria-labelledby", "catalog-title")], [
+            el("form", [attr("method", "dialog")], [
+                el("h2", [attr("id", "catalog-title")], [text("Ubi packages")]),
+                el("button", [attr("aria-label", "Close packages")], [text("×")])
+            ]),
+            paragraph([
+                text("Choose a bundled import to insert into the current file. "),
+                link("/packages.html", "Browse package examples →")
+            ]),
+            el("div", [attr("id", "libraries")], [])
+        ])
+    ])
+}

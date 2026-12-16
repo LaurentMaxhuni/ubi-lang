@@ -1,0 +1,13 @@
+import { Element, concat, el, attr, box } from "./dom.ubi";
+import { page, sky, finder, liveDemo } from "./layout.ubi";
+
+export fn examplesPage() List<Element> {
+    page("/examples.html", "#detail", sky("Examples"), [
+        el("main", [attr("class", "explorer")], [
+            finder("Example", "examples"),
+            el("article", [attr("id", "detail"), attr("tabindex", "-1")], concat(liveDemo(), [
+                box("adjacent", [el("a", [attr("id", "previous")], []), el("a", [attr("id", "next")], [])])
+            ]))
+        ])
+    ])
+}

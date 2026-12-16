@@ -1,0 +1,44 @@
+import { Element, el, attr, text, box, action } from "./dom.ubi";
+import { page, sky, finder } from "./layout.ubi";
+
+export fn packagesPage() List<Element> {
+    page("/packages.html", "#detail", sky("Packages"), [
+        el("main", [attr("class", "explorer")], [
+            finder("Package", "packages"),
+            el("article", [attr("id", "detail"), attr("tabindex", "-1")], [
+                box("intro", [
+                    el("div", [], [el("span", [attr("id", "category")], []), el("h2", [attr("id", "title")], [])]),
+                    el("a", [attr("class", "button"), attr("id", "edit"), attr("href", "/playground.html")], [text("Try in playground "), el("span", [attr("aria-hidden", "true")], [text("→")])])
+                ]),
+                el("p", [attr("id", "description")], []),
+                box("source install", [
+                    box("bar", [
+                        el("code", [], []),
+                        el("button", [attr("class", "copy"), attr("aria-label", "Copy install command")], [text("Copy")])
+                    ])
+                ]),
+                box("source example", [
+                    box("bar", [
+                        el("span", [], [
+                            el("img", [attr("src", "/mark.svg"), attr("alt", ""), attr("width", "17")], []),
+                            text("main.ubi")
+                        ]),
+                        el("button", [attr("class", "copy"), attr("aria-label", "Copy example")], [text("Copy")])
+                    ]),
+                    el("pre", [attr("tabindex", "0"), attr("aria-label", "Example source")], [el("code", [], [])]),
+                    box("demo-bar", [
+                        el("strong", [attr("id", "output-label")], [text("Output")]),
+                        action("restart", "Run again")
+                    ]),
+                    el("div", [attr("id", "message"), attr("aria-live", "polite")], [text("Running example…")]),
+                    el("div", [attr("id", "sample"), attr("hidden", "")], [])
+                ]),
+                el("p", [attr("id", "usage")], []),
+                el("h3", [attr("id", "api-title")], [text("API")]),
+                el("dl", [attr("id", "params")], []),
+                el("p", [attr("id", "related")], []),
+                box("adjacent", [el("a", [attr("id", "previous")], []), el("a", [attr("id", "next")], [])])
+            ])
+        ])
+    ])
+}

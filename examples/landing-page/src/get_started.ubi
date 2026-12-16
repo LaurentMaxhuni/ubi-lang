@@ -1,0 +1,273 @@
+import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
+import { page, sky } from "./layout.ubi";
+
+record Step { id: string, title: string, body: List<Element> }
+
+fn step(id: string, title: string, body: List<Element>) Step {
+    Step { id: id, title: title, body: body }
+}
+
+fn stepView(item: Step) Element {
+    let button = el("button", [attr("class", "complete")], [text("Mark complete")]);
+    el("li", [attr("id", item.id)], concat([heading(3, item.title)], append(item.body, button)))
+}
+
+export record Setup { os: string, name: string, shell: string }
+
+export fn setup(requested: string, platform: string) Setup {
+    let detected = if (startsWith(platform, "Mac")) { "macos" }
+        else if (startsWith(platform, "Linux")) { "linux" } else { "windows" };
+    let os = if (requested == "linux" || requested == "macos" || requested == "windows") {
+        requested
+    } else { detected };
+    let name = if (os == "windows") { "Windows" } else if (os == "linux") { "Linux" } else { "macOS" };
+    Setup { os: os, name: name, shell: if (os == "windows") { "PowerShell" } else { "Terminal" } }
+}
+
+export record Progress { done: List<string>, label: string }
+
+export fn updateProgress(ids: List<string>, saved: List<string>, toggle: string) Progress {
+    let done = filter(ids, (id: string) => {
+        let checked = length(filter(saved, (item: string) => item == id)) > 0;
+        checked != (toggle == id)
+    });
+    let label = if (length(done) == length(ids)) { "All done!" } else {
+        toString(length(done)) + " of " + toString(length(ids))
+    };
+    Progress { done: done, label: label }
+}
+
+fn tutorial() List<Step> {
+    [
+        step("tools", "Set up your tools", [
+            el("div", [attr("data-for", "windows")], [
+                paragraph([
+                    text("Install "),
+                    link("https://git-scm.com/install/windows", "Git for Windows"),
+                    text(" and run the "),
+                    link("https://rust-lang.org/tools/install/", "Rust installer"),
+                    text(". Choose the default Rust toolchain. If prompted, install the Visual Studio C++ build tools with the Windows SDK.")
+                ]),
+                paragraph([
+                    text("Open a new PowerShell window and check that all three commands print versions.")
+                ])
+            ]),
+            el("div", [attr("data-for", "macos")], [
+                paragraph([
+                    text("Open Terminal and install Apple’s Command Line Tools for Git and the system linker. Finish the installation dialog before continuing.")
+                ]),
+                snippet("Terminal", "xcode-select --install")
+            ]),
+            el("div", [attr("data-for", "linux")], [
+                paragraph([
+                    text("On Ubuntu or Debian, install Git, curl and a C compiler. On other distributions, use your package manager to install the equivalent tools.")
+                ]),
+                snippet("Ubuntu / Debian", "sudo apt update\nsudo apt install git curl build-essential")
+            ]),
+            el("div", [attr("data-for", "macos linux")], [
+                paragraph([
+                    text("Install Rust and Cargo using the "),
+                    link("https://rust-lang.org/tools/install/", "official rustup installer"),
+                    text(". Accept the default toolchain, then reopen your terminal.")
+                ]),
+                snippet("Terminal", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"),
+                paragraph([text("Check that all three commands print versions.")])
+            ]),
+            box("source", [
+                box("bar", [
+                    el("span", [attr("class", "shell")], []),
+                    el("button", [attr("class", "copy")], [text("Copy")])
+                ]),
+                el("pre", [], [inlineCode("git --version\nrustc --version\ncargo --version")])
+            ])
+        ]),
+        step("install", "Install Ubi", [
+            paragraph([
+                text("Open your projects folder in "),
+                el("span", [attr("class", "shell")], []),
+                text(". Clone the development branch and build the CLI from source. The first build downloads dependencies and may take a few minutes.")
+            ]),
+            box("source", [
+                box("bar", [
+                    el("span", [attr("class", "shell")], []),
+                    el("button", [attr("class", "copy")], [text("Copy")])
+                ]),
+                el("pre", [], [
+                    inlineCode("git clone --depth 1 --branch feat/ubi-ui-foundation https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version")
+                ])
+            ]),
+            paragraph([
+                text("Look for "),
+                inlineCode("ubi"),
+                text(" followed by a version number. Stay in the parent folder of "),
+                inlineCode("ubi-lang"),
+                text(" for the next step.")
+            ]),
+            el("details", [], [
+                el("summary", [], [text("What if my terminal can’t find Ubi?")]),
+                paragraph([
+                    text("Restart the terminal. Cargo normally installs binaries in "),
+                    el("code", [attr("data-for", "windows")], [text("$HOME\\.cargo\\bin")]),
+                    el("code", [attr("data-for", "linux macos")], [text("$HOME/.cargo/bin")]),
+                    text(". Check that this folder is on your PATH. If you set a custom install location, use the directory printed by Cargo.")
+                ])
+            ])
+        ]),
+        step("create", "Create a task list", [
+            paragraph([
+                text("Choose a new folder name for your app. These commands create "),
+                inlineCode("my-app"),
+                text(", check the web target and run the starter tests.")
+            ]),
+            box("source", [
+                box("bar", [
+                    el("span", [attr("class", "shell")], []),
+                    el("button", [attr("class", "copy")], [text("Copy")])
+                ]),
+                el("pre", [], [inlineCode("ubi new my-app\ncd my-app\nubi check --target web\nubi test")])
+            ]),
+            paragraph([
+                text("Expect "),
+                inlineCode("2 passed, 0 failed"),
+                text(". Open "),
+                inlineCode("my-app"),
+                text(" in your editor. The rules live in "),
+                inlineCode("src/main.ubi"),
+                text(", the tests in "),
+                inlineCode("tests/main.ubi"),
+                text(" and the browser interface in "),
+                inlineCode("web/"),
+                text(".")
+            ])
+        ]),
+        step("customize", "Write a title rule", [
+            paragraph([
+                text("Keep tasks short enough for a daily checklist. In "),
+                inlineCode("src/main.ubi"),
+                text(", find "),
+                inlineCode("validateTitle"),
+                text(". Change "),
+                inlineCode("length(clean) > 200"),
+                text(" to "),
+                inlineCode("length(clean) > 24"),
+                text(" and save the file.")
+            ]),
+            paragraph([
+                text("Append this test to the bottom of "),
+                inlineCode("tests/main.ubi"),
+                text(". It checks that a 24-character title fits and one extra character triggers "),
+                inlineCode("TitleTooLong"),
+                text(".")
+            ]),
+            box("source", [
+                box("bar", [text("tests/main.ubi"), el("button", [attr("class", "copy")], [text("Copy")])]),
+                el("pre", [], [
+                    el("code", [attr("class", "ubi")], [
+                        text("export fn test_title_limit() -> bool {\n    let title = \"Plan my weekend in Paris\";\n    validateTitle(title) == Result.Ok(title) &&\n        validateTitle(title + \"!\") == Result.Err(TaskError.TitleTooLong)\n}")
+                    ])
+                ])
+            ]),
+            paragraph([
+                text("Save both files, then run the tests again from "),
+                inlineCode("my-app"),
+                text(".")
+            ]),
+            snippet("my-app", "ubi test"),
+            paragraph([
+                text("Expect "),
+                inlineCode("3 passed, 0 failed"),
+                text(". If the new test fails, check that you used "),
+                inlineCode(">"),
+                text(" instead of "),
+                inlineCode(">="),
+                text(".")
+            ])
+        ]),
+        step("run", "Run your app", [
+            paragraph([
+                text("Start the web server from "),
+                inlineCode("my-app"),
+                text(" and open the local URL it prints.")
+            ]),
+            snippet("my-app", "ubi dev --target web"),
+            paragraph([
+                text("Add "),
+                el("strong", [], [text("Plan my weekend in Paris")]),
+                text(". Try it again with an exclamation mark at the end. You should see "),
+                inlineCode("TitleTooLong"),
+                text(", and the original task should still be there.")
+            ]),
+            paragraph([
+                text("Press "),
+                el("kbd", [], [text("Ctrl")]),
+                text(" + "),
+                el("kbd", [], [text("C")]),
+                text(" in the terminal to stop the server. To build a static site, package the web target.")
+            ]),
+            snippet("my-app", "ubi package --target web"),
+            paragraph([
+                text("Serve the contents of "),
+                inlineCode(".ubi-dist/web"),
+                text(" over HTTP. The "),
+                link("/platforms.html#web", "web guide"),
+                text(" shows how to preview this folder locally.")
+            ])
+        ])
+    ]
+}
+
+export fn getStartedPage() List<Element> {
+    let steps = tutorial();
+    page("/get-started.html", "#guide", sky("Get started"), [
+        el("main", [attr("id", "guide")], [
+            el("div", [attr("class", "switcher"), attr("role", "group"), attr("aria-label", "Operating system")], [
+                el("a", [attr("href", "?os=windows"), attr("data-os", "windows")], [
+                    el("svg", [attr("aria-hidden", "true"), attr("viewBox", "0 0 24 24")], [el("path", [attr("d", "M2 3h9v8H2zm11 0h9v8h-9zM2 13h9v8H2zm11 0h9v8h-9z")], [])]),
+                    text("Windows")
+                ]),
+                el("a", [attr("href", "?os=macos"), attr("data-os", "macos")], [
+                    el("svg", [attr("aria-hidden", "true"), attr("viewBox", "0 0 24 24")], [
+                        el("path", [attr("d", "M16.8 1c.2 2.7-1.9 5.1-4.6 5.1C12 3.6 14.3 1.2 16.8 1Zm3.7 7.5c-4 2.4-3.5 7.2.6 8.9-1 2.4-2.9 5.6-5.2 5.6-1.5 0-2.3-.9-3.9-.9s-2.4.9-3.8.9C5 23 2 16.9 2 12.9 2 9 4.6 6.4 7.8 6.4c1.8 0 3.1 1.1 4.2 1.1 1 0 2.7-1.2 4.5-1.2 1.7 0 3.1.7 4 2.2Z")], [])
+                    ]),
+                    text("macOS")
+                ]),
+                el("a", [attr("href", "?os=linux"), attr("data-os", "linux")], [
+                    el("svg", [attr("aria-hidden", "true"), attr("viewBox", "0 0 24 24")], [
+                        el("rect", [attr("x", "2"), attr("y", "4"), attr("width", "20"), attr("height", "16"), attr("rx", "3")], []),
+                        el("path", [attr("d", "m6 9 3 3-3 3m6 0h5")], [])
+                    ]),
+                    text("Linux")
+                ])
+            ]),
+            box("layout", [
+                box("overview", [
+                    heading(2, "Your first Ubi app"),
+                    paragraph([
+                        text("Install Ubi on "),
+                        el("span", [attr("id", "os-name")], []),
+                        text(", create a task list and write a rule that keeps task titles short. You’ll test it in your terminal and run the app in your browser.")
+                    ])
+                ]),
+                box("requirements", [
+                    el("div", [attr("class", "flight"), attr("aria-hidden", "true")], [
+                        el("canvas", [], []),
+                        el("img", [attr("src", "/balloon.svg"), attr("alt", "")], [])
+                    ]),
+                    box("progress-title", [
+                        heading(3, "Your progress"),
+                        el("span", [attr("aria-live", "polite"), attr("id", "count-done")], [])
+                    ]),
+                    el("progress", [attr("aria-label", "Steps completed"), attr("max", toString(length(steps))), attr("value", "0")], []),
+                    el("div", [attr("id", "steps")], map(steps, (item: Step) => link("#" + item.id, item.title)))
+                ]),
+                el("article", [], [
+                    el("ol", [], map(steps, (item: Step) => stepView(item))),
+                    el("p", [attr("class", "more")], [
+                        link("/examples.html", "Explore example apps →"),
+                        link("/docs.html#functions", "Learn the language →")
+                    ])
+                ])
+            ])
+        ])
+    ])
+}

@@ -1,3 +1,13 @@
+import { Element } from "./dom.ubi";
+import { indexPage } from "./index.ubi";
+import { getStartedPage } from "./get_started.ubi";
+import { platformsPage } from "./platforms.ubi";
+import { componentsPage } from "./components.ubi";
+import { packagesPage } from "./packages.ubi";
+import { examplesPage } from "./examples.ubi";
+import { docsPage } from "./docs.ubi";
+import { playgroundPage } from "./playground.ubi";
+
 export fn altitude(heat: int) -> int {
     if (heat < 0) { 0 } else {
         if (heat > 100) { 1200 } else { heat * 12 }
@@ -12,4 +22,14 @@ export fn targetNote(target: string) -> string {
             }
         }
     }
+}
+
+export fn view(route: string) List<Element> {
+    if (route == "get-started") { getStartedPage() } else
+    if (route == "platforms") { platformsPage() } else
+    if (route == "components") { componentsPage() } else
+    if (route == "packages") { packagesPage() } else
+    if (route == "examples") { examplesPage() } else
+    if (route == "docs") { docsPage() } else
+    if (route == "playground") { playgroundPage() } else { indexPage() }
 }

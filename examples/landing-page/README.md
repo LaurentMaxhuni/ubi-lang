@@ -10,6 +10,19 @@ Open http://127.0.0.1:3027/. The dev server serves the browser host in
 `web/` and the compiled module at `/__ubi/modules/src/main.mjs`.
 Opening the HTML file directly skips compilation and module serving.
 
+## Page source
+
+Edit the eight views in `src/*.ubi`. The `view` function in `src/main.ubi` selects
+the page. Shared navigation, galleries and footers live in `src/layout.ubi`.
+The site uses its own typed web elements in `src/dom.ubi` for semantic document
+structure and SVG. The interactive demos use the separate Ubi UI renderer.
+
+The HTML files keep route metadata and stylesheet links. `web/host.js` renders
+the compiled view into browser nodes, then loads the page's event handlers.
+The page requires the Ubi dev server and JavaScript. Browser storage, search,
+animation and editor controls still use JavaScript. The setup guide and
+platform selector call compiled Ubi functions for their state.
+
 The homepage passes heat to `altitude` in `src/main.ubi`. Its result moves
 both balloons. Keep the visible code snippet in sync with that function.
 The platform selector uses the same module's `targetNote` export.
@@ -55,6 +68,7 @@ cargo test --locked --example playground --test native_runtime --test dev
 
 ```powershell
 cargo run --locked -- check --root examples/landing-page
+cargo run --locked -- test --root examples/landing-page
 cargo run --locked -- build --root examples/landing-page
 ```
 

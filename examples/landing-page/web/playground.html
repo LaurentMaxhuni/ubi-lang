@@ -8,78 +8,11 @@
   <link rel="icon" href="/mark.svg">
   <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/playground.js"></script>
+  <script type="module" src="/host.js"></script>
   <link rel="stylesheet" href="/ubi-ui/renderer.css">
   <link rel="stylesheet" href="/playground.css">
 </head>
-<body class="play">
-<a class="skip" href="#editor">Skip to content</a>
-  <header>
-    <a class="brand" href="/"><img src="/mark.svg" alt="">Ubi</a>
-    <button id="menu" aria-controls="links" aria-expanded="false" aria-label="Menu"></button>
-    <nav id="links" aria-label="Main">
-      <a href="/playground.html" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></svg>Playground</a>
-      <a href="/platforms.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Platforms</a>
-      <a href="/components.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Ubi UI</a>
-      <a href="/examples.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M9 9v11"/></svg>Examples</a>
-      <a href="/packages.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg>Packages</a>
-      <a href="/docs.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs</a>
-      <a class="start-link" href="/get-started.html">Get started <span aria-hidden="true">→</span></a>
-    </nav>
-    <div class="tools">
-    <button id="theme" aria-label="Night mode" aria-pressed="false">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>
-        <g><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
-      </svg>
-    </button>
-    <a class="github" aria-label="GitHub" href="https://github.com/LaurentMaxhuni/ubi-lang">
-      <svg viewBox="0 0 24 24" width="20" fill="currentColor" aria-hidden="true"><path d="M12 .6a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.3 1.2-3.12-.12-.29-.52-1.48.11-3.08 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.79.11 3.08a4.5 4.5 0 0 1 1.2 3.12c0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.06.79 2.15v3.19c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .6Z"/></svg>GitHub
-    </a>
-    </div>
-  </header>
-<div class="sky" id="top">
-  <canvas aria-hidden="true"></canvas>
-  <h1>Playground</h1>
-  <img class="airship" src="/balloon.svg" alt="">
-  <button id="motion" aria-label="Pause motion">Ⅱ</button>
-</div>
-<main class="workbench">
-  <div class="toolbar">
-    <select id="example" aria-label="Example program"></select>
-    <button id="packages" aria-haspopup="dialog">Packages</button>
-    <button id="reset" title="Restore this example">Reset</button>
-    <button id="format" title="Format main.ubi">Format</button>
-    <button id="download" title="Download main.ubi" aria-label="Download main.ubi">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-    </button>
-    <button id="run" aria-keyshortcuts="Control+Enter Meta+Enter" title="Run (Ctrl or Command + Enter)"><span aria-hidden="true"></span><strong>Run</strong><kbd>Ctrl ↵</kbd></button>
-  </div>
-  <div class="panes">
-    <div class="code-pane">
-      <div class="pane-title files"><div id="tabs" role="group" aria-label="Project files"></div><button id="add" aria-label="Add Ubi file" title="Add file">+</button></div>
-      <div class="surface">
-        <div class="numbers" aria-hidden="true"></div>
-        <pre id="highlight" aria-hidden="true"></pre>
-        <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off" aria-describedby="hint" maxlength="65536"></textarea>
-      </div>
-      <div class="foot"><span id="cursor"></span><span id="saved"></span><button id="remove">Delete file</button></div>
-    </div>
-    <div class="console">
-      <div class="pane-title"><button id="output">Output</button><button id="preview">UI preview</button><span id="state"></span></div>
-      <div id="result" aria-live="polite" tabindex="0"></div>
-      <div id="stage" hidden><div id="mount"></div></div>
-      <div class="foot"><span id="timing"></span><button id="copy-result" disabled>Copy output</button></div>
-    </div>
-  </div>
-  <p id="hint">Run <code>main.ubi</code> with a pure <code>main()</code>, or choose UI preview for <code>init</code>, <code>update</code> and <code>view</code>. Import files with <code>./name.ubi</code>. Drafts stay in this browser. <a href="/docs.html#playground">Playground guide →</a></p>
-</main>
-<dialog id="catalog" aria-labelledby="catalog-title">
-  <form method="dialog"><h2 id="catalog-title">Ubi packages</h2><button aria-label="Close packages">×</button></form>
-  <p>Choose a bundled import to insert into the current file. <a href="/packages.html">Browse package examples →</a></p>
-  <div id="libraries"></div>
-</dialog>
-<footer><a class="brand" href="/"><img src="/mark.svg" alt="">Ubi</a><a href="#top">Back to top ↑</a></footer>
-<div role="status"></div>
+<body class="play" data-page="playground" data-host="/playground.js">
+  <noscript>Enable JavaScript to run this Ubi app.</noscript>
 </body>
 </html>

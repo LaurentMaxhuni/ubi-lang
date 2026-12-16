@@ -1,0 +1,17 @@
+import { Element, concat, el, attr, box, heading } from "./dom.ubi";
+import { page, sky, finder, liveDemo } from "./layout.ubi";
+
+export fn componentsPage() List<Element> {
+    page("/components.html", "#detail", sky("Ubi UI"), [
+        el("main", [attr("class", "explorer")], [
+            finder("Component", "components"),
+            el("article", [attr("id", "detail"), attr("tabindex", "-1")], concat(liveDemo(), [
+                heading(3, "Parameters"),
+                el("dl", [attr("id", "params")], []),
+                heading(3, "Keyboard"),
+                el("p", [attr("id", "keyboard")], []),
+                box("adjacent", [el("a", [attr("id", "previous")], []), el("a", [attr("id", "next")], [])])
+            ]))
+        ])
+    ])
+}
