@@ -1,0 +1,372 @@
+.play {
+  --paper: #fff;
+  --line: #d9e4f4;
+  --sub: #506683;
+  --tint: #e8f0fe;
+}
+.night .play {
+  --paper: #101e3c;
+  --line: #293b60;
+  --sub: #b6c9e8;
+  --tint: #213660;
+  background: #080f28;
+}
+.play .sky {
+  min-height: 0;
+  height: clamp(270px, 22vw, 340px);
+}
+.play h1 {
+  position: absolute;
+  top: 34%;
+  width: 100%;
+  text-align: center;
+  font-size: clamp(54px, 5vw, 82px);
+  letter-spacing: -0.06em;
+}
+.play nav a[aria-current='page'] {
+  font-weight: 750;
+}
+.airship {
+  position: absolute;
+  top: 35%;
+  width: clamp(32px, 3vw, 48px);
+  right: 17%;
+  animation: float 6s ease-in-out infinite;
+}
+.workbench,
+.play footer {
+  width: min(90%, 1260px);
+  margin: auto;
+}
+.toolbar,
+.pane-title,
+.foot,
+#run,
+#download {
+  display: flex;
+  align-items: center;
+}
+.toolbar {
+  gap: 8px;
+  margin: 26px 0 16px;
+}
+.toolbar button,
+.toolbar select {
+  border-radius: 12px;
+  min-height: 44px;
+  font:
+    550 15px Geist,
+    sans-serif;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.toolbar select {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: inherit;
+  margin-right: auto;
+}
+.toolbar button:hover:not(:disabled),
+#copy-result:hover:not(:disabled) {
+  background: var(--tint);
+}
+.toolbar :disabled,
+.foot button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#run {
+  background: #164ff1;
+  color: white;
+  gap: 10px;
+  padding: 0 17px;
+  box-shadow: inset 0 -3px #06145429;
+}
+#run strong {
+  font-weight: 600;
+}
+#run:hover:not(:disabled) {
+  background: #103fc6;
+}
+#run.busy {
+  background: #ac3144;
+}
+#run span {
+  background: white;
+  width: 12px;
+  height: 14px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+#run.busy span {
+  clip-path: none;
+  height: 12px;
+}
+kbd {
+  font:
+    12px Geist,
+    sans-serif;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: #ffffff25;
+}
+.panes {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    0 8px 36px #163d7610,
+    0 0 0 1px var(--line);
+}
+.code-pane,
+.console {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 54px clamp(300px, 41vh, 530px) 44px;
+}
+.code-pane {
+  background: #0b1e40;
+  color: #eef6ff;
+  --line: #ffffff20;
+  --sub: #aec3e3;
+}
+.console {
+  background: var(--paper);
+}
+.night .console {
+  border-left: 1px solid var(--line);
+}
+.pane-title,
+.foot {
+  padding: 0 22px;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 550;
+  border-bottom: 1px solid var(--line);
+}
+.pane-title img {
+  filter: brightness(1.9);
+}
+.pane-title span:last-child {
+  margin-left: auto;
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 500;
+}
+.foot {
+  justify-content: space-between;
+  color: var(--sub);
+  border: 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 450;
+}
+#copy-result {
+  padding: 6px 10px;
+  margin-right: -10px;
+  border-radius: 8px;
+}
+#state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#state::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #869bb7;
+}
+#state[data-state='Success']::before {
+  background: #18b77b;
+}
+#state[data-state='Error']::before {
+  background: #ef644c;
+}
+#state[data-state='Running']::before {
+  background: #f1ad28;
+}
+.surface {
+  position: relative;
+  --gutter: 58px;
+}
+.surface:focus-within {
+  box-shadow: inset 0 0 0 2px #85baff;
+}
+.surface pre,
+#editor,
+.numbers,
+#result {
+  margin: 0;
+  font:
+    16px/26px Consolas,
+    'Courier New',
+    monospace;
+  font-variant-ligatures: none;
+  tab-size: 4;
+  white-space: pre;
+  padding: 20px;
+  overflow: auto;
+}
+.surface pre,
+#editor,
+.numbers {
+  position: absolute;
+  inset: 0 0 0 var(--gutter);
+  padding-left: 0;
+}
+.surface pre,
+.numbers {
+  pointer-events: none;
+  overflow: hidden;
+}
+.numbers {
+  inset: 0 auto 0 0;
+  width: var(--gutter);
+  text-align: right;
+  color: #829bc4;
+  user-select: none;
+}
+#editor {
+  width: calc(100% - var(--gutter));
+  height: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: white;
+  outline: none;
+  overflow-wrap: normal;
+}
+#editor::selection {
+  background: #5695ef60;
+  color: transparent;
+}
+@media (forced-colors: active) {
+  #editor {
+    background: Canvas;
+    color: CanvasText;
+    caret-color: CanvasText;
+  }
+  #highlight {
+    visibility: hidden;
+  }
+}
+.keyword {
+  color: #ffa48b;
+}
+.type {
+  color: #7ce6d6;
+}
+.literal {
+  color: #ffdc87;
+}
+.comment {
+  color: #9bb2d3;
+}
+#result {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline-offset: -4px;
+}
+#result button {
+  text-align: left;
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  color: #b02b32;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  width: 100%;
+}
+.night #result button {
+  color: #ffaca6;
+}
+#result button:hover {
+  text-decoration: underline;
+}
+#hint {
+  font-size: 15px;
+  color: var(--sub);
+  max-width: 86ch;
+  line-height: 1.7;
+}
+#hint a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 800px) {
+  .panes {
+    grid-template-columns: 100%;
+  }
+  .console {
+    grid-template-rows: 46px 160px 44px;
+  }
+  .play .sky {
+    height: 235px;
+  }
+  .play h1 {
+    top: 41%;
+    font-size: clamp(36px, 9vw, 54px);
+  }
+  .airship {
+    right: 7%;
+    width: 24px;
+    top: 39%;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 14px 0;
+  }
+  .toolbar button,
+  .toolbar select {
+    font-size: 14px;
+    padding: 0 10px;
+  }
+  #run {
+    margin-left: auto;
+  }
+  kbd {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .toolbar select {
+    width: 100%;
+    margin-bottom: 4px;
+  }
+  .workbench {
+    width: 93%;
+  }
+  .surface {
+    --gutter: 38px;
+  }
+  .numbers {
+    padding-right: 10px;
+  }
+  .pane-title,
+  .foot {
+    padding: 0 14px;
+  }
+  .code-pane {
+    grid-template-rows: 46px 275px 40px;
+  }
+  #run {
+    padding: 0 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .play[data-paused='false'] .workbench {
+    animation: rise 0.36s ease-out;
+  }
+  .play[data-paused='false'] .toolbar button:hover:not(:disabled) {
+    translate: 0 -2px;
+  }
+  #run span {
+    transition: clip-path 0.2s;
+  }
+}

@@ -10,11 +10,34 @@ Open http://127.0.0.1:3027/. The dev server serves the browser host in
 `web/` and the compiled module at `/__ubi/modules/src/main.mjs`.
 Opening the HTML file directly skips compilation and module serving.
 
-The playground passes heat to `altitude` in `src/main.ubi`. Its result moves
+The homepage passes heat to `altitude` in `src/main.ubi`. Its result moves
 both balloons. Keep the visible code snippet in sync with that function.
 The platform selector uses the same module's `targetNote` export.
 The host draws both landscapes locally. Geist is bundled under the
 [SIL Open Font License](Geist-LICENSE.txt).
+
+## Browser playground
+
+Open [the editor](http://127.0.0.1:3027/playground.html). Run with Ctrl+Enter
+or Command+Enter. Each example has a separate local browser draft. Download
+`main.ubi` to keep a copy outside the browser.
+
+`web/runner.js` runs the checked-in `playground.wasm` in a worker. Each run
+uses a fresh instance of Ubi's compiler and bounded interpreter with no host
+imports. Supply one module exporting a pure, synchronous, non-generic
+`main` function with no arguments. The editor accepts 64 KiB of UTF-8,
+the worker caps output at 1 MiB and the page stops requests after 8 seconds.
+
+After changing the compiler or `playground.rs`, rebuild and test the shipped
+module from the repository root. The script invokes Cargo with a 128 MiB
+WebAssembly memory limit. Node is only needed for rebuilding and testing.
+
+```powershell
+rustup target add wasm32-unknown-unknown
+node examples/landing-page/build-playground.mjs
+node --test examples/landing-page/playground.test.mjs
+cargo test --locked --example playground --test native_runtime --test dev
+```
 
 ## Verification
 
