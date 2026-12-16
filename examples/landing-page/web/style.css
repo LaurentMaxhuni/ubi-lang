@@ -949,3 +949,12 @@ html:has(body[data-paused='true']) {
   header .tools {gap:4px}
   .github {padding:8px 10px}
 }
+
+@media(min-width:701px) and (max-width:790px){
+  header nav {gap:12px}
+  header .github {font-size:0;gap:0}
+  header .brand {font-size:26px;gap:6px}
+}
+@media(min-width:901px) and (max-width:1020px){
+  header nav {gap:24px}
+}

@@ -1,0 +1,105 @@
+.packages #choices a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 540;
+  font-size: 16px;
+  padding: 13px 12px;
+  margin-bottom: 3px;
+}
+#choices svg {
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.packages .install {
+  background: var(--soft);
+  color: inherit;
+  margin-top: 0;
+  border-radius: 13px;
+}
+.install code {
+  font-size: 16px;
+}
+.install code::before {
+  content: '$';
+  color: var(--accent);
+  margin-right: 10px;
+}
+.install .copy {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+.example .demo-bar {
+  border-top: 1px solid #ffffff26;
+  border-bottom: 0;
+  font-size: 14px;
+  color: #abc5f0;
+  background: #ffffff09;
+}
+.example #restart {
+  color: #eef6ff;
+}
+.example #restart:hover {
+  background: #ffffff1c;
+}
+.packages #message {
+  padding: 0 20px 20px;
+  color: #7ee9cf;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    16px/1.65 Consolas,
+    monospace;
+  background: #ffffff09;
+}
+.packages #sample {
+  background: var(--surface);
+}
+.packages #sample[data-ubi-preview] > .ubi-window {
+  min-height: 150px;
+}
+#usage,
+#related {
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 72ch;
+}
+#related a {
+  color: var(--accent);
+  font-weight: 550;
+  white-space: nowrap;
+}
+#related a:hover {
+  text-decoration: underline;
+}
+.packages #params code {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .packages h1 {
+    font-size: clamp(39px, 10.8vw, 54px);
+  }
+  .packages .airship {
+    right: 6%;
+  }
+  .install code {
+    font-size: 14px;
+  }
+  .install .bar {
+    padding: 0 12px;
+  }
+  .install .copy {
+    min-width: 70px;
+  }
+  #usage,
+  #related {
+    font-size: 16px;
+  }
+}

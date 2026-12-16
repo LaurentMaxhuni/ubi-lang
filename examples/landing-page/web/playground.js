@@ -1,5 +1,6 @@
 import { createRuntime } from './runtime.js';
 import { feedback } from './site.js';
+import { packages, outputText } from './packages-data.js';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -181,13 +182,17 @@ function load() {
   )
     draft = null;
   files = draft?.files ?? { ...templates[key] };
-  live = key === selectedComponent || (draft ? !!draft.live : key.startsWith('Ubi UI'));
-  $('#saved').textContent = draft ? 'Draft' : 'Example';
-  if (key === selectedComponent && draft) $('#saved').textContent = 'Draft · Reset for original';
+  const linked = key === selectedComponent || key === selectedPackage;
+  live = linked
+    ? key === selectedComponent || selectedLibrary?.slug === 'ui'
+    : draft
+      ? !!draft.live
+      : key.startsWith('Ubi UI');
+  $('#saved').textContent = draft ? (linked ? 'Draft · Reset for original' : 'Draft') : 'Example';
   openFile('main.ubi');
   mode();
   show('Ready', 'Run main.ubi to see its return value.');
-  if (live || !draft) execute(false, true);
+  if (live || !draft || linked) execute(false, true);
 }
 function mode() {
   copy.hidden = live;
@@ -223,19 +228,11 @@ $('#remove').onclick = () => {
 };
 const catalog = $('#catalog');
 $('#packages').onclick = () => catalog.showModal();
-for (const [name, symbols, description] of [
-  ['date', 'validDate', 'Calendar validation'],
-  ['forms', 'textField', 'Text field validation'],
-  ['pattern', 'regexMatch, regexSearch', 'Pattern matching'],
-  ['router', 'navigate, current, back', 'Screen navigation'],
-  ['state', 'history, commit, value, undo, redo', 'State history'],
-  ['ui', 'window, column, heading, button', 'Interface components and core types'],
-  ['http', 'postJson', 'Import only · HTTP effects require a host'],
-]) {
+for (const { slug: name, symbols, category } of packages) {
   const button = document.createElement('button');
   const label = document.createElement('strong');
   label.textContent = '@ubi/' + name;
-  button.append(label, description);
+  button.append(label, name === 'http' ? 'Local echo · no network' : category);
   button.onclick = () => {
     const prefix = active.includes('/') ? '../'.repeat(active.split('/').length - 1) : './';
     const lines = ['import { ' + symbols + ' } from "@ubi/' + name + '";'];
@@ -375,11 +372,8 @@ function finish(data, updating) {
       show('Error', error.message);
     }
   } else {
-    show(
-      'Success',
-      typeof data.result === 'string' ? data.result || '""' : JSON.stringify(data.result, null, 2),
-      data.elapsed,
-    );
+    show('Success', outputText(data), data.elapsed);
+    if (data.echo) $('#timing').textContent = 'Local HTTP echo · no network';
   }
   if (!updating) {
     const panel = stage.hidden ? result : stage;
@@ -442,7 +436,11 @@ copy.onclick = async () => {
     setTimeout(() => (copy.textContent = 'Copy output'), 2000);
   }
 };
-const slug = new URLSearchParams(location.search).get('component');
+const params = new URLSearchParams(location.search);
+const slug = params.get('component');
+const selectedLibrary = packages.find((item) => item.slug === params.get('package'));
+const selectedPackage = selectedLibrary && selectedLibrary.name + ' example';
+if (selectedLibrary) templates[selectedPackage] = { 'main.ubi': selectedLibrary.source };
 let selectedComponent;
 if (slug) {
   const { default: catalog } = await import('./catalog.js');
@@ -460,9 +458,9 @@ try {
 } catch {
   /* Storage is optional. */
 }
-if (selectedComponent) example.value = selectedComponent;
+if (selectedComponent || selectedPackage) example.value = selectedComponent || selectedPackage;
 example.onchange = () => {
-  if (slug) history.replaceState(null, '', location.pathname);
+  if (slug || selectedLibrary) history.replaceState(null, '', location.pathname);
   load();
 };
 load();

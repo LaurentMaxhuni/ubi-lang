@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Search bundled Ubi libraries, copy install commands and run working examples in the playground.">
+  <title>Packages — Ubi</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/packages.js"></script>
+  <link rel="stylesheet" href="/ubi-ui/renderer.css">
+  <link rel="stylesheet" href="/components.css">
+  <link rel='stylesheet' href='/packages.css'>
+</head>
+<body class="gallery packages">
+<a class="skip" href="#detail">Skip to content</a>
+  <header>
+    <a class="brand" href="/"><img src="/mark.svg" alt="">Ubi</a>
+    <button id="menu" aria-controls="links" aria-expanded="false" aria-label="Menu"></button>
+    <nav id="links" aria-label="Main">
+      <a href="/playground.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></svg>Playground</a>
+      <a href="/#platforms"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Platforms</a>
+      <a href="/components.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Ubi UI</a>
+      <a href="/packages.html" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg>Packages</a>
+      <a href="/docs.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs</a>
+      <a class="start-link" href="/docs.html#install">Get started <span aria-hidden="true">→</span></a>
+    </nav>
+    <div class="tools">
+    <button id="theme" aria-label="Night mode" aria-pressed="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>
+        <g><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+      </svg>
+    </button>
+    <a class="github" aria-label="GitHub" href="https://github.com/LaurentMaxhuni/ubi-lang">
+      <svg viewBox="0 0 24 24" width="20" fill="currentColor" aria-hidden="true"><path d="M12 .6a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.3 1.2-3.12-.12-.29-.52-1.48.11-3.08 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.79.11 3.08a4.5 4.5 0 0 1 1.2 3.12c0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.06.79 2.15v3.19c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .6Z"/></svg>GitHub
+    </a>
+    </div>
+  </header>
+<div class="sky" id="top">
+  <canvas aria-hidden="true"></canvas>
+  <h1>Packages</h1>
+  <img class="airship" src="/balloon.svg" alt="">
+  <button id="motion" aria-label="Pause motion">Ⅱ</button>
+</div>
+<main class="explorer">
+  <aside aria-label="Package browser">
+    <button id="browse" aria-controls="library" aria-expanded="false">Browse packages <span aria-hidden="true">⌄</span></button>
+    <div id="library">
+      <label class="finder">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" id="filter" aria-label="Search packages" placeholder="Search packages" autocomplete="off">
+        <kbd>/</kbd>
+      </label>
+      <div id="count" aria-live="polite"></div>
+      <div id="choices"></div>
+    </div>
+  </aside>
+  <article id="detail" tabindex="-1">
+    <div class="intro">
+      <div><span id="category"></span><h2 id="title"></h2></div>
+      <a class="button" id="edit" href="/playground.html">Try in playground <span aria-hidden="true">→</span></a>
+    </div>
+    <p id="description"></p>
+    <div class="source install">
+      <div class="bar"><code></code><button class="copy" aria-label="Copy install command">Copy</button></div>
+    </div>
+    <div class="source example">
+      <div class="bar"><span><img src="/mark.svg" alt="" width="17">main.ubi</span><button class="copy" aria-label="Copy example">Copy</button></div>
+      <pre tabindex="0" aria-label="Example source"><code></code></pre>
+      <div class="demo-bar"><strong id="output-label">Output</strong><button id="restart">Run again</button></div>
+      <div id="message" aria-live="polite">Running example…</div>
+      <div id="sample" hidden></div>
+    </div>
+    <p id="usage"></p>
+    <h3 id="api-title">API</h3>
+    <dl id="params"></dl>
+    <p id="related"></p>
+    <div class="adjacent"><a id="previous"></a><a id="next"></a></div>
+  </article>
+</main>
+<footer><a class="brand" href="/"><img src="/mark.svg" alt="">Ubi</a><a href="#top">Back to top ↑</a></footer>
+<div role="status"></div>
+</body>
+</html>

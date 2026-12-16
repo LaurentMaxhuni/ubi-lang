@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import components from './web/catalog.js';
 import { validateView } from './web/ubi-ui/validate.mjs';
+import { packages, outputText } from './web/packages-data.js';
 
 const module = new WebAssembly.Module(readFileSync(new URL('web/playground.wasm', import.meta.url)));
 
@@ -41,6 +42,49 @@ function projectRunner() {
     return JSON.parse(Buffer.from(api.memory.buffer, api.output(), size).toString());
   };
 }
+
+test('package browser matches the bundled manifests and runs each example', () => {
+  const run = projectRunner();
+  const manifests = [
+    'std/date',
+    'std/forms',
+    'std/net',
+    'std/pattern',
+    'std/router',
+    'std/state',
+    'ubi-ui/packages/ubi-ui',
+  ].map((dir) =>
+    JSON.parse(readFileSync(new URL('../../' + dir + '/ubi.package.json', import.meta.url))),
+  );
+  assert.deepEqual(
+    packages.map((item) => item.name),
+    manifests.map((item) => item.name),
+  );
+  const expected = {
+    date: '2028-02-29',
+    forms: { tag: 'Ok', values: ['Ada'] },
+    pattern: { tag: 'Some', value: true },
+    router: { tag: 'Some', value: 'Profile' },
+    state: { tag: 'Some', value: 'First draft' },
+  };
+  for (const [i, item] of packages.entries()) {
+    assert.equal(item.version, manifests[i].version);
+    if (item.generator) assert.ok(manifests[i].generators[item.generator]);
+    const data = run({ files: { 'main.ubi': item.source }, preview: item.slug === 'ui' });
+    if (item.slug === 'ui') {
+      assert.equal(data.model, 0);
+      validateView(data.view);
+    } else if (item.slug === 'http') {
+      assert.equal(data.echo, true);
+      assert.equal(
+        outputText(data),
+        '200 OK\nPOST https://example.invalid/flights\n{"Content-Type":"application/json"}\n{"pilot":"Ada"}',
+      );
+      const edited = run({ files: { 'main.ubi': item.source.replace('Ada', 'Mia') } });
+      assert.match(outputText(edited), /Mia/);
+    } else assert.deepEqual(data.result, expected[item.slug]);
+  }
+});
 
 test('every catalog example is current and renders through the shipped playground', () => {
   const root = new URL('../../ubi-ui/', import.meta.url);

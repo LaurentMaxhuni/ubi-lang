@@ -27,7 +27,10 @@ uses a fresh instance of Ubi's compiler and bounded interpreter with no host
 imports. Output calls a pure, synchronous, non-generic `main()` in `main.ubi`.
 UI preview keeps the checked runtime for `init`, `view` and `update` until the
 next edit. Package imports resolve locally against the seven bundled sources.
-The browser grants no filesystem or HTTP capabilities. Projects support 24
+The [packages page](http://127.0.0.1:3027/packages.html) shares examples
+with the editor. A playground entry point taking one `Http` argument receives
+a local echo client. It returns request details without accessing the network.
+The browser grants no filesystem access. Projects support 24
 files of up to 64 KiB each, a 2 MiB request, 1 MiB response and 8 second timeout.
 
 The [component explorer](http://127.0.0.1:3027/components.html) shares the
