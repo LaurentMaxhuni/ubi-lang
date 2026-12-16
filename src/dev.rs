@@ -209,6 +209,7 @@ fn asset(web: &Path, relative: &str) -> Option<(Vec<u8>, &'static str)> {
         "webp" => "image/webp",
         "ico" => "image/x-icon",
         "woff2" => "font/woff2",
+        "wasm" => "application/wasm",
         _ => return None,
     };
     if fs::metadata(&path).ok()?.len() > 8 * 1024 * 1024 {

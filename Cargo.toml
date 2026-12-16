@@ -39,6 +39,11 @@ required-features = ["native-ui"]
 name = "ui-web-export"
 path = "ubi-ui/tools/web_export.rs"
 
+[[example]]
+name = "playground"
+path = "examples/landing-page/playground.rs"
+crate-type = ["cdylib"]
+
 [[bench]]
 name = "native_ui"
 path = "ubi-ui/benches/native_ui.rs"

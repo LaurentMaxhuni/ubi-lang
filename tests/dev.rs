@@ -220,6 +220,7 @@ fn dev_starts_on_loopback_without_node_and_serves_assets_and_current_modules() {
     let project = Project::new();
     project.write("web/site.css", "body { color: green; }");
     project.write("web/site.js", "export const message = 'ready';");
+    project.write("web/compiler.wasm", "\0asm\x01\0\0\0");
     project.write(
         "web/icon.svg",
         "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
@@ -229,6 +230,7 @@ fn dev_starts_on_loopback_without_node_and_serves_assets_and_current_modules() {
         ("/", "text/html", "Dev fixture"),
         ("/site.css", "text/css", "color: green"),
         ("/site.js", "javascript", "message"),
+        ("/compiler.wasm", "application/wasm", "\0asm"),
         ("/icon.svg", "image/svg+xml", "<svg"),
         ("/__ubi/modules/src/main.mjs", "javascript", "lib.mjs"),
         ("/__ubi/modules/src/lib.mjs", "javascript", "41"),
