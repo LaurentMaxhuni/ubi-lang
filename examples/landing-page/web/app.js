@@ -32,6 +32,6 @@ try {
 } catch (error) {
   console.error(error);
   $('#result').textContent = $('#note').textContent =
-    'Ubi module unavailable. Run ubi dev from the landing-page directory.';
+    'Ubi could not load the demo. Check your connection and reload.';
   for (const button of targets) button.disabled = true;
 }

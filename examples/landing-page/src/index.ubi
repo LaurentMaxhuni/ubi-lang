@@ -86,7 +86,7 @@ export fn indexPage() List<Element> {
                 paragraph([
                     text("With Git and Rust installed, build the Ubi CLI from source. Then create an app and start its local development server.")
                 ]),
-                snippet("Terminal", "git clone --branch feat/ubi-ui-foundation https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi new my-app\ncd my-app\nubi dev"),
+                snippet("Terminal", "git clone --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi new my-app\ncd my-app\nubi dev"),
                 el("details", [], [
                     el("summary", [], [text("How do I check my code?")]),
                     text("Run "),

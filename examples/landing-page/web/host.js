@@ -23,7 +23,7 @@ try {
   const message = document.createElement('p');
   message.setAttribute('role', 'alert');
   message.textContent =
-    'Ubi could not load the page. Run ubi dev from the landing-page directory, then reload.';
+    'Ubi could not load this page. Check your connection and reload.';
   document.body.prepend(message);
 } finally {
   document.body.inert = false;

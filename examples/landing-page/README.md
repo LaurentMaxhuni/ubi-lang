@@ -1,5 +1,23 @@
 # Ubi website
 
+[Live site](https://ubi-lang.vercel.app/) · [Playground](https://ubi-lang.vercel.app/playground.html)
+
+## Static production build
+
+Run `node examples/landing-page/build-site.mjs` from the repository root with
+Node.js 22 and Rust installed. The last line prints a fresh output directory
+under `target/`. Deploy its contents at the origin root of the Vercel project
+`ubi-lang`. This is a manual deployment. Pushing Git commits alone does not
+publish an update.
+
+The output includes the compiled Ubi modules under `/__ubi/modules/`, the
+browser worker, the checked-in WebAssembly compiler and local assets. Serve
+`.wasm` as `application/wasm` and `.mjs` as JavaScript. Verify the live
+playground by running `export fn main() int = 6 * 7` in Output mode and
+checking for 42, then open the Stars example and click its increment button.
+
+## Local development
+
 From the repository root, run the Ubi development server.
 
 ```powershell
@@ -19,7 +37,7 @@ structure and SVG. The interactive demos use the separate Ubi UI renderer.
 
 The HTML files keep route metadata and stylesheet links. `web/host.js` renders
 the compiled view into browser nodes, then loads the page's event handlers.
-The page requires the Ubi dev server and JavaScript. Browser storage, search,
+The site requires JavaScript. Browser storage, search,
 animation and editor controls still use JavaScript. The setup guide and
 platform selector call compiled Ubi functions for their state.
 

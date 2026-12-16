@@ -85,7 +85,7 @@ fn tutorial() List<Step> {
             paragraph([
                 text("Open your projects folder in "),
                 el("span", [attr("class", "shell")], []),
-                text(". Clone the development branch and build the CLI from source. The first build downloads dependencies and may take a few minutes.")
+                text(". Clone the main branch and build the CLI from source. The first build downloads dependencies and may take a few minutes.")
             ]),
             box("source", [
                 box("bar", [
@@ -93,7 +93,7 @@ fn tutorial() List<Step> {
                     el("button", [attr("class", "copy")], [text("Copy")])
                 ]),
                 el("pre", [], [
-                    inlineCode("git clone --depth 1 --branch feat/ubi-ui-foundation https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version")
+                    inlineCode("git clone --depth 1 --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version")
                 ])
             ]),
             paragraph([
