@@ -132,6 +132,19 @@ export async fn telemetry() (int, string) =
     await (reading(), location())</code></pre></div>
       <p>The interpreter runs fixtures sequentially. Use a JavaScript host to evaluate concurrent behavior.</p>
     </div>
+    <div class="topic" data-group="Tooling" id="playground">
+      <h2><a href="#playground">Browser playground</a></h2>
+      <p>Open the <a href="/playground.html">playground</a> and choose <strong>Dates · Two files</strong>. The entry file imports a helper from a second tab. The helper imports a bundled package. Change the year to 2027 and press <kbd>Ctrl</kbd> or <kbd>Command</kbd> with <kbd>Enter</kbd> to see the result change to <code>false</code>.</p>
+      <div class="source"><div class="bar">main.ubi <button class="copy">Copy</button></div><pre><code>import { leapDay } from "./calendar.ubi";
+
+export fn main() bool = leapDay(2028)</code></pre></div>
+      <div class="source"><div class="bar">calendar.ubi <button class="copy">Copy</button></div><pre><code>import { validDate } from "@ubi/date";
+
+export fn leapDay(year: int) bool = validDate(year, 2, 29)</code></pre></div>
+      <p>Use <strong>+</strong> to add a file. Paths like <code>helpers/math.ubi</code> work too. Use <strong>Packages</strong> to insert imports or write them directly. All seven bundled libraries are available. Network and filesystem effects require an external host.</p>
+      <p>For an interactive app, choose <strong>Ubi UI · Stars</strong>. Click <strong>Add a star</strong>, then edit the label in <code>score.ubi</code>. UI preview calls <code>init()</code> after each rebuild, renders <code>view(model)</code>, and sends control events to <code>update(model, event)</code>. Output mode calls a pure synchronous <code>main()</code> instead.</p>
+      <p>Each example keeps its own browser draft. Format and download act on the selected file. Reset restores every file in the current example.</p>
+    </div>
     <div class="topic" data-group="Tooling" id="testing">
       <h2><a href="#testing">Modules and tests</a></h2>
       <p>Create <code>tests/flight.ubi</code>. A relative import starts at the file that contains it. Export each test with a <code>test_</code> prefix, no parameters, and a boolean return value.</p>

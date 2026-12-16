@@ -304,6 +304,8 @@ export function mount(root, app, options = {}) {
         if(node.kind==='NumberInput' && value!=='' && value!=='-' && (!/^-?\d+$/.test(value) || !Number.isInteger(Number(value)) || Number(value)<-2147483648 || Number(value)>2147483647)) throw new TypeError('Expected 32-bit integer input');
       }
       const event={tag:eventTag,values:eventTag==='Activate'?[p[messageProp]]:[p[messageProp],value]};
+      // A worker-backed host serializes events and returns checked models later.
+      if(options.onEvent) { options.onEvent(clone(event)); return; }
       const candidate=app.update(argument(model),encode(event));
       render(candidate);
     } catch(error) {resetControls();report(error);}
@@ -383,6 +385,10 @@ export function mount(root, app, options = {}) {
   function disconnect() {for(const [event,listener] of Object.entries(listeners)) root.removeEventListener(event,listener);media?.removeEventListener?.('change',onTheme);}
   const onTheme=()=>applyTheme();
   const handle={
+    setModel(candidate) {
+      if(!options.onEvent || closed || broken || processing || rendering) throw new Error('Cannot apply an external Ubi model');
+      render(candidate);
+    },
     dispose() {if(closed)return;closed=true;disconnect();for(const entry of elements.values())entry.numberAnimation?.cancel();effects.dispose();overlays.dispose();presentation.dispose();bindings.clear();if(owners.get(root)===handle)owners.delete(root);},
     setMotion(mode) {if(!['system','full','reduced'].includes(mode))throw new TypeError('Unsupported Ubi motion mode');if(closed)return;motionMode=mode;presentation.setMotion(mode);effects.setMotion(mode);if(root.dataset.ubiMotion==='reduced')for(const entry of elements.values())entry.numberAnimation?.cancel();},
     setTheme(mode) {if(!['light','dark','system'].includes(mode))throw new TypeError('Unsupported Ubi theme');if(closed)return;theme=mode;applyTheme();effects.setMotion(motionMode);},

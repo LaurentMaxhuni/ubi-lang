@@ -9,7 +9,8 @@
   <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/playground.js"></script>
-  <link rel='stylesheet' href='/playground.css'>
+  <link rel="stylesheet" href="/ubi-ui/renderer.css">
+  <link rel="stylesheet" href="/playground.css">
 </head>
 <body class="play">
 <a class="skip" href="#editor">Skip to content</a>
@@ -43,6 +44,7 @@
 <main class="workbench">
   <div class="toolbar">
     <select id="example" aria-label="Example program"></select>
+    <button id="packages" aria-haspopup="dialog">Packages</button>
     <button id="reset" title="Restore this example">Reset</button>
     <button id="format" title="Format main.ubi">Format</button>
     <button id="download" title="Download main.ubi" aria-label="Download main.ubi">
@@ -52,22 +54,28 @@
   </div>
   <div class="panes">
     <div class="code-pane">
-      <div class="pane-title"><img src="/mark.svg" width="19" alt=""><label for="editor">main.ubi</label><span id="saved"></span></div>
+      <div class="pane-title files"><div id="tabs" role="group" aria-label="Project files"></div><button id="add" aria-label="Add Ubi file" title="Add file">+</button></div>
       <div class="surface">
         <div class="numbers" aria-hidden="true"></div>
         <pre id="highlight" aria-hidden="true"></pre>
         <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off" aria-describedby="hint" maxlength="65536"></textarea>
       </div>
-      <div class="foot"><span id="cursor"></span><span>UTF-8</span></div>
+      <div class="foot"><span id="cursor"></span><span id="saved"></span><button id="remove">Delete file</button></div>
     </div>
     <div class="console">
-      <div class="pane-title"><span aria-hidden="true">›_</span> Output <span id="state"></span></div>
+      <div class="pane-title"><button id="output">Output</button><button id="preview">UI preview</button><span id="state"></span></div>
       <div id="result" aria-live="polite" tabindex="0"></div>
+      <div id="stage" hidden><div id="mount"></div></div>
       <div class="foot"><span id="timing"></span><button id="copy-result" disabled>Copy output</button></div>
     </div>
   </div>
-  <p id="hint">Run a single file with a pure, synchronous <code>export fn main()</code> and no arguments. Code stays in your browser. Imports and host I/O are unavailable. <a href="/docs.html#functions">Read the language guide →</a></p>
+  <p id="hint">Run <code>main.ubi</code> with a pure <code>main()</code>, or choose UI preview for <code>init</code>, <code>update</code> and <code>view</code>. Import files with <code>./name.ubi</code>. Drafts stay in this browser. <a href="/docs.html#playground">Playground guide →</a></p>
 </main>
+<dialog id="catalog" aria-labelledby="catalog-title">
+  <form method="dialog"><h2 id="catalog-title">Ubi packages</h2><button aria-label="Close packages">×</button></form>
+  <p>Choose a bundled import to insert into the current file.</p>
+  <div id="libraries"></div>
+</dialog>
 <footer><a class="brand" href="/"><img src="/mark.svg" alt="">Ubi</a><a href="#top">Back to top ↑</a></footer>
 <div role="status"></div>
 </body>

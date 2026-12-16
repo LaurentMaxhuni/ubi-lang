@@ -1,9 +1,12 @@
-// Never evaluate source as JavaScript. Each invocation has its own Wasm memory.
-let compiled;
-self.onmessage = async ({ data: { source, format } }) => {
-  const bytes = new TextEncoder().encode(source);
-  if (bytes.length > 65536) {
-    self.postMessage({ error: 'The file exceeds the 64 KiB playground limit.' });
+// A preview keeps the checked program in the worker until the next build.
+let compiled, api;
+self.onmessage = async ({ data }) => {
+  const { format, source, ...request } = data;
+  const bytes = new TextEncoder().encode(format ? source : JSON.stringify(request));
+  if (bytes.length > (format ? 65536 : 2 * 1024 * 1024)) {
+    self.postMessage({
+      error: format ? 'The file exceeds 64 KiB.' : 'The project request exceeds 2 MiB.',
+    });
     return;
   }
   try {
@@ -16,16 +19,16 @@ self.onmessage = async ({ data: { source, format } }) => {
   }
   try {
     const start = performance.now();
-    const { exports: api } = new WebAssembly.Instance(compiled);
+    if (!request.event) api = new WebAssembly.Instance(compiled).exports;
     const address = api.reserve(bytes.length);
     new Uint8Array(api.memory.buffer, address, bytes.length).set(bytes);
-    const length = api.execute(format);
+    const length = format ? api.execute(true) : api.run_project();
     if (length > 1024 * 1024) {
       self.postMessage({ error: 'Output exceeds 1 MiB. Return a smaller value.' });
       return;
     }
     const json = new TextDecoder().decode(new Uint8Array(api.memory.buffer, api.output(), length));
-    self.postMessage({ ...JSON.parse(json), elapsed: performance.now() - start });
+    self.postMessage({ ...JSON.parse(json), format, elapsed: performance.now() - start });
   } catch {
     self.postMessage({
       error: 'Ubi execution stopped unexpectedly. Try a smaller program or reduce recursion.',

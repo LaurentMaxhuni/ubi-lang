@@ -1,6 +1,6 @@
 // Run from any directory after installing rustup target wasm32-unknown-unknown.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const output = execFileSync(
@@ -31,3 +31,12 @@ copyFileSync(
   module.filenames.find((path) => path.endsWith('.wasm')),
   new URL('web/playground.wasm', import.meta.url),
 );
+const renderer = new URL('ubi-ui/web/', root);
+const destination = new URL('web/ubi-ui/', import.meta.url);
+mkdirSync(destination, { recursive: true });
+for (const name of readdirSync(renderer)) {
+  if (!name.endsWith('.mjs') && name !== 'renderer.css') continue;
+  const source =
+    name === 'codec.mjs' ? new URL('examples/ui/web/codec.mjs', root) : new URL(name, renderer);
+  copyFileSync(source, new URL(name, destination));
+}

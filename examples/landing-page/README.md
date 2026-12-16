@@ -19,17 +19,20 @@ The host draws both landscapes locally. Geist is bundled under the
 ## Browser playground
 
 Open [the editor](http://127.0.0.1:3027/playground.html). Run with Ctrl+Enter
-or Command+Enter. Each example has a separate local browser draft. Download
-`main.ubi` to keep a copy outside the browser.
+or Command+Enter. Each example has a separate local project draft. Use the
+file tabs and + button to add relative imports. Download saves the active file.
 
 `web/runner.js` runs the checked-in `playground.wasm` in a worker. Each run
 uses a fresh instance of Ubi's compiler and bounded interpreter with no host
-imports. Supply one module exporting a pure, synchronous, non-generic
-`main` function with no arguments. The editor accepts 64 KiB of UTF-8,
-the worker caps output at 1 MiB and the page stops requests after 8 seconds.
+imports. Output calls a pure, synchronous, non-generic `main()` in `main.ubi`.
+UI preview keeps the checked runtime for `init`, `view` and `update` until the
+next edit. Package imports resolve locally against the seven bundled sources.
+The browser grants no filesystem or HTTP capabilities. Projects support 24
+files of up to 64 KiB each, a 2 MiB request, 1 MiB response and 8 second timeout.
 
-After changing the compiler or `playground.rs`, rebuild and test the shipped
-module from the repository root. The script invokes Cargo with a 128 MiB
+After changing the compiler, packages, renderer or `playground.rs`, rebuild
+from the repository root. The script refreshes the `web/ubi-ui` renderer copy
+from `ubi-ui/web` and the shared codec, and invokes Cargo with a 128 MiB
 WebAssembly memory limit. Node is only needed for rebuilding and testing.
 
 ```powershell
