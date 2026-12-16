@@ -20,6 +20,42 @@ impl std::fmt::Display for RuntimeError {
 impl std::error::Error for RuntimeError {}
 
 impl Runtime {
+    /// Browser examples can accept a single Http argument. Echo the request
+    /// locally without granting access to a network or a JavaScript callback.
+    #[cfg(target_arch = "wasm32")]
+    pub fn invoke_playground(&self) -> Result<(Json, bool), RuntimeError> {
+        use crate::analyzer::{CapabilityKind, ValueType};
+        use crate::interpreter::HostCapability;
+        use std::rc::Rc;
+
+        let key = ("main.ubi".to_owned(), "main".to_owned());
+        let http = CapabilityKind::Http;
+        if !self
+            .analysis
+            .signatures
+            .get(&key)
+            .is_some_and(|signature| signature.parameters == [ValueType::Capability(http)])
+        {
+            return self
+                .invoke("main.ubi", "main", &[])
+                .map(|value| (value, false));
+        }
+        let echo = HostCapability::new(http, |op, args| {
+            let value = match (op, args) {
+                ("httpRequest", [method, url, headers, body]) => {
+                    let response = json!({"method":method,"url":url,"headers":headers,"body":body});
+                    json!([200, "{}", response.to_string()])
+                }
+                ("httpGet", [url]) => json!(json!({"method":"GET","url":url}).to_string()),
+                _ => return Err(()),
+            };
+            Ok(json!({"tag":"Ok","values":[value]}).to_string())
+        });
+        let value = invoke(&self.analysis, &key, vec![Value::Capability(Rc::new(echo))])
+            .map_err(|e| RuntimeError(format!("HTTP example failed: {e:?}")))?;
+        Ok((encode(&value, &mut BoundaryBudget::default(), 0)?, true))
+    }
+
     pub(crate) fn new(analysis: Analysis) -> Self {
         Self { analysis }
     }

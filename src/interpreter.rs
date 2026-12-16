@@ -67,7 +67,7 @@ pub(crate) struct HostCapability {
 }
 
 impl HostCapability {
-    #[cfg(test)]
+    #[cfg(any(test, target_arch = "wasm32"))]
     pub(crate) fn new(
         kind: CapabilityKind,
         callback: impl Fn(&str, &[String]) -> Result<String, ()> + 'static,

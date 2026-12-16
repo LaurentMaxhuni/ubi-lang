@@ -120,8 +120,15 @@ fn project(input: &Value, active: &mut Option<Runtime>) -> Value {
         *active = Some(runtime);
         return result;
     }
-    match runtime.invoke("main.ubi", "main", &[]) {
-        Ok(result) => json!({"result":result}),
+    #[cfg(target_arch = "wasm32")]
+    let output = runtime.invoke_playground();
+    #[cfg(not(target_arch = "wasm32"))]
+    let output = runtime
+        .invoke("main.ubi", "main", &[])
+        .map(|value| (value, false));
+    match output {
+        Ok((result, true)) => json!({"result":result,"echo":true}),
+        Ok((result, false)) => json!({"result":result}),
         Err(error) => json!({"error":error.to_string()}),
     }
 }
