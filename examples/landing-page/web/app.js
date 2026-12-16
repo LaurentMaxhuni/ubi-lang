@@ -1,66 +1,78 @@
-const root = document.documentElement;
-const motionButton = document.querySelector('.motion-toggle');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let paused = reducedMotion.matches;
+import './landscape.js';
 
-function setMotion(value) {
-  paused = value;
-  root.dataset.paused = String(paused);
-  motionButton.setAttribute('aria-pressed', String(paused));
-  motionButton.setAttribute('aria-label', paused ? 'Resume animations' : 'Pause animations');
-  motionButton.querySelector('.pause-icon').textContent = paused ? '▷' : 'Ⅱ';
-  motionButton.querySelector('.motion-label').textContent = paused ? 'Resume motion' : 'Pause motion';
+const $ = (selector) => document.querySelector(selector);
+const menu = $('#menu');
+function toggleMenu(open) {
+  menu.setAttribute('aria-expanded', String(open));
+  $('#links').classList.toggle('open', open);
 }
-setMotion(paused);
-motionButton.addEventListener('click', () => setMotion(!paused));
-reducedMotion.addEventListener('change', event => setMotion(event.matches));
-
-const copyButton = document.querySelector('#copy-command');
-copyButton.addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText('cargo install --path .');
-    copyButton.textContent = 'Copied';
-    document.querySelector('#copy-status').textContent = 'Install command copied to clipboard.';
-  } catch {
-    document.querySelector('#copy-status').textContent = 'Copy unavailable. Select the command above and copy it manually.';
+menu.onclick = () => {
+  const open = menu.getAttribute('aria-expanded') !== 'true';
+  toggleMenu(open);
+  if (open) document.querySelector('#links a').focus();
+};
+document.addEventListener('click', (event) => {
+  if (!menu.contains(event.target)) toggleMenu(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && $('#links').classList.contains('open')) {
+    toggleMenu(false);
+    menu.focus();
   }
 });
 
-const energy = document.querySelector('#energy');
-const runtimeStatus = document.querySelector('#runtime-status');
-const error = document.querySelector('#demo-error');
-try {
-  const { signal, targetNote } = await import('/__ubi/modules/src/main.mjs');
-  function renderSignal() {
+const motion = $('#motion');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+function pause(value) {
+  document.body.dataset.paused = String(value);
+  motion.textContent = value ? '▶' : 'Ⅱ';
+  motion.setAttribute('aria-label', value ? 'Resume motion' : 'Pause motion');
+}
+pause(reduced.matches);
+motion.onclick = () => pause(document.body.dataset.paused !== 'true');
+reduced.onchange = (event) => pause(event.matches);
+
+let timer;
+for (const button of document.querySelectorAll('.copy')) {
+  button.onclick = async () => {
+    const code = button.closest('.source').querySelector('code');
+    const status = $('[role=status]');
     try {
-      const result = signal(Number(energy.value));
-      root.style.setProperty('--radius', `${result.radius}px`);
-      root.style.setProperty('--duration', `${result.duration}s`);
-      document.querySelector('#energy-value').value = `${energy.value}%`;
-      document.querySelector('#mood').textContent = result.label;
-      document.querySelector('#radius').textContent = `${result.radius}px`;
-      document.querySelector('#duration').textContent = `${result.duration}s`;
-      error.hidden = true;
-    } catch (cause) {
-      error.textContent = `Could not update the orbit: ${cause.message ?? String(cause)}`;
-      error.hidden = false;
+      await navigator.clipboard.writeText(code.textContent);
+      status.textContent = 'Copied to clipboard';
+    } catch {
+      getSelection().selectAllChildren(code);
+      status.textContent = 'Text selected. Copy it manually.';
     }
+    clearTimeout(timer);
+    timer = setTimeout(() => (status.textContent = ''), 3000);
+  };
+}
+
+const heat = $('#heat');
+const targets = document.querySelectorAll('.targets button');
+try {
+  const { altitude, targetNote } = await import('/__ubi/modules/src/main.mjs');
+  function update() {
+    const meters = altitude(heat.valueAsNumber);
+    $('output').value = heat.value + '%';
+    $('#result').textContent = 'altitude(' + heat.value + ') → ' + meters + ' m';
+    $('.scene').style.setProperty('--height', meters / 1200);
+    $('.balloon').style.transform = 'translateY(' + (660 - meters) / 14 + 'px)';
   }
-  renderSignal();
-  energy.disabled = false;
-  runtimeStatus.textContent = 'Ubi connected';
-  energy.addEventListener('input', renderSignal);
-  document.querySelectorAll('[data-target]').forEach(button => {
-    button.addEventListener('click', () => {
-      document.querySelectorAll('[data-target]').forEach(option => {
-        option.setAttribute('aria-pressed', String(option === button));
-      });
-      document.querySelector('#target-note').textContent = targetNote(button.dataset.target);
-    });
-  });
-} catch (cause) {
-  runtimeStatus.textContent = 'Ubi unavailable';
-  error.textContent = `Start this page with the Ubi dev server to connect the demo. ${cause.message ?? String(cause)}`;
-  error.hidden = false;
-  document.querySelectorAll('[data-target]').forEach(button => { button.disabled = true; });
+  heat.oninput = update;
+  update();
+  heat.disabled = false;
+  for (const button of targets) {
+    button.onclick = () => {
+      for (const item of targets) item.setAttribute('aria-pressed', String(item === button));
+      $('#note').textContent = targetNote(button.textContent.toLowerCase());
+    };
+  }
+  targets[0].click();
+} catch (error) {
+  console.error(error);
+  $('#result').textContent = $('#note').textContent =
+    'Ubi module unavailable. Run ubi dev from the landing-page directory.';
+  for (const button of targets) button.disabled = true;
 }
