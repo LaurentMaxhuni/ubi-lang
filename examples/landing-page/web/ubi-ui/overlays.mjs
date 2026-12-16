@@ -70,7 +70,7 @@ export function createOverlays(root,options={}) {
   function placeOverlay(node,element,index) {
     const kind=node.props.OverlayKind,placement=node.props.Placement;
     element.classList.add('ubi-overlay'); element.dataset.ubiOverlayKind=kind;
-    const origin=host.getBoundingClientRect(),availableWidth=Math.min(root.clientWidth||win.innerWidth,win.innerWidth);
+    const measured=host.getBoundingClientRect(),origin=measured.width||measured.height?measured:{left:0,top:0,right:win.innerWidth,bottom:win.innerHeight},availableWidth=Math.min(root.clientWidth||win.innerWidth,win.innerWidth);
     element.style.position='fixed';element.style.maxWidth=`${Math.max(64,availableWidth-16)}px`;element.style.maxHeight='calc(100dvh - 16px)';
     if(kind==='Toast') {element.style.right='16px';element.style.left='auto';element.style.top=`${16+index*12}px`;element.style.bottom='auto';element.style.translate='none';return;}
     if(kind==='Drawer') {
@@ -78,7 +78,7 @@ export function createOverlays(root,options={}) {
     }
     if(modalKinds.has(kind)||placement==='Center') {element.style.left='50%';element.style.top='50%';element.style.right='auto';element.style.bottom='auto';element.style.translate='-50% -50%';return;}
     const anchor=currentEntries.get(node.props.Anchor)?.element,pointer=pointerAnchors.get(node.key);
-    if(['Select','Combobox','DropdownMenu','ContextMenu','Popover'].includes(kind)&&node.style?.width===undefined)element.style.width=`${Math.min(kind==='Popover'?360:320,Math.max(200,anchor?.getBoundingClientRect().width??240),win.innerWidth-16)}px`;
+    if(['Select','Combobox','DropdownMenu','ContextMenu','Popover'].includes(kind)&&node.style?.width===undefined)element.style.width=`${Math.min(kind==='Popover'?360:320,Math.max(kind==='Popover'?280:200,anchor?.getBoundingClientRect().width??240),win.innerWidth-16)}px`;
     const rect=pointFor(anchor,element,placement,pointer,{width:win.innerWidth,height:win.innerHeight,left:Math.max(0,origin.left),right:Math.min(win.innerWidth,origin.right)},kind==='Tooltip'?4:8);
     element.style.left=`${rect.left-origin.left}px`;element.style.top=`${rect.top-origin.top}px`;element.style.right='auto';element.style.bottom='auto';element.style.translate='none';
   }
@@ -340,6 +340,8 @@ export function createOverlays(root,options={}) {
       }
       record.wasOpen=opened;
     }
+    // Placement measures the host, so it must be attached before any overlay is positioned.
+    if(root.firstElementChild)root.append(host);
     const openedNodes=openOverlays();
     const modals=openedNodes.filter(node=>modalKinds.has(node.props.OverlayKind));
     const modalKeys=new Set(modals.map(node=>node.key));
@@ -358,7 +360,6 @@ export function createOverlays(root,options={}) {
       placeOverlay(node,element,node.props.OverlayKind==='Toast'?toastIndex-1:0);
     }
     for(const node of openedNodes)if(modalKeys.has(node.key))host.append(entries.get(node.key).element);
-    if(root.firstElementChild)root.append(host);
     const nextTop=modals.at(-1);
     previousModal=modals;
     isolate(modals);

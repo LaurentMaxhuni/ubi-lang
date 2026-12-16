@@ -222,6 +222,22 @@ await test('a source update inside a spotlight preserves the current pointer hig
   assert(handle.getModel()===1&&surface.style.getPropertyValue('--ubi-pointer-x')===x&&surface.style.getPropertyValue('--ubi-pointer-y')===y,'source update snapped the pointer effect back to its center');
   handle.dispose();
 });
+await test('anchored overlays open beside their anchor after a re-render',root=>{
+  // Each patch detaches the overlay host; placement must not measure it while detached.
+  root.style.marginLeft='420px';
+  const app={init:()=>false,update:()=>true,view:open=>view(
+    node('root','Window',[],['trigger','pop']),
+    node('trigger','Button',[prop('Content','Priority'),prop('Activate',message)]),
+    node('pop','Overlay',[prop('OverlayKind',tag('Popover')),prop('Anchor','trigger'),prop('Placement',tag('Bottom')),prop('Label','Priority'),prop('Open',open===true)],['hint']),
+    node('hint','Text',[prop('Content','Pick one')]))};
+  const handle=mount(root,app,{theme:'light'});
+  root.querySelector('[data-ubi-key="trigger"]').click();
+  const anchor=root.querySelector('[data-ubi-key="trigger"]').getBoundingClientRect(),overlay=root.querySelector('[data-ubi-key="pop"]').getBoundingClientRect();
+  const offset=Math.abs((overlay.left+overlay.width/2)-(anchor.left+anchor.width/2));
+  assert(offset<2,`popover is ${offset.toFixed(0)}px off its anchor`);
+  assert(overlay.top>=anchor.bottom||overlay.bottom<=anchor.top,'popover covers its anchor');
+  handle.dispose();
+});
 output.textContent=results.map(result=>`${result.ok?'PASS':'FAIL'} ${result.name}${result.error?'\n'+result.error:''}`).join('\n');
 document.body.dataset.testStatus=results.every(result=>result.ok)?'passed':'failed';
 window.__ubiBrowserTests=results;

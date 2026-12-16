@@ -234,6 +234,15 @@ export function mount(root, app, options = {}) {
       else if(entry.semantic) place(entry.element,[entry.semantic,entry.visual]);
       else if(node.children.length || !node.props.Content) place(entry.element,node.children.map(key=>nextElements.get(key).element));
     }
+    // A visible Label directly before a control with the same text would read twice.
+    const byKey=new Map(next.nodes.map(node=>[node.key,node]));
+    for(const node of next.nodes) node.children.forEach((key,i)=>{
+      const caption=nextElements.get(key).caption;
+      if(!caption) return;
+      const child=byKey.get(key),before=i>0?byKey.get(node.children[i-1]):undefined;
+      const text=child.props.Label||child.props.Content;
+      attr(caption,'data-ubi-redundant',before?.kind==='Label'&&text&&before.props.Content?.trim()===text.trim()?'true':null);
+    });
     // Roving focus is scoped to this mount and source group identity.
     for(const node of next.nodes) {
       if(!isGroupItem(node)) continue;

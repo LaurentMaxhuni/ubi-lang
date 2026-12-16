@@ -207,6 +207,16 @@ aside {
   --ubi-accent-dark: #98bfff;
   --ubi-on-accent-light: white;
   --ubi-on-accent-dark: #081a37;
+  --ubi-bg-light: #ffffff;
+  --ubi-fg-light: #0a2044;
+  --ubi-bg-dark: #101e3c;
+  --ubi-fg-dark: #eef5ff;
+  --ubi-panel-light: #ffffff;
+  --ubi-border-light: #dbe5f1;
+  --ubi-muted-light: #48607d;
+  --ubi-panel-dark: #172a4e;
+  --ubi-border-dark: #2d4369;
+  --ubi-muted-dark: #bdd0ec;
   min-width: 0;
   width: 100%;
 }

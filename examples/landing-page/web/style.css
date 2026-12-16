@@ -341,7 +341,7 @@ summary {
 details[open] summary {
   margin-bottom: 10px;
 }
-[role='status'] {
+body > [role='status'] {
   opacity: 0;
   pointer-events: none;
   translate: 0 10px;
@@ -357,7 +357,7 @@ details[open] summary {
   border-radius: 10px;
   padding: 12px 18px;
 }
-[role='status']:not(:empty) {
+body > [role='status']:not(:empty) {
   opacity: 1;
   translate: 0 0;
 }
@@ -858,7 +858,7 @@ details[open] summary {
       translate 0.2s,
       scale 0.15s;
   }
-  [role='status'] {
+  body > [role='status'] {
     transition:
       opacity 0.2s,
       translate 0.22s;
@@ -930,7 +930,7 @@ body[data-paused='true']::before,
 body[data-paused='true'] :is(header, main, footer) *,
 body[data-paused='true'] *::before,
 body[data-paused='true'] *::after,
-body[data-paused='true'] [role='status'] {
+body[data-paused='true'] > [role='status'] {
   transition: none;
 }
 body[data-paused='true'] details::details-content {

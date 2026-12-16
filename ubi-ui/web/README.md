@@ -41,6 +41,26 @@ the pair for its active theme. Omit either pair to keep that mode neutral.
 }
 ```
 
+To place components on your own canvas, set the surface tokens the same way:
+`--ubi-bg-*`, `--ubi-fg-*`, `--ubi-panel-*`, `--ubi-border-*` and
+`--ubi-muted-*`, each with a `-light` and `-dark` form. Unset tokens keep the
+neutral defaults. `--ubi-font` replaces the Inter font stack.
+
+```css
+#app {
+  --ubi-bg-dark: #101e3c;
+  --ubi-fg-dark: #eef5ff;
+  --ubi-panel-dark: #172a4e;
+  --ubi-border-dark: #2d4369;
+  --ubi-muted-dark: #bdd0ec;
+}
+```
+
+The stylesheet resets what pages commonly set on bare tags and roles, such as
+`p`, `label`, `input`, `canvas` and `[role=status]`, so components look the
+same on any page. Restyle components with selectors that include your mount,
+such as `#app .ubi-card`. Text size follows the mount element.
+
 `preview: true` hides the example root's direct `title` and `description` children
 and centers its component. Default mounts display the complete application.
 

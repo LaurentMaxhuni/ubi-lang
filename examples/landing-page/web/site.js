@@ -118,7 +118,7 @@ for (const button of document.querySelectorAll('.copy')) {
   let reset;
   button.onclick = async () => {
     const code = button.closest('.source').querySelector('code');
-    const status = $('[role=status]');
+    const status = $('body > [role=status]');
     clearTimeout(reset);
     button.disabled = true;
     button.textContent = 'Copying…';

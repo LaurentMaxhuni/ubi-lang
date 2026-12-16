@@ -1,9 +1,21 @@
 /* Every rule stays inside its mount. Host-page typography and resets are untouched. */
 @property --ubi-beam-angle { syntax:"<angle>"; inherits:false; initial-value:0deg; }
 [data-ubi-mount] { width:100%; min-width:0; max-width:100%; container-type:inline-size; }
-[data-ubi-mount] .ubi-node { box-sizing:border-box; min-width:0; max-width:100%; margin:0; position:relative; font-family:Inter,ui-sans-serif,system-ui,sans-serif; line-height:1.5; color:var(--ubi-fg,#171717); overflow-wrap:anywhere; opacity:var(--ubi-motion-opacity,1); transform:translate3d(var(--ubi-motion-x,0px),calc(var(--ubi-motion-y,0px) + var(--ubi-effect-y,0px)),0) scale(calc(var(--ubi-motion-scale,1) * var(--ubi-dock-scale,1) * var(--ubi-effect-scale,1))) rotateX(var(--ubi-tilt-x,0deg)) rotateY(var(--ubi-tilt-y,0deg)); transform-origin:center; }
-[data-ubi-mount][data-ubi-theme="light"],[data-ubi-mount] [data-ubi-theme="light"] { --ubi-bg:#f8f8f8; --ubi-fg:#191919; --ubi-muted:#585858; --ubi-panel:#ffffff; --ubi-border:#dddddd; --ubi-accent:var(--ubi-accent-light,var(--ubi-fg)); --ubi-accent-fg:var(--ubi-on-accent-light,var(--ubi-panel)); color-scheme:light; }
-[data-ubi-mount][data-ubi-theme="dark"],[data-ubi-mount] [data-ubi-theme="dark"] { --ubi-bg:#111111; --ubi-fg:#f3f3f3; --ubi-muted:#b7b7b7; --ubi-panel:#1d1d1d; --ubi-border:#404040; --ubi-accent:var(--ubi-accent-dark,var(--ubi-fg)); --ubi-accent-fg:var(--ubi-on-accent-dark,var(--ubi-bg)); color-scheme:dark; }
+/* Host isolation. Pages style bare tags (p, label, input, canvas) and roles ([role=status])
+   that also match rendered nodes. Reset what hosts commonly set so components look the same
+   on any page; every component rule below has equal or higher specificity and wins. Host
+   rules that target Ubi classes through an id (#app .ubi-card) still customise as intended. */
+[data-ubi-mount] .ubi-node { font:inherit; text-transform:none; text-decoration:none; text-indent:0; text-shadow:none; letter-spacing:inherit; inset:auto; float:none; z-index:auto; translate:none; rotate:none; scale:none; filter:none; width:auto; height:auto; min-height:0; max-height:none; padding:0; border:0; border-radius:0; box-shadow:none; background:none; pointer-events:inherit; cursor:inherit; visibility:inherit; clip-path:none; animation:none; transition:none; }
+[data-ubi-mount] :is(.ubi-caption,.ubi-number-field,.ubi-progress-fill) { font:inherit; letter-spacing:inherit; text-transform:none; translate:none; scale:none; }
+[data-ubi-mount] .ubi-node :is(input,textarea) { height:auto; translate:none; scale:none; cursor:text; font:inherit; letter-spacing:inherit; }
+[data-ubi-mount] .ubi-node canvas { z-index:auto; image-rendering:auto; }
+/* The tree root and overlay portal start from neutral typography instead of the host's. */
+[data-ubi-mount] > :is(.ubi-node,.ubi-overlay-host) { text-align:start; text-transform:none; letter-spacing:normal; word-spacing:normal; font-style:normal; font-weight:400; }
+[data-ubi-mount] .ubi-node { box-sizing:border-box; min-width:0; max-width:100%; margin:0; position:relative; font-family:var(--ubi-font,Inter,ui-sans-serif,system-ui,sans-serif); line-height:1.5; color:var(--ubi-fg,#171717); overflow-wrap:anywhere; opacity:var(--ubi-motion-opacity,1); transform:translate3d(var(--ubi-motion-x,0px),calc(var(--ubi-motion-y,0px) + var(--ubi-effect-y,0px)),0) scale(calc(var(--ubi-motion-scale,1) * var(--ubi-dock-scale,1) * var(--ubi-effect-scale,1))) rotateX(var(--ubi-tilt-x,0deg)) rotateY(var(--ubi-tilt-y,0deg)); transform-origin:center; }
+/* Hosts theme each scheme through --ubi-{bg,fg,panel,border,muted}-{light,dark}, like the accent tokens.
+   Set all five when the canvas changes so cards and fields sit on the host's own surface. */
+[data-ubi-mount][data-ubi-theme="light"],[data-ubi-mount] [data-ubi-theme="light"] { --ubi-bg:var(--ubi-bg-light,#f8f8f8); --ubi-fg:var(--ubi-fg-light,#191919); --ubi-muted:var(--ubi-muted-light,#585858); --ubi-panel:var(--ubi-panel-light,#ffffff); --ubi-border:var(--ubi-border-light,#dddddd); --ubi-accent:var(--ubi-accent-light,var(--ubi-fg)); --ubi-accent-fg:var(--ubi-on-accent-light,var(--ubi-panel)); color-scheme:light; }
+[data-ubi-mount][data-ubi-theme="dark"],[data-ubi-mount] [data-ubi-theme="dark"] { --ubi-bg:var(--ubi-bg-dark,#111111); --ubi-fg:var(--ubi-fg-dark,#f3f3f3); --ubi-muted:var(--ubi-muted-dark,#b7b7b7); --ubi-panel:var(--ubi-panel-dark,#1d1d1d); --ubi-border:var(--ubi-border-dark,#404040); --ubi-accent:var(--ubi-accent-dark,var(--ubi-fg)); --ubi-accent-fg:var(--ubi-on-accent-dark,var(--ubi-bg)); color-scheme:dark; }
 [data-ubi-mount] .ubi-node[hidden] { display:none !important; }
 [data-ubi-mount] .ubi-window { background:var(--ubi-bg); width:100%; display:flex; flex-direction:column; overflow:auto; }
 [data-ubi-mount] .ubi-view,[data-ubi-mount] .ubi-column,[data-ubi-mount] .ubi-scrollview,[data-ubi-mount] .ubi-card,[data-ubi-mount] .ubi-accordion,[data-ubi-mount] .ubi-collapsible,[data-ubi-mount] .ubi-overlay,[data-ubi-mount] .ubi-effectsurface { display:flex; flex-direction:column; align-items:stretch; }
@@ -27,9 +39,11 @@
 [data-ubi-mount] button.ubi-node:active:enabled { scale:.985; }
 [data-ubi-mount] .ubi-node[data-disabled="true"] { opacity:.48; cursor:not-allowed; }
 [data-ubi-mount] :is(button,input,textarea):focus-visible { outline:2px solid var(--ubi-fg); outline-offset:3px; }
-[data-ubi-mount] label.ubi-node { display:flex; flex-direction:column; gap:8px !important; padding:0 !important; width:fit-content; }
+[data-ubi-mount] label.ubi-node { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:8px !important; padding:0 !important; width:fit-content; text-align:start; }
 [data-ubi-mount] .ubi-caption { color:var(--ubi-fg); font-size:13px; font-weight:550; }
 [data-ubi-mount] .ubi-caption:empty { display:none; }
+/* A visible Label just before the control already names it; keep the caption for assistive tech only. */
+[data-ubi-mount] .ubi-caption[data-ubi-redundant] { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 [data-ubi-mount] .ubi-node input,[data-ubi-mount] .ubi-node textarea { box-sizing:border-box; margin:0; font:inherit; line-height:1.5; color:var(--ubi-fg); background:var(--ubi-bg); border:1px solid var(--ubi-border); border-radius:7px; width:100%; min-width:0; min-height:44px; padding:10px 12px; box-shadow:0 1px 2px #00000005; accent-color:var(--ubi-accent); }
 [data-ubi-mount] .ubi-node textarea { resize:vertical; min-height:112px; flex:1; }
 [data-ubi-mount] .ubi-node input[readonly],[data-ubi-mount] .ubi-node textarea[readonly] { cursor:default; }
@@ -137,7 +151,8 @@
 [data-ubi-mount] .ubi-radio input:checked { border-color:var(--ubi-accent); background:var(--ubi-accent); box-shadow:inset 0 0 0 5px var(--ubi-bg); }
 [data-ubi-mount] .ubi-switch,[data-ubi-mount] .ubi-switch input { cursor:pointer; }
 [data-ubi-mount] label.ubi-slider { width:280px; gap:0 !important; }
-[data-ubi-mount] .ubi-slider .ubi-caption::after { content:attr(data-value); float:right; color:var(--ubi-muted); font-variant-numeric:tabular-nums; }
+[data-ubi-mount] .ubi-slider .ubi-caption { display:flex; justify-content:space-between; gap:12px; }
+[data-ubi-mount] .ubi-slider .ubi-caption::after { content:attr(data-value); color:var(--ubi-muted); font-weight:500; font-variant-numeric:tabular-nums; }
 [data-ubi-mount] .ubi-slider input { appearance:none; width:100%; height:44px; padding:0; accent-color:var(--ubi-accent); }
 [data-ubi-mount] .ubi-slider input::-webkit-slider-runnable-track { height:6px; border-radius:20px; background:linear-gradient(to right,var(--ubi-accent) var(--ubi-range-progress,0%),var(--ubi-border) var(--ubi-range-progress,0%)); }
 [data-ubi-mount] .ubi-slider input::-webkit-slider-thumb { appearance:none; box-sizing:border-box; width:18px; height:18px; margin-top:-6px; border:0; border-radius:50%; background:var(--ubi-accent); box-shadow:0 1px 5px #0003; cursor:grab; }
