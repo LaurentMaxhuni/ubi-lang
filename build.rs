@@ -14,12 +14,13 @@ fn main() {
         }
     }
     modules.sort();
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join("ui_files.rs"), format!("&{modules:?}")).unwrap();
     let mut table = String::from("match id.as_str() {\n");
     for module in modules {
         table.push_str(&format!("{module:?} => include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/ubi-ui/packages/ubi-ui/\", {module:?})),\n"));
     }
     table.push_str("_ => return Err(format!(\"missing UI module {id}\")), }");
-    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     std::fs::write(out.join("ui_sources.rs"), table).unwrap();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
         && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
