@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import components from './web/catalog.js';
+import { validateView } from './web/ubi-ui/validate.mjs';
 
 const module = new WebAssembly.Module(readFileSync(new URL('web/playground.wasm', import.meta.url)));
 
@@ -39,6 +41,27 @@ function projectRunner() {
     return JSON.parse(Buffer.from(api.memory.buffer, api.output(), size).toString());
   };
 }
+
+test('every catalog example is current and renders through the shipped playground', () => {
+  const root = new URL('../../ubi-ui/', import.meta.url);
+  const catalog = JSON.parse(readFileSync(new URL('catalog.json', root)));
+  assert.deepEqual(
+    components.map((item) => item.slug),
+    catalog.map((item) => item.slug),
+  );
+  assert.equal(new Set(components.map((item) => item.slug)).size, catalog.length);
+  for (const [i, item] of components.entries()) {
+    const original = readFileSync(new URL(catalog[i].examples[0].source, root), 'utf8');
+    assert.equal(
+      item.source,
+      original.replaceAll('\r\n', '\n').replaceAll('../../packages/ubi-ui/', './ubi_modules/@ubi/ui/'),
+      item.slug,
+    );
+    const data = projectRunner()({ preview: true, files: { 'main.ubi': item.source } });
+    assert.ok(data.view, item.slug + ': ' + JSON.stringify(data.error ?? data.errors));
+    assert.doesNotThrow(() => validateView(data.view), item.slug);
+  }
+});
 
 test('projects resolve nested imports and bundled packages and report the offending file', () => {
   const run = projectRunner();

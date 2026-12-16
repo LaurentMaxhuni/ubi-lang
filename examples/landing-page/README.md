@@ -30,7 +30,13 @@ next edit. Package imports resolve locally against the seven bundled sources.
 The browser grants no filesystem or HTTP capabilities. Projects support 24
 files of up to 64 KiB each, a 2 MiB request, 1 MiB response and 8 second timeout.
 
-After changing the compiler, packages, renderer or `playground.rs`, rebuild
+The [component explorer](http://127.0.0.1:3027/components.html) shares the
+playground runtime. Each hash selects a component, e.g. `#slider`. The build
+generates `web/catalog.js` from `ubi-ui/catalog.json` and its Ubi examples,
+rewriting the package paths for the browser. Each example opens as a separate
+playground draft. Reset in the playground restores the shipped example.
+
+After changing the catalog, examples, compiler, packages, renderer or `playground.rs`, rebuild
 from the repository root. The script refreshes the `web/ubi-ui` renderer copy
 from `ubi-ui/web` and the shared codec, and invokes Cargo with a 128 MiB
 WebAssembly memory limit. Node is only needed for rebuilding and testing.

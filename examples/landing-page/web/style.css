@@ -942,3 +942,10 @@ body[data-paused='true'] nav.open a {
 html:has(body[data-paused='true']) {
   scroll-behavior: auto;
 }
+
+@media(min-width:701px) and (max-width:900px) {
+  header {width:94%}
+  nav {gap:16px;font-size:14px}
+  header .tools {gap:4px}
+  .github {padding:8px 10px}
+}

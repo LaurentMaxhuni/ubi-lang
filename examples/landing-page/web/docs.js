@@ -1,3 +1,4 @@
+import { highlight } from './highlight.js';
 import './site.js';
 
 const topics = [...document.querySelectorAll('.topic')];
@@ -11,19 +12,7 @@ const title = (topic) => topic.querySelector('h2').textContent;
 // Highlight only the examples, preserving the exact text for Copy.
 for (const code of document.querySelectorAll('.source code')) {
   if (!code.closest('.source').querySelector('.bar').textContent.includes('.ubi')) continue;
-  const tokens = code.textContent.split(
-    /(f?"[^"]*"|\b(?:export|fn|async|await|if|else|let|var|for|in|record|import|from|try|catch|fail|and|or|int|bool|string|Result|Flight|\d+)\b)/g,
-  );
-  code.replaceChildren(
-    ...tokens.map((token, i) => {
-      if (i % 2 === 0) return token;
-      const tag = document.createElement(
-        /^(int|bool|string|Result|Flight)$/.test(token) ? 'i' : /["0-9]/.test(token) ? 'em' : 'b',
-      );
-      tag.textContent = token;
-      return tag;
-    }),
-  );
+  highlight(code);
 }
 function linkFor(topic) {
   const link = document.createElement('a');

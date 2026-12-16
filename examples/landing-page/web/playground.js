@@ -1,4 +1,4 @@
-import { mount } from '/ubi-ui/renderer.mjs';
+import { createRuntime } from './runtime.js';
 import { feedback } from './site.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -116,11 +116,9 @@ export fn leapDay(year: int) bool = validDate(year, 2, 29)`,
 };
 for (const [name, source] of Object.entries(samples)) templates[name] = { 'main.ubi': source };
 const drafts = new Map();
-let key, files, active, worker, timeout, refresh, handle, model, view;
+let key, files, active, refresh;
 let busy = false,
-  live = false,
-  eventPending = false;
-const queue = [];
+  live = false;
 let revealOutput = false,
   lastOutput = '';
 const tabs = $('#tabs'),
@@ -183,8 +181,9 @@ function load() {
   )
     draft = null;
   files = draft?.files ?? { ...templates[key] };
-  live = draft ? !!draft.live : key.startsWith('Ubi UI');
+  live = key === selectedComponent || (draft ? !!draft.live : key.startsWith('Ubi UI'));
   $('#saved').textContent = draft ? 'Draft' : 'Example';
+  if (key === selectedComponent && draft) $('#saved').textContent = 'Draft · Reset for original';
   openFile('main.ubi');
   mode();
   show('Ready', 'Run main.ubi to see its return value.');
@@ -319,66 +318,15 @@ function lock(value, background = false) {
 }
 function cancel() {
   clearTimeout(refresh);
-  clearTimeout(timeout);
-  if (busy || eventPending) {
-    worker?.terminate();
-    worker = null;
-  }
-  eventPending = false;
-  queue.length = 0;
-  handle?.dispose();
-  handle = null;
-  root.replaceChildren();
+  runtime.cancel();
   lock(false);
 }
 function stop(message) {
   cancel();
   show('Stopped', message);
 }
-const theme = () => (document.documentElement.classList.contains('night') ? 'dark' : 'light');
-const motion = () => (document.body.dataset.paused === 'true' ? 'reduced' : 'system');
-new MutationObserver(() => handle?.setTheme(theme())).observe(document.documentElement, {
-  attributes: true,
-  attributeFilter: ['class'],
-});
-new MutationObserver(() => handle?.setMotion(motion())).observe(document.body, {
-  attributes: true,
-  attributeFilter: ['data-paused'],
-});
-function sendEvent() {
-  if (!queue.length || eventPending || !handle) return;
-  eventPending = true;
-  timeout = setTimeout(() => stop('UI update timed out.'), 8000);
-  worker.postMessage({ model, event: queue.shift() });
-}
-function present(data) {
-  view = data.view;
-  model = data.model;
-  show('Live', '', data.elapsed);
-  if (handle) handle.setModel(model);
-  else
-    handle = mount(
-      root,
-      { init: () => model, view: () => view, update: () => model },
-      {
-        theme: theme(),
-        motion: motion(),
-        onEvent(event) {
-          if (queue.length >= 64) return stop('Too many pending events. Run again.');
-          queue.push(event);
-          sendEvent();
-        },
-        onError(error) {
-          $('#state').textContent = error.message;
-        },
-      },
-    );
-  sendEvent();
-}
-function finish({ data }) {
-  clearTimeout(timeout);
-  const updating = eventPending;
-  eventPending = false;
+const runtime = createRuntime(root, finish, stop);
+function finish(data, updating) {
   lock(false);
   if (data.errors?.length) {
     show('Error', '', data.elapsed);
@@ -420,7 +368,8 @@ function finish({ data }) {
     if (!live) show('Ready', 'Formatted ' + active + '. Run to see the result.');
   } else if (data.view) {
     try {
-      present(data);
+      show('Live', '', data.elapsed);
+      runtime.present(data);
     } catch (error) {
       cancel();
       show('Error', error.message);
@@ -445,15 +394,7 @@ function execute(formatOnly = false, automatic = false) {
   revealOutput = !automatic;
   lock(true, automatic);
   show('Running', formatOnly ? 'Formatting…' : live ? 'Building preview…' : 'Running main.ubi…');
-  try {
-    worker ??= new Worker('/runner.js');
-    worker.onmessage = finish;
-    worker.onerror = () => stop('The browser worker could not run. Retry or reload this page.');
-    timeout = setTimeout(() => stop('Stopped after 8 seconds. Try a smaller program.'), 8000);
-    worker.postMessage(formatOnly ? { source: editor.value, format: true } : { files, preview: live });
-  } catch {
-    stop('This browser could not start a worker.');
-  }
+  runtime.send(formatOnly ? { source: editor.value, format: true } : { files, preview: live });
 }
 for (const id of ['output', 'preview']) {
   $('#' + id).onclick = () => {
@@ -501,6 +442,16 @@ copy.onclick = async () => {
     setTimeout(() => (copy.textContent = 'Copy output'), 2000);
   }
 };
+const slug = new URLSearchParams(location.search).get('component');
+let selectedComponent;
+if (slug) {
+  const { default: catalog } = await import('./catalog.js');
+  const item = catalog.find((entry) => entry.slug === slug);
+  if (item) {
+    selectedComponent = 'Ubi UI · ' + item.name + ' example';
+    templates[selectedComponent] = { 'main.ubi': item.source };
+  }
+}
 for (const name of Object.keys(templates)) example.add(new Option(name, name));
 example.value = 'Ubi UI · Stars';
 try {
@@ -509,5 +460,9 @@ try {
 } catch {
   /* Storage is optional. */
 }
-example.onchange = load;
+if (selectedComponent) example.value = selectedComponent;
+example.onchange = () => {
+  if (slug) history.replaceState(null, '', location.pathname);
+  load();
+};
 load();
