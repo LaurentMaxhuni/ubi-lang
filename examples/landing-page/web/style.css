@@ -450,3 +450,180 @@ details[open] summary {
     scroll-behavior: smooth;
   }
 }
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#theme {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+#theme:hover {
+  background: #ffffff50;
+}
+#theme g,
+.night #theme svg > path {
+  display: none;
+}
+.night #theme g {
+  display: block;
+}
+.night {
+  color-scheme: dark;
+}
+.night body,
+.night .sky {
+  background: #080f28;
+  color: #f3f6ff;
+}
+.night .brand img {
+  filter: brightness(1.8) saturate(0.72);
+}
+.night p {
+  color: #bbc9ea;
+}
+.night #main p {
+  color: #e1e8ff;
+}
+.night .github,
+.night section,
+.night details {
+  border-color: #a0bbff42;
+}
+.night .github:hover,
+.night #theme:hover {
+  background: #ffffff18;
+}
+.night .preview,
+.night .demo,
+.night .targets button[aria-pressed='false'],
+.night .skip {
+  background: #16264a;
+}
+.night .source {
+  background: #101e3c;
+}
+.night input {
+  accent-color: #90baff;
+}
+.night .balloon img,
+.night .scene img {
+  filter: drop-shadow(0 0 14px #ff9d464d);
+}
+.night .button:not(.light),
+.night .targets button[aria-pressed='true'] {
+  background: #395ce3;
+}
+@media (max-width: 700px) {
+  .night nav {
+    background: #17254b;
+  }
+  .tools {
+    margin-left: auto;
+    gap: 4px;
+  }
+  header {
+    gap: 6px;
+    width: 92%;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes lift {
+  from {
+    opacity: 0;
+    translate: -24px 90px;
+    rotate: -9deg;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) {
+    animation-duration: 0.65s;
+  }
+  #main > * {
+    animation: rise 0.68s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+  }
+  #main p {
+    animation-delay: 0.09s;
+  }
+  #main .actions {
+    animation-delay: 0.18s;
+  }
+  .balloon {
+    animation: lift 1.65s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
+  }
+  [data-paused='true'] #main > *, [data-paused='true'] .balloon {
+    animation-duration: 0s;
+    animation-delay: 0s;
+  }
+  .button span,
+  .button svg,
+  .brand img,
+  #theme svg,
+  .balloon img,
+  button,
+  .github {
+    transition:
+      translate 0.22s,
+      rotate 0.35s,
+      scale 0.22s,
+      background-color 0.25s;
+  }
+  .button:hover span {
+    translate: 4px;
+  }
+  .light:hover svg {
+    scale: 1.15;
+  }
+  .brand:hover img {
+    rotate: -10deg;
+    translate: 0 -3px;
+  }
+  #theme:hover svg {
+    rotate: 22deg;
+  }
+  .balloon:hover img {
+    scale: 1.1;
+    rotate: 6deg;
+  }
+  .targets button:hover,
+  .github:hover,
+  .copy:hover {
+    translate: 0 -2px;
+  }
+  button:active,
+  .button:active {
+    scale: 0.96;
+  }
+  .scene img {
+    transition: bottom 0.15s ease-out;
+  }
+  .balloon {
+    transition: transform 0.4s ease-out;
+  }
+  @supports (animation-timeline: view()) {
+    body:not([data-paused='true']) section {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 24%;
+    }
+  }
+}

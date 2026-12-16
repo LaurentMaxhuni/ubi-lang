@@ -1,4 +1,4 @@
-import './landscape.js';
+import { setNight, setPaused } from './landscape.js';
 
 const $ = (selector) => document.querySelector(selector);
 const menu = $('#menu');
@@ -24,6 +24,7 @@ document.addEventListener('keydown', (event) => {
 const motion = $('#motion');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function pause(value) {
+  setPaused(value);
   document.body.dataset.paused = String(value);
   motion.textContent = value ? '▶' : 'Ⅱ';
   motion.setAttribute('aria-label', value ? 'Resume motion' : 'Pause motion');
@@ -31,6 +32,34 @@ function pause(value) {
 pause(reduced.matches);
 motion.onclick = () => pause(document.body.dataset.paused !== 'true');
 reduced.onchange = (event) => pause(event.matches);
+
+const theme = $('#theme');
+function nightNow() {
+  const hour = new Date().getHours();
+  return hour >= 19 || hour < 7;
+}
+let scheduled = nightNow();
+function applyTheme(night) {
+  document.documentElement.classList.toggle('night', night);
+  theme.setAttribute('aria-pressed', String(night));
+  theme.title = night ? 'Switch to day' : 'Switch to night';
+  setNight(night);
+}
+applyTheme(scheduled);
+theme.onclick = () => {
+  const next = !document.documentElement.classList.contains('night');
+  if (document.startViewTransition && document.body.dataset.paused !== 'true') {
+    document.startViewTransition(() => applyTheme(next));
+  } else applyTheme(next);
+};
+// A manual choice lasts until the next local sunrise or evening boundary.
+function checkTime() {
+  const next = nightNow();
+  if (scheduled !== next) applyTheme(next);
+  scheduled = next;
+}
+setInterval(checkTime, 60000);
+document.addEventListener('visibilitychange', checkTime);
 
 let timer;
 for (const button of document.querySelectorAll('.copy')) {
