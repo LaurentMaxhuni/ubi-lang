@@ -1,9 +1,10 @@
 import { feedback } from './site.js';
-import catalog from './catalog.js';
 import { explorer } from './explorer.js';
 import { createRuntime } from './runtime.js';
 
 const $ = (selector) => document.querySelector(selector);
+const apps = document.body.classList.contains('examples');
+const { default: catalog } = apps ? await import('./examples-data.js') : await import('./catalog.js');
 const sample = $('#sample');
 const message = $('#message');
 let current;
@@ -39,9 +40,11 @@ function preview() {
   runtime.send({ files: { 'main.ubi': current.source }, preview: true });
 }
 $('#restart').onclick = preview;
-explorer(catalog, 'component', 'button', (item) => {
+explorer(catalog, apps ? 'example' : 'component', apps ? 'packing' : 'button', (item) => {
   current = item;
   $('#category').textContent = current.category;
+  preview();
+  if (apps) return;
   $('#keyboard').textContent = current.keyboard;
   for (const prop of current.props) {
     const row = document.createElement('div');
@@ -54,5 +57,4 @@ explorer(catalog, 'component', 'button', (item) => {
     row.append(name, description);
     $('#params').append(row);
   }
-  preview();
 });

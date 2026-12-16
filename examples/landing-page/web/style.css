@@ -945,16 +945,51 @@ html:has(body[data-paused='true']) {
 
 @media(min-width:701px) and (max-width:900px) {
   header {width:94%}
-  nav {gap:16px;font-size:14px}
+  nav {gap:12px;font-size:14px}
   header .tools {gap:4px}
-  .github {padding:8px 10px}
-}
-
-@media(min-width:701px) and (max-width:790px){
-  header nav {gap:12px}
-  header .github {font-size:0;gap:0}
+  header .github {padding:8px 10px;font-size:0;gap:0}
   header .brand {font-size:26px;gap:6px}
 }
-@media(min-width:901px) and (max-width:1020px){
-  header nav {gap:24px}
+@media(min-width:901px) and (max-width:1140px){
+  header nav {gap:18px}
+  header {width:94%}
+}
+@media(min-width:701px) and (max-width:780px){
+  header nav {gap:9px;font-size:13px}
+}
+@media(min-width:901px) and (max-width:980px){
+  header .github {font-size:0;gap:0}
+}
+@media (max-width: 700px) {
+  .examples h1 { font-size: clamp(38px, 11vw, 54px); }
+  .examples .airship { right: 6%; }
+}
+.examples #sample .ubi-card {
+  max-width:100%;
+  padding:22px;
+  box-shadow:0 8px 24px #0a204411;
+}
+.examples #sample > .ubi-window {
+  padding:24px 12px;
+  justify-content:center;
+  align-items:center;
+}
+
+:is(.packages,.examples) #choices a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 540;
+  font-size: 16px;
+  padding: 13px 12px;
+  margin-bottom: 3px;
+}
+#choices svg {
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

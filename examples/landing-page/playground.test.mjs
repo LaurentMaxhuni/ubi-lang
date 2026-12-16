@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import apps from './web/examples-data.js';
 import components from './web/catalog.js';
 import { validateView } from './web/ubi-ui/validate.mjs';
 import { packages, outputText } from './web/packages-data.js';
@@ -157,4 +158,40 @@ test('Ubi UI keeps its checked program for events and clears it on recompile', (
   assert.match(JSON.stringify(second.view), /Count: 1/);
   run({ files: { 'main.ubi': 'invalid' } });
   assert.match(run(request).error, /preview/);
+});
+
+test('example apps handle live events in the playground', () => {
+  const run = projectRunner();
+  function open(slug) {
+    const { source } = apps.find((app) => app.slug === slug);
+    let data = run({ preview: true, files: { 'main.ubi': source } });
+    validateView(data.view);
+    return (action, tag = 'Activate', ...args) => {
+      const event = { tag, values: [{ tag: action, values: [] }, ...args] };
+      data = run({ model: data.model, event });
+      validateView(data.view);
+      return data;
+    };
+  }
+
+  const pack = open('packing');
+  pack('Charger', 'Toggle', true);
+  assert.match(JSON.stringify(pack('Jacket', 'Toggle', true).view), /Ready for takeoff/);
+  const budget = open('budget');
+  assert.deepEqual(budget('Needs', 'Select', '99').model, { needs: 80, savings: 20 });
+  const write = open('writer');
+  assert.match(JSON.stringify(write('Write', 'Input', 'a'.repeat(281)).view), /1 over limit/);
+  assert.equal(write('Clear').model, '');
+  const cards = open('cards');
+  assert.match(JSON.stringify(cards('Flip').view), /Good morning/);
+  for (let i = 0; i < 4; i++) assert.equal(cards('Next').model.index, (i + 1) % 4);
+  const score = open('score');
+  for (let i = 0; i < 10; i++) {
+    score('Blue');
+    score('Red');
+  }
+  assert.doesNotMatch(JSON.stringify(score('Blue').view), /Blue wins/);
+  assert.match(JSON.stringify(score('Blue').view), /Blue wins/);
+  assert.deepEqual(score('Red').model, { a: 12, b: 10 });
+  assert.deepEqual(score('Restart').model, { a: 0, b: 0 });
 });

@@ -1,5 +1,16 @@
 import { highlight } from './highlight.js';
-export function explorer(catalog, kind, initial, render, decorate) {
+function icon(link, item) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', item.icon);
+  svg.append(path);
+  link.prepend(svg);
+}
+
+export function explorer(catalog, kind, initial, render) {
   const $ = (selector) => document.querySelector(selector);
   const choices = $('#choices');
   const filter = $('#filter');
@@ -74,7 +85,7 @@ export function explorer(catalog, kind, initial, render, decorate) {
         const link = document.createElement('a');
         link.href = '#' + item.slug;
         link.textContent = item.name;
-        decorate?.(link, item);
+        if (item.icon) icon(link, item);
         choices.append(link);
         count++;
       }
@@ -104,7 +115,7 @@ export function explorer(catalog, kind, initial, render, decorate) {
     current =
       catalog.find((item) => item.slug === location.hash.slice(1)) ??
       catalog.find((item) => item.slug === initial);
-    document.title = current.name + ' · ' + (kind === 'package' ? 'Ubi packages' : 'Ubi UI');
+    document.title = current.name + ' · ' + (kind === 'component' ? 'Ubi UI' : 'Ubi ' + kind + 's');
     $('#title').textContent = current.name;
     $('#description').textContent = current.description;
     $('#edit').href = '/playground.html?' + kind + '=' + encodeURIComponent(current.slug);
@@ -113,7 +124,7 @@ export function explorer(catalog, kind, initial, render, decorate) {
     code.textContent = current.source;
     highlight(code);
     $('.source pre').scrollTo(0, 0);
-    $('#params').replaceChildren();
+    $('#params')?.replaceChildren();
     render(current);
     const index = ordered.indexOf(current);
     adjacent($('#previous'), ordered.at(index - 1), true);

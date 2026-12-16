@@ -79,14 +79,4 @@ function render(item) {
   run();
 }
 
-function icon(link, item) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', item.icon);
-  svg.append(path);
-  link.prepend(svg);
-}
-explorer(packages, 'package', 'date', render, icon);
+explorer(packages, 'package', 'date', render);

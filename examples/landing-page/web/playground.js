@@ -1,5 +1,6 @@
 import { createRuntime } from './runtime.js';
 import { feedback } from './site.js';
+import apps from './examples-data.js';
 import { packages, outputText } from './packages-data.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -182,9 +183,10 @@ function load() {
   )
     draft = null;
   files = draft?.files ?? { ...templates[key] };
-  const linked = key === selectedComponent || key === selectedPackage;
+  const uiExample = key.startsWith('App · ') || key === selectedComponent;
+  const linked = uiExample || key === selectedPackage;
   live = linked
-    ? key === selectedComponent || selectedLibrary?.slug === 'ui'
+    ? uiExample || selectedLibrary?.slug === 'ui'
     : draft
       ? !!draft.live
       : key.startsWith('Ubi UI');
@@ -437,6 +439,12 @@ copy.onclick = async () => {
   }
 };
 const params = new URLSearchParams(location.search);
+let selectedApp;
+for (const app of apps) {
+  const name = 'App · ' + app.name;
+  templates[name] = { 'main.ubi': app.source };
+  if (params.get('example') === app.slug) selectedApp = name;
+}
 const slug = params.get('component');
 const selectedLibrary = packages.find((item) => item.slug === params.get('package'));
 const selectedPackage = selectedLibrary && selectedLibrary.name + ' example';
@@ -458,9 +466,10 @@ try {
 } catch {
   /* Storage is optional. */
 }
-if (selectedComponent || selectedPackage) example.value = selectedComponent || selectedPackage;
+const requested = selectedApp || selectedComponent || selectedPackage;
+if (requested) example.value = requested;
 example.onchange = () => {
-  if (slug || selectedLibrary) history.replaceState(null, '', location.pathname);
+  if (selectedApp || slug || selectedLibrary) history.replaceState(null, '', location.pathname);
   load();
 };
 load();
