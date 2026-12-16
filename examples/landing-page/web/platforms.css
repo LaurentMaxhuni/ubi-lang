@@ -1,0 +1,331 @@
+.platforms #guide {
+  width: min(90%, 1080px);
+  margin: 36px auto 0;
+  scroll-margin-top: 88px;
+}
+.platforms [hidden] {
+  display: none;
+}
+.platforms .switcher,
+.systems {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: var(--soft);
+  border-radius: 17px;
+}
+.switcher a,
+.systems a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 10px;
+  border-radius: 12px;
+  font-weight: 600;
+  padding: 12px 0;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    scale 0.2s;
+}
+.switcher svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.switcher a:hover,
+.systems a:hover {
+  background: var(--surface);
+}
+.switcher a:active,
+.systems a:active {
+  scale: 0.96;
+}
+.platforms #guide a[aria-current] {
+  background: #164ff1;
+  color: white;
+  box-shadow:
+    inset 0 -3px #0002,
+    0 4px 8px #002b6915;
+}
+.systems {
+  max-width: 300px;
+}
+.systems a {
+  padding: 7px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32%;
+  gap: 34px 7%;
+  margin-top: 44px;
+  align-items: start;
+}
+.platforms h2 {
+  font-size: clamp(38px, 4.4vw, 62px);
+  line-height: 1.08;
+  margin: 0;
+}
+.platforms h3 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.platforms p {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.overview p {
+  margin-bottom: 0;
+}
+.systems {
+  margin-top: 20px;
+}
+.platforms ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: steps;
+}
+.platforms ol li {
+  counter-increment: steps;
+  margin-bottom: 36px;
+}
+.platforms ol h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  line-height: 1.25;
+}
+.platforms ol h3::before {
+  content: counter(steps);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 16px;
+  color: var(--accent);
+  background: var(--soft);
+}
+.platforms :is(p, .output) code,
+.platforms kbd {
+  font-size: 0.88em;
+  padding: 2px 5px;
+  background: var(--soft);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.platforms details {
+  border-color: var(--border);
+}
+.platforms summary {
+  font-weight: 600;
+}
+.platforms .more {
+  display: flex;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  margin: 32px 0;
+}
+.platforms :is(.more, .requirements) a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.platforms :is(.more, .requirements) a:hover {
+  text-decoration: underline;
+}
+.requirements {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 0 22px 22px;
+}
+.requirements h3 {
+  font-size: 21px;
+}
+.requirements ul {
+  color: var(--muted);
+  padding-left: 19px;
+  line-height: 1.5;
+}
+.requirements li {
+  margin: 9px 0;
+}
+.requirements li::marker {
+  color: var(--accent);
+}
+.output {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  font-size: 15px;
+}
+.illustration {
+  background:
+    radial-gradient(var(--border) 1px, transparent 1px) center/15px 15px,
+    var(--soft);
+  display: grid;
+  place-items: center;
+  height: 194px;
+  margin: 0 -22px 20px;
+}
+.device {
+  width: min(76%, 225px);
+  height: 136px;
+  padding: 21px 4px 4px;
+  border-radius: 12px;
+  position: relative;
+  background: #142e5d;
+  box-shadow:
+    0 10px 16px #081e4824,
+    0 0 0 1px #98bfff;
+}
+.device::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ff926c;
+  box-shadow:
+    9px 0 #ffe486,
+    18px 0 #74e7d6;
+}
+.screen {
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 4px 4px 9px 9px;
+}
+.screen img {
+  width: 24px;
+  position: absolute;
+  top: 22%;
+  left: 41%;
+  animation: float 5s ease-in-out infinite;
+}
+.screen span {
+  display: none;
+}
+[data-target='desktop'] .device {
+  margin-bottom: 21px;
+  padding: 7px;
+}
+[data-target='desktop'] .device::before {
+  width: 30%;
+  height: 23px;
+  left: 35%;
+  top: 100%;
+  background: #34588d;
+  box-shadow: none;
+  border-radius: 0;
+  clip-path: polygon(25% 0, 75% 0, 75% 73%, 100% 80%, 100% 100%, 0 100%, 0 80%, 25% 73%);
+}
+[data-target='desktop'] .screen {
+  border-radius: 6px;
+}
+[data-target='mobile'] .device {
+  width: 85px;
+  height: 158px;
+  padding: 5px;
+  border-radius: 17px;
+}
+[data-target='mobile'] .screen {
+  border-radius: 13px;
+}
+[data-target='mobile'] .device::before {
+  width: 30px;
+  height: 7px;
+  border-radius: 10px;
+  left: 27px;
+  top: 9px;
+  background: #142e5d;
+  box-shadow: none;
+  z-index: 1;
+}
+[data-target='cli'] .screen span {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: #091b39;
+  color: #74e7d6;
+  padding: 16px;
+  font: 15px/1.8 monospace;
+}
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 28px;
+  }
+  .requirements {
+    grid-area: auto;
+    padding: 16px;
+  }
+  .requirements ul {
+    margin: 8px 0 12px;
+  }
+  .illustration {
+    width: 34%;
+    float: right;
+    margin: 0 0 12px 10px;
+    border-radius: 12px;
+    height: 110px;
+  }
+  .device {
+    transform: scale(0.55);
+    width: 160px;
+  }
+  .illustration {
+    grid-template: 100% / 100%;
+  }
+  .output {
+    clear: both;
+  }
+  .platforms #guide {
+    margin-top: 20px;
+  }
+  .platforms .switcher {
+    gap: 2px;
+    padding: 4px;
+  }
+  .switcher a {
+    font-size: 14px;
+    flex-direction: column;
+    gap: 5px;
+    padding: 9px 0;
+  }
+  .platforms h1 {
+    font-size: clamp(36px, 11vw, 52px);
+  }
+  .platforms .airship {
+    right: 6%;
+  }
+  .platforms p {
+    font-size: 16px;
+  }
+  .platforms ol h3 {
+    font-size: 21px;
+  }
+  .platforms summary {
+    font-size: 17px;
+  }
+}

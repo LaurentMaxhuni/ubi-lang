@@ -22,6 +22,8 @@ try {
     button.onclick = () => {
       for (const item of targets) item.setAttribute('aria-pressed', String(item === button));
       $('#note').textContent = targetNote(button.textContent.toLowerCase());
+      $('#platform-guide').href = '/platforms.html#' + button.textContent.toLowerCase();
+      $('#platform-guide').textContent = button.textContent + ' guide →';
       feedback($('#note'), { opacity: [0.4, 1], translate: ['0 6px', '0 0'] });
       feedback(button, { scale: [0.95, 1.03, 1] });
     };
