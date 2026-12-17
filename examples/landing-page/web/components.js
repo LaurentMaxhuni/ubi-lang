@@ -1,4 +1,5 @@
-import { feedback } from './site.js';
+import './site.js';
+import { installThemeEditor } from './theme-editor.mjs';
 import { explorer } from './explorer.js';
 import { createRuntime } from './runtime.js';
 
@@ -7,7 +8,7 @@ const apps = document.body.classList.contains('examples');
 const { default: catalog } = apps ? await import('./examples-data.js') : await import('./catalog.js');
 const sample = $('#sample');
 const message = $('#message');
-let current;
+let current, themeEditor;
 function fail(text) {
   runtime.cancel();
   message.textContent = text;
@@ -16,21 +17,23 @@ function fail(text) {
 }
 const runtime = createRuntime(
   sample,
-  (data, updating) => {
+  (data) => {
     if (!data.view)
       return fail(data.error ?? data.errors?.[0]?.message ?? 'Unable to render this component.');
     try {
       message.hidden = true;
       sample.hidden = false;
       runtime.present(data);
-      if (!updating) feedback(sample, { opacity: [0.5, 1] });
     } catch (error) {
       fail(error.message);
     }
   },
   fail,
   true,
+  () => themeEditor?.mode(),
 );
+
+if (!apps) themeEditor = installThemeEditor(sample, runtime.refreshTheme);
 
 function preview() {
   runtime.cancel();

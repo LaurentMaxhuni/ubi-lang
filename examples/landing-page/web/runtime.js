@@ -2,11 +2,11 @@ import { mount } from './ubi-ui/renderer.mjs';
 
 // One worker and one serial event queue per preview. Superseded programs
 // cannot send updates to a newly selected component.
-export function createRuntime(root, receive, stop, preview = false) {
+export function createRuntime(root, receive, stop, preview = false, previewTheme) {
   let worker, timeout, handle, model, view;
   let pending = false;
   const queue = [];
-  const theme = () => (document.documentElement.classList.contains('night') ? 'dark' : 'light');
+  const theme = () => previewTheme?.() ?? (document.documentElement.classList.contains('night') ? 'dark' : 'light');
   const motion = () => (document.body.dataset.paused === 'true' ? 'reduced' : 'system');
   new MutationObserver(() => handle?.setTheme(theme())).observe(document.documentElement, {
     attributeFilter: ['class'],
@@ -70,5 +70,5 @@ export function createRuntime(root, receive, stop, preview = false) {
       );
     sendEvent();
   }
-  return { cancel, send, present };
+  return { cancel, send, present, refreshTheme: () => handle?.setTheme(theme()) };
 }

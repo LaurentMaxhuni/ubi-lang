@@ -70,6 +70,11 @@ generates `web/catalog.js` from `ubi-ui/catalog.json` and its Ubi examples,
 rewriting the package paths for the browser. Each example opens as a separate
 playground draft. Reset in the playground restores the shipped example.
 
+The component explorer also has a live appearance editor. Choose a preset,
+preview mode, typeface, density, corner radius and text size, or override colors
+for each mode. Settings stay in this browser and do not reset the running
+example. Copy CSS exports the renderer tokens; Reset theme restores Graphite.
+
 After changing the catalog, examples, compiler, packages, renderer or `playground.rs`, rebuild
 from the repository root. The script refreshes the `web/ubi-ui` renderer copy
 from `ubi-ui/web` and the shared codec, and invokes Cargo with a 128 MiB

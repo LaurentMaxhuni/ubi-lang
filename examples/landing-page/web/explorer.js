@@ -35,7 +35,7 @@ export function explorer(catalog, kind, initial, render) {
     if (!event.target.closest('aside')) expand(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.target.closest('#sample') || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest('#sample,.theme-tools,.demo-actions') || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === '/' && event.target !== filter) {
       event.preventDefault();
       if (compact.matches) browse.scrollIntoView({ block: 'nearest' });
