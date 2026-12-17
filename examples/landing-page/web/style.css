@@ -441,25 +441,6 @@ body > [role='status']:not(:empty) {
     background: #e6edff;
     color: #0a2044;
   }
-  #menu::before,
-  #menu::after {
-    content: '';
-    grid-area: 1/1;
-    width: 20px;
-    height: 2px;
-    border-radius: 2px;
-    background: currentColor;
-    transform: translateY(-4px);
-  }
-  #menu::after {
-    transform: translateY(4px);
-  }
-  #menu[aria-expanded='true']::before {
-    transform: rotate(45deg);
-  }
-  #menu[aria-expanded='true']::after {
-    transform: rotate(-45deg);
-  }
   nav {
     display: grid;
     gap: 2px;
@@ -593,13 +574,6 @@ body > [role='status']:not(:empty) {
 }
 #theme:hover {
   background: #ffffff50;
-}
-#theme g,
-.night #theme svg > path {
-  display: none;
-}
-.night #theme g {
-  display: block;
 }
 .night {
   color-scheme: dark;
@@ -993,3 +967,17 @@ html:has(body[data-paused='true']) {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Shared Lucide affordances for the website. Brand marks remain unchanged. */
+#menu > .ubi-icon,#theme > .ubi-icon,#motion > .ubi-icon { display:block; width:20px; height:20px; }
+#motion { display:grid; place-items:center; }
+footer a:has(.ubi-icon),.copy:has(.ubi-icon) { display:inline-flex; align-items:center; gap:6px; }
+footer a .ubi-icon,.copy .ubi-icon,#browse .ubi-icon { width:15px; height:15px; flex:none; }
+#browse[aria-expanded="true"] .ubi-icon { rotate:180deg; }
+#links a .ubi-icon { flex:none; }
+@media(min-width:1200px) {
+  #links { gap:clamp(13px,1.65vw,28px); }
+  #links a:has(.ubi-icon):not(.start-link) { display:inline-flex; align-items:center; gap:6px; }
+  #links a > .ubi-icon { display:block; width:15px; height:15px; opacity:.72; }
+}
+@media(prefers-reduced-motion:no-preference) { #browse .ubi-icon { transition:rotate 150ms ease-out; } }

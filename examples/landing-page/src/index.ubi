@@ -1,4 +1,4 @@
-import { Element, el, attr, text, box, paragraph, inlineCode, heading, snippet } from "./dom.ubi";
+import { Element, el, attr, text, box, paragraph, inlineCode, heading, snippet, icon } from "./dom.ubi";
 import { page } from "./layout.ubi";
 
 export fn indexPage() List<Element> {
@@ -14,15 +14,13 @@ export fn indexPage() List<Element> {
             box("actions", [
                 el("a", [attr("class", "button"), attr("href", "/get-started.html")], [text("Get started "), el("span", [], [text("→")])]),
                 el("a", [attr("class", "button light"), attr("href", "/playground.html")], [
-                    el("svg", [attr("aria-hidden", "true"), attr("width", "18"), attr("height", "18"), attr("viewBox", "0 0 18 18")], [
-                        el("path", [attr("d", "M4 2L15 9 4 16Z"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "1.8"), attr("stroke-linejoin", "round")], [])
-                    ]),
+                    icon("play"),
                     text("Try Ubi")
                 ])
             ])
         ]),
         el("a", [attr("class", "balloon"), attr("href", "#playground"), attr("aria-label", "Control the balloon in the playground")], [el("img", [attr("src", "/balloon.svg"), attr("alt", "")], [])]),
-        el("button", [attr("id", "motion"), attr("aria-label", "Pause motion")], [text("Ⅱ")])
+        el("button", [attr("id", "motion"), attr("aria-label", "Pause motion")], [icon("pause")])
     ]), [
         el("main", [], [
             el("section", [attr("id", "playground")], [

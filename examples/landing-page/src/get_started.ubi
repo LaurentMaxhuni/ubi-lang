@@ -1,4 +1,4 @@
-import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
+import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 record Step { id: string, title: string, body: List<Element> }
@@ -222,20 +222,15 @@ export fn getStartedPage() List<Element> {
         el("main", [attr("id", "guide")], [
             el("div", [attr("class", "switcher"), attr("role", "group"), attr("aria-label", "Operating system")], [
                 el("a", [attr("href", "?os=windows"), attr("data-os", "windows")], [
-                    el("svg", [attr("aria-hidden", "true"), attr("viewBox", "0 0 24 24")], [el("path", [attr("d", "M2 3h9v8H2zm11 0h9v8h-9zM2 13h9v8H2zm11 0h9v8h-9z")], [])]),
+                    icon("monitor"),
                     text("Windows")
                 ]),
                 el("a", [attr("href", "?os=macos"), attr("data-os", "macos")], [
-                    el("svg", [attr("aria-hidden", "true"), attr("viewBox", "0 0 24 24")], [
-                        el("path", [attr("d", "M16.8 1c.2 2.7-1.9 5.1-4.6 5.1C12 3.6 14.3 1.2 16.8 1Zm3.7 7.5c-4 2.4-3.5 7.2.6 8.9-1 2.4-2.9 5.6-5.2 5.6-1.5 0-2.3-.9-3.9-.9s-2.4.9-3.8.9C5 23 2 16.9 2 12.9 2 9 4.6 6.4 7.8 6.4c1.8 0 3.1 1.1 4.2 1.1 1 0 2.7-1.2 4.5-1.2 1.7 0 3.1.7 4 2.2Z")], [])
-                    ]),
+                    icon("laptop"),
                     text("macOS")
                 ]),
                 el("a", [attr("href", "?os=linux"), attr("data-os", "linux")], [
-                    el("svg", [attr("aria-hidden", "true"), attr("viewBox", "0 0 24 24")], [
-                        el("rect", [attr("x", "2"), attr("y", "4"), attr("width", "20"), attr("height", "16"), attr("rx", "3")], []),
-                        el("path", [attr("d", "m6 9 3 3-3 3m6 0h5")], [])
-                    ]),
+                    icon("terminal"),
                     text("Linux")
                 ])
             ]),

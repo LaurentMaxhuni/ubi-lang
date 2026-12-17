@@ -1,12 +1,10 @@
-import { Element, concat, el, attr, text, box, link, heading } from "./dom.ubi";
+import { Element, concat, el, attr, text, box, link, heading, icon } from "./dom.ubi";
 
-fn navLink(route: string, url: string, label: string, icon: string) Element {
+fn navLink(route: string, url: string, label: string, symbol: string) Element {
     let props = [attr("href", url)];
     let attributes = if (route == url) { append(props, attr("aria-current", "page")) } else { props };
     el("a", attributes, [
-        el("svg", [attr("aria-hidden", "true"), attr("viewBox", "0 0 24 24")], [
-            el("path", [attr("d", icon)], [])
-        ]),
+        icon(symbol),
         text(label)
     ])
 }
@@ -14,13 +12,13 @@ fn navLink(route: string, url: string, label: string, icon: string) Element {
 fn navigation(route: string) Element {
     let start = [attr("class", "start-link"), attr("href", "/get-started.html")];
     el("nav", [attr("id", "links"), attr("aria-label", "Main")], [
-        navLink(route, "/playground.html", "Playground", "m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"),
-        navLink(route, "/platforms.html", "Platforms", "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"),
-        navLink(route, "/components.html", "Ubi UI", "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"),
-        navLink(route, "/examples.html", "Examples", "M3 4h18v16H3zM3 9h18M9 9v11"),
-        navLink(route, "/packages.html", "Packages", "m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"),
-        navLink(route, "/docs.html", "Docs", "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"),
-        el("a", if (route == "/get-started.html") { append(start, attr("aria-current", "page")) } else { start }, [text("Get started "), el("span", [attr("aria-hidden", "true")], [text("→")])])
+        navLink(route, "/playground.html", "Playground", "code-xml"),
+        navLink(route, "/platforms.html", "Platforms", "layers"),
+        navLink(route, "/components.html", "Ubi UI", "layout-grid"),
+        navLink(route, "/examples.html", "Examples", "panels-top-left"),
+        navLink(route, "/packages.html", "Packages", "package"),
+        navLink(route, "/docs.html", "Docs", "book-open"),
+        el("a", if (route == "/get-started.html") { append(start, attr("aria-current", "page")) } else { start }, [text("Get started "), icon("arrow-right")])
     ])
 }
 
@@ -32,18 +30,10 @@ fn brand(route: string) Element {
 fn header(route: string) Element {
     el("header", [], [
         brand(route),
-        el("button", [attr("id", "menu"), attr("aria-controls", "links"), attr("aria-expanded", "false"), attr("aria-label", "Menu")], []),
+        el("button", [attr("id", "menu"), attr("aria-controls", "links"), attr("aria-expanded", "false"), attr("aria-label", "Menu")], [icon("menu")]),
         navigation(route),
         box("tools", [
-            el("button", [attr("id", "theme"), attr("aria-label", "Night mode"), attr("aria-pressed", "false")], [
-                el("svg", [attr("width", "22"), attr("height", "22"), attr("viewBox", "0 0 24 24"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "1.8"), attr("stroke-linecap", "round"), attr("stroke-linejoin", "round"), attr("aria-hidden", "true")], [
-                    el("path", [attr("d", "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z")], []),
-                    el("g", [], [
-                        el("circle", [attr("cx", "12"), attr("cy", "12"), attr("r", "4")], []),
-                        el("path", [attr("d", "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5")], [])
-                    ])
-                ])
-            ]),
+            el("button", [attr("id", "theme"), attr("aria-label", "Night mode"), attr("aria-pressed", "false")], [icon("moon")]),
             el("a", [attr("class", "github"), attr("aria-label", "GitHub"), attr("href", "https://github.com/LaurentMaxhuni/ubi-lang")], [
                 el("svg", [attr("viewBox", "0 0 24 24"), attr("width", "20"), attr("fill", "currentColor"), attr("aria-hidden", "true")], [
                     el("path", [attr("d", "M12 .6a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.3 1.2-3.12-.12-.29-.52-1.48.11-3.08 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.79.11 3.08a4.5 4.5 0 0 1 1.2 3.12c0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.06.79 2.15v3.19c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .6Z")], [])
@@ -59,7 +49,7 @@ export fn sky(title: string) Element {
         el("canvas", [attr("aria-hidden", "true")], []),
         heading(1, title),
         el("img", [attr("class", "airship"), attr("src", "/balloon.svg"), attr("alt", "")], []),
-        el("button", [attr("id", "motion"), attr("aria-label", "Pause motion")], [text("Ⅱ")])
+        el("button", [attr("id", "motion"), attr("aria-label", "Pause motion")], [icon("pause")])
     ])
 }
 
@@ -72,7 +62,7 @@ export fn page(route: string, skip: string, hero: Element, content: List<Element
     let end = [
         el("footer", [], [
             brand(route),
-            link(if (route == "/index.html") { "#home" } else { "#top" }, "Back to top ↑")
+            el("a", [attr("href", if (route == "/index.html") { "#home" } else { "#top" })], [text("Back to top"), icon("arrow-up")])
         ]),
         el("div", [attr("role", "status")], [])
     ];
@@ -81,13 +71,10 @@ export fn page(route: string, skip: string, hero: Element, content: List<Element
 
 export fn finder(name: string, plural: string) Element {
     el("aside", [attr("aria-label", name + " browser")], [
-        el("button", [attr("id", "browse"), attr("aria-controls", "library"), attr("aria-expanded", "false")], [text( "Browse " + plural + " "), el("span", [attr("aria-hidden", "true")], [text("⌄")])]),
+        el("button", [attr("id", "browse"), attr("aria-controls", "library"), attr("aria-expanded", "false")], [text( "Browse " + plural + " "), icon("chevron-down")]),
         el("div", [attr("id", "library")], [
             el("label", [attr("class", "finder")], [
-                el("svg", [attr("width", "19"), attr("height", "19"), attr("viewBox", "0 0 24 24"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "2"), attr("aria-hidden", "true")], [
-                    el("circle", [attr("cx", "10"), attr("cy", "10"), attr("r", "7")], []),
-                    el("path", [attr("d", "m15 15 6 6")], [])
-                ]),
+                icon("search"),
                 el("input", [attr("type", "search"), attr("id", "filter"), attr("aria-label", "Search " + plural), attr("placeholder", "Search " + plural), attr("autocomplete", "off")], []),
                 el("kbd", [], [text("/")])
             ]),
@@ -111,7 +98,7 @@ export fn liveDemo() List<Element> {
             box("demo-bar", [
                 el("strong", [], [text("Live preview")]),
                 el("button", [attr("id", "restart")], [
-                    el("svg", [attr("width", "17"), attr("height", "17"), attr("viewBox", "0 0 24 24"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "2"), attr("stroke-linecap", "round"), attr("stroke-linejoin", "round"), attr("aria-hidden", "true")], [el("path", [attr("d", "M3 4v6h6M3 10a9 9 0 1 1 1.6 7")], [])]),
+                    icon("rotate-ccw"),
                     text("Reset")
                 ])
             ]),

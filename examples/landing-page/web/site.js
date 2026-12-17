@@ -1,3 +1,4 @@
+import { setIcon } from './ubi-ui/icons.mjs';
 import { setNight, setPaused } from './landscape.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -6,6 +7,8 @@ const links = $('#links');
 const mobile = matchMedia('(max-width: 700px)');
 function toggleMenu(open) {
   menu.setAttribute('aria-expanded', String(open));
+  if(!menu.querySelector('[data-ubi-icon-slot]'))menu.querySelector('[data-ubi-icon]')?.remove();
+  setIcon(menu, open ? 'x' : 'menu');
   links.classList.toggle('open', open);
   links.inert = mobile.matches && !open;
   if (open || !mobile.matches) {
@@ -33,7 +36,7 @@ menu.onclick = (event) => {
 document.addEventListener('click', (event) => {
   if (
     links.classList.contains('open') &&
-    !menu.contains(event.target) &&
+    !event.composedPath().includes(menu) &&
     (!links.contains(event.target) || event.target.closest('a'))
   )
     toggleMenu(false);
@@ -54,7 +57,8 @@ export function feedback(element, frames) {
 function pause(value) {
   setPaused(value);
   document.body.dataset.paused = String(value);
-  motion.textContent = value ? '▶' : 'Ⅱ';
+  if(!motion.querySelector('[data-ubi-icon-slot]'))motion.querySelector('[data-ubi-icon]')?.remove();
+  setIcon(motion, value ? 'play' : 'pause');
   motion.setAttribute('aria-label', value ? 'Resume motion' : 'Pause motion');
 }
 pause(reduced.matches);
@@ -75,6 +79,8 @@ function applyTheme(night) {
   theme.setAttribute('aria-pressed', String(night));
   theme.title = night ? 'Switch to day' : 'Switch to night';
   setNight(night);
+  if(!theme.querySelector('[data-ubi-icon-slot]'))theme.querySelector('[data-ubi-icon]')?.remove();
+  setIcon(theme, night ? 'sun' : 'moon');
   feedback(theme.querySelector('svg'), { transform: ['rotate(-60deg) scale(.65)', 'none'] });
 }
 // Keep a manual theme across pages until the next 7 AM or 7 PM.
@@ -116,6 +122,8 @@ document.addEventListener('visibilitychange', checkTime);
 let timer;
 for (const button of document.querySelectorAll('.copy')) {
   let reset;
+  const label=(text, icon)=>{button.textContent=text;setIcon(button,icon,'start');};
+  label('Copy','copy');
   button.onclick = async () => {
     const code = button.closest('.source').querySelector('code');
     const status = $('body > [role=status]');
@@ -124,17 +132,17 @@ for (const button of document.querySelectorAll('.copy')) {
     button.textContent = 'Copying…';
     try {
       await navigator.clipboard.writeText(code.textContent);
-      button.textContent = '✓ Copied';
+      label('Copied', 'check');
       status.textContent = 'Copied to clipboard';
     } catch {
       getSelection().selectAllChildren(code);
-      button.textContent = 'Selected';
+      label('Selected', 'copy');
       status.textContent = 'Text selected. Copy it manually.';
     } finally {
       button.disabled = false;
     }
     feedback(button, { scale: [0.92, 1.04, 1] });
-    reset = setTimeout(() => (button.textContent = 'Copy'), 2000);
+    reset = setTimeout(() => label('Copy','copy'), 2000);
     clearTimeout(timer);
     timer = setTimeout(() => (status.textContent = ''), 3000);
   };

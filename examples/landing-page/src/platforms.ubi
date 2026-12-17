@@ -1,4 +1,4 @@
-import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
+import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 export record Target { target: string, system: string, label: string, title: string, folder: string }
@@ -19,28 +19,19 @@ export fn platformsPage() List<Element> {
         el("main", [attr("id", "guide"), attr("data-target", "web")], [
             el("div", [attr("class", "switcher"), attr("aria-label", "Build target"), attr("role", "group")], [
                 el("a", [attr("href", "#web"), attr("aria-current", "location")], [
-                    el("svg", [attr("viewBox", "0 0 24 24"), attr("aria-hidden", "true")], [
-                        el("circle", [attr("cx", "12"), attr("cy", "12"), attr("r", "9")], []),
-                        el("path", [attr("d", "M3 12h18M12 3c-6 5-6 13 0 18 6-5 6-13 0-18")], [])
-                    ]),
+                    icon("globe"),
                     text("Web")
                 ]),
                 el("a", [attr("href", "#desktop")], [
-                    el("svg", [attr("viewBox", "0 0 24 24"), attr("aria-hidden", "true")], [
-                        el("rect", [attr("x", "2"), attr("y", "4"), attr("width", "20"), attr("height", "13"), attr("rx", "2")], []),
-                        el("path", [attr("d", "M12 17v4m-5 0h10")], [])
-                    ]),
+                    icon("monitor"),
                     text("Desktop")
                 ]),
                 el("a", [attr("href", "#mobile")], [
-                    el("svg", [attr("viewBox", "0 0 24 24"), attr("aria-hidden", "true")], [
-                        el("rect", [attr("x", "6"), attr("y", "2"), attr("width", "12"), attr("height", "20"), attr("rx", "3")], []),
-                        el("path", [attr("d", "M11 18h2")], [])
-                    ]),
+                    icon("smartphone"),
                     text("Mobile")
                 ]),
                 el("a", [attr("href", "#cli")], [
-                    el("svg", [attr("viewBox", "0 0 24 24"), attr("aria-hidden", "true")], [el("path", [attr("d", "m4 6 6 6-6 6m9 0h7")], [])]),
+                    icon("terminal"),
                     text("CLI")
                 ])
             ]),

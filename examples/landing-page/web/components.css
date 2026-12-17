@@ -466,3 +466,5 @@ aside {
   .theme-toggle:enabled,.theme-tools-foot button:enabled { transition:none; }
   .theme-toggle:active,.theme-tools-foot button:active { scale:1; }
 }
+
+.finder > .ubi-icon { width:17px; height:17px; }

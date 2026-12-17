@@ -1,3 +1,4 @@
+import { setIcon } from './ubi-ui/icons.mjs';
 import { createRuntime } from './runtime.js';
 import { feedback } from './site.js';
 import apps from './examples-data.js';
@@ -313,6 +314,8 @@ function lock(value, background = false) {
   $('#reset').disabled = editor.readOnly || JSON.stringify(files) === JSON.stringify(templates[key]);
   run.classList.toggle('busy', value);
   run.querySelector('strong').textContent = value ? 'Stop' : 'Run';
+  if (!run.querySelector('[data-ubi-icon-slot]')) run.querySelector('[data-ubi-icon]')?.remove();
+  setIcon(run, value ? 'square' : 'play', 'start');
   run.title = value ? 'Stop execution' : 'Run (Ctrl or Command + Enter)';
 }
 function cancel() {

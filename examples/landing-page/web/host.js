@@ -1,6 +1,10 @@
+import { createIcon } from './ubi-ui/icons.mjs';
+
 // Render the compiled site's trusted Ubi view before connecting browser effects.
 function render({ tag, attributes, children, content }, svg = false) {
   if (!tag) return document.createTextNode(content);
+  const icon = tag === 'span' && attributes.find(({ name }) => name === 'data-site-icon');
+  if (icon) return createIcon(document, icon.value) ?? document.createElement('span');
   const vector = svg || tag === 'svg';
   const node = vector
     ? document.createElementNS('http://www.w3.org/2000/svg', tag)

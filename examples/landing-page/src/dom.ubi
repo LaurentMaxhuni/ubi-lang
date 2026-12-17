@@ -20,6 +20,8 @@ export fn box(style: string, children: List<Element>) Element = el("div", [attr(
 
 export fn paragraph(children: List<Element>) Element = el("p", [], children)
 
+export fn icon(name: string) Element = el("span", [attr("data-site-icon", name), attr("aria-hidden", "true")], [])
+
 export fn link(url: string, label: string) Element = el("a", [attr("href", url)], [text(label)])
 
 export fn inlineCode(value: string) Element = el("code", [], [text(value)])

@@ -1,3 +1,4 @@
+import { setIcon } from './ubi-ui/icons.mjs';
 import { highlight } from './highlight.js';
 function icon(link, item) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -119,7 +120,7 @@ export function explorer(catalog, kind, initial, render) {
     $('#title').textContent = current.name;
     $('#description').textContent = current.description;
     $('#edit').href = '/playground.html?' + kind + '=' + encodeURIComponent(current.slug);
-    for (const button of document.querySelectorAll('.copy')) button.textContent = 'Copy';
+    for (const button of document.querySelectorAll('.copy')) { button.textContent = 'Copy'; setIcon(button, 'copy', 'start'); }
     const code = $('.source pre code');
     code.textContent = current.source;
     highlight(code);

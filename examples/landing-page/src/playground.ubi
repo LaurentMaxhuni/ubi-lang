@@ -1,4 +1,4 @@
-import { Element, el, attr, text, box, paragraph, link, inlineCode, action } from "./dom.ubi";
+import { Element, el, attr, text, box, paragraph, link, inlineCode, action, icon } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 export fn playgroundPage() List<Element> {
@@ -10,10 +10,10 @@ export fn playgroundPage() List<Element> {
                 el("button", [attr("id", "reset"), attr("title", "Restore this example")], [text("Reset")]),
                 el("button", [attr("id", "format"), attr("title", "Format main.ubi")], [text("Format")]),
                 el("button", [attr("id", "download"), attr("title", "Download main.ubi"), attr("aria-label", "Download main.ubi")], [
-                    el("svg", [attr("viewBox", "0 0 24 24"), attr("width", "20"), attr("height", "20"), attr("fill", "none"), attr("stroke", "currentColor"), attr("stroke-width", "2"), attr("stroke-linecap", "round"), attr("stroke-linejoin", "round"), attr("aria-hidden", "true")], [el("path", [attr("d", "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4")], [])])
+                    icon("download")
                 ]),
                 el("button", [attr("id", "run"), attr("aria-keyshortcuts", "Control+Enter Meta+Enter"), attr("title", "Run (Ctrl or Command + Enter)")], [
-                    el("span", [attr("aria-hidden", "true")], []),
+                    icon("play"),
                     el("strong", [], [text("Run")]),
                     el("kbd", [], [text("Ctrl ↵")])
                 ])
@@ -22,7 +22,7 @@ export fn playgroundPage() List<Element> {
                 box("code-pane", [
                     box("pane-title files", [
                         el("div", [attr("id", "tabs"), attr("role", "group"), attr("aria-label", "Project files")], []),
-                        el("button", [attr("id", "add"), attr("aria-label", "Add Ubi file"), attr("title", "Add file")], [text("+")])
+                        el("button", [attr("id", "add"), attr("aria-label", "Add Ubi file"), attr("title", "Add file")], [icon("plus")])
                     ]),
                     box("surface", [
                         el("div", [attr("class", "numbers"), attr("aria-hidden", "true")], []),
