@@ -93,6 +93,22 @@ function draw(canvas) {
           box(cx + x, cy + y, 1, 1, '#ffedbc');
       }
     }
+  } else {
+    // A warm pixel sun matches the cached terrain and the crescent at night.
+    const cx = floor(w * (small ? 0.83 : 0.80)), cy = small ? 53 : 77;
+    const radius = small ? 9 : 15;
+    const halo = ctx.createRadialGradient(cx, cy, radius * 0.4, cx, cy, radius * 2.8);
+    halo.addColorStop(0, '#fff3b582');
+    halo.addColorStop(1, '#ffe6a400');
+    box(cx - radius * 3, cy - radius * 3, radius * 6, radius * 6, halo);
+    for (let y = -radius; y <= radius; y++)
+      for (let x = -radius; x <= radius; x++) {
+        const distance = x * x + y * y;
+        if (distance <= radius ** 2) {
+          const highlight = x * 0.3 + y < radius * 0.2;
+          box(cx + x, cy + y, 1, 1, distance > (radius - 1) ** 2 ? '#f2b964' : highlight ? '#fff2bb' : '#ffd77f');
+        }
+      }
   }
   cloud(-49, small ? 65 : 93, small ? 85 : 124);
   cloud(w - 49, small ? (night ? 72 : 46) : 68, 88);

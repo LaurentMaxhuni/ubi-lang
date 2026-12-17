@@ -80,7 +80,7 @@ function applyTheme(night) {
   theme.title = night ? 'Switch to day' : 'Switch to night';
   setNight(night);
   if(!theme.querySelector('[data-ubi-icon-slot]'))theme.querySelector('[data-ubi-icon]')?.remove();
-  setIcon(theme, night ? 'sun' : 'moon');
+  setIcon(theme, night ? 'moon' : 'sun');
   feedback(theme.querySelector('svg'), { transform: ['rotate(-60deg) scale(.65)', 'none'] });
 }
 // Keep a manual theme across pages until the next 7 AM or 7 PM.
