@@ -1,0 +1,49 @@
+mod ubi;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use ubi_lang::ui::{NativeApplication, platform::{self, Error}};
+
+// The Ubi event ABI stores even a single enum payload in an array.
+mod single {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<T: Serialize, S: Serializer>(value: &T, s: S) -> Result<S::Ok, S::Error> {
+        (value,).serialize(s)
+    }
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
+        <(T,)>::deserialize(d).map(|(v,)| v)
+    }
+}
+
+fn decode<T: DeserializeOwned>(v: &Value) -> Result<T, Error> {
+    serde_json::from_value(v.clone()).map_err(|e| Error(e.to_string()))
+}
+
+fn encode<T: Serialize>(value: Result<T, ubi::Fault>) -> Result<Value, Error> {
+    let value = value.map_err(|e| Error(format!("{}: {}", e.code, e.message)))?;
+    serde_json::to_value(value).map_err(|e| Error(e.to_string()))
+}
+
+fn invoke(name: &str, args: &[Value]) -> Result<Value, Error> {
+    match (name, args) {
+        ("init", []) => encode(ubi::ubi_init()),
+        ("view", [m]) => encode(ubi::ubi_view(decode(m)?)),
+        ("update", [m, event]) => encode(ubi::ubi_update(decode(m)?, decode(event)?)),
+        _ => Err(Error("Invalid UI call".into())),
+    }
+}
+
+fn main() -> Result<(), Error> {
+    let app = NativeApplication::from_exports(invoke, None)?;
+    let mut args = std::env::args_os().skip(1);
+    if let Some(flag) = args.next() {
+        if flag == "--capture" {
+            let file = args.next().ok_or("missing PNG path")?;
+            let adapter = platform::capture(&app, std::path::Path::new(&file), 1100, 820, false)?;
+            println!("{adapter}");
+            return Ok(());
+        }
+        return Err(Error("Expected --capture <new.png>".into()));
+    }
+    platform::run(app, platform::Options::default())
+}

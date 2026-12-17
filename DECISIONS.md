@@ -691,3 +691,23 @@ assuming an executable entry point. Keep the JavaScript default and reject
 unsupported operations explicitly. Use checked integer operations and
 per-invocation budgets even in optimized builds. Defer platform bindings
 and toolchain distribution until independently tested.
+
+## Compiled platform entry points, 2026-12-17
+
+Reuse the Rust emitter for native CLI and wasm32 output. Require installed
+rustc and explicit host capabilities. Keep frontend targets and packaging
+independent. Exercise the same checked programs across platforms before
+extending UI hosts. Preserve Rust library builds without compiler invocation.
+
+## Compiled UI preview
+
+Share the keyed native application lifecycle with compiled desktop programs
+so focus, input validation and transactional updates stay consistent.
+Generate a separate Cargo project with an explicit checkout dependency for
+this preview. Expose no build scripts or executable source from Ubi strings.
+
+## Native mobile link boundary
+
+Ship ARM64 static archives and a narrow C ABI for Android NDK and iOS host
+integration. This allows cross-compilation without signing or a device. Keep
+store packaging and native mobile views separate from shared logic builds.

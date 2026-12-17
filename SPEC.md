@@ -1145,3 +1145,50 @@ assignment, unary and binary operators, blocks, if, return, while, break
 and continue. Unsupported constructs anywhere in the loaded functions
 (including builtins) report UBI0091 before writing output. Normal source
 errors take precedence. No host bindings or application packaging are implied.
+
+## 31. Rust collections, functions and platform builds
+
+This section extends §30. Rust builds support owned lists, insertion-ordered
+maps, records, enums, tuples, Option and Result, pattern matching, for loops,
+generic functions, function references and captured closures. The typed Rust
+library keeps the ubi_ export prefix. Standard library coverage includes
+toString for int/bool/string, parseInt, length, join, append, map, filter,
+fold, find, mapEmpty/Set/Get/Has/Remove/Keys/Values and range. Unsupported
+builtins such as jsonDecode still produce UBI0091. Async functions expose Rust
+futures. Hosts supply Storage and Http capabilities explicitly. No implicit
+network or filesystem access is granted.
+
+`ubi build ENTRY --backend native` and `--backend wasm` compile the same
+library via rustc for the current host or wasm32-unknown-unknown. Require
+a synchronous exported main with no arguments returning int, bool, float,
+string or unit. Native writes ubi-app (ubi-app.exe on Windows), prints the
+result with a newline, and exits nonzero on a fault. WebAssembly writes
+ubi.wasm with run() returning the UTF-8 output length (negative for faults)
+and byte(index) returning an output byte until the next run. Fault output
+is the stable fault code. No JS runtime is linked. Unsupported entry shapes
+fail before output. JS remains the default for all application packages.
+
+For joined async calls, poll all branches in source order under a shared
+budget and wait for all before returning the first fault in source order.
+Async host operations supported here are httpGet, storageGetAsync,
+storageSetAsync and storageRemoveAsync. Network and storage remain injected.
+
+## 32. Compiled desktop preview
+
+`ubi build ENTRY --backend desktop` writes an isolated Cargo project in
+`desktop/` under the output directory. It uses the checkout's native UI
+renderer and compiles the Ubi init, update and view exports to Rust. The
+host enforces the existing event binding and disabled-state checks. The
+preview requires an available source checkout and Rust toolchain. Do not
+overwrite an existing project. A capture mode renders the first view to PNG.
+
+## 33. ARM64 native libraries
+
+`ubi build ENTRY --backend android` and `--backend ios` cross-compile the
+§31 synchronous scalar main contract as Rust static libraries for
+aarch64-linux-android and aarch64-apple-ios respectively. The outputs are
+libubi_android.a or libubi_ios.a plus ubi.h. Expose int32_t ubi_run(void)
+and uint8_t ubi_byte(uint32_t) with the same signed UTF-8 length convention
+as WebAssembly. Read on the invoking thread before the next call. Indices
+outside the result return zero. Each host must link its own platform SDK
+and supply the application lifecycle. Project mode uses --target mobile.

@@ -1,17 +1,18 @@
 //! Native Ubi model/reducer/view integration; no syntax or compiler builtins.
 use crate::Runtime;
 use serde_json::Value;
+pub use ubi_ui_platform as platform;
 use ubi_ui_platform::{Application, Changes, Error, Event, Tree, View};
 
 /// Owns Ubi state and commits reducer/view results transactionally.
 pub struct NativeApplication {
-    runtime: Runtime,
-    module: String,
+    invoke: Box<Invoke>,
     model: Value,
     tree: Tree,
     style: Option<ubi_ui_platform::PreviewStyle>,
     pub view_evaluations: u64,
 }
+type Invoke = dyn Fn(&str, &[Value]) -> Result<Value, Error>;
 impl NativeApplication {
     pub fn new(runtime: Runtime, module: impl Into<String>) -> Result<Self, Error> {
         Self::new_styled(runtime, module, None)
@@ -22,20 +23,30 @@ impl NativeApplication {
         style: Option<ubi_ui_platform::PreviewStyle>,
     ) -> Result<Self, Error> {
         let module = module.into();
-        let model = runtime
-            .invoke(&module, "init", &[])
-            .map_err(|e| Error(e.to_string()))?;
-        let view = runtime
-            .invoke(&module, "view", std::slice::from_ref(&model))
-            .map_err(|e| Error(e.to_string()))?;
+        Self::from_exports(
+            move |name, args| {
+                runtime
+                    .invoke(&module, name, args)
+                    .map_err(|e| Error(e.to_string()))
+            },
+            style,
+        )
+    }
+
+    /// Use compiled exports with the same event checks and transactional tree.
+    pub fn from_exports(
+        invoke: impl Fn(&str, &[Value]) -> Result<Value, Error> + 'static,
+        style: Option<ubi_ui_platform::PreviewStyle>,
+    ) -> Result<Self, Error> {
+        let model = invoke("init", &[])?;
+        let view = invoke("view", std::slice::from_ref(&model))?;
         let mut view = View::decode(view)?;
         if let Some(style) = &style {
             style.apply(&mut view);
         }
         Ok(Self {
             style,
-            runtime,
-            module,
+            invoke: Box::new(invoke),
             model,
             tree: Tree::new(view),
             view_evaluations: 1,
@@ -101,21 +112,11 @@ impl Application for NativeApplication {
         if !registered {
             return Err("event message does not match binding".into());
         }
-        let next = self
-            .runtime
-            .invoke(
-                &self.module,
-                "update",
-                &[self.model.clone(), event.value.clone()],
-            )
-            .map_err(|e| Error(e.to_string()))?;
+        let next = (self.invoke)("update", &[self.model.clone(), event.value.clone()])?;
         if next == self.model {
             return Ok(Changes::default());
         }
-        let view = self
-            .runtime
-            .invoke(&self.module, "view", std::slice::from_ref(&next))
-            .map_err(|e| Error(e.to_string()))?;
+        let view = (self.invoke)("view", std::slice::from_ref(&next))?;
         let mut view = View::decode(view)?;
         if let Some(style) = &self.style {
             style.apply(&mut view);

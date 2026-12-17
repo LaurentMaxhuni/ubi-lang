@@ -1,0 +1,65 @@
+use super::*;
+use ValueType as V;
+
+impl Emitter<'_> {
+    pub(super) fn builtin(
+        &self,
+        expr: &ExprIr,
+        name: &str,
+        args: &[ExprIr],
+    ) -> Result<String, Diagnostic> {
+        // Evaluate all arguments once, in source order, before the operation.
+        let mut out = String::new();
+        for (i, arg) in args.iter().enumerate() {
+            write!(out, "let a{i}: {} = {};", self.ty(arg.ty), self.expr(arg)?).unwrap();
+        }
+        let first = args.first().map(|a| a.ty);
+        let body = match name {
+            "range" => "a0..a1",
+            "length" => {
+                let count = if first == Some(V::String) { "a0.chars().count()" } else { "a0.len()" };
+                return Ok(format!("{out}i32::try_from({count}).map_err(|_|Fault{{code:\"UBI-R0003\",message:\"Length exceeds int range\"}})?"))
+            }
+            "mapEmpty" => "Vec::new()",
+            "mapSet" => "let mut m=a0;if let Some(e)=m.iter_mut().find(|e|e.0==a1){e.1=a2}else{m.push((a1,a2))}m",
+            "mapRemove" => "a0.into_iter().filter(|e|e.0!=a1).collect::<Vec<_>>()",
+            "mapHas" => "a0.iter().any(|e|e.0==a1)",
+            "mapGet" => "a0.into_iter().find(|e|e.0==a1).map(|e|e.1)",
+            "mapKeys" => "a0.into_iter().map(|e|e.0).collect::<Vec<_>>()",
+            "mapValues" => "a0.into_iter().map(|e|e.1).collect::<Vec<_>>()",
+            "append" => "let mut list=a0;list.push(a1);list",
+            "set" => "let mut list=a0;if let Some(slot)=list.get_mut(a1 as usize){*slot=a2;Some(list)}else{None}",
+            "map" => "let mut v=Vec::with_capacity(a0.len());for x in a0 {tick(steps)?;v.push(a1(x,depth+1,steps)?);}v",
+            "filter" => "let mut v=Vec::new();for x in a0 {tick(steps)?;if a1(x.clone(),depth+1,steps)?{v.push(x)}}v",
+            "find" => "let mut v=None;for x in a0 {tick(steps)?;if a1(x.clone(),depth+1,steps)?{v=Some(x);break}}v",
+            "fold" => "let mut acc=a1;for x in a0 {tick(steps)?;acc=a2(acc,x,depth+1,steps)?;}acc",
+            "reverseList" => "let mut list=a0;list.reverse();list",
+            "sortedInts" => "let mut list=a0;list.sort();list",
+            "join" => "a0.join(&a1)",
+            "trim" => r"a0.trim_matches([' ','\t','\r','\n']).to_owned()",
+            "split" => "if a1.is_empty(){a0.chars().map(|c|c.to_string()).collect::<Vec<_>>()}else{a0.split(&a1).map(String::from).collect::<Vec<_>>()}",
+            "contains" if first == Some(V::String) => "a0.contains(&a1)",
+            "startsWith" => "a0.starts_with(&a1)",
+            "endsWith" => "a0.ends_with(&a1)",
+            "asciiLower" => "a0.to_ascii_lowercase()",
+            "asciiUpper" => "a0.to_ascii_uppercase()",
+            "reverseString" => "a0.chars().rev().collect::<String>()",
+            "parseInt" => "a0.parse::<i32>().ok()",
+            "toString" if matches!(first, Some(V::String | V::Int | V::Bool)) => "a0.to_string()",
+            "toFloat" => "f64::from(a0)",
+            "abs" if first == Some(V::Int) => "a0.checked_abs().ok_or(OVERFLOW)?",
+            "min" | "max" if first == Some(V::Int) => return Ok(format!("{out}a0.{name}(a1)")),
+            "clamp" if first == Some(V::Int) => r#"if a1>a2{return Err(Fault{code:"UBI-R0003",message:"Clamp lower bound exceeds upper bound"})}a0.clamp(a1,a2)"#,
+            "abs" | "sqrt" | "round" | "floor" | "ceil" | "sin" | "cos" | "tan" | "exp" => return Ok(format!("{out}a0.{name}()")),
+            "log" => "a0.ln()",
+            "pow" => "a0.powf(a1)",
+            "httpGet" => r#"a0("httpGet",vec![a1]).await.and_then(|v|v.ok_or_else(||HostError::Decode("Missing response".into())))"#,
+            "storageGetAsync" => r#"a0("storageGetAsync",vec![a1]).await"#,
+            "storageSetAsync" => r#"a0("storageSetAsync",vec![a1,a2]).await.map(|_|())"#,
+            "storageRemoveAsync" => r#"a0("storageRemoveAsync",vec![a1]).await.map(|_|())"#,
+            _ => return Err(unsupported(&expr.span, &format!("builtin {name}"))),
+        };
+        out.push_str(body);
+        Ok(out)
+    }
+}

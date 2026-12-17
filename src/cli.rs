@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use ubi_lang::{
     format_source, BuildResult, CheckResult, Compiler, Diagnostic, EditError, FunctionBodyEdit,
-    Severity, SourceError, MAX_MODULES, MAX_PROJECT_BYTES, MAX_SOURCE_BYTES,
+    RustTarget, Severity, SourceError, MAX_MODULES, MAX_PROJECT_BYTES, MAX_SOURCE_BYTES,
 };
 
 #[cfg(test)]
@@ -41,7 +41,7 @@ struct Arguments {
     target: Option<String>,
     root: Option<PathBuf>,
     out_dir: Option<PathBuf>,
-    rust_backend: bool,
+    rust_backend: Option<RustTarget>,
     json: bool,
     function: Option<String>,
     call_args: Option<String>,
@@ -233,13 +233,24 @@ fn run_inner(
                     None => root.join(".ubi-build"),
                 },
             };
-            if arguments.rust_backend {
-                if target.as_deref().is_some_and(|t| t != "cli") {
-                    return Err("Rust preview requires an explicit entry or the cli target".into());
+            if let Some(backend) = arguments.rust_backend {
+                if target.as_deref().is_some_and(|t| match backend {
+                    RustTarget::Desktop => t != "desktop",
+                    RustTarget::Android | RustTarget::Ios => t != "mobile",
+                    RustTarget::Wasm => !matches!(t, "cli" | "web"),
+                    _ => t != "cli",
+                }) {
+                    return Err("Use an explicit entry or a matching project target".into());
                 }
-                let (checked, source) = compiler.build_rust(&entry);
+                let (checked, source) = compiler.rust_source(&entry, backend);
                 if let Some(source) = source {
-                    write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
+                    if backend == RustTarget::Desktop {
+                        desktop_project(&out_dir, source)?;
+                    } else if backend == RustTarget::Library {
+                        write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
+                    } else {
+                        compile_platform(&out_dir, backend, &source)?;
+                    }
                 }
                 return report(
                     &compiler,
@@ -446,9 +457,18 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     return Err("`--backend` may be specified only once".into());
                 }
                 backend = Some(match args.next().as_deref() {
-                    Some("rust") => true,
-                    Some("javascript") => false,
-                    _ => return Err("`--backend` expects javascript or rust".into()),
+                    Some("rust") => Some(RustTarget::Library),
+                    Some("native") => Some(RustTarget::Native),
+                    Some("desktop") => Some(RustTarget::Desktop),
+                    Some("android") => Some(RustTarget::Android),
+                    Some("ios") => Some(RustTarget::Ios),
+                    Some("wasm") => Some(RustTarget::Wasm),
+                    Some("javascript") => None,
+                    _ => {
+                        return Err(
+                            "`--backend` expects javascript, rust, native, desktop, android, ios or wasm".into(),
+                        )
+                    }
                 });
             }
             "--target" => {
@@ -544,7 +564,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         target,
         root,
         out_dir,
-        rust_backend: backend.unwrap_or(false),
+        rust_backend: backend.flatten(),
         json,
         function,
         call_args,
@@ -1311,6 +1331,127 @@ fn json_string(output: &mut String, value: &str) {
     output.push('"');
 }
 
+fn desktop_project(out_dir: &Path, source: String) -> Result<(), String> {
+    let checkout = env!("CARGO_MANIFEST_DIR");
+    if !Path::new(checkout)
+        .join("ubi-ui/crates/ubi-ui-platform/Cargo.toml")
+        .is_file()
+    {
+        return Err("Build the desktop preview CLI from a local Ubi checkout".into());
+    }
+    let manifest = format!(
+        r#"[package]
+name = "ubi-desktop-app"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+serde = {{ version = "1", features = ["derive"] }}
+serde_json = "1"
+ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
+"#
+    );
+    let lock = fs::read_to_string(Path::new(checkout).join("Cargo.lock"))
+        .map_err(|e| format!("cannot read native UI dependency versions: {e}"))?;
+    let dir = out_dir.join("desktop");
+    fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+    fs::create_dir(&dir)
+        .map_err(|e| format!("cannot create a new project in {}: {e}", dir.display()))?;
+    write_artifacts(
+        &dir,
+        &BTreeMap::from([
+            ("Cargo.toml".into(), manifest),
+            ("Cargo.lock".into(), lock),
+            (
+                "src/main.rs".into(),
+                include_str!("rust_backend/desktop.rs.in").into(),
+            ),
+            ("src/ubi.rs".into(), source),
+        ]),
+    )
+}
+
+const MOBILE_HEADER: &[u8] = br#"#pragma once
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Signed UTF-8 byte count. Negative indicates a fault code.
+int32_t ubi_run(void);
+// Read from the same thread before the next ubi_run().
+uint8_t ubi_byte(uint32_t index);
+#ifdef __cplusplus
+}
+#endif
+"#;
+
+fn compile_platform(out_dir: &Path, target: RustTarget, source: &str) -> Result<(), String> {
+    let (name, flags): (&str, &[&str]) = match target {
+        RustTarget::Wasm => (
+            "ubi.wasm",
+            &["--target", "wasm32-unknown-unknown", "--crate-type=cdylib"],
+        ),
+        RustTarget::Android => (
+            "libubi_android.a",
+            &[
+                "--target",
+                "aarch64-linux-android",
+                "--crate-type=staticlib",
+            ],
+        ),
+        RustTarget::Ios => (
+            "libubi_ios.a",
+            &["--target", "aarch64-apple-ios", "--crate-type=staticlib"],
+        ),
+        RustTarget::Native => (
+            if cfg!(windows) {
+                "ubi-app.exe"
+            } else {
+                "ubi-app"
+            },
+            &[],
+        ),
+        _ => unreachable!(),
+    };
+    let dir = std::env::temp_dir().join(format!("ubi-rustc-{}", std::process::id()));
+    let mut builder = fs::DirBuilder::new();
+    let builder = builder.recursive(false);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(builder, 0o700);
+    builder
+        .create(&dir)
+        .map_err(|e| format!("cannot stage Rust compilation: {e}"))?;
+    let compile = || -> Result<(), String> {
+        fs::write(dir.join("app.rs"), source)
+            .map_err(|e| format!("cannot stage Rust source: {e}"))?;
+        let mut cmd = std::process::Command::new("rustc");
+        cmd.current_dir(&dir)
+            .args(["--edition=2021", "-O", "app.rs", "-o", name]);
+        cmd.args(flags);
+        let result = cmd
+            .output()
+            .map_err(|e| format!("cannot launch rustc: {e}"))?;
+        if !result.status.success() {
+            return Err(format!(
+                "rustc failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            ));
+        }
+        let bytes =
+            fs::read(dir.join(name)).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
+        fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+        if matches!(target, RustTarget::Android | RustTarget::Ios) {
+            replace_artifact(&out_dir.join("ubi.h"), MOBILE_HEADER)?;
+        }
+        replace_output(&out_dir.join(name), &bytes, target == RustTarget::Native)
+    };
+    let result = compile();
+    let cleanup = fs::remove_dir_all(&dir);
+    result.and(cleanup.map_err(|e| format!("cannot clean Rust staging directory: {e}")))
+}
+
 fn write_artifacts(
     out_dir: &Path,
     files: &std::collections::BTreeMap<String, String>,
@@ -1349,6 +1490,10 @@ fn write_artifacts(
 
 /// Replace the output directory entry without truncating any existing inode.
 pub(crate) fn replace_artifact(path: &Path, contents: &[u8]) -> Result<(), String> {
+    replace_output(path, contents, false)
+}
+
+fn replace_output(path: &Path, contents: &[u8], _executable: bool) -> Result<(), String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let inspect = || {
@@ -1383,11 +1528,12 @@ pub(crate) fn replace_artifact(path: &Path, contents: &[u8]) -> Result<(), Strin
             .parent()
             .unwrap_or_else(|| Path::new("."))
             .join(format!(".ubi-artifact-{}-{serial}.tmp", std::process::id()));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-        {
+        let mut options = fs::OpenOptions::new();
+        #[cfg(unix)]
+        if _executable {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o755);
+        }
+        match options.write(true).create_new(true).open(&temporary) {
             Ok(file) => break (temporary, file),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(format!("cannot stage output `{}`: {error}", path.display())),

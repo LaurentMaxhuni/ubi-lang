@@ -1,4 +1,4 @@
-//! Public conformance cases for SPEC §30. Check each backend against fixed results.
+//! Public conformance cases for SPEC §§30–33. Check each backend against fixed results.
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -28,6 +28,16 @@ impl Project {
                 .output()
                 .unwrap(),
         );
+    }
+
+    fn verify_rust(&self, rust: &str) {
+        fs::write(self.0.join("verify.rs"), rust).unwrap();
+        let executable = format!("verify{}", std::env::consts::EXE_SUFFIX);
+        self.run(
+            "rustc",
+            &["--edition=2021", "-O", "verify.rs", "-o", &executable],
+        );
+        success(Command::new(self.0.join(executable)).output().unwrap());
     }
 }
 
@@ -125,14 +135,8 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
     js.push_str("assert.equal(u.label('λ'), 'λ💧λ');");
     rust.push_str(r#"assert_eq!(u::ubi_label("λ".into()).ok().unwrap(), "λ💧λ"); }"#);
     fs::write(p.0.join("verify.mjs"), js).unwrap();
-    fs::write(p.0.join("verify.rs"), rust).unwrap();
     p.run("node", &["verify.mjs"]);
-    let executable = format!("verify{}", std::env::consts::EXE_SUFFIX);
-    p.run(
-        "rustc",
-        &["--edition=2021", "-O", "verify.rs", "-o", &executable],
-    );
-    success(Command::new(p.0.join(executable)).output().unwrap());
+    p.verify_rust(&rust);
 }
 
 #[test]
@@ -140,7 +144,7 @@ fn rust_rejection_precedes_writes_and_preserves_source_diagnostics() {
     let p = Project::new("reject");
     for (source, code) in [
         (
-            "fn unused() -> string { toString(42) } export fn main() -> int { 1 }",
+            "fn unused() -> Option<string> { jsonEncode(42) } export fn main() -> int { 1 }",
             "UBI0091",
         ),
         ("export fn main() -> int { missing }", "UBI0010"),
@@ -164,4 +168,342 @@ fn rust_rejection_precedes_writes_and_preserves_source_diagnostics() {
     success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
     assert!(p.0.join(".ubi-build/ubi.rs").is_file());
     assert!(!p.0.join(".ubi-build/main.mjs").exists());
+}
+
+#[test]
+fn library_examples_share_fixed_results_and_explicit_async_hosts() {
+    let p = Project::new("examples");
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let mut rust = String::new();
+    let mut assertions = String::new();
+    let mut js = String::from("import assert from 'node:assert/strict';\n");
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+        record Pair { key: string, value: int }
+        export fn main() -> int {
+            let mut original = Pair { key: "key", value: 5 };
+            let snapshot = (key: string) => if (original.key == key) { original.value } else { 0 };
+            original = Pair { ...original, value: 10 };
+            let empty: Map<string, int> = mapEmpty();
+            let before = mapSet(empty, original.key, snapshot("key"));
+            let after = mapRemove(before, "key");
+            let mut values: List<int> = [];
+            for (i in range(1, 6)) { values = append(values, i); }
+            let odds = filter(values, (x: int) => x % 2 == 1);
+            let selected = find(odds, (x: int) => x > 1);
+            if (mapHas(after, "key") || !mapHas(before, "key")) { return -1; };
+            match (mapGet(before, "key")) {
+                Option.Some(value) if (value == original.value) => -4,
+                Option.Some(value) => match (selected) {
+                    Option.Some(first) => 100 * value + 10 * first + length(odds),
+                    Option.None => -2,
+                },
+                Option.None => -3,
+            }
+        }
+    "#,
+    )
+    .unwrap();
+    success(p.ubi(&["check", "main.ubi"]));
+    for (i, (name, expected)) in [
+        ("maps", r#""maps: apples, pears; total=8""#),
+        (
+            "constraints",
+            r#""constraints: pear, apple, plum; pear=3, apple=2, plum=1; pear=true""#,
+        ),
+        ("generics", r#""generics: first=3""#),
+        ("enums", r#""enums: rectangle=12, total=22""#),
+        ("function-values", "28"),
+        ("results", r#""result: 15""#),
+        ("collections", "533"),
+        ("async", ""),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let root = if *name == "collections" {
+            p.0.clone()
+        } else {
+            examples.join(name)
+        };
+        let build = |backend| {
+            success(p.ubi(&[
+                "build",
+                "main.ubi",
+                "--root",
+                root.to_str().unwrap(),
+                "--backend",
+                backend,
+                "--out-dir",
+                name,
+            ]))
+        };
+        build("rust");
+        if *name == "async" {
+            rust.push_str("#[path=\"async/ubi.rs\"] mod api;\n");
+            continue;
+        }
+        build("javascript");
+        rust.push_str(&format!("#[path=\"{name}/ubi.rs\"] mod u{i};\n"));
+        assertions.push_str(&format!(
+            "assert_eq!(u{i}::ubi_main().unwrap(), {expected});\n"
+        ));
+        js.push_str(&format!(
+            "import * as u{i} from './{name}/main.mjs'; assert.equal(u{i}.main(), {expected});\n"
+        ));
+    }
+    fs::write(p.0.join("verify.mjs"), js).unwrap();
+    p.run("node", &["verify.mjs"]);
+    rust.push_str("fn main() {\n");
+    rust.push_str(&assertions);
+    rust.push_str(r#"
+        use std::{rc::Rc, cell::RefCell, future::{Future,ready,poll_fn}, task::{Context,Poll,Waker}};
+        let mut ctx = Context::from_waker(Waker::noop());
+        let saved = Rc::new(RefCell::new(None));
+        let state = saved.clone();
+        let storage: api::Host = Rc::new(move |op,args| {
+            assert_eq!(args[0], "message");
+            let value = match op {
+                "storageSetAsync" => { state.replace(Some(args[1].clone())); None }
+                "storageGetAsync" => state.borrow().clone(),
+                "storageRemoveAsync" => { state.take(); None }
+                _ => panic!("unexpected storage call {op}"),
+            };
+            Box::pin(ready(Ok(value)))
+        });
+        let http: api::Host = Rc::new(|op,args| {
+            assert_eq!(op, "httpGet");
+            assert_eq!(args, ["https://example.test/message"]);
+            let mut pending = true;
+            Box::pin(poll_fn(move |cx| {
+                if std::mem::take(&mut pending) {
+                    cx.waker().wake_by_ref();
+                    Poll::Pending
+                } else { Poll::Ready(Ok(Some("hello".to_owned()))) }
+            }))
+        });
+        let mut refresh = Box::pin(api::ubi_refresh(storage.clone(),http));
+        assert!(refresh.as_mut().poll(&mut ctx).is_pending());
+        assert!(saved.borrow().is_none());
+        assert!(matches!(refresh.as_mut().poll(&mut ctx), Poll::Ready(Ok(Ok(s))) if s=="hello"));
+        assert_eq!(saved.borrow().as_deref(), Some("hello"));
+        assert!(matches!(Box::pin(api::ubi_clear(storage.clone())).as_mut().poll(&mut ctx), Poll::Ready(Ok(Ok(())))));
+        assert!(saved.borrow().is_none());
+        let fail: api::Host = Rc::new(|_,_| Box::pin(ready(Err(api::HostError::Failure("offline".into())))));
+        assert!(matches!(Box::pin(api::ubi_refresh(storage,fail)).as_mut().poll(&mut ctx),
+            Poll::Ready(Ok(Err(api::HostError::Failure(s)))) if s=="offline"));
+        assert!(saved.borrow().is_none());
+    }"#);
+    p.verify_rust(&rust);
+}
+
+#[test]
+fn platform_builds_require_a_concrete_scalar_main() {
+    let p = Project::new("entry");
+    for source in [
+        "export fn other() -> int { 1 }",
+        "fn main() -> int { 1 }",
+        "export fn main(x: int) -> int { x }",
+        "export fn main() -> List<int> { [1] }",
+    ] {
+        fs::write(p.0.join("main.ubi"), source).unwrap();
+        success(p.ubi(&["check", "main.ubi"]));
+        for backend in ["native", "wasm"] {
+            let out = p.ubi(&["build", "main.ubi", "--backend", backend]);
+            assert!(!out.status.success(), "{source} {backend}");
+            assert!(!p.0.join(".ubi-build").exists());
+        }
+    }
+}
+
+fn target_installed(target: &str) -> bool {
+    let output = Command::new("rustc")
+        .args(["--print", "target-libdir", "--target", target])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    PathBuf::from(String::from_utf8(output.stdout).unwrap().trim()).is_dir()
+}
+
+#[test]
+fn mobile_builds_emit_static_archives_and_c_header() {
+    use std::io::Read;
+
+    let p = Project::new("mobile");
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"export fn main() -> string { "λ💧" }"#,
+    )
+    .unwrap();
+    for (backend, target) in [
+        ("android", "aarch64-linux-android"),
+        ("ios", "aarch64-apple-ios"),
+    ] {
+        if !target_installed(target) {
+            eprintln!("{target} missing; skipping {backend} archive");
+            continue;
+        }
+        success(p.ubi(&[
+            "build",
+            "main.ubi",
+            "--backend",
+            backend,
+            "--out-dir",
+            backend,
+        ]));
+        let dir = p.0.join(backend);
+        let mut archive = fs::File::open(dir.join(format!("libubi_{backend}.a"))).unwrap();
+        let mut magic = [0u8; 8];
+        archive.read_exact(&mut magic).unwrap();
+        assert_eq!(&magic, b"!<arch>\n");
+        assert!(archive.metadata().unwrap().len() > 8);
+        let header = fs::read_to_string(dir.join("ubi.h")).unwrap();
+        let words = header.split_whitespace().collect::<Vec<_>>();
+        assert!(
+            words.windows(2).any(|w| w == ["int32_t", "ubi_run(void);"]),
+            "{header}"
+        );
+        assert!(
+            words
+                .windows(2)
+                .any(|w| w[0] == "uint8_t" && w[1].starts_with("ubi_byte(uint32_t")),
+            "{header}"
+        );
+    }
+}
+
+#[test]
+fn native_and_wasm_run_utf8_and_report_faults() {
+    let p = Project::new("platform");
+    let available = target_installed("wasm32-unknown-unknown");
+    if !available {
+        eprintln!("wasm32-unknown-unknown missing; skipping WebAssembly execution");
+    }
+    for (source, expected, fault) in [
+        (
+            r#"export fn main() -> string { "λ💧" + toString(42) }"#,
+            "λ💧42",
+            false,
+        ),
+        ("export fn main() -> int { 42 / 0 }", "UBI-R0002", true),
+    ] {
+        fs::write(p.0.join("main.ubi"), source).unwrap();
+        success(p.ubi(&["build", "main.ubi", "--backend", "native"]));
+        let exe =
+            p.0.join(".ubi-build")
+                .join(format!("ubi-app{}", std::env::consts::EXE_SUFFIX));
+        let out = Command::new(exe).output().unwrap();
+        assert_eq!(out.status.success(), !fault, "{out:?}");
+        if fault {
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains(expected),
+                "{out:?}"
+            );
+        } else {
+            assert_eq!(
+                String::from_utf8(out.stdout).unwrap(),
+                format!("{expected}\n")
+            );
+        }
+        if available {
+            success(p.ubi(&["build", "main.ubi", "--backend", "wasm"]));
+            p.run("node",&["--input-type=module","-e",r#"
+                import assert from 'node:assert/strict';
+                import fs from 'node:fs';
+                const {instance} = await WebAssembly.instantiate(fs.readFileSync('.ubi-build/ubi.wasm'));
+                const {run,byte} = instance.exports;
+                const expected = Buffer.from(process.argv[1]);
+                for(let i=0;i<2;i++) {
+                    assert.equal(run(), Number(process.argv[2]) * expected.length);
+                    assert.deepEqual(Buffer.from(Array.from(expected,(_,n)=>byte(n))), expected);
+                }
+            "#,expected,if fault {"-1"} else {"1"}]);
+        }
+    }
+}
+
+#[test]
+fn joined_http_polls_both_branches_before_waiting() {
+    let p = Project::new("join");
+    fs::write(p.0.join("main.ubi"), r#"
+        export async fn pair(h: Http) (Result<string, HostError>, Result<string, HostError>) effects(http) {
+            await (httpGet(h, "https://example.test/a"), httpGet(h, "https://example.test/b"))
+        }
+    "#).unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(r#"
+        #[path=".ubi-build/ubi.rs"] mod api;
+        use std::{rc::Rc, cell::RefCell, future::{Future,poll_fn}, task::{Context,Poll,Waker}};
+        fn main() {
+            let polls = Rc::new(RefCell::new(Vec::new()));
+            let log = polls.clone();
+            let http: api::Host = Rc::new(move |op,args| {
+                assert_eq!(op, "httpGet");
+                let name = match args[0].as_str() {
+                    "https://example.test/a" => "a",
+                    "https://example.test/b" => "b",
+                    _ => panic!("unexpected URL"),
+                };
+                let mut pending = name == "a";
+                let log = log.clone();
+                Box::pin(poll_fn(move |cx| {
+                    log.borrow_mut().push(name);
+                    if std::mem::take(&mut pending) {
+                        cx.waker().wake_by_ref();
+                        Poll::Pending
+                    } else { Poll::Ready(Ok(Some(name.into()))) }
+                }))
+            });
+            let mut ctx = Context::from_waker(Waker::noop());
+            let mut pair = Box::pin(api::ubi_pair(http));
+            assert!(pair.as_mut().poll(&mut ctx).is_pending());
+            assert_eq!(*polls.borrow(), ["a","b"]);
+            assert!(matches!(pair.as_mut().poll(&mut ctx), Poll::Ready(Ok((Ok(a),Ok(b)))) if a=="a" && b=="b"));
+            assert_eq!(*polls.borrow(), ["a","b","a"]);
+        }
+    "#);
+}
+
+#[test]
+fn desktop_rejects_non_ui_entry_and_preserves_existing_project() {
+    let p = Project::new("desktop");
+    fs::write(p.0.join("main.ubi"), "export fn main() -> int { 42 }").unwrap();
+    let invalid = p.ubi(&[
+        "build",
+        "main.ubi",
+        "--backend",
+        "desktop",
+        "--out-dir",
+        "out",
+    ]);
+    assert!(!invalid.status.success());
+    let desktop = p.0.join("out/desktop");
+    assert!(!desktop.exists());
+
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    let args = [
+        "build",
+        "examples/components/button.ubi",
+        "--root",
+        root.to_str().unwrap(),
+        "--backend",
+        "desktop",
+        "--out-dir",
+        "out",
+    ];
+    success(p.ubi(&args));
+    let files = ["Cargo.toml", "src/main.rs", "src/ubi.rs"];
+    for name in files {
+        let path = desktop.join(name);
+        assert!(fs::metadata(&path).unwrap().len() > 0);
+        fs::write(path, format!("edited {name}")).unwrap();
+    }
+    assert!(!p.ubi(&args).status.success());
+    for name in files {
+        assert_eq!(
+            fs::read_to_string(desktop.join(name)).unwrap(),
+            format!("edited {name}")
+        );
+    }
 }

@@ -6,7 +6,8 @@ See [Ubi UI native core](ubi-ui/README.md) for the source package, component gal
 architecture, documentation portal and current limitations.
 
 Build shared applications for web, CLI, desktop, and mobile. The compiler emits
-JavaScript ES modules; explicit host adapters provide storage and network access.
+JavaScript ES modules by default. [Rust and WebAssembly builds](#compiled-backends)
+are available as previews. Explicit host adapters provide storage and network access.
 V1 integration includes async/await, project creation, formatting, and production
 host packages. Release readiness and unexecuted platform checks are tracked in
 [platform evidence](docs/PLATFORMS.md).
@@ -89,10 +90,40 @@ install dependencies and create native packages. Node 22.12+ and npm 10+ are
 required for native package tooling. Android and iOS additionally need their
 SDKs/build hosts. Packages remain unsigned; no store release is claimed.
 
-Ubi source files use `.ubi`. The compiler emits JavaScript ES modules by
-default. The experimental Rust backend generates a reusable library for
-scalar functions. See [SPEC §30](SPEC.md#30-experimental-rust-library-backend)
-for the supported subset.
+## Compiled backends
+
+Use `ubi build --backend` to compile checked Ubi functions through Rust.
+The preview supports records, enums, generic functions, pattern matching,
+collections, closures, loops, and a subset of standard library and async calls.
+See [SPEC §§30–33](SPEC.md#30-experimental-rust-library-backend).
+
+| Backend | Output | Entry point |
+| --- | --- | --- |
+| `rust` | Standalone `ubi.rs` library | Exported functions |
+| `native` | Local `ubi-app` executable | Synchronous scalar `main()` |
+| `wasm` | `ubi.wasm` with `run` and `byte` exports | Same as native |
+| `android`, `ios` | ARM64 static library and `ubi.h` for a mobile host | Same as native |
+| `desktop` | Cargo project using the native UI renderer | `init`, `update`, `view` |
+
+From a checkout with Rust installed, try the same Ubi program on two targets.
+
+```powershell
+ubi build examples/maps/main.ubi --backend native
+./.ubi-build/ubi-app
+rustup target add wasm32-unknown-unknown
+ubi build examples/maps/main.ubi --backend wasm
+```
+
+For desktop builds, use a CLI built from a local checkout and a fresh output
+directory. The generated project depends on that checkout.
+
+```powershell
+ubi build examples/components/button.ubi --root ubi-ui --backend desktop --out-dir target/button
+cargo run --manifest-path target/button/desktop/Cargo.toml
+```
+
+See the [host integration guide](docs/DEVELOPER.md#compiled-platforms)
+for browser and mobile examples, toolchain requirements and limitations.
 
 From the repository root, build the existing factorial example as Rust:
 
@@ -105,7 +136,7 @@ The first command writes standalone Rust source. The second uses an installed
 Rust toolchain to produce a library. A Rust host can call
 `ubi::ubi_factorial(5)` and receive `Ok(120)`. Each exported function returns
 a `Result` so the host can handle runtime faults such as integer overflow.
-Use an explicit source file or a project with `--target cli`. The preview
+For library builds use an explicit source file or a project with `--target cli`. The preview
 does not change `ubi run`, `ubi dev`, or application packaging.
 
 Inspect a checked public interface without running code or generating artifacts:

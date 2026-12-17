@@ -35,6 +35,7 @@ pub use inspect::{
 };
 pub use lexer::KEYWORDS;
 pub use runtime::{Runtime, RuntimeError};
+pub use rust_backend::RustTarget;
 pub use source::{valid_package_name, SourceError};
 pub use span::Span;
 
@@ -156,8 +157,12 @@ impl Compiler {
         }
     }
 
-    /// Emit a standalone Rust library for the scalar subset in SPEC section 30.
+    /// Emit a standalone Rust library (SPEC sections 30–31).
     pub fn build_rust(&self, entry: &str) -> (CheckResult, Option<String>) {
+        self.rust_source(entry, RustTarget::Library)
+    }
+
+    pub fn rust_source(&self, entry: &str, target: RustTarget) -> (CheckResult, Option<String>) {
         let analysis = analyzer::analyze(&self.sources);
         let mut checked = check_result(&analysis);
         if checked
@@ -167,7 +172,7 @@ impl Compiler {
         {
             return (checked, None);
         }
-        match ir::lower(&analysis).and_then(|program| rust_backend::emit(&program, entry)) {
+        match ir::lower(&analysis).and_then(|program| rust_backend::emit(&program, entry, target)) {
             Ok(source) => (checked, Some(source)),
             Err(error) => {
                 checked.diagnostics.push(error);

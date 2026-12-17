@@ -1,6 +1,15 @@
 # Ubi implementation plan
 
-## Rust backend preview, 2026-12-17
+## Compiled platforms, 2026-12-17
+
+SPEC §§31–33 extend Rust generation to typed collections and closures,
+generics, match, async host futures, native executables, WebAssembly,
+compiled desktop projects and ARM64 mobile archives. Public cases live in
+`tests/rust_backend.rs`. Remaining work includes full builtin coverage,
+aggregate depth enforcement, native mobile app shells, device tests,
+performance measurements and independent release evaluation.
+
+## Initial Rust backend preview, 2026-12-17
 
 SPEC §30 covers opt-in Rust library generation from checked scalar functions.
 Public cases in `tests/rust_backend.rs` exercise optimized Rust and JavaScript

@@ -350,6 +350,81 @@ import { createEnvStorage } from "./std/env/node.mjs";
 const env = createEnvStorage(createStorageCapability, ["APP_MODE"]);
 ```
 
+## Compiled platforms
+
+Use a CLI built from this checkout. An explicit entry bypasses project
+target selection. With a manifest, select `cli` for native or Rust libraries,
+`web` or `cli` for Wasm, `desktop` for the compiled UI project, and `mobile`
+for the Android or iOS archives. The backend flag applies only to build.
+Native, Wasm and mobile builds run an installed `rustc` with optimization.
+They require a synchronous exported zero-argument `main` returning an int,
+float, bool, string or unit. Unsupported builtins report UBI0091.
+
+### Browser
+
+Build with `--backend wasm` and copy `ubi.wasm` into a static web host.
+The module has no imports. A browser can display a result using this adapter.
+
+```js
+const response = await fetch("./ubi.wasm");
+if (!response.ok) throw new Error("Cannot load Ubi module");
+const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
+const { run, byte } = instance.exports;
+const length = run();
+const bytes = Uint8Array.from({ length: Math.abs(length) }, (_, i) => byte(i));
+const text = new TextDecoder().decode(bytes);
+if (length < 0) throw new Error(text);
+document.querySelector("output").textContent = text;
+```
+
+This interface transfers one UTF-8 result per call. Read it before calling
+`run` again. The existing browser UI and dev server still use ES modules.
+
+### ARM64 mobile hosts
+
+```powershell
+rustup target add aarch64-linux-android aarch64-apple-ios
+ubi build examples/maps/main.ubi --backend android --out-dir target/mobile/android
+ubi build examples/maps/main.ubi --backend ios --out-dir target/mobile/ios
+```
+
+Link `libubi_android.a` into an Android NDK library or `libubi_ios.a` into
+an iOS device target. Include `ubi.h` from C/C++ or a Swift bridging header.
+Call `ubi_run()` then `ubi_byte(index)` on the same thread with the same
+length convention as Wasm. Apps still supply their UI, lifecycle, SDK,
+linker options and signing. The iOS device archive excludes simulators.
+
+### Desktop and async hosts
+
+The desktop generator creates a new `desktop` directory and refuses to
+overwrite it. Keep the checkout accessible at the path in the generated
+manifest. The project inherits the checkout lockfile on creation. Cargo
+updates it for the generated root package on first build. Run with
+`-- --capture new.png` to render the initial view. To reproduce the
+compiled button dispatch test from the README example, append
+`tests/fixtures/compiled_button.rs` to the generated `src/main.rs` once
+and run `cargo test --manifest-path target/button/desktop/Cargo.toml`.
+
+Rust library exports return `Result<T, Fault>`. Async exports return futures
+for a host executor. Supply a `Host` callback for each declared capability.
+The callback takes the operation name and owned string arguments and returns
+a boxed future resolving to `Result<Option<String>, HostError>`. Use
+`Some(body)` for httpGet, an optional value for storageGetAsync and
+`None` for a successful storageSetAsync or storageRemoveAsync. Keep each
+callback scoped to allowed operations and resources. The test host in
+`tests/rust_backend.rs` exercises suspension, joined calls and failure
+handling without real network requests.
+
+### Preview limitations
+
+The compiled runtime covers a subset of Ubi. JSON helpers, httpRequest,
+synchronous host effects and some numeric and string helpers remain
+unsupported. Generated Rust uses owned values and can copy collections.
+It enforces call and step budgets but lacks the interpreter's full aggregate
+depth checks. Treat generated Rust and platform projects as trusted build
+inputs. Complex generic and UI message types can still fail at Rust
+compilation. No speed comparison or full backend parity is claimed.
+
 ## CLI releases
 
 Run `cargo build --locked --release --bin ubi` and then

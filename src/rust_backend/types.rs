@@ -1,0 +1,251 @@
+use super::*;
+use crate::analyzer::{contains_function, TypeInfo as T, ValueType as V};
+use crate::parser::{Pattern, PatternKind as P};
+
+impl Emitter<'_> {
+    pub(super) fn generics(&self, key: &FunctionKey) -> String {
+        let bounds = self
+            .program
+            .types
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| match t {
+                T::Parameter {
+                    key: k, equatable, ..
+                } if k == key => Some(format!(
+                    "T{i}: Clone + 'static{}",
+                    if *equatable { " + PartialEq" } else { "" }
+                )),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if bounds.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", bounds.join(","))
+        }
+    }
+
+    fn nominal(&self, key: &FunctionKey) -> String {
+        if key.0.is_empty() {
+            return key.1.clone();
+        }
+        let module = self
+            .program
+            .modules
+            .keys()
+            .position(|k| k == &key.0)
+            .unwrap();
+        format!("U{module}_{}", key.1)
+    }
+
+    fn applied(&self, key: &FunctionKey, args: &[V]) -> String {
+        let name = self.nominal(key);
+        if args.is_empty() {
+            name
+        } else {
+            format!("{name}<{}>", self.types(args))
+        }
+    }
+
+    fn types(&self, types: &[V]) -> String {
+        types
+            .iter()
+            .map(|t| self.ty(*t))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    pub(super) fn ty(&self, ty: V) -> String {
+        match ty {
+            V::Int => "i32".into(),
+            V::Float => "f64".into(),
+            V::Bool => "bool".into(),
+            V::String => "String".into(),
+            V::Unit => "()".into(),
+            V::Parameter(id) => format!("T{id}"),
+            V::Capability(_) => "Host".into(),
+            V::Range => "std::ops::Range<i32>".into(),
+            V::Record(id) => {
+                let r = &self.program.records[id];
+                self.applied(&r.key, &r.arguments)
+            }
+            V::List(id)
+            | V::Map(id)
+            | V::Option(id)
+            | V::Tuple(id)
+            | V::Function(id)
+            | V::Enum(id) => match &self.program.types[id] {
+                T::List(t) => format!("Vec<{}>", self.ty(*t)),
+                T::Option(t) => format!("Option<{}>", self.ty(*t)),
+                T::Map { key, value } => format!("Vec<({},{})>", self.ty(*key), self.ty(*value)),
+                T::Tuple(ts) => format!("({})", self.types(ts)),
+                T::Enum { key, arguments, .. } => self.applied(key, arguments),
+                T::Function {
+                    parameters,
+                    return_type,
+                } => {
+                    let mut args = parameters.iter().map(|t| self.ty(*t)).collect::<Vec<_>>();
+                    args.push("u32, &std::cell::Cell<u32>".into());
+                    format!(
+                        "std::rc::Rc<dyn Fn({})->Result<{},Fault>>",
+                        args.join(","),
+                        self.ty(*return_type)
+                    )
+                }
+                T::Parameter { .. } => unreachable!(),
+            },
+            V::Never | V::Error => "_".into(),
+        }
+    }
+
+    pub(super) fn declarations(&self, out: &mut String) {
+        let mut seen = std::collections::BTreeSet::new();
+        let serde = "#[derive(serde::Serialize, serde::Deserialize)]";
+        let derives = |ty| {
+            if contains_function(ty, &self.program.records, &self.program.types) {
+                "#[derive(Clone)]"
+            } else {
+                "#[derive(Clone,Debug,PartialEq)]"
+            }
+        };
+        for (id, r) in self.program.records.iter().enumerate() {
+            if !seen.insert(&r.key) {
+                continue;
+            }
+            if self.desktop {
+                writeln!(out, "{serde}").unwrap();
+            }
+            writeln!(
+                out,
+                "{} pub struct {}{} {{",
+                derives(V::Record(id)),
+                self.nominal(&r.key),
+                self.generics(&r.key)
+            )
+            .unwrap();
+            for (name, t) in &r.fields {
+                if self.desktop {
+                    writeln!(out, "#[serde(rename={name:?})]").unwrap();
+                }
+                writeln!(out, "pub v_{name}: {},", self.ty(*t)).unwrap();
+            }
+            out.push_str("}\n");
+        }
+        for (id, t) in self.program.types.iter().enumerate() {
+            let T::Enum {
+                key,
+                variants,
+                arguments,
+                ..
+            } = t
+            else {
+                continue;
+            };
+            if key.0.is_empty() || !seen.insert(key) {
+                continue;
+            }
+            if self.desktop {
+                writeln!(out, "{serde} #[serde(tag=\"tag\",content=\"values\")]").unwrap();
+                // The single-payload adapter prevents serde inferring these bounds.
+                if !arguments.is_empty() {
+                    let bounds = |bound: &str| {
+                        arguments
+                            .iter()
+                            .map(|ty| format!("{}: {bound}", self.ty(*ty)))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    writeln!(
+                        out,
+                        "#[serde(bound(serialize={:?},deserialize={:?}))]",
+                        bounds("serde::Serialize"),
+                        bounds("serde::Deserialize<'de>")
+                    )
+                    .unwrap();
+                }
+            }
+            writeln!(
+                out,
+                "{} pub enum {}{} {{",
+                derives(V::Enum(id)),
+                self.nominal(key),
+                self.generics(key)
+            )
+            .unwrap();
+            for (tag, ts) in variants {
+                if self.desktop {
+                    writeln!(out, "#[serde(rename={tag:?})]").unwrap();
+                }
+                let single = if self.desktop && ts.len() == 1 {
+                    "#[serde(with=\"crate::single\")]"
+                } else {
+                    ""
+                };
+                writeln!(out, "V_{tag}({single}{}),", self.types(ts)).unwrap();
+            }
+            out.push_str("}\n");
+        }
+    }
+
+    pub(super) fn variant(&self, ty: V, tag: &str) -> String {
+        let V::Enum(id) = ty else { unreachable!() };
+        let T::Enum { key, .. } = &self.program.types[id] else {
+            unreachable!()
+        };
+        let prefix = if key.0.is_empty() { "" } else { "V_" };
+        format!("{}::{prefix}{tag}", self.nominal(key))
+    }
+
+    pub(super) fn pattern(
+        &self,
+        p: &Pattern,
+        ty: V,
+        guards: &mut Vec<String>,
+    ) -> Result<String, Diagnostic> {
+        let children =
+            |ps: &[Pattern], ts: &[V], guards: &mut Vec<String>| -> Result<String, Diagnostic> {
+                Ok(ps
+                    .iter()
+                    .zip(ts)
+                    .map(|(p, t)| self.pattern(p, *t, guards))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .join(","))
+            };
+        Ok(match (&p.kind, ty) {
+            (P::Wildcard, _) => "_".into(),
+            (P::Binding(name), _) => format!("v_{}", name.name),
+            (P::Bool(b), _) => b.to_string(),
+            (P::Integer(n), _) => n.clone(),
+            (P::String(s), _) => {
+                let v = format!("lit{}", guards.len());
+                guards.push(format!("{v} == {s:?}"));
+                v
+            }
+            (P::None, _) => "None".into(),
+            (P::Some(p), V::Option(id)) => {
+                let T::Option(t) = self.program.types[id] else {
+                    unreachable!()
+                };
+                format!("Some({})", self.pattern(p, t, guards)?)
+            }
+            (P::Tuple(ps), V::Tuple(id)) => {
+                let T::Tuple(ts) = &self.program.types[id] else {
+                    unreachable!()
+                };
+                format!("({})", children(ps, ts, guards)?)
+            }
+            (P::Variant { name, payloads, .. }, V::Enum(id)) => {
+                let T::Enum { variants, .. } = &self.program.types[id] else {
+                    unreachable!()
+                };
+                format!(
+                    "{}({})",
+                    self.variant(ty, &name.name),
+                    children(payloads, &variants[&name.name], guards)?
+                )
+            }
+            _ => return Err(unsupported(&p.span, "this pattern")),
+        })
+    }
+}
