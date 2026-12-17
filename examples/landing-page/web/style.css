@@ -981,3 +981,9 @@ footer a .ubi-icon,.copy .ubi-icon,#browse .ubi-icon { width:15px; height:15px; 
   #links a > .ubi-icon { display:block; width:15px; height:15px; opacity:.72; }
 }
 @media(prefers-reduced-motion:no-preference) { #browse .ubi-icon { transition:rotate 150ms ease-out; } }
+
+/* The platform guide follows its description; only the hero uses centered actions. */
+#platforms .actions { justify-content:flex-start; }
+#platform-guide .ubi-icon { width:17px; height:17px; flex:none; }
+#platform-guide:hover #platform-guide-label { translate:none; }
+@media (prefers-reduced-motion:no-preference) { #platform-guide:hover .ubi-icon { translate:3px; } }

@@ -73,7 +73,7 @@ export fn indexPage() List<Element> {
                 ]),
                 el("p", [attr("id", "note"), attr("aria-live", "polite")], []),
                 box("actions", [
-                    el("a", [attr("class", "button"), attr("id", "platform-guide"), attr("href", "/platforms.html")], [text("Web guide →")])
+                    el("a", [attr("class", "button"), attr("id", "platform-guide"), attr("href", "/platforms.html#web")], [el("span", [attr("id", "platform-guide-label")], [text("Web guide")]), icon("arrow-right")])
                 ])
             ]),
             el("section", [attr("id", "start")], [
