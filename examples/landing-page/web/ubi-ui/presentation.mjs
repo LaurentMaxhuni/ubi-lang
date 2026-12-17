@@ -85,7 +85,7 @@ function makeTargets(view) {
     return !(node.kind === 'Overlay' && !node.props.Open) && !context.underClosed;
   }).map(node => {
     const context = contextFor(node);
-    const enter = node.props.Effect === 'TextReveal' ? 'None' : enumValue(node.props.Enter) ?? (context.listIndex !== null ? 'Rise' : context.underDisclosure ? 'Fade' : node.kind === 'Overlay' ? 'Fade' : 'None');
+    const enter = node.props.Effect === 'TextReveal' ? 'None' : enumValue(node.props.Enter) ?? (context.listIndex !== null ? 'Rise' : context.underDisclosure ? 'Fade' : 'None');
     const exit = enumValue(node.props.Exit) ?? (context.listIndex !== null ? 'Fade' : context.underDisclosure && !context.underOverlay ? 'Fade' : context.underOverlay ? 'None' : node.kind === 'Overlay' ? 'Fade' : 'None');
     const listMotion = context.listIndex === null ? null : { ...overlayEntrance, delayMs: Math.min(context.listIndex, 12) * 32 };
     return {

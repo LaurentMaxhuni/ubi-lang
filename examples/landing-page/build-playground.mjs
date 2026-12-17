@@ -35,7 +35,7 @@ const renderer = new URL('ubi-ui/web/', root);
 const destination = new URL('web/ubi-ui/', import.meta.url);
 mkdirSync(destination, { recursive: true });
 for (const name of readdirSync(renderer)) {
-  if (!name.endsWith('.mjs') && name !== 'renderer.css') continue;
+  if (!name.endsWith('.mjs') && name !== 'renderer.css' && name !== 'LUCIDE-LICENSE.txt') continue;
   const source =
     name === 'codec.mjs' ? new URL('examples/ui/web/codec.mjs', root) : new URL(name, renderer);
   copyFileSync(source, new URL(name, destination));

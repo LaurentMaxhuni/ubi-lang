@@ -82,6 +82,19 @@ export function createOverlays(root,options={}) {
     const rect=pointFor(anchor,element,placement,pointer,{width:win.innerWidth,height:win.innerHeight,left:Math.max(0,origin.left),right:Math.min(win.innerWidth,origin.right)},kind==='Tooltip'?4:8);
     element.style.left=`${rect.left-origin.left}px`;element.style.top=`${rect.top-origin.top}px`;element.style.right='auto';element.style.bottom='auto';element.style.translate='none';
   }
+  function cancelMotion() {
+    for(const record of records.values()){record.motion?.cancel();record.motion=null;}
+  }
+  function enter(node,element) {
+    if(options.motionReduced?.()||node.props.Enter!==undefined||node.props.Motion?.durationMs===0||!element?.animate)return;
+    const dialog=modalKinds.has(node.props.OverlayKind),drawer=node.props.OverlayKind==='Drawer';
+    const frames=drawer?[{opacity:.7},{opacity:1}]:[{opacity:0,scale:dialog ? .98 : .975},{opacity:1,scale:1}];
+    try {
+      const animation=element.animate(frames,{duration:dialog?200:145,easing:'cubic-bezier(.18,.8,.26,1)'});
+      animation.id='ubi-overlay-enter';
+      getRecord(node).motion=animation;
+    } catch { /* The current overlay remains immediately usable. */ }
+  }
   function restoreInert() {
     for(const [element,value] of originalInert){if(element.isConnected)element.inert=value;}
     originalInert.clear();
@@ -320,7 +333,7 @@ export function createOverlays(root,options={}) {
       const record=getRecord(node),opened=node.props.Open,wasOpen=record.wasOpen;record.element=element;
       element.classList.add('ubi-overlay');
       element.hidden=!opened;element.inert=!opened;
-      if(!opened){element.removeAttribute('aria-modal');element.removeAttribute('data-ubi-overlay-kind');element.style.position='';element.style.left='';element.style.right='';element.style.top='';element.style.bottom='';element.style.translate='';record.backdrop.remove();}
+      if(!opened){record.motion?.cancel();record.motion=null;element.removeAttribute('aria-modal');element.removeAttribute('data-ubi-overlay-kind');element.style.position='';element.style.left='';element.style.right='';element.style.top='';element.style.bottom='';element.style.translate='';record.backdrop.remove();}
       else {
         element.dataset.ubiOverlayKind=node.props.OverlayKind;
         element.setAttribute('role',node.props.Role??roleFor[node.props.OverlayKind]);
@@ -360,6 +373,7 @@ export function createOverlays(root,options={}) {
       placeOverlay(node,element,node.props.OverlayKind==='Toast'?toastIndex-1:0);
     }
     for(const node of openedNodes)if(modalKeys.has(node.key))host.append(entries.get(node.key).element);
+    for(const node of justOpened)enter(node,entries.get(node.key)?.element);
     const nextTop=modals.at(-1);
     previousModal=modals;
     isolate(modals);
@@ -397,7 +411,7 @@ export function createOverlays(root,options={}) {
       const control=target&&(entries.get(target.key)?.control??entries.get(target.key)?.element);
       if(control)control.focus({preventScroll:true});
     }
-      for(const [key,record] of records)if(!nodes.some(node=>node.key===key)){record.element?.remove();record.backdrop.remove();records.delete(key);activeOptions.delete(key);pointerAnchors.delete(key);}
+      for(const [key,record] of records)if(!nodes.some(node=>node.key===key)){record.motion?.cancel();record.element?.remove();record.backdrop.remove();records.delete(key);activeOptions.delete(key);pointerAnchors.delete(key);}
     if(nextTop){doc.addEventListener('keydown',trapFocus,true);doc.addEventListener('focusin',enforceFocus,true);}
     else {doc.removeEventListener('keydown',trapFocus,true);doc.removeEventListener('focusin',enforceFocus,true);}
   }
@@ -423,12 +437,13 @@ export function createOverlays(root,options={}) {
   doc.addEventListener('click',onPopupOutsideClick);doc.addEventListener('visibilitychange',onVisibility);doc.addEventListener('keydown',onEscape,true);doc.addEventListener('scroll',onScroll,true);win.addEventListener('resize',onResize);
   return {
     commit,
+    cancelMotion,
     handleMenuKeydown,
     handleComboboxInputKeydown,
     comboboxInputForOption,
     dispose(){
       if(disposed)return;disposed=true;
-      resetTypeahead();
+      resetTypeahead();cancelMotion();
       root.removeEventListener('pointerover',onHoverTrigger,true);root.removeEventListener('pointerout',onHoverTrigger,true);
       root.removeEventListener('focusin',onFocusTrigger,true);root.removeEventListener('focusout',onBlurTrigger,true);
       root.removeEventListener('contextmenu',onContextMenu,true);root.removeEventListener('keydown',onContextShortcut,true);root.removeEventListener('pointerdown',pointerDown,true);
@@ -437,7 +452,7 @@ export function createOverlays(root,options={}) {
       doc.removeEventListener('click',onPopupOutsideClick);doc.removeEventListener('visibilitychange',onVisibility);doc.removeEventListener('keydown',onEscape,true);doc.removeEventListener('keydown',trapFocus,true);doc.removeEventListener('focusin',enforceFocus,true);doc.removeEventListener('scroll',onScroll,true);win.removeEventListener('resize',onResize);
       for(const timer of hoverTimers.values())win.clearTimeout(timer);hoverTimers.clear();
       for(const timer of toastTimers.values())if(timer.id!==null)win.clearTimeout(timer.id);toastTimers.clear();
-      restoreTooltipRelations();restoreInert();pointerAnchors.clear();
+      cancelMotion();restoreTooltipRelations();restoreInert();pointerAnchors.clear();
       for(const record of records.values())record.backdrop.remove();records.clear();
       host.remove();previousModal=[];currentView=null;currentEntries.clear();
     },

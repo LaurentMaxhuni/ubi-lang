@@ -238,8 +238,16 @@ export function createEffects(root,options={}) {
     const x=clamp((event.clientX-rect.left)/rect.width,0,1),y=clamp((event.clientY-rect.top)/rect.height,0,1);
     if(node.props.Effect==='SpotlightCard'||node.props.Effect==='GridBackground'){element.style.setProperty('--ubi-pointer-x',`${x*100}%`);element.style.setProperty('--ubi-pointer-y',`${y*100}%`);element.style.setProperty('--ubi-spotlight-alpha','1');}
     if(node.props.Effect==='TiltCard'){element.style.setProperty('--ubi-tilt-x',`${-(y-.5)*12}deg`);element.style.setProperty('--ubi-tilt-y',`${(x-.5)*12}deg`);}
-    if(node.props.Effect==='Dock'){
-      for(const key of node.children){const child=currentEntries.get(key)?.element;if(!child)continue;const bounds=child.getBoundingClientRect(),distance=Math.abs(event.clientX-(bounds.left+bounds.width/2));child.style.setProperty('--ubi-dock-scale',String(1+Math.max(0,1-distance/160)*.35));}
+    if(node.props.Effect==='Dock'&&event.pointerType!=='touch'){
+      for(const key of node.children){
+        const entry=currentEntries.get(key),child=entry?.element;
+        if(!child||entry.control.disabled)continue;
+        const dx=event.clientX-(rect.left+element.clientLeft+child.offsetLeft+child.offsetWidth/2);
+        const dy=event.clientY-(rect.top+element.clientTop+child.offsetTop+child.offsetHeight/2);
+        const weight=Math.max(0,1-Math.hypot(dx,dy)/105);
+        child.style.setProperty('--ubi-dock-scale',String(1+weight*.24));
+        child.style.setProperty('--ubi-dock-lift',(-weight*5)+'px');
+      }
     }
   }
   function effectForTarget(target) {
@@ -249,7 +257,11 @@ export function createEffects(root,options={}) {
   }
   function resetPointer(node,element) {
     element.style.setProperty('--ubi-tilt-x','0deg');element.style.setProperty('--ubi-tilt-y','0deg');element.style.setProperty('--ubi-pointer-x','50%');element.style.setProperty('--ubi-pointer-y','50%');element.style.setProperty('--ubi-spotlight-alpha','0');
-    if(node.props.Effect==='Dock')for(const key of node.children)currentEntries.get(key)?.element.style.setProperty('--ubi-dock-scale','1');
+    if(node.props.Effect==='Dock')for(const key of node.children){
+      const child=currentEntries.get(key)?.element;
+      child?.style.removeProperty('--ubi-dock-scale');
+      child?.style.removeProperty('--ubi-dock-lift');
+    }
   }
   function onPointerOut(event) {
     const node=effectForTarget(event.target);if(!node)return;

@@ -456,3 +456,13 @@ aside {
   .demo-actions #restart { padding:7px 5px; font-size:12px; }
   .theme-toggle { padding:6px 7px; font-size:12px; }
 }
+
+
+.theme-toggle,.theme-tools-foot button { display:inline-flex; align-items:center; gap:5px; }
+.demo-actions .ubi-icon,.theme-tools-foot .ubi-icon { display:block; flex:none; width:14px; height:14px; }
+.theme-toggle:enabled,.theme-tools-foot button:enabled { transition:background-color 140ms,color 140ms,scale 140ms cubic-bezier(.18,.8,.26,1); }
+.theme-toggle:active,.theme-tools-foot button:active { scale:.97; }
+@media(prefers-reduced-motion:reduce) {
+  .theme-toggle:enabled,.theme-tools-foot button:enabled { transition:none; }
+  .theme-toggle:active,.theme-tools-foot button:active { scale:1; }
+}

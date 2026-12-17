@@ -13,7 +13,7 @@ async function test(name,fn) {
 }
 await test('neutral buttons accept host accents in both modes',root=>{
   const app={init:()=>0,update:n=>n,view:()=>view(node('root','Window',[],['button']),node('button','Button',[prop('Content','Save'),prop('Activate',message)]))};
-  const handle=mount(root,app,{theme:'light'});
+  const handle=mount(root,app,{theme:'light',motion:'reduced'});
   const style=getComputedStyle(root.querySelector('button'));
   for(const [mode,accent,ink] of [['light','rgb(0, 90, 70)','rgb(250, 255, 250)'],['dark','rgb(255, 210, 140)','rgb(40, 20, 0)']]) {
     handle.setTheme(mode);
@@ -317,6 +317,64 @@ await test('only opt-in grids collapse at narrow widths',async root=>{
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   assert(rect('d').left>rect('c').left,'opt-in grid grows back to declared columns');
   handle.dispose();
+});
+await test('Lucide affordances are decorative and updates retain button and svg identity',root=>{
+  const app={init:()=>false,update:m=>!m,view:open=>view(
+    node('root','Window',[],['icon','trigger','menu']),
+    node('icon','IconButton',[prop('Content','+'),prop('Label','Add item'),prop('Activate',message)]),
+    node('trigger','Button',[prop('Content','Actions'),prop('Activate',message)]),
+    node('menu','Overlay',[prop('Open',open),prop('OverlayKind',tag('DropdownMenu')),prop('Label','Actions'),prop('Anchor','trigger'),prop('Dismiss',message)],['item']),
+    node('item','MenuItem',[prop('Content','Rename'),prop('Label','Rename'),prop('Option','rename'),prop('Activate',message)]))};
+  const h=mount(root,app,{motion:'full'}),icon=root.querySelector('[data-ubi-key="icon"]'),trigger=root.querySelector('[data-ubi-key="trigger"]');
+  const svg=icon.querySelector('svg[data-ubi-icon="plus"]');
+  const chevron=trigger.querySelector('svg[data-ubi-icon="chevron-down"]');
+  assert(svg&&chevron&&svg.getAttribute('aria-hidden')==='true'&&icon.getAttribute('aria-label')==='Add item','real svg affordances preserve accessible names');
+  trigger.click();
+  const menu=root.querySelector('[role="menu"]');
+  assert(trigger.querySelector('svg')===chevron&&root.querySelector('[data-ubi-key="icon"] svg')===svg,'keyed updates retain both SVGs');
+  assert(menu.getAnimations().some(a=>a.id==='ubi-overlay-enter'),'full motion animates overlay entry');
+  h.setMotion('reduced');
+  assert(!menu.getAnimations().some(a=>a.id==='ubi-overlay-enter'),'reducing motion cancels an active entrance');
+  document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert(menu.hidden&&document.activeElement===trigger,'Escape dismisses and restores focus immediately');
+  trigger.click();
+  assert(!menu.hidden&&!menu.getAnimations().some(a=>a.id==='ubi-overlay-enter'),'reduced mode opens without animation');
+  h.dispose();
+});
+await test('disclosure triggers are linked and collapse to zero without losing focus',root=>{
+  const app={init:()=>true,update:m=>!m,view:open=>view(
+    node('root','Window',[],['accordion']),
+    node('accordion','Accordion',[],['trigger','panel']),
+    node('trigger','Toggle',[prop('Content','Details'),prop('Role','button'),prop('Checked',open),prop('Expanded',open),prop('Toggle',message)]),
+    node('panel','Column',[prop('Disclosure',open)],open?['action']:[]),
+    ...(open?[node('action','Button',[prop('Content','Close from inside'),prop('Activate',message)])]:[]))};
+  const h=mount(root,app,{motion:'reduced'});
+  const trigger=root.querySelector('[data-ubi-key="trigger"]'),panel=root.querySelector('[data-ubi-key="panel"]');
+  assert(trigger.getAttribute('aria-controls')===panel.id&&!trigger.hasAttribute('aria-pressed'),'expanded button names controlled region');
+  const action=root.querySelector('[data-ubi-key="action"]');action.focus();action.click();
+  assert(document.activeElement===trigger&&panel.inert&&panel.getBoundingClientRect().height===0,'closed content is inert, zero height and returns focus');
+  trigger.click();
+  assert(panel.getBoundingClientRect().height>0&&!panel.inert,'region opens again');
+  h.dispose();
+});
+await test('Dock binds icons to actions, retains unknown labels, and avoids touch magnification',async root=>{
+  const app={init:()=>0,update:m=>m+1,view:()=>view(
+    node('root','Window',[],['dock']),
+    node('dock','EffectSurface',[prop('Effect',tag('Dock')),prop('Label','Workspace')],['terminal','other']),
+    node('terminal','Button',[prop('Label','Command line'),prop('Option','terminal'),prop('Content','Command line'),prop('Activate',message)]),
+    node('other','Button',[prop('Content','Notes'),prop('Activate',message)]))};
+  const h=mount(root,app,{motion:'full'});
+  const terminal=root.querySelector('[data-ubi-key="terminal"]'),other=root.querySelector('[data-ubi-key="other"]');
+  assert(terminal.querySelector('svg[data-ubi-icon="terminal"]')&&!other.querySelector('svg')&&other.innerText==='Notes','icons are action-specific with readable fallback');
+  const rect=terminal.getBoundingClientRect();
+  const point=pointerType=>new PointerEvent('pointermove',{bubbles:true,pointerType,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2});
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  terminal.dispatchEvent(point('touch'));
+  assert(Number(terminal.style.getPropertyValue('--ubi-dock-scale')||1)===1,'touch does not magnify');
+  terminal.dispatchEvent(point('mouse'));
+  assert(Number(terminal.style.getPropertyValue('--ubi-dock-scale'))>1,'mouse proximity magnifies');
+  terminal.click();assert(h.getModel()===1,'Dock action still invokes reducer');
+  h.dispose();
 });
 output.textContent=results.map(result=>`${result.ok?'PASS':'FAIL'} ${result.name}${result.error?'\n'+result.error:''}`).join('\n');
 document.body.dataset.testStatus=results.every(result=>result.ok)?'passed':'failed';

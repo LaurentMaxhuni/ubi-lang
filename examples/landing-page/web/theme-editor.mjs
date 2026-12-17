@@ -1,3 +1,4 @@
+import { setIcon } from './ubi-ui/icons.mjs';
 import { fonts, presets, normalize, themeTokens, serializeTheme, contrast } from './theme.mjs';
 
 const storageKey='ubi:explorer-theme:v1';
@@ -48,7 +49,11 @@ export function installThemeEditor(root,onMode) {
   toggle.setAttribute('aria-controls',panel.id);
   const restart=bar.querySelector('#restart');
   bar.append(actions);actions.append(toggle,restart);
-  restart.lastChild.textContent='Reset demo';
+  restart.replaceChildren('Reset demo');
+  setIcon(toggle,'sliders-horizontal','start');
+  setIcon(restart,'rotate-ccw','start');
+  setIcon(panel.querySelector('[data-copy]'),'copy','start');
+  setIcon(panel.querySelector('[data-reset]'),'rotate-ccw','start');
   function open(value){panel.hidden=!value;toggle.setAttribute('aria-expanded',String(value));}
   open(!win.matchMedia('(max-width: 900px)').matches);
   toggle.addEventListener('click',()=>open(panel.hidden));

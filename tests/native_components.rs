@@ -136,8 +136,8 @@ fn source_selection_components_round_trip_controlled_state() {
                 "Active digest: week"
             );
             assert_eq!(app.view().nodes["demo-list"].role, "tablist");
-            assert_eq!(app.view().nodes["demo-panel-week"].role, "tabpanel");
-            assert_eq!(app.view().nodes["demo-panel-week"].group, "demo");
+            assert_eq!(app.view().nodes["demo-panel"].role, "tabpanel");
+            assert_eq!(app.view().nodes["demo-panel"].group, "demo");
         }
     }
     let mut app = example("toggle-group");

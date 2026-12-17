@@ -1,4 +1,5 @@
 import { encode } from './codec.mjs';
+import { iconForGlyph, setIcon } from './icons.mjs';
 import { validateView, containers, editable, interactive } from './validate.mjs';
 import { createPresentation } from './presentation.mjs';
 import { createOverlays } from './overlays.mjs';
@@ -15,6 +16,7 @@ export function argument(value) {
 }
 const enabled = node => !node.props.Disabled && !node.props.Busy && (node.kind!=='TableHeader'||node.props.Change!==undefined);
 const isGroupItem = node => ['Radio','Tab','ToggleItem'].includes(node.kind) && node.props.Group;
+const dockIcons=new Map([['messages','message-square'],['terminal','terminal'],['browser','globe'],['files','folder']]);
 const isActionable = node => interactive.has(node.kind) || (node.kind==='TableHeader'&&node.props.Change!==undefined);
 const attr = (element, name, value) => value===undefined || value===null || value==='' ? element.removeAttribute(name) : element.setAttribute(name,String(value));
 function place(parent, children) {
@@ -76,7 +78,10 @@ function create(document,node) {
     } else if(editable.has(node.kind) || node.kind==='Slider') element.append(caption,control); else element.append(control,caption);
   }
   if(element.localName==='button') element.type='button';
-  const entry={element,control,caption,decrement,increment,kind:node.kind,effect:node.props.Effect,sortable};
+  const text=control.localName==='button'?document.createElement('span'):null;
+  if(text){text.className='ubi-button-label';control.append(text);}
+  const entry={element,control,caption,decrement,increment,kind:node.kind,effect:node.props.Effect,sortable,text};
+  if(node.kind==='Checkbox')setIcon(element,'check','check');
   if(node.kind==='ProgressBar') {
     entry.progressFill=document.createElement('span');entry.progressFill.className='ubi-progress-fill';entry.progressFill.setAttribute('aria-hidden','true');element.append(entry.progressFill);
   }
@@ -132,7 +137,9 @@ export function mount(root, app, options = {}) {
   owners.get(root)?.dispose();
   const id=`ubi-web-${++nextMount}`,document=root.ownerDocument;
   const media=document.defaultView.matchMedia?.('(prefers-color-scheme: dark)');
-  const presentation=createPresentation(root,options),overlays=createOverlays(root),effects=createEffects(root,options);
+  const preferReduced=document.defaultView.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const motionReduced=()=>motionMode==='reduced'||(motionMode==='system'&&preferReduced?.matches);
+  const presentation=createPresentation(root,options),overlays=createOverlays(root,{motionReduced}),effects=createEffects(root,options);
   let theme=options.theme, motionMode=options.motion??'system', model, view, rawView, elements=new Map(), bindings=new Map(), revision=0, closed=false, processing=false, rendering=false, broken=false;
   const observer=typeof document.defaultView.ResizeObserver==='function' ? new document.defaultView.ResizeObserver(()=>applyResponsive(view,elements)) : null;
   function applyResponsive(next,entries) {
@@ -195,7 +202,7 @@ export function mount(root, app, options = {}) {
       attr(control,'aria-disabled',!enabled(node)&&!isStaticHeader?'true':null);
       attr(control,'aria-readonly',p.ReadOnly?'true':null);
       attr(control,'aria-selected',node.kind==='OptionItem'?p.Selected:node.kind==='Tab'?p.Checked:undefined);
-      attr(control,'aria-pressed',['Toggle','ToggleItem'].includes(node.kind)?p.Checked:node.kind==='Button'?(p.Selected??(p.Pressed?true:undefined)):undefined);
+      attr(control,'aria-pressed',['Toggle','ToggleItem'].includes(node.kind)&&p.Expanded===undefined?p.Checked:node.kind==='Button'?(p.Selected??(p.Pressed?true:undefined)):undefined);
       if(node.kind==='TextInput') {attr(control,'aria-controls',null);attr(control,'aria-activedescendant',null);attr(control,'aria-haspopup',null);attr(control,'aria-autocomplete',null);}
       if('disabled' in control && isActionable(node)) control.disabled=!enabled(node);
       if(editable.has(node.kind)) {
@@ -231,7 +238,7 @@ export function mount(root, app, options = {}) {
         if(entry.effect==='NumberTicker') {attr(element,'role','status');element.setAttribute('aria-live','polite');element.setAttribute('aria-atomic','true');attr(element,'aria-label',p.Label);}
       }
       if(caption && caption.textContent!==(p.Label||p.Content)) caption.textContent=p.Label||p.Content;
-      const contentNode=entry.sortable?control:element;
+      const contentNode=entry.text??element;
       if(!caption && !entry.canvas && !entry.semantic && !node.children.length && node.kind!=='ProgressBar' && contentNode.textContent!==p.Content) contentNode.textContent=p.Content;
       if(node.kind==='Separator') attr(element,'aria-orientation','horizontal');
       if(isActionable(node)) nextBindings.set(control,{node,revision:revision+1,control});
@@ -255,12 +262,41 @@ export function mount(root, app, options = {}) {
       attr(anchor,'aria-haspopup',node.props.OverlayKind==='DropdownMenu'?'menu':'listbox');
       attr(anchor,'aria-controls',overlay?.id);attr(anchor,'aria-expanded',node.props.Open?'true':'false');
     }
+    const dockItems=new Set(next.nodes.filter(node=>node.props.Effect==='Dock').flatMap(node=>node.children));
+    const disclosurePanels=new Set();
+    for(const node of next.nodes) {
+      if(!['Accordion','Collapsible'].includes(node.kind))continue;
+      const [triggerKey,panelKey]=node.children;
+      const trigger=nextElements.get(triggerKey)?.control,panel=nextElements.get(panelKey)?.element;
+      if(!trigger||!panel)continue;
+      disclosurePanels.add(panelKey);
+      trigger.setAttribute('aria-controls',panel.id);
+      panel.setAttribute('aria-labelledby',trigger.id);
+    }
+    for(const node of next.nodes) {
+      const entry=nextElements.get(node.key),p=node.props;
+      if(!entry.text)continue;
+      const dock=dockItems.has(node.key)?dockIcons.get((p.Option||p.Label).toLowerCase()):undefined;
+      attr(entry.control,'data-ubi-dock-icon',dock?'true':null);
+      const glyph=dock??(['IconButton','Button'].includes(node.kind)?iconForGlyph(p.Content):undefined);
+      entry.text.classList.toggle('ubi-sr-only',Boolean(glyph));
+      setIcon(entry.control,glyph,'center');
+      const disclosure=node.kind==='Toggle'&&typeof p.Expanded==='boolean';
+      const popup=entry.control.matches('[data-ubi-select-trigger],[data-ubi-menu-trigger]');
+      setIcon(entry.control,popup||disclosure?'chevron-down':node.kind==='OptionItem'?'check':undefined,'end');
+    }
     for(const node of next.nodes) if(containers.has(node.kind)) {
       const entry=nextElements.get(node.key);
       // Leaf content and effect spans belong to the renderer, not the source child list.
       if(entry.canvas) place(entry.element,[entry.canvas]);
       else if(entry.semantic) place(entry.element,[entry.semantic,entry.visual]);
-      else if(node.children.length || !node.props.Content) place(entry.element,node.children.map(key=>nextElements.get(key).element));
+      else if(node.props.Disclosure!==undefined&&disclosurePanels.has(node.key)) {
+        const body=entry.disclosureBody??=document.createElement('div');
+        body.className='ubi-disclosure-body';
+        body.style.gap=node.style.gap+'px';
+        place(body,node.children.map(key=>nextElements.get(key).element));
+        place(entry.element,[body]);
+      } else if(node.children.length || !node.props.Content) place(entry.element,node.children.map(key=>nextElements.get(key).element));
     }
     // A visible Label directly before a control with the same text would read twice.
     const byKey=new Map(next.nodes.map(node=>[node.key,node]));
@@ -305,6 +341,16 @@ export function mount(root, app, options = {}) {
       effectsAttempted=true;
       effects.commit(next,elements,motionMode,dispatchMessage,preparedEffects);
       presentation.commit(prepared,elements);
+      if(interactionFocus && !root.contains(interactionFocus) && previous.view) {
+        let key=interactionFocus.closest?.('[data-ubi-key]')?.dataset.ubiKey;
+        const parents=new Map(previous.view.nodes.flatMap(parent=>parent.children.map(child=>[child,parent])));
+        for(let parent=parents.get(key);parent;parent=parents.get(parent.key)) {
+          if(parent.props.Disclosure!==true||next.nodes.find(node=>node.key===parent.key)?.props.Disclosure!==false)continue;
+          const disclosure=parents.get(parent.key);
+          if(['Accordion','Collapsible'].includes(disclosure?.kind))elements.get(disclosure.children[0])?.control.focus({preventScroll:true});
+          break;
+        }
+      }
       for(const {key,value,previous} of numberChanges)if(previous!==undefined&&value!==previous){
         const entry=elements.get(key);entry.numberAnimation?.cancel();
         entry.numberVisual.style.setProperty('--ubi-number-direction',value>previous?'1':'-1');
@@ -426,7 +472,8 @@ export function mount(root, app, options = {}) {
     if(node.kind!=='ToggleItem') activate(bindings.get(control));
   }
   const listeners={click,change,input,keydown,compositionend:input};
-  function disconnect() {observer?.disconnect();for(const [event,listener] of Object.entries(listeners)) root.removeEventListener(event,listener);media?.removeEventListener?.('change',onTheme);}
+  const onMotionPreference=()=>{if(motionReduced())overlays.cancelMotion();};
+  function disconnect() {observer?.disconnect();preferReduced?.removeEventListener?.('change',onMotionPreference);for(const [event,listener] of Object.entries(listeners)) root.removeEventListener(event,listener);media?.removeEventListener?.('change',onTheme);}
   const onTheme=()=>applyTheme();
   const handle={
     setModel(candidate) {
@@ -434,7 +481,7 @@ export function mount(root, app, options = {}) {
       render(candidate);
     },
     dispose() {if(closed)return;closed=true;disconnect();for(const entry of elements.values())entry.numberAnimation?.cancel();effects.dispose();overlays.dispose();presentation.dispose();bindings.clear();if(owners.get(root)===handle)owners.delete(root);},
-    setMotion(mode) {if(!['system','full','reduced'].includes(mode))throw new TypeError('Unsupported Ubi motion mode');if(closed)return;motionMode=mode;presentation.setMotion(mode);effects.setMotion(mode);if(root.dataset.ubiMotion==='reduced')for(const entry of elements.values())entry.numberAnimation?.cancel();},
+    setMotion(mode) {if(!['system','full','reduced'].includes(mode))throw new TypeError('Unsupported Ubi motion mode');if(closed)return;motionMode=mode;presentation.setMotion(mode);effects.setMotion(mode);onMotionPreference();if(root.dataset.ubiMotion==='reduced')for(const entry of elements.values())entry.numberAnimation?.cancel();},
     setTheme(mode) {if(!['light','dark','system'].includes(mode))throw new TypeError('Unsupported Ubi theme');if(closed)return;theme=mode;applyTheme();effects.setMotion(motionMode);},
     getModel:()=>clone(model),getView:()=>clone(rawView),
   };
@@ -444,6 +491,7 @@ export function mount(root, app, options = {}) {
     for(const [event,listener] of Object.entries(listeners)) root.addEventListener(event,listener);
     media?.addEventListener?.('change',onTheme);
     observer?.observe(root);
+    preferReduced?.addEventListener?.('change',onMotionPreference);
   } catch(error) {handle.dispose();report(error);throw error;}
   return handle;
 }

@@ -127,6 +127,8 @@ pub fn export(destination: &Path) -> Result<usize, String> {
         "overlays.mjs",
         "effects.mjs",
         "sculpture.mjs",
+        "icons.mjs",
+        "LUCIDE-LICENSE.txt",
         "renderer.css",
     ] {
         write(

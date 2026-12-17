@@ -111,3 +111,5 @@ desktop WebViews can serve that directory with script execution isolated from OS
 APIs. The existing Rust host remains a separate desktop renderer of the same
 Ubi source. This expanded library has browser viewport coverage; physical
 Android/iOS execution is not yet verified.
+
+The web renderer uses a pinned subset of Lucide for decorative affordances. See [the license](LUCIDE-LICENSE.txt). Icons augment, rather than replace, accessible labels and source-owned state. Primitives honor the browser or host reduced-motion preference.
