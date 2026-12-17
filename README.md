@@ -412,6 +412,32 @@ like `build`; omit the entry to use `ubi.json`. Strings print as text, other
 values print as JSON, and unit prints nothing. Record inputs use serialized JSON
 strings inside the argument array. Compiler/runtime failures exit nonzero.
 
+## Run without Node.js
+
+Choose the built-in interpreter when only the Ubi CLI is available:
+
+```powershell
+ubi run main.ubi --engine interpreter
+ubi run main.ubi --engine interpreter --function greeting --args '["Ada"]'
+```
+
+No JavaScript is generated or run. The interpreter applies its normal step, call
+depth and JSON size limits. Pass JSON objects and arrays directly for aggregate
+arguments. The default engine remains Node for existing projects.
+
+The file report example grants only named files. From the checkout root, choose
+a new output filename each time:
+
+```powershell
+ubi run examples/node-free/report.ubi --engine interpreter --args '["Daily report"]' --read-file input=examples/node-free/notes.txt --create-file output=report.txt
+```
+
+A `Storage` parameter is supplied by the host; don't include it in `--args`.
+File paths are relative to the current directory. A read grant accepts UTF-8
+regular files up to 1 MiB; a create grant can write up to 1 MiB to a new file.
+Existing files aren't overwritten. Unlisted keys and removal are denied. The
+interpreter CLI does not grant console or network capabilities.
+
 ## Develop a web app
 
 Start the clickable task demo:

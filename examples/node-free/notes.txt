@@ -1,0 +1,2 @@
+- Test the interpreter without Node on PATH.
+- Grant only the input and output this report needs.

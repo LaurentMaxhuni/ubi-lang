@@ -34,6 +34,8 @@ pub use inspect::{
     ParameterSummary, TypeParameterSummary, VariantSummary,
 };
 pub use lexer::KEYWORDS;
+#[cfg(not(target_arch = "wasm32"))]
+pub use runtime::CliInvocationError;
 pub use runtime::{Runtime, RuntimeError};
 pub use rust_backend::RustTarget;
 pub use source::{valid_package_name, SourceError};

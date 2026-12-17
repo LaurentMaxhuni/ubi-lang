@@ -19,6 +19,14 @@ impl std::fmt::Display for RuntimeError {
 }
 impl std::error::Error for RuntimeError {}
 
+/// A CLI invocation was rejected or encountered a bounded runtime fault.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CliInvocationError {
+    Invalid(String),
+    Fault(String),
+}
+
 impl Runtime {
     /// Browser examples can accept a single Http argument. Echo the request
     /// locally without granting access to a network or a JavaScript callback.
@@ -54,6 +62,105 @@ impl Runtime {
         let value = invoke(&self.analysis, &key, vec![Value::Capability(Rc::new(echo))])
             .map_err(|e| RuntimeError(format!("HTTP example failed: {e:?}")))?;
         Ok((encode(&value, &mut BoundaryBudget::default(), 0)?, true))
+    }
+
+    /// Invoke a checked CLI entry point using owned JSON arguments and, when
+    /// supplied by the trusted host, a Storage adapter. No ambient I/O is granted.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn invoke_cli(
+        &self,
+        module: &str,
+        export: &str,
+        arguments: &[Json],
+        storage: Option<impl Fn(&str, &[String]) -> Result<String, ()> + 'static>,
+    ) -> Result<Json, CliInvocationError> {
+        use crate::analyzer::{CapabilityKind, ValueType};
+        use crate::interpreter::HostCapability;
+        use std::rc::Rc;
+
+        let invalid = |message: &str| CliInvocationError::Invalid(message.to_owned());
+        let key = (module.to_owned(), export.to_owned());
+        let signature = self.analysis.signatures.get(&key).ok_or_else(|| {
+            CliInvocationError::Invalid(format!("exported function {module}::{export} not found"))
+        })?;
+        let exported = self.analysis.modules.get(module).is_some_and(|m| {
+            m.declarations.iter().any(|d| {
+                matches!(d,
+                crate::parser::Declaration::Function(f) if f.exported && f.name.name == export)
+            })
+        });
+        if !exported {
+            return Err(invalid("entry function must be exported"));
+        }
+        if !signature.type_parameters.is_empty() {
+            return Err(invalid(
+                "interpreter runs require a concrete, non-generic entry function",
+            ));
+        }
+        let needs_storage = signature
+            .parameters
+            .contains(&ValueType::Capability(CapabilityKind::Storage));
+        if needs_storage && storage.is_none() {
+            return Err(invalid(
+                "entry requires Storage; grant named files with --read-file or --create-file",
+            ));
+        }
+        if !needs_storage && storage.is_some() {
+            return Err(invalid(
+                "file grants are unused: the entry has no Storage parameter",
+            ));
+        }
+        if signature
+            .parameters
+            .iter()
+            .any(|ty| matches!(ty, ValueType::Capability(kind) if *kind != CapabilityKind::Storage))
+        {
+            return Err(invalid(
+                "interpreter runs support only the Storage host capability",
+            ));
+        }
+        let count = signature
+            .parameters
+            .iter()
+            .filter(|ty| !matches!(ty, ValueType::Capability(_)))
+            .count();
+        if count != arguments.len() {
+            return Err(CliInvocationError::Invalid(format!(
+                "expected {count} JSON argument(s), got {}",
+                arguments.len()
+            )));
+        }
+        let mut budget = BoundaryBudget::default();
+        for argument in arguments {
+            budget
+                .check(argument, 0)
+                .map_err(|error| CliInvocationError::Invalid(error.0))?;
+        }
+        let storage =
+            storage.map(|callback| Rc::new(HostCapability::new(CapabilityKind::Storage, callback)));
+        let mut source = arguments.iter();
+        let mut values = Vec::with_capacity(signature.parameters.len());
+        for ty in &signature.parameters {
+            if *ty == ValueType::Capability(CapabilityKind::Storage) {
+                values.push(Value::Capability(storage.as_ref().unwrap().clone()));
+            } else {
+                let json = source.next().unwrap();
+                values.push(
+                    decode_host_value(json, *ty, &self.analysis, 0)
+                        .ok_or_else(|| invalid("invalid interpreter argument type or shape"))?,
+                );
+            }
+        }
+        let result = invoke(&self.analysis, &key, values).map_err(|error| match error {
+            InvocationError::Runtime(fault) => {
+                CliInvocationError::Fault(format!("{}: {}", fault.code, fault.message))
+            }
+            other => {
+                CliInvocationError::Invalid(format!("interpreter invocation rejected: {other:?}"))
+            }
+        })?;
+        encode(&result, &mut BoundaryBudget::default(), 0)
+            .map_err(|error| CliInvocationError::Fault(error.0))
     }
 
     pub(crate) fn new(analysis: Analysis) -> Self {

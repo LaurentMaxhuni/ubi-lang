@@ -1,0 +1,10 @@
+// The host maps these keys to files explicitly. Ubi never receives their paths.
+export fn main(title: string, files: Storage) -> Result<string, HostError> effects(storage) {
+    let note = storageGet(files, "input")?;
+    let body = match (note) {
+        Option.Some(content) => content,
+        Option.None => "(no input file)"
+    };
+    storageSet(files, "output", title + "\n\n" + body)?;
+    Result.Ok("Created report")
+}

@@ -1050,3 +1050,137 @@ fn project_config_and_entry_symlinks_must_stay_inside_root() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(project.path().join(".ubi-build/cli/main.mjs").is_file());
 }
+
+fn ubi_without_node(directory: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(directory)
+        .env("PATH", "")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn interpreter_run_works_with_no_node_and_writes_no_javascript() {
+    let project = TempDir::new();
+    project.write(
+        "main.ubi",
+        "export fn greet(name: string, count: int) -> string { name + \": \" + toString(count) }\nexport fn fault(n: int) -> int { 12 / n }",
+    );
+    assert_run_success(
+        ubi_without_node(
+            project.path(),
+            &[
+                "run",
+                "main.ubi",
+                "--engine",
+                "interpreter",
+                "--function",
+                "greet",
+                "--args",
+                r#"["Ubi",3]"#,
+            ],
+        ),
+        "Ubi: 3\n",
+    );
+    let fault = ubi_without_node(
+        project.path(),
+        &[
+            "run",
+            "main.ubi",
+            "--engine",
+            "interpreter",
+            "--function",
+            "fault",
+            "--args",
+            "[0]",
+        ],
+    );
+    assert_eq!(fault.status.code(), Some(1));
+    assert!(fault.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&fault.stderr).contains("UBI-R"));
+    assert!(!project.path().join(".ubi-build").exists());
+}
+
+#[test]
+fn interpreter_run_can_read_and_create_only_explicitly_granted_files() {
+    let project = TempDir::new();
+    project.write("input.txt", "hello");
+    project.write("secret.txt", "private");
+    project.write(
+        "main.ubi",
+        r#"
+export fn main(prefix: string, files: Storage) -> Result<string, HostError> effects(storage) {
+    let loaded = storageGet(files, "input")?;
+    let body = match (loaded) { Option.Some(value) => value, Option.None => "missing" };
+    storageSet(files, "output", prefix + body)?;
+    Result.Ok(prefix + body)
+}
+export fn denied(files: Storage) -> Result<Option<string>, HostError> effects(storage) {
+    storageGet(files, "secret.txt")
+}
+"#,
+    );
+    let args = [
+        "run",
+        "main.ubi",
+        "--engine",
+        "interpreter",
+        "--read-file",
+        "input=input.txt",
+        "--create-file",
+        "output=report.txt",
+        "--args",
+        r#"["Report: "]"#,
+    ];
+    let first = ubi_without_node(project.path(), &args);
+    assert_eq!(
+        first.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(result["tag"], "Ok");
+    assert_eq!(
+        fs::read_to_string(project.path().join("report.txt")).unwrap(),
+        "Report: hello"
+    );
+    project.write("input.txt", "different");
+    let second = ubi_without_node(project.path(), &args);
+    let result: serde_json::Value = serde_json::from_slice(&second.stdout).unwrap();
+    assert_eq!(result["tag"], "Err");
+    assert_eq!(
+        fs::read_to_string(project.path().join("report.txt")).unwrap(),
+        "Report: hello"
+    );
+    let denied = ubi_without_node(
+        project.path(),
+        &[
+            "run",
+            "main.ubi",
+            "--engine",
+            "interpreter",
+            "--function",
+            "denied",
+            "--read-file",
+            "input=input.txt",
+        ],
+    );
+    let result: serde_json::Value = serde_json::from_slice(&denied.stdout).unwrap();
+    assert_eq!(result["tag"], "Err");
+    assert!(!String::from_utf8_lossy(&denied.stdout).contains("private"));
+    let missing = ubi_without_node(
+        project.path(),
+        &[
+            "run",
+            "main.ubi",
+            "--engine",
+            "interpreter",
+            "--function",
+            "denied",
+        ],
+    );
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("Storage"));
+}

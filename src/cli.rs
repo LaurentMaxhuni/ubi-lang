@@ -5,8 +5,9 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use ubi_lang::{
-    format_source, BuildResult, CheckResult, Compiler, Diagnostic, EditError, FunctionBodyEdit,
-    RustTarget, Severity, SourceError, MAX_MODULES, MAX_PROJECT_BYTES, MAX_SOURCE_BYTES,
+    format_source, BuildResult, CheckResult, CliInvocationError, Compiler, Diagnostic, EditError,
+    FunctionBodyEdit, RustTarget, Severity, SourceError, MAX_MODULES, MAX_PROJECT_BYTES,
+    MAX_SOURCE_BYTES,
 };
 
 #[cfg(test)]
@@ -15,6 +16,9 @@ mod edit_transaction_tests;
 
 #[path = "deps.rs"]
 mod deps;
+
+#[path = "cli_files.rs"]
+mod cli_files;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
@@ -45,6 +49,8 @@ struct Arguments {
     json: bool,
     function: Option<String>,
     call_args: Option<String>,
+    interpreter: bool,
+    file_grants: BTreeMap<String, cli_files::Grant>,
     port: u16,
     format_check: bool,
     smoke: bool,
@@ -201,6 +207,14 @@ fn run_inner(
 
     match arguments.command {
         Command::Test => run_tests(&compiler, &entry, arguments.json, stdout, stderr),
+        Command::Run if arguments.interpreter => run_interpreter(
+            &compiler,
+            &entry,
+            arguments,
+            &working_directory,
+            stdout,
+            stderr,
+        ),
         Command::Edit => edit_project(&root, &entry, &compiler, &arguments, stdout, stderr),
         Command::Inspect => match compiler.inspect() {
             Ok(summary) => {
@@ -293,7 +307,7 @@ fn run_inner(
                     .arg(arguments.function.as_deref().unwrap_or("main"))
                     .arg(arguments.call_args.as_deref().unwrap_or("[]"))
                     .output()
-                    .map_err(|error| format!("cannot launch Node.js; install Node.js and ensure `node` is on PATH: {error}"))?;
+                    .map_err(|error| format!("cannot launch Node.js; install Node.js or select `ubi run --engine interpreter`: {error}"))?;
                 stdout
                     .write_all(&output.stdout)
                     .map_err(|error| format!("cannot write run output: {error}"))?;
@@ -358,6 +372,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut json = false;
     let mut function = None;
     let mut call_args = None;
+    let mut engine = None;
+    let mut file_grants = BTreeMap::new();
     let mut port = None;
     let mut format_check = false;
     let mut smoke = false;
@@ -425,6 +441,26 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                         .parse::<u16>()
                         .map_err(|_| "`--port` must be between 0 and 65535")?,
                 );
+            }
+
+            "--engine" if command == Command::Run => {
+                if engine.is_some() {
+                    return Err("`--engine` may be specified only once".into());
+                }
+                engine = Some(match args.next().as_deref() {
+                    Some("node") => false,
+                    Some("interpreter") => true,
+                    _ => return Err("`--engine` expects node or interpreter".into()),
+                });
+            }
+            "--read-file" | "--create-file" if command == Command::Run => {
+                let pair = args
+                    .next()
+                    .ok_or_else(|| format!("`{argument}` needs key=path"))?;
+                let (key, path) = pair
+                    .split_once('=')
+                    .ok_or_else(|| format!("`{argument}` needs key=path"))?;
+                cli_files::insert_grant(&mut file_grants, key, path, argument == "--create-file")?;
             }
             "--function" | "--args" if command == Command::Run => {
                 let slot = if argument == "--function" {
@@ -557,6 +593,10 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if command == Command::Dev && target.as_deref().is_some_and(|value| value != "web") {
         return Err("`dev` supports only the web target".to_owned());
     }
+    let interpreter = engine.unwrap_or(false);
+    if !interpreter && !file_grants.is_empty() {
+        return Err("file grants require `run --engine interpreter`".into());
+    }
     Ok(Arguments {
         command,
         operands,
@@ -568,6 +608,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         json,
         function,
         call_args,
+        interpreter,
+        file_grants,
         port: port.unwrap_or(3000),
         format_check,
         smoke,
@@ -576,6 +618,51 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         request,
         apply,
     })
+}
+
+fn run_interpreter(
+    compiler: &Compiler,
+    entry: &str,
+    arguments: Arguments,
+    cwd: &Path,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) -> Result<u8, String> {
+    let runtime = match compiler.runtime() {
+        Ok(runtime) => runtime,
+        Err(diagnostics) => return report(compiler, &diagnostics, false, stdout, stderr),
+    };
+    let values: Vec<serde_json::Value> =
+        serde_json::from_str(arguments.call_args.as_deref().unwrap_or("[]"))
+            .map_err(|error| format!("invalid --args JSON array: {error}"))?;
+    let storage = if arguments.file_grants.is_empty() {
+        None
+    } else {
+        Some(cli_files::adapter(cwd, arguments.file_grants)?)
+    };
+    match runtime.invoke_cli(
+        entry,
+        arguments.function.as_deref().unwrap_or("main"),
+        &values,
+        storage,
+    ) {
+        Ok(serde_json::Value::Null) => Ok(0),
+        Ok(value) => {
+            let output = match value {
+                serde_json::Value::String(text) => text,
+                other => other.to_string(),
+            };
+            writeln!(stdout, "{output}")
+                .map_err(|error| format!("cannot write run output: {error}"))?;
+            Ok(0)
+        }
+        Err(CliInvocationError::Fault(error)) => {
+            writeln!(stderr, "ubi: {error}")
+                .map_err(|error| format!("cannot write run errors: {error}"))?;
+            Ok(1)
+        }
+        Err(CliInvocationError::Invalid(error)) => Err(error),
+    }
 }
 
 fn run_tests(
