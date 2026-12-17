@@ -170,3 +170,124 @@ fn native_style_survives_reducer_updates() {
         }
     }
 }
+
+fn press(app: &mut NativeApplication, input: &mut Input, key: UiKey) {
+    for down in [true, false] {
+        if let Some(event) = input.key(app.view(), key, down, false) {
+            app.dispatch(&event).unwrap();
+            input.sync(app.view());
+        }
+    }
+}
+
+#[test]
+fn keyboard_activation_updates_button_and_toggles_once_per_press() {
+    for slug in ["button", "checkbox", "switch"] {
+        let mut app = example(slug);
+        let mut input = Input::default();
+        input.sync(app.view());
+        press(&mut app, &mut input, UiKey::Tab);
+        for (count, key) in [(1, UiKey::Space), (2, UiKey::Enter)] {
+            assert_eq!(input.focused.as_deref(), Some("demo"), "{slug}");
+            press(&mut app, &mut input, key);
+            let control = &app.view().nodes["demo"];
+            if slug == "button" {
+                assert_eq!(app.model(), &json!(count));
+                assert_eq!(control.content, format!("Count: {count}"));
+            } else {
+                assert_eq!(app.model(), &json!(count == 1), "{slug}");
+                assert_eq!(control.checked, count == 1, "{slug}");
+            }
+        }
+    }
+}
+
+#[test]
+fn controlled_input_edits_unicode_at_the_caret() {
+    let mut app = example("input");
+    let mut input = Input::default();
+    input.sync(app.view());
+    for key in [UiKey::Tab, UiKey::Home, UiKey::Right] {
+        press(&mut app, &mut input, key);
+    }
+    let edit = input.text(app.view(), "λ💧").unwrap();
+    app.dispatch(&edit).unwrap();
+    input.sync(app.view());
+    assert_eq!(app.model(), &json!("Oλ💧rbit"));
+    assert_eq!(input.caret, 3);
+    press(&mut app, &mut input, UiKey::Backspace);
+    assert_eq!(app.view().nodes["demo"].value, "Oλrbit");
+    assert_eq!(input.caret, 2);
+    assert!(input.text(app.view(), "\n").is_none());
+    press(&mut app, &mut input, UiKey::Delete);
+    assert_eq!(app.model(), &json!("Oλbit"));
+    assert_eq!(input.focused.as_deref(), Some("demo"));
+}
+
+#[test]
+fn select_trigger_opens_dismisses_and_restores_focus_after_keyboard_selection() {
+    let mut app = example("select");
+    let mut input = Input::default();
+    input.sync(app.view());
+    press(&mut app, &mut input, UiKey::Tab);
+    for (open, dismiss) in [(UiKey::Down, UiKey::Space), (UiKey::Up, UiKey::Enter)] {
+        assert_eq!(input.focused.as_deref(), Some("frequency-trigger"));
+        press(&mut app, &mut input, open);
+        assert!(app.view().nodes["frequency-list"].open);
+        assert_eq!(input.focused.as_deref(), Some("frequency-option-weekly"));
+        press(&mut app, &mut input, UiKey::Tab);
+        assert_eq!(input.focused.as_deref(), Some("frequency-trigger"));
+        press(&mut app, &mut input, dismiss);
+        assert!(!app.view().nodes["frequency-list"].open);
+        assert_eq!(app.model()["selected"], "weekly");
+    }
+    press(&mut app, &mut input, UiKey::Down);
+    press(&mut app, &mut input, UiKey::Down);
+    assert_eq!(input.focused.as_deref(), Some("frequency-option-daily"));
+    press(&mut app, &mut input, UiKey::Enter);
+    assert_eq!(app.model()["selected"], "daily");
+    assert_eq!(app.view().nodes["frequency-trigger"].content, "Daily");
+    assert!(!app.view().nodes["frequency-list"].open);
+    assert_eq!(input.focused.as_deref(), Some("frequency-trigger"));
+}
+
+#[test]
+fn dropdown_trigger_opens_with_arrow_keys_and_restores_focus_on_cancel() {
+    let mut app = example("dropdown-menu");
+    let mut input = Input::default();
+    input.sync(app.view());
+    press(&mut app, &mut input, UiKey::Tab);
+    for key in [UiKey::Down, UiKey::Up] {
+        assert_eq!(input.focused.as_deref(), Some("actions-trigger"));
+        press(&mut app, &mut input, key);
+        assert!(app.view().nodes["actions-menu"].open);
+        assert_eq!(input.focused.as_deref(), Some("actions-item-rename"));
+        press(&mut app, &mut input, UiKey::Escape);
+        assert!(!app.view().nodes["actions-menu"].open);
+    }
+    assert_eq!(input.focused.as_deref(), Some("actions-trigger"));
+}
+
+#[test]
+fn compiled_calendar_preserves_the_selected_leap_day_across_month_navigation() {
+    let mut app = example("calendar");
+    assert_eq!(app.view().nodes["calendar-month"].content, "February 2028");
+    assert!(app.view().nodes.contains_key("calendar-blank-0"));
+    assert!(!app.view().nodes.contains_key("calendar-blank-1"));
+    let day = "calendar-2028-02-29";
+    let mut layout = Layout::default();
+    let scene = layout.compute(app.view(), 320.0, 650.0, &mut Text).unwrap();
+    let day_bounds = scene.boxes[day].bounds;
+    assert!(day_bounds.x >= 0.0 && day_bounds.x + day_bounds.width <= 321.0);
+    activate(&mut app, day);
+    assert_eq!(app.model()["selected"], "2028-02-29");
+    assert!(app.view().nodes[day].checked);
+    activate(&mut app, "calendar-next");
+    assert_eq!(app.view().nodes["calendar-month"].content, "March 2028");
+    assert!(!app.view().nodes.contains_key(day));
+    activate(&mut app, "calendar-previous");
+    assert!(app.view().nodes[day].checked);
+    activate(&mut app, "calendar-previous");
+    activate(&mut app, "calendar-previous");
+    assert_eq!(app.view().nodes["calendar-month"].content, "December 2027");
+}

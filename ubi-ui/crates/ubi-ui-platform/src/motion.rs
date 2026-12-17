@@ -124,6 +124,32 @@ pub(crate) fn targets_at(
             ("scale".into(), node.scale),
         ]);
         let active = input.pressed(key) || node.pressed;
+        if matches!(
+            node.kind,
+            Kind::Button | Kind::Checkbox | Kind::Switch | Kind::TextInput
+        ) {
+            let enabled = !node.disabled && !node.busy;
+            channels.insert(
+                "control-hover".into(),
+                if enabled && input.hovered.as_ref() == Some(key) {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
+            channels.insert(
+                "control-focus".into(),
+                if enabled && input.focused.as_ref() == Some(key) {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
+            channels.insert(
+                "control-press".into(),
+                if enabled && active { 1.0 } else { 0.0 },
+            );
+        }
         if matches!(node.kind, Kind::Button | Kind::IconButton | Kind::Toggle) {
             channels.insert("scale".into(), node.scale * if active { 0.97 } else { 1.0 });
         }
@@ -391,7 +417,12 @@ fn default_motion(node: &ubi_ui_core::Node, enter: Transition, exit: Transition)
         (500, Easing::EaseOut)
     } else if matches!(
         node.kind,
-        Kind::Button | Kind::IconButton | Kind::Toggle | Kind::ProgressBar
+        Kind::Button
+            | Kind::IconButton
+            | Kind::Toggle
+            | Kind::ProgressBar
+            | Kind::TextInput
+            | Kind::Checkbox
     ) || node.kind == Kind::Overlay
     {
         (140, Easing::EaseOut)

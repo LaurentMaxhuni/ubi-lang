@@ -52,12 +52,18 @@ function retainInteraction(root) {
 }
 function tagFor(node) {
   if(editable.has(node.kind) || ['Checkbox','Switch','Radio','Slider'].includes(node.kind)) return 'label';
-  if(['Button','IconButton','Toggle','ToggleItem','Tab','Link','MenuItem','OptionItem'].includes(node.kind) || (node.kind==='TableHeader'&&node.props.Change!==undefined)) return 'button';
+  if(['Button','IconButton','Toggle','ToggleItem','Tab','Link','MenuItem','OptionItem'].includes(node.kind)) return 'button';
   if(node.kind==='TableHeader'||node.kind==='TableCell'||node.kind==='Table'||node.kind==='TableRow'||node.kind==='EffectSurface'||node.kind==='Overlay'||['Accordion','Collapsible','Pagination'].includes(node.kind)) return 'div';
   return {Heading:`h${node.props.Level}`,Text:'p',Kbd:'kbd',Label:'span',Badge:'span',Avatar:'span',ProgressBar:'div',Separator:'hr'}[node.kind]??'div';
 }
 function create(document,node) {
   const element=document.createElement(tagFor(node)); let control=element, caption, decrement, increment;
+  const sortable=node.kind==='TableHeader'&&node.props.Change!==undefined;
+  if(sortable) {
+    control=document.createElement('button');
+    control.type='button';
+    element.append(control);
+  }
   if(element.localName==='label') {
     control=document.createElement(node.kind==='TextArea'?'textarea':'input');
     if(control.localName==='input') control.type={PasswordInput:'password',NumberInput:'number',Checkbox:'checkbox',Switch:'checkbox',Radio:'radio',Slider:'range'}[node.kind]??'text';
@@ -70,7 +76,7 @@ function create(document,node) {
     } else if(editable.has(node.kind) || node.kind==='Slider') element.append(caption,control); else element.append(control,caption);
   }
   if(element.localName==='button') element.type='button';
-  const entry={element,control,caption,decrement,increment,kind:node.kind,effect:node.props.Effect};
+  const entry={element,control,caption,decrement,increment,kind:node.kind,effect:node.props.Effect,sortable};
   if(node.kind==='ProgressBar') {
     entry.progressFill=document.createElement('span');entry.progressFill.className='ubi-progress-fill';entry.progressFill.setAttribute('aria-hidden','true');element.append(entry.progressFill);
   }
@@ -128,6 +134,14 @@ export function mount(root, app, options = {}) {
   const media=document.defaultView.matchMedia?.('(prefers-color-scheme: dark)');
   const presentation=createPresentation(root,options),overlays=createOverlays(root),effects=createEffects(root,options);
   let theme=options.theme, motionMode=options.motion??'system', model, view, rawView, elements=new Map(), bindings=new Map(), revision=0, closed=false, processing=false, rendering=false, broken=false;
+  const observer=typeof document.defaultView.ResizeObserver==='function' ? new document.defaultView.ResizeObserver(()=>applyResponsive(view,elements)) : null;
+  function applyResponsive(next,entries) {
+    const width=root.clientWidth;
+    for(const node of next?.nodes??[]) if(node.props.CollapseAt!==undefined) {
+      const element=entries.get(node.key)?.element;
+      if(element) element.style.gridTemplateColumns=`repeat(${width<=node.props.CollapseAt?1:node.style.columns}, minmax(0,1fr))`;
+    }
+  }
   function report(error) {
     try { options.onError?.(error instanceof Error?error:new Error(String(error))); }
     catch(fault) { console.error('Ubi UI error handler failed',fault); }
@@ -145,11 +159,14 @@ export function mount(root, app, options = {}) {
     const nextElements=new Map(), nextBindings=new Map();
     for(const [i,node] of next.nodes.entries()) {
       const old=elements.get(node.key);
-      const entry=old?.kind===node.kind && old.effect===node.props.Effect && old.element.localName===tagFor(node)?old:create(document,node);
+      const entry=old?.kind===node.kind && old.effect===node.props.Effect && old.element.localName===tagFor(node) && old.sortable===(node.kind==='TableHeader'&&node.props.Change!==undefined)?old:create(document,node);
       const {element,control,caption}=entry,p=node.props;
       if(!element.id) element.id=`${id}-${revision+1}-${i}`;
       if(node.kind==='NumberInput'){control.id=`${element.id}-control`;element.htmlFor=control.id;}
       element.className=`ubi-node ubi-${node.kind.toLowerCase()}`;
+      element.removeAttribute('data-ubi-select-trigger');
+      element.removeAttribute('data-ubi-menu-trigger');
+      if(node.kind==='Button') { attr(control,'aria-haspopup',null); attr(control,'aria-controls',null); }
       element.setAttribute('data-ubi-key',node.key);
       attr(element,'data-ubi-effect',p.Effect);
       element.hidden=Boolean((node.kind==='Overlay'&&!p.Open)||(options.preview && next.nodes.find(item=>item.key===next.root)?.children.includes(node.key) && ['title','description'].includes(node.key)));
@@ -159,8 +176,11 @@ export function mount(root, app, options = {}) {
       attr(element,'data-tone',p.Tone.toLowerCase()); attr(element,'data-variant',p.Variant.toLowerCase());
       attr(element,'data-checked',p.Checked?'true':null);
       attr(element,'data-ubi-search',node.kind==='TextInput'&&p.Content==='Search...'?'true':null);
-      attr(element,'data-disabled',enabled(node)?null:'true');
+      const isStaticHeader=node.kind==='TableHeader'&&!entry.sortable;
+      attr(element,'data-disabled',enabled(node)||isStaticHeader?null:'true');
+      if(node.kind==='Table') element.tabIndex=0;
       styles(element,node);
+      if(node.kind==='TableRow') element.style.setProperty('--ubi-column-count',String(node.children.length));
       if(['Button','IconButton','Link','Switch','Tab','ToggleItem'].includes(node.kind)) {
         const motion=p.Motion??{durationMs:['Switch','Tab','ToggleItem'].includes(node.kind)?220:140,easing:['Switch','Tab','ToggleItem'].includes(node.kind)?'Spring':'EaseOut'};
         const easing={Linear:'linear',EaseOut:'cubic-bezier(.16,1,.3,1)',EaseInOut:'ease-in-out',Spring:'cubic-bezier(.2,1.3,.5,1)'}[motion.easing]??'cubic-bezier(.16,1,.3,1)';
@@ -168,14 +188,14 @@ export function mount(root, app, options = {}) {
         element.style.setProperty('--ubi-feedback-easing',easing);
       }
       const role=p.Role??({Window:'region',Alert:'alert',Avatar:'img',Link:'link',Tab:'tab',Switch:'switch',ProgressBar:'progressbar',Overlay:({Dialog:'dialog',AlertDialog:'alertdialog',Drawer:'dialog',CommandPalette:'dialog',Popover:'region',Tooltip:'tooltip',Toast:'status',Select:'listbox',Combobox:'listbox',DropdownMenu:'menu',ContextMenu:'menu'})[p.OverlayKind],MenuItem:'menuitem',OptionItem:'option',Table:'table',TableRow:'row',TableHeader:'columnheader',TableCell:'cell'}[node.kind]);
-      attr(control,'role',role);
+      attr(entry.sortable?element:control,'role',role);
       attr(control,'aria-label',p.Label || (node.kind==='Avatar'?p.Content:null));
       attr(control,'aria-busy',p.Busy?'true':null);
       attr(control,'aria-expanded',node.kind==='Accordion'||node.kind==='Collapsible'?p.Disclosure:p.Expanded);
-      attr(control,'aria-disabled',!enabled(node)?'true':null);
+      attr(control,'aria-disabled',!enabled(node)&&!isStaticHeader?'true':null);
       attr(control,'aria-readonly',p.ReadOnly?'true':null);
       attr(control,'aria-selected',node.kind==='OptionItem'?p.Selected:node.kind==='Tab'?p.Checked:undefined);
-      attr(control,'aria-pressed',['Toggle','ToggleItem'].includes(node.kind)?p.Checked:node.kind==='Button'&&p.Pressed?true:undefined);
+      attr(control,'aria-pressed',['Toggle','ToggleItem'].includes(node.kind)?p.Checked:node.kind==='Button'?(p.Selected??(p.Pressed?true:undefined)):undefined);
       if(node.kind==='TextInput') {attr(control,'aria-controls',null);attr(control,'aria-activedescendant',null);attr(control,'aria-haspopup',null);attr(control,'aria-autocomplete',null);}
       if('disabled' in control && isActionable(node)) control.disabled=!enabled(node);
       if(editable.has(node.kind)) {
@@ -211,7 +231,8 @@ export function mount(root, app, options = {}) {
         if(entry.effect==='NumberTicker') {attr(element,'role','status');element.setAttribute('aria-live','polite');element.setAttribute('aria-atomic','true');attr(element,'aria-label',p.Label);}
       }
       if(caption && caption.textContent!==(p.Label||p.Content)) caption.textContent=p.Label||p.Content;
-      if(!caption && !entry.canvas && !entry.semantic && !node.children.length && node.kind!=='ProgressBar' && element.textContent!==p.Content) element.textContent=p.Content;
+      const contentNode=entry.sortable?control:element;
+      if(!caption && !entry.canvas && !entry.semantic && !node.children.length && node.kind!=='ProgressBar' && contentNode.textContent!==p.Content) contentNode.textContent=p.Content;
       if(node.kind==='Separator') attr(element,'aria-orientation','horizontal');
       if(isActionable(node)) nextBindings.set(control,{node,revision:revision+1,control});
       nextElements.set(node.key,entry);
@@ -221,10 +242,17 @@ export function mount(root, app, options = {}) {
       attr(control,'aria-labelledby',p.LabelledBy?nextElements.get(p.LabelledBy)?.element.id:undefined);
       attr(control,'aria-describedby',p.DescribedBy?nextElements.get(p.DescribedBy)?.element.id:undefined);
     }
-    for(const node of next.nodes) if(node.kind==='Overlay'&&node.props.OverlayKind==='Combobox') {
+    for(const node of next.nodes) if(node.kind==='Overlay'&&['Select','Combobox','DropdownMenu'].includes(node.props.OverlayKind)) {
       const anchor=nextElements.get(node.props.Anchor)?.control,overlay=nextElements.get(node.key)?.element;
       if(!anchor)continue;
-      attr(anchor,'role','combobox');attr(anchor,'aria-haspopup','listbox');attr(anchor,'aria-autocomplete','list');
+      if(node.props.OverlayKind==='Combobox') {
+        attr(anchor,'role','combobox');attr(anchor,'aria-autocomplete','list');
+      } else if(node.props.OverlayKind==='Select') {
+        anchor.setAttribute('data-ubi-select-trigger','');
+      } else {
+        anchor.setAttribute('data-ubi-menu-trigger','');
+      }
+      attr(anchor,'aria-haspopup',node.props.OverlayKind==='DropdownMenu'?'menu':'listbox');
       attr(anchor,'aria-controls',overlay?.id);attr(anchor,'aria-expanded',node.props.Open?'true':'false');
     }
     for(const node of next.nodes) if(containers.has(node.kind)) {
@@ -257,6 +285,7 @@ export function mount(root, app, options = {}) {
     }
     applyTheme(next,nextElements);
     place(root,[nextElements.get(next.root).element]);
+    applyResponsive(next,nextElements);
     elements=nextElements;bindings=nextBindings;revision++;
   }
   function render(candidate) {
@@ -371,6 +400,12 @@ export function mount(root, app, options = {}) {
   function keydown(event) {
     const binding=bindingFor(event);if(!binding) return;
     const node=binding.node;
+    if(binding.control.matches('[data-ubi-select-trigger],[data-ubi-menu-trigger]')&&enabled(node)&&
+      !event.isComposing&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&['ArrowDown','ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      if(!event.repeat&&binding.control.getAttribute('aria-expanded')==='false')activate(binding);
+      return;
+    }
     if(node.kind==='TextInput'&&overlays.handleComboboxInputKeydown(event,node,option=>{
       const entry=elements.get(option.key),optionBinding=entry&&bindings.get(entry.control);
       if(optionBinding)activate(optionBinding);
@@ -391,7 +426,7 @@ export function mount(root, app, options = {}) {
     if(node.kind!=='ToggleItem') activate(bindings.get(control));
   }
   const listeners={click,change,input,keydown,compositionend:input};
-  function disconnect() {for(const [event,listener] of Object.entries(listeners)) root.removeEventListener(event,listener);media?.removeEventListener?.('change',onTheme);}
+  function disconnect() {observer?.disconnect();for(const [event,listener] of Object.entries(listeners)) root.removeEventListener(event,listener);media?.removeEventListener?.('change',onTheme);}
   const onTheme=()=>applyTheme();
   const handle={
     setModel(candidate) {
@@ -408,6 +443,7 @@ export function mount(root, app, options = {}) {
     render(app.init());
     for(const [event,listener] of Object.entries(listeners)) root.addEventListener(event,listener);
     media?.addEventListener?.('change',onTheme);
+    observer?.observe(root);
   } catch(error) {handle.dispose();report(error);throw error;}
   return handle;
 }

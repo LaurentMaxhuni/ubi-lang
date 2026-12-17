@@ -430,6 +430,31 @@ impl Painter<'_> {
     fn rect(&mut self, b: Rect, color: Color, r: f32, clip: Rect) {
         self.quad(b, color, r, clip, [0.0; 4], false);
     }
+    // Check and disclosure marks stay independent of the selected text font.
+    fn mark(&mut self, b: Rect, color: Color, clip: Rect, chevron: Option<bool>) {
+        let points = match chevron {
+            Some(true) => [(-5., 2.), (0., -2.), (5., 2.)],
+            Some(false) => [(-5., -2.), (0., 2.), (5., -2.)],
+            None => [(-5., 0.), (-1.5, 3.5), (5., -3.5)],
+        };
+        for pair in points.windows(2) {
+            let [(x, y), (end_x, end_y)] = [pair[0], pair[1]];
+            for i in 0..=10 {
+                let t = i as f32 / 10.;
+                self.rect(
+                    Rect {
+                        x: b.x + b.width / 2. + x + (end_x - x) * t - 1.,
+                        y: b.y + b.height / 2. + y + (end_y - y) * t - 1.,
+                        width: 2.,
+                        height: 2.,
+                    },
+                    color,
+                    1.,
+                    clip,
+                );
+            }
+        }
+    }
     fn border(&mut self, b: Rect, fill: Color, border: Color, r: f32, clip: Rect) {
         self.rect(b, border, r, clip);
         self.rect(
@@ -526,16 +551,59 @@ impl Painter<'_> {
         let pressed = (input.pressed(&n.key) || n.pressed) && !disabled;
         let focused = input.focused.as_deref() == Some(&n.key);
         let fg = if disabled { t.muted } else { t.text };
-        if focused {
+        let feedback = |key, active| {
+            self.channel(&n.key, key)
+                .unwrap_or(if active { 1. } else { 0. })
+                .clamp(0., 1.)
+        };
+        let hover = feedback("control-hover", hovered);
+        let press = feedback("control-press", pressed);
+        let focus = feedback("control-focus", focused);
+        let mut b = b;
+        if n.input_caption && b.height >= 60. {
+            self.label(
+                &n.label,
+                Rect { height: 20., ..b },
+                (n.style.font_size - 1.).max(12.),
+                fg,
+                clip,
+                false,
+                false,
+            )?;
+            b.y += 26.;
+            b.height -= 26.;
+        }
+        let toggle = matches!(n.kind, Kind::Switch | Kind::Checkbox);
+        let control = if toggle {
+            Rect {
+                x: b.x,
+                y: b.y + (b.height - 22.) / 2.,
+                width: if n.kind == Kind::Switch { 40. } else { 22. },
+                height: 22.,
+            }
+        } else {
+            b
+        };
+        let radius = match n.kind {
+            Kind::Switch => 11.,
+            Kind::Checkbox => t.radius.min(6.),
+            _ => t.radius,
+        };
+        if focus > 0. {
             let ring = |gap: f32| Rect {
-                x: b.x - gap,
-                y: b.y - gap,
-                width: b.width + 2.0 * gap,
-                height: b.height + 2.0 * gap,
+                x: control.x - gap,
+                y: control.y - gap,
+                width: control.width + 2.0 * gap,
+                height: control.height + 2.0 * gap,
             };
             let outset = t.focus_width + 2.0;
-            self.rect(ring(outset), t.accent, t.radius + outset, clip);
-            self.rect(ring(2.0), t.surface, t.radius + 2.0, clip);
+            self.rect(
+                ring(outset),
+                t.surface.mix(t.accent, focus * 0.65),
+                radius + outset,
+                clip,
+            );
+            self.rect(ring(2.0), t.surface, radius + 2.0, clip);
         }
         match n.kind {
             Kind::Window => {}
@@ -556,6 +624,46 @@ impl Painter<'_> {
                 self.border(b, t.surface, t.border, t.radius, clip);
             }
             Kind::Button | Kind::IconButton | Kind::Tab | Kind::Toggle | Kind::ToggleItem => {
+                if n.select_trigger {
+                    let open = n.expanded == Some(true);
+                    let edge = if open {
+                        t.accent
+                    } else {
+                        t.border.mix(t.muted, 0.35 + 0.4 * hover)
+                    };
+                    self.border(
+                        b,
+                        t.surface.mix(t.raised, 0.4 * hover + 0.6 * press),
+                        edge,
+                        radius,
+                        clip,
+                    );
+                    let text = Rect {
+                        x: b.x + 14.,
+                        width: (b.width - 52.).max(0.),
+                        ..b
+                    };
+                    self.label(
+                        &n.content,
+                        text,
+                        n.style.font_size,
+                        fg,
+                        clip.intersect(text),
+                        false,
+                        false,
+                    )?;
+                    self.mark(
+                        Rect {
+                            x: b.x + b.width - 34.,
+                            width: 24.,
+                            ..b
+                        },
+                        t.muted,
+                        clip,
+                        Some(open),
+                    );
+                    return Ok(());
+                }
                 if n.expanded.is_some() {
                     let fill = if hovered { t.raised } else { t.surface };
                     self.rect(b, fill, t.radius, clip);
@@ -584,7 +692,7 @@ impl Painter<'_> {
                         false,
                     )?;
                     self.label(
-                        if n.checked { "−" } else { "+" },
+                        if n.expanded == Some(true) { "−" } else { "+" },
                         Rect {
                             x: b.x + b.width - 32.0,
                             width: 20.0,
@@ -622,18 +730,27 @@ impl Painter<'_> {
                     t.raised
                 } else if disabled {
                     fill.mix(t.surface, 0.65)
-                } else if pressed {
-                    fill.mix(t.text, 0.18)
-                } else if hovered {
-                    fill.mix(t.text, 0.08)
                 } else {
-                    fill
+                    fill.mix(t.text, 0.07 * hover + 0.1 * press)
                 };
+                if n.kind == Kind::Button && !disabled && n.variant != "Ghost" {
+                    self.rect(
+                        Rect {
+                            y: b.y + 2. - press,
+                            ..b
+                        },
+                        t.shadow,
+                        radius,
+                        clip,
+                    );
+                }
                 self.border(
                     b,
                     fill,
-                    if n.variant == "Outline" {
-                        t.border
+                    if n.variant == "Outline" || n.variant == "Secondary" {
+                        t.border.mix(t.muted, 0.25 * hover)
+                    } else if n.kind == Kind::Button && n.variant != "Ghost" {
+                        fill.mix(t.text, 0.12)
                     } else {
                         fill
                     },
@@ -836,12 +953,6 @@ impl Painter<'_> {
                     .channel(&n.key, "switch-thumb")
                     .unwrap_or(if n.checked { 1.0 } else { 0.0 })
                     .clamp(0.0, 1.0);
-                let control = Rect {
-                    x: b.x,
-                    y: b.y + (b.height - 22.0) * 0.5,
-                    width: if n.kind == Kind::Switch { 38.0 } else { 22.0 },
-                    height: 22.0,
-                };
                 let fill = if n.kind == Kind::Switch {
                     t.muted
                         .mix(t.surface, 0.22)
@@ -853,7 +964,7 @@ impl Painter<'_> {
                         t.accent
                     }
                 } else {
-                    t.raised
+                    t.surface.mix(t.raised, hover * 0.5 + press * 0.5)
                 };
                 self.border(
                     control,
@@ -861,25 +972,25 @@ impl Painter<'_> {
                     if n.kind == Kind::Switch || n.checked {
                         fill
                     } else {
-                        t.border
+                        t.border.mix(t.muted, 0.65).mix(t.accent, hover)
                     },
-                    t.radius,
+                    radius,
                     clip,
                 );
                 if n.kind == Kind::Switch {
                     self.rect(
                         Rect {
-                            x: control.x + 3.0 + switch_position * 16.0,
+                            x: control.x + 3.0 + switch_position * (18.0 - 3. * press),
                             y: control.y + 3.0,
-                            width: 16.0,
+                            width: 16.0 + 3. * press,
                             height: 16.0,
                         },
-                        t.surface.mix(t.on_accent, switch_position),
+                        Color::rgb(0xffffff).mix(t.on_accent, switch_position),
                         8.0,
                         clip,
                     );
                 } else if n.checked {
-                    self.label("✓", control, 16.0, t.on_accent, clip, true, false)?;
+                    self.mark(control, t.on_accent, clip, None);
                 }
                 self.label(
                     &n.content,
@@ -964,14 +1075,14 @@ impl Painter<'_> {
             Kind::TextInput | Kind::PasswordInput | Kind::NumberInput => {
                 self.border(
                     b,
-                    if n.read_only { t.raised } else { t.surface },
-                    if focused {
-                        t.accent
-                    } else if hovered {
-                        t.muted
+                    if n.read_only || disabled {
+                        t.raised
                     } else {
-                        t.border
+                        t.surface
                     },
+                    t.border
+                        .mix(t.muted, 0.35 + hover * 0.4)
+                        .mix(t.accent, focus),
                     t.radius,
                     clip,
                 );
@@ -1156,22 +1267,28 @@ impl Painter<'_> {
             Kind::MenuItem | Kind::OptionItem => {
                 let selected = n.checked || input.focused.as_deref() == Some(&n.key);
                 if hovered || pressed || selected {
-                    self.rect(b, t.raised, t.radius.min(6.0), clip);
+                    self.rect(
+                        b,
+                        if n.checked {
+                            t.surface.mix(t.accent, 0.12)
+                        } else {
+                            t.raised
+                        },
+                        t.radius.min(6.0),
+                        clip,
+                    );
                 }
                 if n.kind == Kind::OptionItem && n.checked {
-                    self.label(
-                        "✓",
+                    self.mark(
                         Rect {
-                            x: b.x + 8.0,
-                            width: 18.0,
+                            x: b.x + 8.,
+                            width: 18.,
                             ..b
                         },
-                        13.0,
                         t.accent,
                         clip,
-                        true,
-                        false,
-                    )?;
+                        None,
+                    );
                 }
                 self.label(
                     &n.content,
@@ -1191,7 +1308,14 @@ impl Painter<'_> {
                     false,
                     false,
                 )?;
-                if n.disabled {
+                if n.disabled
+                    && b.width > 160.
+                    && self
+                        .text
+                        .measure(&n.content, n.style.font_size, f32::INFINITY)
+                        .0
+                        < b.width - 115.
+                {
                     self.label(
                         "Disabled",
                         Rect {

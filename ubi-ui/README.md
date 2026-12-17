@@ -111,7 +111,7 @@ retain their order. There is no claim of GPU performance based on CPU timings.
 
 ## Implemented components
 
-The [catalog](catalog.json) contains 82 components, each with a separate module,
+The [catalog](catalog.json) contains 83 components, each with a separate module,
 runnable example and documentation page:
 
 - Layout: Window, View, Column, Row, Flex, Grid, ScrollView, Card, Separator.

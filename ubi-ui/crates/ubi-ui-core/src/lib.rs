@@ -287,6 +287,7 @@ pub struct Style {
     pub padding: f32,
     pub grow: f32,
     pub columns: u16,
+    pub collapse_at: Option<f32>,
     pub absolute: Option<(f32, f32)>,
     pub center: bool,
     pub clip: bool,
@@ -305,6 +306,7 @@ impl Default for Style {
             padding: 0.0,
             grow: 0.0,
             columns: 2,
+            collapse_at: None,
             absolute: None,
             center: false,
             clip: false,
@@ -343,6 +345,8 @@ pub struct Node {
     pub step: i32,
     pub role: String,
     pub expanded: Option<bool>,
+    pub select_trigger: bool,
+    pub input_caption: bool,
     pub motion: Option<Motion>,
     pub enter: Transition,
     pub exit: Transition,
@@ -529,6 +533,8 @@ impl View {
                 step: 1,
                 role: String::new(),
                 expanded: None,
+                select_trigger: false,
+                input_caption: false,
                 motion: None,
                 enter: Transition::None,
                 exit: Transition::None,
@@ -690,6 +696,15 @@ impl View {
                         }
                         node.style.columns = n as u16;
                     }
+                    "CollapseAt" => {
+                        let n = number()?;
+                        if node.kind != Kind::Grid || !(1.0..=32768.0).contains(&n) {
+                            return Err(
+                                "CollapseAt requires a Grid and a width from 1 to 32768".into()
+                            );
+                        }
+                        node.style.collapse_at = Some(n);
+                    }
                     "FontSize" => {
                         let n = number()?;
                         if !(8.0..=96.0).contains(&n) {
@@ -847,6 +862,7 @@ impl View {
             if seen.contains("Checked") && seen.contains("Selected") {
                 return Err("Checked and Selected cannot both be specified".into());
             }
+            node.input_caption = node.kind == Kind::TextInput && !node.label.trim().is_empty();
             if nodes.insert(node.key.clone(), node).is_some() {
                 return Err("duplicate node key".into());
             }
@@ -881,6 +897,30 @@ impl View {
         }
         view.order = order;
         crate::overlay::validate_overlays(&view)?;
+        for key in &view.order {
+            let node = &view.nodes[key];
+            if node.overlay_kind == Some(OverlayKind::Select) {
+                if let Some(anchor) = node.anchor.clone() {
+                    view.nodes.get_mut(&anchor).unwrap().select_trigger = true;
+                }
+            }
+        }
+        let redundant: Vec<_> = view
+            .nodes
+            .values()
+            .flat_map(|n| n.children.windows(2))
+            .filter(|pair| {
+                let before = &view.nodes[&pair[0]];
+                let field = &view.nodes[&pair[1]];
+                field.input_caption
+                    && before.kind == Kind::Label
+                    && before.content.trim() == field.label.trim()
+            })
+            .map(|p| p[1].clone())
+            .collect();
+        for key in redundant {
+            view.nodes.get_mut(&key).unwrap().input_caption = false;
+        }
         validate_effect_indices(&view)?;
         validate_tables(&view)?;
         Ok(view)

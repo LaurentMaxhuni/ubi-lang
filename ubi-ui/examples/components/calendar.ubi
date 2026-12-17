@@ -1,0 +1,28 @@
+import { View, Event, Prop, Space } from "../../packages/ubi-ui/core.ubi";
+import { calendar } from "../../packages/ubi-ui/components/calendar.ubi";
+import { windowComponent } from "../../packages/ubi-ui/components/window.ubi";
+import { textComponent } from "../../packages/ubi-ui/components/text.ubi";
+
+export enum Message { Previous, Next, Choose(string) }
+export record Model { year: int, month: int, selected: string }
+export fn init() -> Model { Model { year: 2028, month: 2, selected: "" } }
+fn move(model: Model, delta: int) -> Model {
+    let month = model.month + delta;
+    if (month == 0) { Model { year: model.year - 1, month: 12, selected: model.selected } }
+    else if (month == 13) { Model { year: model.year + 1, month: 1, selected: model.selected } }
+    else { Model { year: model.year, month: month, selected: model.selected } }
+}
+export fn update(model: Model, event: Event<Message>) -> Model {
+    match (event) {
+        Event.Activate(Message.Previous) => if (model.year == 1 && model.month == 1) { model } else { move(model, -1) },
+        Event.Activate(Message.Next) => if (model.year == 9999 && model.month == 12) { model } else { move(model, 1) },
+        Event.Activate(Message.Choose(date)) => Model { year: model.year, month: model.month, selected: date },
+        _ => model
+    }
+}
+export fn view(model: Model) -> View<Message> {
+    windowComponent("app", [Prop.Padding(16), Prop.Gap(Space.Md)], [
+        calendar("calendar", model.year, model.month, model.selected, Message.Previous, Message.Next, (date: string) => Message.Choose(date), []),
+        textComponent("selection", if (model.selected == "") { "Select a day to pick a date." } else { "Selected: " + model.selected })
+    ])
+}

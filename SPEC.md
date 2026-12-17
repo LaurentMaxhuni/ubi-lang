@@ -1192,3 +1192,15 @@ and uint8_t ubi_byte(uint32_t) with the same signed UTF-8 length convention
 as WebAssembly. Read on the invoking thread before the next call. Indices
 outside the result return zero. Each host must link its own platform SDK
 and supply the application lifecycle. Project mode uses --target mobile.
+
+## 34. Shared form controls
+
+Button, TextInput, Checkbox, Switch and Select retain controlled Ubi events.
+Select exposes a named listbox with a visible selected value. Up or Down on
+a closed trigger requests opening. Activating the open trigger dismisses it.
+Only enabled options participate in keyboard navigation. Choosing an option
+or cancelling restores trigger focus. Native input captions match web captions
+unless a preceding label already names the field. Reduced motion keeps state
+and focus changes visible without interpolating them.
+
+Ubi UI Grid accepts optional `CollapseAt(int)` (1-32768 logical pixels). At or below the threshold it uses one column. Without this property, both hosts retain the declared column count. The threshold is compared with the native viewport or browser mount width.

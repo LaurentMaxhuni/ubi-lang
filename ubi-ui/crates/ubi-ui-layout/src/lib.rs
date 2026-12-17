@@ -212,7 +212,25 @@ impl Layout {
         });
         if self.dirty || self.viewport != (width, height) {
             let root = self.ids[&view.root];
-            let mut root_style = style(view, &view.root, &view.nodes[&view.root]);
+            let responsive_style = |key: &str, node: &Node| {
+                let mut result = style(view, key, node);
+                if node
+                    .style
+                    .collapse_at
+                    .is_some_and(|threshold| width <= threshold)
+                {
+                    result.grid_template_columns = vec![fr(1.0)];
+                }
+                result
+            };
+            for (key, node) in &view.nodes {
+                if key != &view.root && node.style.collapse_at.is_some() {
+                    self.tree
+                        .set_style(self.ids[key], responsive_style(key, node))
+                        .map_err(err)?;
+                }
+            }
+            let mut root_style = responsive_style(&view.root, &view.nodes[&view.root]);
             if view.nodes[&view.root].style.width == Length::Auto {
                 root_style.size.width = Dimension::length(width);
             }
@@ -520,6 +538,8 @@ fn layout_equal(a: &Node, b: &Node) -> bool {
         && a.content == b.content
         && a.value == b.value
         && a.label == b.label
+        && a.input_caption == b.input_caption
+        && a.select_trigger == b.select_trigger
         && a.open == b.open
         && a.disclosure == b.disclosure
         && a.effect == b.effect
@@ -551,9 +571,9 @@ fn intrinsic(node: &Node, max: f32, text: &mut impl TextMeasure) -> (f32, f32) {
         },
     );
     match node.kind {
-        Kind::Button | Kind::IconButton | Kind::Tab | Kind::Toggle | Kind::ToggleItem => {
-            (w + 32.0, 40.0)
-        }
+        Kind::Button if node.select_trigger => (w + 54.0, 44.0),
+        Kind::Button => (w + 36.0, 44.0),
+        Kind::IconButton | Kind::Tab | Kind::Toggle | Kind::ToggleItem => (w + 32.0, 40.0),
         Kind::MenuItem | Kind::OptionItem => (w + 32.0, 40.0),
         Kind::TableHeader | Kind::TableCell => (w + 16.0, 36.0),
         Kind::EffectSurface if node.effect == Some(ubi_ui_core::Effect::NumberTicker) => {
@@ -585,8 +605,10 @@ fn intrinsic(node: &Node, max: f32, text: &mut impl TextMeasure) -> (f32, f32) {
                 h.max(node.style.font_size * 1.5) + 16.0,
             )
         }
-        Kind::Checkbox | Kind::Switch | Kind::Radio => (w + 56.0, 40.0),
-        Kind::TextInput | Kind::PasswordInput | Kind::NumberInput => (240.0, 40.0),
+        Kind::Checkbox | Kind::Switch => (w + 56.0, 44.0),
+        Kind::Radio => (w + 56.0, 40.0),
+        Kind::TextInput => (240.0, if node.input_caption { 70.0 } else { 44.0 }),
+        Kind::PasswordInput | Kind::NumberInput => (240.0, 40.0),
         Kind::TextArea => (280.0, 120.0),
         Kind::Avatar => (40.0, 40.0),
         Kind::Alert => {

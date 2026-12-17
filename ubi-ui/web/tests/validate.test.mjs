@@ -161,3 +161,9 @@ test('showcase effects accept pause, reject children and bound shape indices', (
   assert.throws(() => validateView(view(surface('Sculpture', [tag('Index', 3)]))), /Sculpture/);
   assert.throws(() => validateView(view(surface('GradientText', [tag('Index', 1)]))), /Index/);
 });
+
+test('accepts only bounded, opt-in responsive grid breakpoints',()=>{
+  assert.equal(validateView(view(node('root','Grid',[tag('CollapseAt',480)]))).nodes[0].props.CollapseAt,480);
+  for(const width of [0,1.5,32769])assert.throws(()=>validateView(view(node('root','Grid',[tag('CollapseAt',width)]))));
+  assert.throws(()=>validateView(view(node('root','Row',[tag('CollapseAt',480)]))),/requires a Grid/);
+});

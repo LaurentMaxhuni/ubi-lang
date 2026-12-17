@@ -7,12 +7,11 @@ import "../../../web/renderer.css";
 import "../showcase.css";
 
 export default function Examples() {
-  const examples = components.filter(item => item.category === "Compositions")
-    .map(({ name, slug }) => ({ name, slug }));
+  const examples = components.map(({name,slug}) => ({name,slug}));
   return <main id="content" className="showcase">
     <section className="opening">
       <div className="pitch">
-        <Link className="edition" href="#playground"><span className="pulse"/>{examples.length} live motion demos <span aria-hidden="true">↗</span></Link>
+        <Link className="edition" href="#playground"><span className="pulse"/>{examples.length} live Ubi examples</Link>
         <h1 data-ubi-mount="headline">Interfaces<br/><em data-ubi-effect="GradientText">in motion.</em></h1>
         <p>{components.length} Ubi components for web, desktop and mobile WebViews. Try them live, then take the source.</p>
         <div className="hero-links">

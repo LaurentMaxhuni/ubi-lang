@@ -1,0 +1,59 @@
+import { View, Kind, Prop, Space, ButtonVariant, node, group } from "../core.ubi";
+
+fn monthName(month: int) -> string {
+    let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    match (months[month - 1]) { Option.Some(name) => name, Option.None => "" }
+}
+fn twoDigits(n: int) -> string { if (n < 10) { "0" + toString(n) } else { toString(n) } }
+fn fourDigits(n: int) -> string {
+    if (n < 10) { "000" + toString(n) } else if (n < 100) { "00" + toString(n) } else if (n < 1000) { "0" + toString(n) } else { toString(n) }
+}
+fn mondayOffset(year: int, month: int) -> int {
+    let offsets = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let offset = match (offsets[month - 1]) { Option.Some(value) => value, Option.None => 0 };
+    let y = if (month < 3) { year - 1 } else { year };
+    (y + y / 4 - y / 100 + y / 400 + offset) % 7
+}
+
+export fn calendarComponent<M>(key: string, year: int, month: int, selected: string, previous: M, next: M, choose: fn(string) -> M, props: List<Prop<M>>) -> View<M> {
+    if (year < 1 || year > 9999 || month < 1 || month > 12) {
+        return node(key, Kind.Text, [Prop.Content("Invalid calendar month.")]);
+    }
+    let title = monthName(month) + " " + toString(year);
+    let weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+    let mut cells: List<View<M>> = [];
+    for (day in weekdays) {
+        cells = append(cells, node(key + "-weekday-" + day, Kind.Text, [Prop.Content(day), Prop.Center(true), Prop.FontSize(11)]));
+    }
+    let offset = mondayOffset(year, month);
+    let mut i = 0;
+    while (i < offset) {
+        cells = append(cells, node(key + "-blank-" + toString(i), Kind.View, []));
+        i = i + 1;
+    }
+    let mut day = 1;
+    let count = daysInMonth(year, month);
+    while (day <= count) {
+        let date = fourDigits(year) + "-" + twoDigits(month) + "-" + twoDigits(day);
+        let label = monthName(month) + " " + toString(day) + ", " + toString(year);
+        cells = append(cells, node(key + "-" + date, Kind.Button, [
+            Prop.Content(toString(day)), Prop.Label(label), Prop.WidthPercent(100), Prop.Height(36),
+            Prop.Padding(0), Prop.FontSize(13), Prop.Variant(if (selected == date) { ButtonVariant.Primary } else { ButtonVariant.Ghost }), Prop.Selected(selected == date),
+            Prop.Activate(choose(date))
+        ]));
+        day = day + 1;
+    }
+    let heading = key + "-month";
+    group(key, Kind.Card, append(append(props, Prop.Role("group")), Prop.LabelledBy(heading)), [
+        group(key + "-controls", Kind.Flex, [Prop.Gap(Space.Sm)], [
+            node(key + "-previous", Kind.Button, [Prop.Content("<"), Prop.Label("Previous month"), Prop.Variant(ButtonVariant.Outline), Prop.Disabled(year == 1 && month == 1), Prop.Activate(previous)]),
+            node(heading, Kind.Heading, [Prop.Content(title), Prop.Level(3), Prop.FontSize(16), Prop.Width(96), Prop.Grow(1), Prop.Center(true)]),
+            node(key + "-next", Kind.Button, [Prop.Content(">"), Prop.Label("Next month"), Prop.Variant(ButtonVariant.Outline), Prop.Disabled(year == 9999 && month == 12), Prop.Activate(next)])
+        ]),
+        group(key + "-days", Kind.Grid, [Prop.Columns(7), Prop.Gap(Space.Xs), Prop.Role("group"), Prop.Label("Days Monday through Sunday")], cells)
+    ])
+}
+
+export fn calendar<M>(key: string, year: int, month: int, selected: string, previous: M, next: M, choose: fn(string) -> M, props: List<Prop<M>>) -> View<M> {
+    calendarComponent(key, year, month, selected, previous, next, choose, props)
+}

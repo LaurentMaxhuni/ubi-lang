@@ -29,7 +29,7 @@ export enum Prop<M> {
     Checked(bool), Theme(Theme), Activate(M), Input(M), Toggle(M), Change(M),
     Width(int), Height(int), WidthPercent(int), HeightPercent(int), MinWidth(int),
     MinHeight(int), MaxWidth(int), MaxHeight(int), Padding(int), Grow(int),
-    Columns(int), FontSize(int), Center(bool), Clip(bool), Absolute(int, int),
+    Columns(int), CollapseAt(int), FontSize(int), Center(bool), Clip(bool), Absolute(int, int),
     Progress(int), Selected(bool), Option(string), Group(string), Min(int),
     Max(int), Step(int), ReadOnly(bool), Role(string), Expanded(bool),
     Motion(Motion), Enter(Transition), Exit(Transition), Opacity(int),

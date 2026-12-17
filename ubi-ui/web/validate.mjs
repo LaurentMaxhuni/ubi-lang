@@ -7,7 +7,7 @@ const kinds = new Set([...containers, ...interactive, ...'Text Heading Separator
 const roles = new Set('group radiogroup tablist tab tabpanel region alert alertdialog status navigation list listitem listbox option combobox menu menubar menuitem menuitemcheckbox menuitemradio button heading link text label dialog tooltip table row columnheader cell grid gridcell checkbox switch progressbar separator toolbar search'.split(' '));
 const textProps = new Set('Content Label Value Option Group Role Anchor LabelledBy DescribedBy'.split(' '));
 const boolProps = new Set('Disabled Busy Pressed Checked Selected ReadOnly Expanded Center Clip Open Disclosure AutoPlay Paused'.split(' '));
-const sizeProps = new Set('Width Height WidthPercent HeightPercent MinWidth MinHeight MaxWidth MaxHeight Padding Grow Columns FontSize Progress Level Opacity Scale Index Page PageCount TimeoutMs PeriodMs'.split(' '));
+const sizeProps = new Set('Width Height WidthPercent HeightPercent MinWidth MinHeight MaxWidth MaxHeight Padding Grow Columns CollapseAt FontSize Progress Level Opacity Scale Index Page PageCount TimeoutMs PeriodMs'.split(' '));
 const messageProps = new Set('Activate Input Toggle Change Advance Dismiss OpenRequest'.split(' '));
 const variants = {
   Gap:'None Xs Sm Md Lg Xl Xxl', Tone:'Neutral Primary Success Warning Danger',
@@ -180,6 +180,10 @@ export function validateView(input) {
         integer(value,...range);
         if(['WidthPercent','HeightPercent','Progress'].includes(name)&&value>100) fail('Percent must be 0..100');
         if(name==='Columns') integer(value,1,64);
+        if(name==='CollapseAt') {
+          integer(value,1,32768);
+          if(kind!=='Grid') fail('CollapseAt requires a Grid');
+        }
         if(name==='FontSize') integer(value,8,96);
         if(name==='Level') integer(value,1,6);
       } else if(['Min','Max','Step','Number'].includes(name)) integer(value,-2147483648,2147483647);

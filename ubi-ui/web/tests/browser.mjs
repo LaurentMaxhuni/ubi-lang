@@ -238,6 +238,86 @@ await test('anchored overlays open beside their anchor after a re-render',root=>
   assert(overlay.top>=anchor.bottom||overlay.bottom<=anchor.top,'popover covers its anchor');
   handle.dispose();
 });
+await test('select trigger connects its listbox and supports keyboard open, selection and cancel',root=>{
+  const app={init:()=>0,update:(model,event)=>{
+    const action=JSON.parse(event);
+    return action.tag==='Select'?2:model===1?0:1;
+  },view:model=>view(
+    node('root','Window',[],['trigger','list']),
+    node('trigger','Button',[prop('Content',model===2?'Daily':'Weekly'),prop('Label','Frequency'),prop('Activate',message),prop('Expanded',model===1)]),
+    node('list','Overlay',[prop('OverlayKind',tag('Select')),prop('Anchor','trigger'),prop('Label','Frequency'),prop('Open',model===1),prop('Dismiss',message)],['weekly','unavailable','daily']),
+    ...['weekly','unavailable','daily'].map(key=>node(key,'OptionItem',[prop('Content',key),prop('Label',key),prop('Option',key),prop('Selected',key==='weekly'),prop('Disabled',key==='unavailable'),prop('Change',message)])))};
+  const handle=mount(root,app),trigger=root.querySelector('[data-ubi-key="trigger"]'),list=root.querySelector('[data-ubi-key="list"]');
+  const key=(element,key,repeat=false)=>element.dispatchEvent(new KeyboardEvent('keydown',{key,repeat,bubbles:true,cancelable:true}));
+  assert(trigger.getAttribute('aria-haspopup')==='listbox'&&trigger.getAttribute('aria-controls')===list.id,'trigger names its popup');
+  trigger.focus();key(trigger,'ArrowDown',true);
+  assert(list.hidden,'held key does not reopen a dismissed select');
+  key(trigger,'ArrowDown');
+  assert(!list.hidden&&trigger.getAttribute('aria-expanded')==='true'&&document.activeElement.dataset.ubiKey==='weekly','ArrowDown opens and focuses selection');
+  key(document.activeElement,'ArrowDown');
+  assert(document.activeElement.dataset.ubiKey==='daily','disabled option skipped');
+  key(document.activeElement,'Enter');
+  assert(list.hidden&&trigger.textContent==='Daily'&&document.activeElement===trigger,'selection closes and returns focus');
+  key(trigger,'ArrowUp');key(document.activeElement,'Escape');
+  assert(list.hidden&&document.activeElement===trigger,'Escape closes and returns focus');
+  trigger.click();assert(!list.hidden,'trigger click opens');document.body.click();
+  assert(list.hidden,'outside click closes the select');
+  handle.dispose();
+});
+await test('dropdown button exposes its menu and supports keyboard and outside dismissal',root=>{
+  const app={init:()=>false,update:open=>!open,view:open=>view(
+    node('root','Window',[],['trigger','menu']),
+    node('trigger','Button',[prop('Content','Project actions'),prop('Expanded',open),prop('Activate',message)]),
+    node('menu','Overlay',[prop('OverlayKind',tag('DropdownMenu')),prop('Label','Project actions'),prop('Anchor','trigger'),prop('Open',open),prop('Dismiss',message)],['first']),
+    node('first','MenuItem',[prop('Label','Rename'),prop('Content','Rename'),prop('Option','rename'),prop('Activate',message)]))};
+  const handle=mount(root,app),trigger=root.querySelector('[data-ubi-key="trigger"]'),menu=root.querySelector('[data-ubi-key="menu"]');
+  const key=(element,key)=>element.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  assert(trigger.getAttribute('aria-haspopup')==='menu'&&trigger.getAttribute('aria-controls')===menu.id,'trigger identifies its menu');
+  trigger.focus();key(trigger,'ArrowDown');
+  assert(!menu.hidden&&document.activeElement.dataset.ubiKey==='first','ArrowDown opens menu and focuses item');
+  key(document.activeElement,'Escape');
+  assert(menu.hidden&&document.activeElement===trigger,'Escape restores trigger focus');
+  trigger.click();assert(!menu.hidden,'click opens menu');
+  document.body.click();assert(menu.hidden,'outside click dismisses menu');
+  handle.dispose();
+});
+await test('wide tables align tracks and keep scroll within the table',root=>{
+  root.style.width='290px';
+  const cols=['a','b','c'];
+  const app={init:()=>0,update:m=>m+1,view:()=>view(
+    node('root','Window',[prop('Padding',0)],['table']),
+    node('table','Table',[prop('Label','Example invoices')],['header','data']),
+    node('header','TableRow',[],cols.map(c=>'h-'+c)),
+    node('data','TableRow',[prop('Option','invoice')],cols.map(c=>'d-'+c)),
+    ...cols.map(c=>node('h-'+c,'TableHeader',[prop('Content',c),prop('Label',c),prop('Option',c),...(c==='a'?[prop('Change',message)]:[])])),
+    ...cols.map(c=>node('d-'+c,'TableCell',[prop('Content',c),prop('Option',c)])))};
+  const handle=mount(root,app);
+  const el=k=>root.querySelector('[data-ubi-key="'+k+'"]'),table=el('table');
+  assert(el('h-a').getAttribute('role')==='columnheader'&&el('h-a').querySelector('button'),'sortable header has a separate button');
+  assert(!el('h-b').hasAttribute('aria-disabled'),'static heading is not a disabled control');
+  assert(table.tabIndex===0&&table.scrollWidth>table.clientWidth&&root.scrollWidth===root.clientWidth,'only table scrolls');
+  const a=el('h-b').getBoundingClientRect(),b=el('d-b').getBoundingClientRect();
+  assert(a.left===b.left&&a.width===b.width&&a.width>=120,'table tracks align and never overlap');
+  el('h-a').querySelector('button').click();
+  assert(handle.getModel()===1,'sort still dispatches');
+  handle.dispose();
+});
+await test('only opt-in grids collapse at narrow widths',async root=>{
+  root.style.width='250px';
+  const app={init:()=>0,update:m=>m,view:()=>view(
+    node('root','Window',[prop('Padding',0)],['fixed','responsive']),
+    node('fixed','Grid',[prop('Columns',7)],['a','b']),
+    node('responsive','Grid',[prop('Columns',2),prop('CollapseAt',360)],['c','d']),
+    ...['a','b','c','d'].map(k=>node(k,'Text',[prop('Content',k)])))};
+  const handle=mount(root,app);
+  const rect=k=>root.querySelector('[data-ubi-key="'+k+'"]').getBoundingClientRect();
+  assert(rect('b').left>rect('a').left,'fixed grids hold their columns');
+  assert(rect('d').top>rect('c').top,'opt-in grid stacks');
+  root.style.width='520px';
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  assert(rect('d').left>rect('c').left,'opt-in grid grows back to declared columns');
+  handle.dispose();
+});
 output.textContent=results.map(result=>`${result.ok?'PASS':'FAIL'} ${result.name}${result.error?'\n'+result.error:''}`).join('\n');
 document.body.dataset.testStatus=results.every(result=>result.ok)?'passed':'failed';
 window.__ubiBrowserTests=results;

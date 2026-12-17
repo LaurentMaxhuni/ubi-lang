@@ -406,13 +406,21 @@ export function createOverlays(root,options={}) {
     const node=currentView?.nodes.find(item=>item.kind==='Overlay'&&item.props.OverlayKind==='ContextMenu'&&item.props.Anchor===key&&item.props.Open);
     if(node)pointerAnchors.set(node.key,{x:event.clientX,y:event.clientY});
   }
+  function onPopupOutsideClick(event) {
+    const select=openOverlays().at(-1);
+    if(!['Select','DropdownMenu'].includes(select?.props.OverlayKind))return;
+    const entry=currentEntries.get(select.key),anchor=currentEntries.get(select.props.Anchor);
+    const path=event.composedPath();
+    if(path.includes(entry?.element)||path.includes(anchor?.element)||path.includes(anchor?.control))return;
+    fire(select,'Dismiss');
+  }
   function onEscape(event){if(event.key==='Escape'&&previousModal.length===0){const node=openOverlays().at(-1);if(node&&node.props.OverlayKind!=='AlertDialog'){event.preventDefault();fire(node,'Dismiss');}}}
   root.addEventListener('pointerover',onHoverTrigger,true);root.addEventListener('pointerout',onHoverTrigger,true);
   root.addEventListener('focusin',onFocusTrigger,true);root.addEventListener('focusout',onBlurTrigger,true);
   root.addEventListener('contextmenu',onContextMenu,true);root.addEventListener('keydown',onContextShortcut,true);root.addEventListener('pointerdown',pointerDown,true);
   root.addEventListener('pointerover',onPointerOver);root.addEventListener('pointerout',onPointerOut);
   root.addEventListener('focusin',onFocusIn);root.addEventListener('focusout',onFocusOut);
-  doc.addEventListener('visibilitychange',onVisibility);doc.addEventListener('keydown',onEscape,true);doc.addEventListener('scroll',onScroll,true);win.addEventListener('resize',onResize);
+  doc.addEventListener('click',onPopupOutsideClick);doc.addEventListener('visibilitychange',onVisibility);doc.addEventListener('keydown',onEscape,true);doc.addEventListener('scroll',onScroll,true);win.addEventListener('resize',onResize);
   return {
     commit,
     handleMenuKeydown,
@@ -426,7 +434,7 @@ export function createOverlays(root,options={}) {
       root.removeEventListener('contextmenu',onContextMenu,true);root.removeEventListener('keydown',onContextShortcut,true);root.removeEventListener('pointerdown',pointerDown,true);
       root.removeEventListener('pointerover',onPointerOver);root.removeEventListener('pointerout',onPointerOut);
       root.removeEventListener('focusin',onFocusIn);root.removeEventListener('focusout',onFocusOut);
-      doc.removeEventListener('visibilitychange',onVisibility);doc.removeEventListener('keydown',onEscape,true);doc.removeEventListener('keydown',trapFocus,true);doc.removeEventListener('focusin',enforceFocus,true);doc.removeEventListener('scroll',onScroll,true);win.removeEventListener('resize',onResize);
+      doc.removeEventListener('click',onPopupOutsideClick);doc.removeEventListener('visibilitychange',onVisibility);doc.removeEventListener('keydown',onEscape,true);doc.removeEventListener('keydown',trapFocus,true);doc.removeEventListener('focusin',enforceFocus,true);doc.removeEventListener('scroll',onScroll,true);win.removeEventListener('resize',onResize);
       for(const timer of hoverTimers.values())win.clearTimeout(timer);hoverTimers.clear();
       for(const timer of toastTimers.values())if(timer.id!==null)win.clearTimeout(timer.id);toastTimers.clear();
       restoreTooltipRelations();restoreInert();pointerAnchors.clear();

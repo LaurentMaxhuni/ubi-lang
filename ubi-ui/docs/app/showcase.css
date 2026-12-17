@@ -89,3 +89,10 @@ body:has(.showcase) {--iris:var(--accent);--light-field:#a497ff42}
   body:has(.showcase) .header-inner {padding-inline:12px}
   .sculpture .art-mount button.ubi-node {padding:10px clamp(6px,2.6vw,14px)}
 }
+
+.play-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0}
+.play-controls .filters{margin:0}
+.play-theme{display:flex;align-items:center;gap:8px;padding-block:3px;color:var(--muted);font-size:12px}
+.play-theme select{font:inherit;padding:5px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg)}
+.play-heading a,.sample-label a{display:inline-flex;align-items:center;gap:6px}
+.sample[data-demo="calendar"] .stage{height:420px}

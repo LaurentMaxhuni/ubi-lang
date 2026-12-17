@@ -116,11 +116,11 @@ fn replacing_container_or_child_kind_relinks_retained_layout_ids() {
     let mut next = first.clone();
     next.nodes.get_mut("root").unwrap().kind = ubi_ui_core::Kind::Column;
     let s = l.compute(&next, 300.0, 200.0, &mut Text).unwrap();
-    assert_eq!(s.boxes["b"].bounds.y, 52.0);
+    assert_eq!(s.boxes["b"].bounds.y, s.boxes["a"].bounds.height + 12.0);
     next.nodes.get_mut("a").unwrap().kind = ubi_ui_core::Kind::Checkbox;
     let s = l.compute(&next, 300.0, 200.0, &mut Text).unwrap();
-    assert_eq!(s.boxes["a"].bounds.height, 40.0);
-    assert_eq!(s.boxes["b"].bounds.y, 52.0);
+    assert_eq!(s.boxes["a"].bounds.height, 44.0);
+    assert_eq!(s.boxes["b"].bounds.y, 56.0);
 }
 fn node(key: &str, kind: &str, props: Value, children: &[&str]) -> Value {
     json!({"key":key,"kind":{"tag":kind,"values":[]},"props":props,"children":children})
@@ -188,7 +188,7 @@ fn scroll_clips_descendants_clamps_and_does_not_relayout() {
             .bounds
             .intersect(focused.boxes["c"].clip)
             .height,
-        40.0
+        focused.boxes["c"].bounds.height
     );
     assert!(l.scroll_at(&v, &focused, 10.0, 10.0, -1000.0));
     assert!(l.scroll_at(&v, &s, 10.0, 10.0, 1000.0));
@@ -200,4 +200,23 @@ fn scroll_clips_descendants_clamps_and_does_not_relayout() {
     l.compute(&next, 300.0, 200.0, &mut Text).unwrap();
     assert_eq!(l.node_count(), 1);
     assert_eq!(l.scroll_offset("scroll"), 0.0);
+}
+
+#[test]
+fn opt_in_grid_collapses_and_expands_on_viewport_resize() {
+    let v = view(vec![
+        node(
+            "root",
+            "Grid",
+            json!([{"tag":"Columns","values":[2]},{"tag":"CollapseAt","values":[360]}]),
+            &["a", "b"],
+        ),
+        node("a", "Button", json!([]), &[]),
+        node("b", "Button", json!([]), &[]),
+    ]);
+    let mut l = Layout::default();
+    let narrow = l.compute(&v, 250.0, 200.0, &mut Text).unwrap();
+    assert!(narrow.boxes["b"].bounds.y > narrow.boxes["a"].bounds.y);
+    let wide = l.compute(&v, 520.0, 200.0, &mut Text).unwrap();
+    assert!(wide.boxes["b"].bounds.x > wide.boxes["a"].bounds.x);
 }

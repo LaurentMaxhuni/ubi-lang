@@ -1,4 +1,4 @@
-import { View, Kind, Prop, Choice, OverlayKind, node, group } from "../core.ubi";
+import { View, Kind, Prop, Space, Choice, OverlayKind, node, group } from "../core.ubi";
 import { buttonComponent } from "./button.ubi";
 
 export fn selectComponent<M>(key: string, label: string, choices: List<Choice>, selected: string, open: bool, request: M, change: M, dismiss: M, props: List<Prop<M>>) -> View<M> {
@@ -8,8 +8,17 @@ export fn selectComponent<M>(key: string, label: string, choices: List<Choice>, 
         if (choice.value == selected) { selectedLabel = choice.label; }
         options = append(options, node(key + "-option-" + choice.value, Kind.OptionItem, [Prop.Label(choice.label), Prop.Content(choice.label), Prop.Option(choice.value), Prop.Selected(choice.value == selected), Prop.Disabled(choice.disabled), Prop.Change(change), Prop.Group(key)]));
     }
-    let trigger = buttonComponent(key + "-trigger", selectedLabel, request, [Prop.Label(label), Prop.Expanded(open)]);
-    let list = group(key + "-list", Kind.Overlay, [Prop.Label(label), Prop.OverlayKind(OverlayKind.Select), Prop.Anchor(key + "-trigger"), Prop.Open(open), Prop.Dismiss(dismiss), Prop.Role("listbox")], options);
-    group(key, Kind.Column, append(props, Prop.Label(label)), [trigger, list])
+    let mut triggerProps: List<Prop<M>> = [Prop.Label(label), Prop.Expanded(open), Prop.MinWidth(200)];
+    for (prop in props) {
+        match (prop) {
+            Prop.Disabled(value) => { triggerProps = append(triggerProps, Prop.Disabled(value)); },
+            Prop.Busy(value) => { triggerProps = append(triggerProps, Prop.Busy(value)); },
+            _ => {},
+        };
+    }
+    let trigger = buttonComponent(key + "-trigger", selectedLabel, if (open) { dismiss } else { request }, triggerProps);
+    let list = group(key + "-list", Kind.Overlay, [Prop.Label(label), Prop.OverlayKind(OverlayKind.Select), Prop.Anchor(key + "-trigger"), Prop.Open(open), Prop.Dismiss(dismiss), Prop.Role("listbox"), Prop.Padding(6), Prop.Gap(Space.Xs)], options);
+    let caption: View<M> = node(key + "-caption", Kind.Label, [Prop.Content(label), Prop.FontSize(13)]);
+    group(key, Kind.Column, append(props, Prop.Label(label)), [caption, trigger, list])
 }
 export fn select<M>(key: string, label: string, choices: List<Choice>, selected: string, open: bool, request: M, change: M, dismiss: M, props: List<Prop<M>>) -> View<M> { selectComponent(key, label, choices, selected, open, request, change, dismiss, props) }

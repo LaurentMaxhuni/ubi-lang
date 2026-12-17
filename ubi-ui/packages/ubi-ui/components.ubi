@@ -57,6 +57,7 @@ import { commandPaletteComponent } from "./components/command-palette.ubi";
 import { paginationComponent } from "./components/pagination.ubi";
 import { stepperComponent } from "./components/stepper.ubi";
 import { timelineComponent } from "./components/timeline.ubi";
+import { calendarComponent } from "./components/calendar.ubi";
 import { tableComponent } from "./components/table.ubi";
 import { spotlightCardComponent } from "./components/spotlight-card.ubi";
 import { tiltCardComponent } from "./components/tilt-card.ubi";
@@ -140,6 +141,7 @@ export fn commandPalette<M>(key: string, label: string, actions: List<MenuAction
 export fn pagination<M>(key: string, current: int, total: int, previous: M, next: M, props: List<Prop<M>>) -> View<M> { paginationComponent(key, current, total, previous, next, props) }
 export fn stepper<M>(key: string, label: string, choices: List<Choice>, selected: string, change: M, props: List<Prop<M>>) -> View<M> { stepperComponent(key, label, choices, selected, change, props) }
 export fn timeline<M>(key: string, props: List<Prop<M>>, children: List<View<M>>) -> View<M> { timelineComponent(key, props, children) }
+export fn calendar<M>(key: string, year: int, month: int, selected: string, previous: M, next: M, choose: fn(string) -> M, props: List<Prop<M>>) -> View<M> { calendarComponent(key, year, month, selected, previous, next, choose, props) }
 export fn table<M>(key: string, label: string, columns: List<TableColumn>, rows: List<TableRow>, sort: M, props: List<Prop<M>>) -> View<M> { tableComponent(key, label, columns, rows, sort, props) }
 export fn spotlightCard<M>(key: string, props: List<Prop<M>>, children: List<View<M>>) -> View<M> { spotlightCardComponent(key, props, children) }
 export fn tiltCard<M>(key: string, props: List<Prop<M>>, children: List<View<M>>) -> View<M> { tiltCardComponent(key, props, children) }

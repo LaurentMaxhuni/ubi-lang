@@ -18,3 +18,11 @@
 .native-run a {color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .native-run .code-block {margin:20px 0}
 .native-run .code-block pre {white-space:pre-wrap;overflow-wrap:anywhere}
+
+.preview-preferences{gap:8px 14px;flex-wrap:wrap}
+
+.component-preview-intro{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-bottom:14px}
+.component-preview-intro h2{font-size:20px}
+.component-preview-intro p{font-size:13px;margin-top:3px}
+.component-preview-intro a{border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px}
+.component-preview-intro a:hover{background:var(--hover)}

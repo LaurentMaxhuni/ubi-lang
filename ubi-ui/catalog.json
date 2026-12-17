@@ -2371,6 +2371,63 @@
     ]
   },
   {
+    "slug": "calendar",
+    "name": "Calendar",
+    "category": "Content",
+    "description": "Controlled date selection with month navigation and a seven-column layout.",
+    "function": "calendar",
+    "module": "packages/ubi-ui/components/calendar.ubi",
+    "keyboard": "Tab to month controls and individual days. Use Enter or Space to activate.",
+    "props": [
+      {
+        "name": "key",
+        "type": "string",
+        "description": "Unique stable node key."
+      },
+      {
+        "name": "year",
+        "type": "int",
+        "description": "Visible Gregorian year, 1–9999."
+      },
+      {
+        "name": "month",
+        "type": "int",
+        "description": "Visible month, 1–12."
+      },
+      {
+        "name": "selected",
+        "type": "string",
+        "description": "Selected ISO date (YYYY-MM-DD), or empty."
+      },
+      {
+        "name": "previous",
+        "type": "M",
+        "description": "Previous month activation message."
+      },
+      {
+        "name": "next",
+        "type": "M",
+        "description": "Next month activation message."
+      },
+      {
+        "name": "choose",
+        "type": "fn(string) -> M",
+        "description": "Maps an ISO date to an activation message."
+      },
+      {
+        "name": "props",
+        "type": "List<Prop<M>>",
+        "description": "Additional outer Card properties."
+      }
+    ],
+    "examples": [
+      {
+        "title": "Calendar example",
+        "source": "examples/components/calendar.ubi"
+      }
+    ]
+  },
+  {
     "slug": "table",
     "name": "Table",
     "category": "Content",

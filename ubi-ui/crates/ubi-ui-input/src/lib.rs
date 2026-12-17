@@ -536,6 +536,17 @@ impl Input {
         if !enabled(n) {
             return None;
         }
+        if down
+            && (n.select_trigger
+                || view.nodes.values().any(|overlay| {
+                    overlay.overlay_kind == Some(OverlayKind::DropdownMenu)
+                        && overlay.anchor.as_deref() == Some(target.as_str())
+                }))
+            && n.expanded == Some(false)
+            && matches!(key, Key::Up | Key::Down)
+        {
+            return activate(view, &target);
+        }
         if n.kind == Kind::TextInput {
             let visible = visible_keys(view);
             if let Some(items) = open_combobox_options(view, &target, &visible) {

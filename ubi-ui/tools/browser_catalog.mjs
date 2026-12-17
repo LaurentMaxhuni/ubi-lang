@@ -45,6 +45,27 @@ for (const example of manifest) {
         assert(before !== JSON.stringify(handle.getModel()), 'real reducer did not change model');
         assertRenderedContent(root, handle);
       }
+      if(example.slug==='calendar'&&width===320) {
+        if(handle.getModel().month===1)root.querySelector('[data-ubi-key="calendar-next"]').click();
+        const day=root.querySelector('[data-ubi-key="calendar-2028-02-29"]');
+        assert(day?.getAttribute('aria-label')==='February 29, 2028','leap day is missing or unnamed');
+        const rect=day.getBoundingClientRect();
+        assert(rect.width>=24&&rect.right<=root.getBoundingClientRect().right,'day must fit on mobile');
+        day.click();
+        assert(day.getAttribute('aria-pressed')==='true'&&handle.getModel().selected==='2028-02-29','date selection did not persist');
+        root.querySelector('[data-ubi-key="calendar-next"]').click();
+        assert(handle.getModel().month===3&&!day.isConnected,'calendar did not move to March');
+        root.querySelector('[data-ubi-key="calendar-previous"]').click();
+        assert(root.querySelector('[data-ubi-key="calendar-2028-02-29"]').getAttribute('aria-pressed')==='true','returning to month lost the selected date');
+      }
+      if(example.slug==='tabs'&&width===320) {
+        const daily=root.querySelector('[data-ubi-key="demo-tab-day"]');
+        const weekly=root.querySelector('[data-ubi-key="demo-tab-week"]');
+        daily.focus();
+        daily.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));
+        const panel=root.querySelector('[role="tabpanel"]');
+        assert(weekly===document.activeElement&&weekly.getAttribute('aria-selected')==='true'&&panel.getAttribute('aria-labelledby')===weekly.id,'tab navigation and panel relationship');
+      }
       handle.setTheme('dark');
       assert(appRoot.dataset.ubiTheme === 'dark', 'theme did not apply');
       handle.setMotion(motion === 'full' ? 'reduced' : 'full');

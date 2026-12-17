@@ -711,3 +711,11 @@ this preview. Expose no build scripts or executable source from Ubi strings.
 Ship ARM64 static archives and a narrow C ABI for Android NDK and iOS host
 integration. This allows cross-compilation without signing or a device. Keep
 store packaging and native mobile views separate from shared logic builds.
+
+## Phase 1 form controls
+
+Keep behavior in the existing Ubi components and platform input layers.
+Resolve select anchors from the overlay relationship. Use vector marks for
+native checkboxes and list selections so custom fonts need no check glyph.
+
+Calendar composes existing keyed controls rather than adding a platform-specific widget. The caller owns the visible month and selected ISO date; the reducer handles navigation and selection.
