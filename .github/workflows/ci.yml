@@ -23,10 +23,21 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Install Rust tools
         run: rustup component add rustfmt clippy
+      - name: Exercise compiled platform targets
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        run: rustup target add wasm32-unknown-unknown aarch64-linux-android aarch64-apple-ios
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all-targets --locked
         timeout-minutes: 5
+      - name: Verify compiled desktop event dispatch
+        if: matrix.os == 'windows-latest' && matrix.node == '22'
+        shell: pwsh
+        run: |
+          cargo run --locked -- build examples/components/button.ubi --root ubi-ui --backend desktop --out-dir target/button
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content tests/fixtures/compiled_button.rs | Add-Content target/button/desktop/src/main.rs
+          cargo test --manifest-path target/button/desktop/Cargo.toml --target-dir target
       - name: Build portable targets
         run: |
           cargo run --locked -- package --root examples/v1 --target web

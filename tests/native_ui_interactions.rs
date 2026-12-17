@@ -156,8 +156,8 @@ fn native_style_survives_reducer_updates() {
     let style = "space-grotesk:17:12:0:dark:76ffdb:000000:232323:454545:111111:f3f3f3"
         .parse()
         .unwrap();
-    let mut app = NativeApplication::new_styled(compiler.runtime().unwrap(), source, Some(style))
-        .unwrap();
+    let mut app =
+        NativeApplication::new_styled(compiler.runtime().unwrap(), source, Some(style)).unwrap();
     for count in 0..=1 {
         let view = app.view();
         let button = &view.nodes["demo"];
