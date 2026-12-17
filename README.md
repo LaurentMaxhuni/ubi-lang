@@ -11,9 +11,23 @@ V1 integration includes async/await, project creation, formatting, and productio
 host packages. Release readiness and unexecuted platform checks are tracked in
 [platform evidence](docs/PLATFORMS.md).
 
+## Install the CLI
+
+Check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
+for a prebuilt CLI. Choose Windows x64 (.zip), Linux x64 (.tar.gz), or
+macOS arm64 (Apple silicon) or x64 (Intel) (.tar.gz). Download the matching
+`.sha256` file and compare it with `Get-FileHash` on Windows or run
+`shasum -a 256 -c <archive>.sha256` on macOS or Linux. Extract the archive
+and put the directory containing `ubi` or `ubi.exe` on your PATH.
+Preview builds are unsigned and omit the optional native UI feature.
+
+If no matching release is available, build from this checkout with
+`cargo install --locked --path .`.
+
 Create a project with the installed CLI:
 
 ```powershell
+ubi --version
 ubi new my-app
 cd my-app
 ubi dev

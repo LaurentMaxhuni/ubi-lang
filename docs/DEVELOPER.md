@@ -349,3 +349,17 @@ import { createEnvStorage } from "./std/env/node.mjs";
 
 const env = createEnvStorage(createStorageCapability, ["APP_MODE"]);
 ```
+
+## CLI releases
+
+Run `cargo build --locked --release --bin ubi` and then
+`node scripts/package-cli.mjs` from the repository root with Node 22 and
+system tar. The script extracts the archive in a temporary directory and
+runs the starter checks, tests, web build and dev server with an empty PATH.
+Verified archives and SHA-256 files land in `target/cli-release/`.
+
+Run **CLI release** manually in GitHub Actions to test all four platforms
+without publishing. For a prerelease, push a tag matching the root Cargo
+version prefixed with `v` (for example, `v0.1.0`). Only tag pushes publish.
+All four packages must pass and their checksums must verify before the
+workflow creates a GitHub prerelease. Existing releases are never overwritten.
