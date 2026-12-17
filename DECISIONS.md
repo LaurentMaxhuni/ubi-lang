@@ -682,3 +682,12 @@ to Storage and reusing HTTP capabilities. Extend the bounded pattern engine
 for substring search instead of invoking a host regex implementation.
 Bind await more tightly than postfix propagation so an async Result needs
 no surrounding parentheses. Existing parenthesized calls remain valid.
+
+## Rust library backend preview, 2026-12-17
+
+Lower checked IR to portable Rust source behind an explicit build flag.
+Library exports allow different hosts to call the same Ubi logic without
+assuming an executable entry point. Keep the JavaScript default and reject
+unsupported operations explicitly. Use checked integer operations and
+per-invocation budgets even in optimized builds. Defer platform bindings
+and toolchain distribution until independently tested.

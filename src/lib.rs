@@ -12,6 +12,7 @@ mod js_backend;
 mod lexer;
 mod parser;
 mod runtime;
+mod rust_backend;
 mod source;
 mod span;
 #[cfg(feature = "native-ui")]
@@ -152,6 +153,27 @@ impl Compiler {
             Err(analysis.diagnostics)
         } else {
             Ok(Runtime::new(analysis))
+        }
+    }
+
+    /// Emit a standalone Rust library for the scalar subset in SPEC section 30.
+    pub fn build_rust(&self, entry: &str) -> (CheckResult, Option<String>) {
+        let analysis = analyzer::analyze(&self.sources);
+        let mut checked = check_result(&analysis);
+        if checked
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Error)
+        {
+            return (checked, None);
+        }
+        match ir::lower(&analysis).and_then(|program| rust_backend::emit(&program, entry)) {
+            Ok(source) => (checked, Some(source)),
+            Err(error) => {
+                checked.diagnostics.push(error);
+                sort_diagnostics(&mut checked.diagnostics);
+                (checked, None)
+            }
         }
     }
 

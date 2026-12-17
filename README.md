@@ -89,8 +89,24 @@ install dependencies and create native packages. Node 22.12+ and npm 10+ are
 required for native package tooling. Android and iOS additionally need their
 SDKs/build hosts. Packages remain unsigned; no store release is claimed.
 
-Ubi source files use `.ubi`. The Rust compiler checks source and emits JavaScript
-ES modules; supported language behavior is documented in [SPEC.md](SPEC.md).
+Ubi source files use `.ubi`. The compiler emits JavaScript ES modules by
+default. The experimental Rust backend generates a reusable library for
+scalar functions. See [SPEC §30](SPEC.md#30-experimental-rust-library-backend)
+for the supported subset.
+
+From the repository root, build the existing factorial example as Rust:
+
+```powershell
+ubi build examples/core/control.ubi --backend rust --out-dir target/ubi-rust
+rustc --edition 2021 --crate-type lib -O target/ubi-rust/ubi.rs --out-dir target/ubi-rust
+```
+
+The first command writes standalone Rust source. The second uses an installed
+Rust toolchain to produce a library. A Rust host can call
+`ubi::ubi_factorial(5)` and receive `Ok(120)`. Each exported function returns
+a `Result` so the host can handle runtime faults such as integer overflow.
+Use an explicit source file or a project with `--target cli`. The preview
+does not change `ubi run`, `ubi dev`, or application packaging.
 
 Inspect a checked public interface without running code or generating artifacts:
 
@@ -424,7 +440,7 @@ The runnable [example](examples/project/ubi.json) emits its shared modules to
 `ubi check` or `ubi build` inside a project reads its `ubi.json`; `--out-dir` can
 override the build directory. Explicit source commands above still work.
 
-All targets produce JavaScript ES modules. `build` emits shared logic; `package`
+By default all targets produce JavaScript ES modules. `build` emits shared logic; `package`
 adds the project's public interface and selected web/CLI/Electron/Capacitor host.
 `init` supplies complete hosts for a new application. The config validates target
 names, source paths, and schema version.

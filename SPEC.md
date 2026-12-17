@@ -1126,3 +1126,22 @@ a local directory or git+REPOSITORY#COMMIT (HTTPS or local Git, full SHA-1).
 `ubi publish` creates a new version file in the selected UBI_REGISTRY
 directory. `ubi search [FILTER]` lists bundled and configured registry names
 and versions. `ubi add @scope/name@VERSION` selects an exact registry release.
+
+## 30. Experimental Rust library backend
+
+`ubi build [entry.ubi] --backend rust` emits a dependency-free Rust 2021
+library source file `ubi.rs` in the ordinary build directory (or --out-dir).
+An explicit source entry or a project selecting the cli target is required.
+Omitting --backend or choosing javascript retains the existing build.
+Other commands reject --backend. This option never invokes an external compiler.
+
+Entry-module exports become public functions named `ubi_<name>` returning
+`Result<T, Fault>`. int, float, bool, string and unit map to i32, f64, bool,
+owned String and (). Fault exposes code and message. Each call starts a new
+execution budget. Source arithmetic, short circuiting, evaluation order and
+resource faults follow sections 1–14. The preview supports synchronous
+non-generic scalar functions, named calls across modules, literals, locals,
+assignment, unary and binary operators, blocks, if, return, while, break
+and continue. Unsupported constructs anywhere in the loaded functions
+(including builtins) report UBI0091 before writing output. Normal source
+errors take precedence. No host bindings or application packaging are implied.

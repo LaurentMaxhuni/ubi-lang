@@ -1,5 +1,12 @@
 # Ubi implementation plan
 
+## Rust backend preview, 2026-12-17
+
+SPEC §30 covers opt-in Rust library generation from checked scalar functions.
+Public cases in `tests/rust_backend.rs` exercise optimized Rust and JavaScript
+against fixed expectations. Collections, records, host bindings, performance
+measurements, hidden evaluation and human sign-off remain open.
+
 ## Source packages and templates, 2026-12-13
 
 SPEC §29 and the [package guide](docs/DEVELOPER.md#packages-and-generators)

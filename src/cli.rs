@@ -41,6 +41,7 @@ struct Arguments {
     target: Option<String>,
     root: Option<PathBuf>,
     out_dir: Option<PathBuf>,
+    rust_backend: bool,
     json: bool,
     function: Option<String>,
     call_args: Option<String>,
@@ -221,10 +222,6 @@ fn run_inner(
         Command::Init | Command::Version | Command::Dependencies(_) => unreachable!(),
         Command::Format => format_project(&root, &compiler, arguments.format_check, stdout, stderr),
         Command::Build | Command::Run | Command::Package => {
-            let build = compiler.build();
-            if has_errors(&build.diagnostics) {
-                return report_build(&compiler, &build, arguments.json, stdout, stderr);
-            }
             let out_dir = match arguments.out_dir.as_deref() {
                 Some(out_dir) if out_dir.is_absolute() => out_dir.to_path_buf(),
                 Some(out_dir) => working_directory.join(out_dir),
@@ -236,6 +233,26 @@ fn run_inner(
                     None => root.join(".ubi-build"),
                 },
             };
+            if arguments.rust_backend {
+                if target.as_deref().is_some_and(|t| t != "cli") {
+                    return Err("Rust preview requires an explicit entry or the cli target".into());
+                }
+                let (checked, source) = compiler.build_rust(&entry);
+                if let Some(source) = source {
+                    write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
+                }
+                return report(
+                    &compiler,
+                    &checked.diagnostics,
+                    arguments.json,
+                    stdout,
+                    stderr,
+                );
+            }
+            let build = compiler.build();
+            if has_errors(&build.diagnostics) {
+                return report_build(&compiler, &build, arguments.json, stdout, stderr);
+            }
             let files = build
                 .javascript
                 .as_ref()
@@ -326,6 +343,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut target = None;
     let mut root = None;
     let mut out_dir = None;
+    let mut backend = None;
     let mut json = false;
     let mut function = None;
     let mut call_args = None;
@@ -423,6 +441,16 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--function" | "--args" => return Err(format!("`{argument}` is valid only for `run`")),
             "--json" if !json => json = true,
             "--json" => return Err("`--json` may be specified only once".to_owned()),
+            "--backend" if command == Command::Build => {
+                if backend.is_some() {
+                    return Err("`--backend` may be specified only once".into());
+                }
+                backend = Some(match args.next().as_deref() {
+                    Some("rust") => true,
+                    Some("javascript") => false,
+                    _ => return Err("`--backend` expects javascript or rust".into()),
+                });
+            }
             "--target" => {
                 if command == Command::Test {
                     return Err("`test` uses the native interpreter; omit --target".into());
@@ -516,6 +544,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         target,
         root,
         out_dir,
+        rust_backend: backend.unwrap_or(false),
         json,
         function,
         call_args,
