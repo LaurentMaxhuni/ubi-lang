@@ -507,3 +507,83 @@ fn desktop_rejects_non_ui_entry_and_preserves_existing_project() {
         );
     }
 }
+
+#[test]
+fn standalone_native_report_requires_explicit_file_grants_and_never_overwrites() {
+    let project = Project::new("native-report");
+    fs::write(
+        project.0.join("main.ubi"),
+        concat!(
+            include_str!("../examples/node-free/report.ubi"),
+            "\nexport fn remove_attempt(files: Storage) -> unit effects(storage) { storageRemove(files, \"input\"); () }\n"
+        ),
+    )
+    .unwrap();
+    success(project.ubi(&[
+        "build",
+        "main.ubi",
+        "--backend",
+        "native",
+        "--out-dir",
+        "build",
+    ]));
+    let executable = project
+        .0
+        .join("build")
+        .join(format!("ubi-app{}", std::env::consts::EXE_SUFFIX));
+    let run_dir = project.0.join("standalone");
+    fs::create_dir(&run_dir).unwrap();
+    let app = run_dir.join(executable.file_name().unwrap());
+    fs::copy(executable, &app).unwrap();
+    fs::write(run_dir.join("source note.txt"), "Original notes 🦎").unwrap();
+    let run = |args: &[&str]| {
+        Command::new(&app)
+            .current_dir(&run_dir)
+            .env("PATH", "")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let grants = [
+        "Daily report",
+        "--read-file",
+        "input=source note.txt",
+        "--create-file",
+        "output=report.txt",
+    ];
+    let out = run(&grants);
+    assert_eq!(out.stdout, b"Created report\n");
+    success(out);
+    let report = run_dir.join("report.txt");
+    assert_eq!(
+        fs::read_to_string(&report).unwrap(),
+        "Daily report\n\nOriginal notes 🦎"
+    );
+    let repeat = run(&grants);
+    assert_eq!(repeat.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&repeat.stderr).contains("refusing to overwrite"));
+    assert_eq!(
+        fs::read_to_string(&report).unwrap(),
+        "Daily report\n\nOriginal notes 🦎"
+    );
+    let create_only = run(&[
+        "Daily report",
+        "--create-file",
+        "input=source note.txt",
+        "--create-file",
+        "output=ungranted.txt",
+    ]);
+    assert_eq!(create_only.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&create_only.stderr).contains("Original notes"));
+    let denied = run(&["Daily report", "--create-file", "output=ungranted.txt"]);
+    assert_eq!(denied.status.code(), Some(1));
+    assert!(!run_dir.join("ungranted.txt").exists());
+    let invalid = run(&[
+        "Daily report",
+        "--read-file",
+        "input=source note.txt",
+        "--create-file",
+        "input=report.txt",
+    ]);
+    assert_eq!(invalid.status.code(), Some(2));
+}

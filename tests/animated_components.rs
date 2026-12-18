@@ -14,6 +14,7 @@ const ADDITIONS: &[&str] = &[
     "context-menu",
     "command-palette",
     "pagination",
+    "calendar",
     "stepper",
     "timeline",
     "table",
@@ -47,15 +48,26 @@ const ADDITIONS: &[&str] = &[
 ];
 
 #[test]
-fn expanded_catalog_contains_forty_two_real_source_components() {
+fn expanded_catalog_matches_source_examples() {
     let catalog: Vec<Value> = serde_json::from_str(include_str!("../ubi-ui/catalog.json")).unwrap();
-    assert_eq!(catalog.len(), 82);
+
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
     let slugs: BTreeSet<_> = catalog
         .iter()
         .map(|entry| entry["slug"].as_str().unwrap())
         .collect();
     assert_eq!(slugs.len(), catalog.len(), "duplicate component slugs");
+    let example_slugs: BTreeSet<_> = std::fs::read_dir(root.join("examples/components"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "ubi"))
+        .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        slugs,
+        example_slugs.iter().map(String::as_str).collect(),
+        "catalog and component examples disagree"
+    );
     for slug in ADDITIONS {
         let entry = catalog
             .iter()

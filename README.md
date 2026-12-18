@@ -100,7 +100,7 @@ See [SPEC §§30–33](SPEC.md#30-experimental-rust-library-backend).
 | Backend | Output | Entry point |
 | --- | --- | --- |
 | `rust` | Standalone `ubi.rs` library | Exported functions |
-| `native` | Local `ubi-app` executable | Synchronous scalar `main()` |
+| `native` | Local `ubi-app` executable | Synchronous scalar entry point or explicit file grants for `main(string, Storage)` |
 | `wasm` | `ubi.wasm` with `run` and `byte` exports | Same as native |
 | `android`, `ios` | ARM64 static library and `ubi.h` for a mobile host | Same as native |
 | `desktop` | Cargo project using the native UI renderer | `init`, `update`, `view` |
@@ -414,7 +414,9 @@ strings inside the argument array. Compiler/runtime failures exit nonzero.
 
 ## Run without Node.js
 
-Choose the built-in interpreter when only the Ubi CLI is available:
+Choose the built-in interpreter when only the Ubi CLI is available. The
+following commands use Bash or PowerShell 7.3+ with its default native argument
+passing:
 
 ```powershell
 ubi run main.ubi --engine interpreter
@@ -432,11 +434,38 @@ a new output filename each time:
 ubi run examples/node-free/report.ubi --engine interpreter --args '["Daily report"]' --read-file input=examples/node-free/notes.txt --create-file output=report.txt
 ```
 
+On Windows PowerShell 5.1, use stop-parsing mode to preserve the JSON quotes:
+
+```powershell
+ubi --% run examples/node-free/report.ubi --engine interpreter --args "[\"Daily report\"]" --read-file input=examples/node-free/notes.txt --create-file output=report.txt
+```
+
 A `Storage` parameter is supplied by the host; don't include it in `--args`.
 File paths are relative to the current directory. A read grant accepts UTF-8
 regular files up to 1 MiB; a create grant can write up to 1 MiB to a new file.
 Existing files aren't overwritten. Unlisted keys and removal are denied. The
 interpreter CLI does not grant console or network capabilities.
+
+
+### Build the report as a standalone executable
+
+From the checkout root on Windows:
+
+```powershell
+ubi build examples/node-free/report.ubi --backend native --out-dir report-build
+.\report-build\ubi-app.exe 'Daily report' --read-file input=examples/node-free/notes.txt --create-file output=report.txt
+```
+
+On Linux or macOS, use `./report-build/ubi-app` in the second command.
+Build on the target OS with Rust installed. Only the generated executable is
+needed at runtime; it does not need Ubi, Node.js, or Rust.
+
+The native report entry point is an exported synchronous
+`main(string, Storage) -> Result<string, HostError>`. Pass the title as
+the first argument, then repeat file-grant flags as needed. Read and create
+grants are separate: a create grant cannot read an existing file. The output
+must be new. On success the executable prints the returned string; runtime
+or host errors exit with code 1 and invalid arguments with code 2.
 
 ## Develop a web app
 

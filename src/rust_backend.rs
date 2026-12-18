@@ -4,7 +4,7 @@ mod types;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::analyzer::{FunctionKey, ValueType};
+use crate::analyzer::{CapabilityKind, FunctionKey, ValueType};
 use crate::ir::{BlockIr, ExprIr, ExprKind as E, Program, StatementKind as S};
 use crate::lexer::Symbol;
 use crate::{Diagnostic, Span};
@@ -48,6 +48,7 @@ fn unsupported(span: &Span, feature: &str) -> Diagnostic {
 struct Emitter<'a> {
     program: &'a Program,
     desktop: bool,
+    native: bool,
     ids: BTreeMap<&'a FunctionKey, usize>,
 }
 
@@ -79,6 +80,7 @@ pub(crate) fn emit(
     let emitter = Emitter {
         program,
         desktop: target == RustTarget::Desktop,
+        native: target == RustTarget::Native,
         ids: program
             .functions
             .keys()
@@ -87,6 +89,11 @@ pub(crate) fn emit(
             .collect(),
     };
     let mut out = PRELUDE.to_owned();
+    if emitter.native {
+        out.push_str("\nmod file_grants {\n");
+        out.push_str(include_str!("file_grants.rs"));
+        out.push_str("\n}\n");
+    }
     emitter.declarations(&mut out);
     for (key, function) in &program.functions {
         let generics = emitter.generics(key);
@@ -140,7 +147,11 @@ pub(crate) fn emit(
         let invalid = || {
             Diagnostic::error(
                 "UBI0091",
-                "platform builds require an exported synchronous main() returning a scalar",
+                if emitter.native {
+                    "native builds require an exported synchronous main() returning a scalar or main(string, Storage) returning Result<string, HostError>"
+                } else {
+                    "platform builds require an exported synchronous main() returning a scalar"
+                },
                 main.map(|f| f.span.clone()).unwrap_or_else(|| Span {
                     source_id: entry.into(),
                     start: 0,
@@ -149,8 +160,20 @@ pub(crate) fn emit(
             )
         };
         let main = main
-            .filter(|f| f.exported && !f.generic && !f.asynchronous && f.parameters.is_empty())
+            .filter(|f| f.exported && !f.generic && !f.asynchronous)
             .ok_or_else(invalid)?;
+        if emitter.native
+            && matches!(main.parameters.as_slice(), [title, storage]
+                if title.ty == ValueType::String
+                && storage.ty == ValueType::Capability(CapabilityKind::Storage))
+            && emitter.ty(main.return_type) == "Result<String,HostError>"
+        {
+            out.push_str(include_str!("rust_backend/native_cli.rs.in"));
+            return Ok(out);
+        }
+        if !main.parameters.is_empty() {
+            return Err(invalid());
+        }
         let value = match main.return_type {
             ValueType::Int | ValueType::Float | ValueType::Bool | ValueType::String => {
                 "value.to_string()"

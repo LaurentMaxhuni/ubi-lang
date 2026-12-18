@@ -1,0 +1,36 @@
+
+fn report_inputs() -> Result<(String, std::rc::Rc<file_grants::Files>), String> {
+    let mut args = std::env::args_os().skip(1);
+    let usage = "Usage: ubi-app TITLE [--read-file key=path] [--create-file key=path]";
+    let title = args.next().ok_or(usage)?.into_string().map_err(|_| "Title must be UTF-8")?;
+    let mut grants = std::collections::BTreeMap::new();
+    while let Some(flag) = args.next() {
+        let create = match flag.to_str() {
+            Some("--read-file") => false,
+            Some("--create-file") => true,
+            _ => return Err(usage.into()),
+        };
+        let spec = args.next().ok_or("Expected key=path after a file grant")?
+            .into_string().map_err(|_| "File grant must be UTF-8")?;
+        let (key, path) = spec.split_once('=').ok_or("File grant must be key=path")?;
+        file_grants::insert_grant(&mut grants, key, path, create)?;
+    }
+    let cwd = std::env::current_dir().map_err(|error| format!("Cannot resolve working directory: {error}"))?;
+    let files = std::rc::Rc::new(file_grants::Files::new(&cwd, grants)?);
+    Ok((title, files))
+}
+
+fn main() {
+    let (title, files) = match report_inputs() {
+        Ok(inputs) => inputs,
+        Err(message) => { eprintln!("{message}"); std::process::exit(2); }
+    };
+    match ubi_main(title, files) {
+        Ok(Ok(value)) => println!("{value}"),
+        Ok(Err(HostError::Failure(message) | HostError::Decode(message) | HostError::Cancelled(message))) => {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        Err(fault) => { eprintln!("{}", fault.code); std::process::exit(1); }
+    }
+}

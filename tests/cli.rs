@@ -1170,6 +1170,24 @@ export fn denied(files: Storage) -> Result<Option<string>, HostError> effects(st
     let result: serde_json::Value = serde_json::from_slice(&denied.stdout).unwrap();
     assert_eq!(result["tag"], "Err");
     assert!(!String::from_utf8_lossy(&denied.stdout).contains("private"));
+    let create_only = ubi_without_node(
+        project.path(),
+        &[
+            "run",
+            "main.ubi",
+            "--engine",
+            "interpreter",
+            "--function",
+            "denied",
+            "--create-file",
+            "secret.txt=secret.txt",
+        ],
+    );
+    assert_eq!(create_only.status.code(), Some(0));
+    let result: serde_json::Value = serde_json::from_slice(&create_only.stdout).unwrap();
+    assert_eq!(result["tag"], "Err");
+    assert!(!String::from_utf8_lossy(&create_only.stdout).contains("private"));
+
     let missing = ubi_without_node(
         project.path(),
         &[

@@ -53,6 +53,15 @@ impl Emitter<'_> {
             "abs" | "sqrt" | "round" | "floor" | "ceil" | "sin" | "cos" | "tan" | "exp" => return Ok(format!("{out}a0.{name}()")),
             "log" => "a0.ln()",
             "pow" => "a0.powf(a1)",
+            "storageGet" | "storageGetAsync" if self.native => {
+                r#"a0.read(&a1).map_err(|message| HostError::Failure(message.into()))"#
+            }
+            "storageSet" | "storageSetAsync" if self.native => {
+                r#"a0.create(&a1, &a2).map_err(|message| HostError::Failure(message.into()))"#
+            }
+            "storageRemove" | "storageRemoveAsync" if self.native => {
+                r#"Err::<(), HostError>(HostError::Failure("File removal is not granted".into()))"#
+            }
             "httpGet" => r#"a0("httpGet",vec![a1]).await.and_then(|v|v.ok_or_else(||HostError::Decode("Missing response".into())))"#,
             "storageGetAsync" => r#"a0("storageGetAsync",vec![a1]).await"#,
             "storageSetAsync" => r#"a0("storageSetAsync",vec![a1,a2]).await.map(|_|())"#,

@@ -64,6 +64,9 @@ impl Emitter<'_> {
             V::String => "String".into(),
             V::Unit => "()".into(),
             V::Parameter(id) => format!("T{id}"),
+            V::Capability(CapabilityKind::Storage) if self.native => {
+                "std::rc::Rc<file_grants::Files>".into()
+            }
             V::Capability(_) => "Host".into(),
             V::Range => "std::ops::Range<i32>".into(),
             V::Record(id) => {

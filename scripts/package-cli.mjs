@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -26,6 +26,19 @@ try {
   const ubi = join(dir, binary);
   const options = { cwd: dir, env: { ...process.env, PATH: '' }, encoding: 'utf8', timeout: 30000 };
   assert.equal(execFileSync(ubi, ['--version'], options).trim(), 'ubi ' + version);
+  // Run a real Ubi program from the extracted archive with Node off PATH.
+  for (const file of ['report.ubi', 'notes.txt']) {
+    copyFileSync(resolve('examples/node-free', file), join(dir, file));
+  }
+  const report = execFileSync(ubi, [
+    'run', 'report.ubi', '--engine', 'interpreter', '--args', JSON.stringify(['Daily report']),
+    '--read-file', 'input=notes.txt', '--create-file', 'output=report.txt',
+  ], options);
+  assert.deepEqual(JSON.parse(report), { tag: 'Ok', values: ['Created report'] });
+  assert.equal(
+    readFileSync(join(dir, 'report.txt'), 'utf8'),
+    'Daily report\n\n' + readFileSync(join(dir, 'notes.txt'), 'utf8'),
+  );
   execFileSync(ubi, ['new', 'starter'], options);
   options.cwd = join(dir, 'starter');
   for (const args of [['check', '--target', 'web'], ['test'], ['build', '--target', 'web']]) {
