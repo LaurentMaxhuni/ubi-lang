@@ -3,6 +3,7 @@ mod dev;
 mod lsp;
 mod package;
 mod project;
+mod standalone;
 
 use std::io;
 use std::process::ExitCode;
