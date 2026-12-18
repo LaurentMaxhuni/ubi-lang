@@ -52,7 +52,7 @@ fn prop(node: &Value, tag: &str) -> Value {
 }
 
 #[test]
-fn tabs_reserve_wrapper_keys_and_key_panel_by_selection() {
+fn tabs_keep_wrapper_keys_and_update_the_panel_label() {
     let entry = "examples/components/source-contract-tabs.ubi";
     let mut compiler = sources::compiler("examples/components/tabs.ubi").unwrap();
     compiler
@@ -93,11 +93,8 @@ export fn view(model: string) -> View<Message> {
     );
     assert!(keys.contains(&"demo-tab-list"));
     assert!(keys.contains(&"demo-tab-panel"));
-    assert!(keys.contains(&"demo-panel-list"));
-    assert_eq!(
-        prop(node(&first, "demo-panel-list"), "Group"),
-        json!("demo")
-    );
+    assert!(keys.contains(&"demo-panel"));
+    assert_eq!(prop(node(&first, "demo-panel"), "Group"), json!("demo"));
 
     let selected = runtime
         .invoke(
@@ -110,15 +107,15 @@ export fn view(model: string) -> View<Message> {
         )
         .unwrap();
     let second = view(&runtime, entry, &selected);
-    assert!(second["nodes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|item| item["key"] != "demo-panel-list"));
     assert_eq!(
-        prop(node(&second, "demo-panel-panel"), "Group"),
-        json!("demo")
+        prop(node(&first, "demo-panel"), "Label"),
+        json!("Reserved values / list")
     );
+    assert_eq!(
+        prop(node(&second, "demo-panel"), "Label"),
+        json!("Reserved values / panel")
+    );
+    assert_eq!(prop(node(&second, "demo-panel"), "Group"), json!("demo"));
 }
 
 #[test]
