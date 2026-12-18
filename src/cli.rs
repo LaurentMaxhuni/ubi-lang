@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use ubi_lang::{
     format_source, BuildResult, CheckResult, CliInvocationError, Compiler, Diagnostic, EditError,
-    FunctionBodyEdit, RustTarget, Severity, SourceError, MAX_MODULES, MAX_PROJECT_BYTES,
+    FunctionBodyEdit, RustTarget, Severity, SourceError, Span, MAX_MODULES, MAX_PROJECT_BYTES,
     MAX_SOURCE_BYTES,
 };
 
@@ -68,7 +68,7 @@ pub(crate) fn run(
     match run_inner(arguments, stdout, stderr) {
         Ok(status) => status,
         Err(message) => {
-            let _ = writeln!(stderr, "ubi: {message}");
+            let _ = writeln!(stderr, "[error: Ubi CLI]\n{message}");
             2
         }
     }
@@ -656,8 +656,24 @@ fn run_interpreter(
                 .map_err(|error| format!("cannot write run output: {error}"))?;
             Ok(0)
         }
+        Err(CliInvocationError::ProgramFault {
+            code,
+            message,
+            span,
+        }) => {
+            write_terminal_problem(
+                stderr,
+                "error",
+                code,
+                &message,
+                span.as_deref(),
+                Some(compiler),
+            )
+            .map_err(|error| format!("cannot write run errors: {error}"))?;
+            Ok(1)
+        }
         Err(CliInvocationError::Fault(error)) => {
-            writeln!(stderr, "ubi: {error}")
+            writeln!(stderr, "[error: Ubi runtime]\n{error}")
                 .map_err(|error| format!("cannot write run errors: {error}"))?;
             Ok(1)
         }
@@ -796,7 +812,7 @@ fn edit_project(
             sources,
             diagnostics,
         }) => {
-            return report_sources(&sources, &diagnostics, arguments.json, stdout, stderr);
+            return report_sources(&sources, None, &diagnostics, arguments.json, stdout, stderr);
         }
     };
     let path = &paths
@@ -1127,7 +1143,8 @@ const NODE_RUNNER: &str = r#"
   try {
     const module = await import(require('node:url').pathToFileURL(file).href);
     if (!Object.prototype.hasOwnProperty.call(module, name) || typeof module[name] !== 'function') {
-      console.error(`ubi: exported function ${JSON.stringify(name)} not found; use export fn main() or --function <name>`);
+      console.error('[error: Ubi CLI]');
+      console.error('Exported function ' + JSON.stringify(name) + ' not found; use export fn main() or --function <name>');
       process.exitCode = 2;
       return;
     }
@@ -1147,7 +1164,8 @@ const NODE_RUNNER: &str = r#"
     }
   } catch (error) {
     const fault = error && typeof error.code === 'string' && error.code.startsWith('UBI-R');
-    console.error(`ubi: ${fault ? error.code + ': ' : ''}${error && error.message ? error.message : String(error)}`);
+    console.error(fault ? '[error ' + error.code + ': Runtime fault]' : '[error: Node runner]');
+    console.error(error && error.message ? error.message : String(error));
     process.exitCode = fault ? 1 : 2;
   }
 })();
@@ -1311,6 +1329,7 @@ fn report(
 ) -> Result<u8, String> {
     report_sources(
         &compiler.source_revisions(),
+        Some(compiler),
         diagnostics,
         json,
         stdout,
@@ -1320,6 +1339,7 @@ fn report(
 
 fn report_sources(
     sources: &[ubi_lang::SourceRevision],
+    compiler: Option<&Compiler>,
     diagnostics: &[Diagnostic],
     json: bool,
     stdout: &mut impl Write,
@@ -1332,21 +1352,101 @@ fn report_sources(
             .and_then(|()| stdout.write_all(b"\n"))
             .map_err(|error| format!("cannot write diagnostics to stdout: {error}"))?;
     } else {
-        for diagnostic in diagnostics {
-            writeln!(
-                stderr,
-                "{}:{}-{}: {}[{}]: {}",
-                diagnostic.primary.source_id,
-                diagnostic.primary.start,
-                diagnostic.primary.end,
-                diagnostic.severity.as_str(),
-                diagnostic.code,
-                diagnostic.message
-            )
-            .map_err(|error| format!("cannot write diagnostics to stderr: {error}"))?;
+        for (index, diagnostic) in diagnostics.iter().enumerate() {
+            let result = (|| {
+                if index != 0 {
+                    writeln!(stderr)?;
+                }
+                write_terminal_problem(
+                    stderr,
+                    diagnostic.severity.as_str(),
+                    &diagnostic.code,
+                    &diagnostic.message,
+                    Some(&diagnostic.primary),
+                    compiler,
+                )?;
+                for related in &diagnostic.related {
+                    writeln!(stderr, "  note: {}", related.message)?;
+                    write_terminal_location(stderr, &related.span, compiler)?;
+                }
+                Ok::<_, std::io::Error>(())
+            })();
+            result.map_err(|error| format!("cannot write diagnostics to stderr: {error}"))?;
         }
     }
     Ok(if has_errors(diagnostics) { 1 } else { 0 })
+}
+
+fn terminal_error_name(code: &str) -> &'static str {
+    match code {
+        "UBI0001" => "Invalid source text",
+        "UBI0002" => "Syntax error",
+        "UBI0003" | "UBI0091" => "Unsupported feature",
+        "UBI0004" => "Numeric literal out of range",
+        "UBI0010" => "Unknown name",
+        "UBI0011" => "Duplicate name",
+        "UBI0012" => "Import error",
+        "UBI0013" => "Private type in public signature",
+        "UBI0020" => "Type error",
+        "UBI0021" => "Missing return type",
+        "UBI0022" => "Immutable assignment",
+        "UBI0023" => "Incorrect argument count",
+        "UBI0030" => "Record field error",
+        "UBI0031" => "Pattern error",
+        "UBI0032" => "Non-exhaustive match",
+        "UBI0033" => "Invalid error propagation",
+        "UBI0040" => "Capability error",
+        "UBI0090" => "Compiler limit",
+        "UBI-R0001" => "Integer overflow",
+        "UBI-R0002" => "Division by zero",
+        "UBI-R0003" => "Invalid runtime value",
+        "UBI-R0004" => "Host error",
+        "UBI-R0005" => "Execution limit",
+        _ => "Ubi diagnostic",
+    }
+}
+
+fn write_terminal_problem(
+    stderr: &mut impl Write,
+    severity: &str,
+    code: &str,
+    message: &str,
+    span: Option<&Span>,
+    compiler: Option<&Compiler>,
+) -> std::io::Result<()> {
+    writeln!(stderr, "[{severity} {code}: {}]", terminal_error_name(code))?;
+    writeln!(stderr, "{message}")?;
+    if let Some(span) = span {
+        write_terminal_location(stderr, span, compiler)?;
+    }
+    Ok(())
+}
+
+fn write_terminal_location(
+    stderr: &mut impl Write,
+    span: &Span,
+    compiler: Option<&Compiler>,
+) -> std::io::Result<()> {
+    if let Some(bytes) = compiler.and_then(|compiler| compiler.source_bytes(&span.source_id)) {
+        if let Some(before) = bytes.get(..span.start) {
+            let line = 1 + before.iter().filter(|&&byte| byte == b'\n').count();
+            let column_start = before
+                .iter()
+                .rposition(|&byte| byte == b'\n')
+                .map_or(0, |index| index + 1);
+            let column = 1 + String::from_utf8_lossy(&before[column_start..])
+                .chars()
+                .count();
+            return writeln!(stderr, "  --> {}:{line}:{column}", span.source_id);
+        }
+    }
+    // A rejected edit may have been checked against an unsaved candidate. Do
+    // not use different source bytes to invent a line/column for its span.
+    writeln!(
+        stderr,
+        "  --> {} (bytes {}..{})",
+        span.source_id, span.start, span.end
+    )
 }
 
 fn diagnostic_json(sources: &[ubi_lang::SourceRevision], diagnostics: &[Diagnostic]) -> String {

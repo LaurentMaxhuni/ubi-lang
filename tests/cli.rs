@@ -1202,3 +1202,82 @@ export fn denied(files: Storage) -> Result<Option<string>, HostError> effects(st
     assert_eq!(missing.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&missing.stderr).contains("Storage"));
 }
+
+#[test]
+fn terminal_diagnostics_show_named_error_and_exact_source_line_without_changing_json() {
+    let project = TempDir::new();
+    project.write(
+        "main.ubi",
+        "import { answer } from \"./lib/broken.ubi\";\nexport fn main() -> int { answer() }\n",
+    );
+    let before = "    let text = \"ç🦎\"; ";
+    let broken = format!("export fn answer() -> int {{\r\n{before}missing\r\n}}\r\n");
+    project.write("lib/broken.ubi", &broken);
+
+    let human = ubi_in(project.path(), &["check", "main.ubi"]);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(human.stdout.is_empty());
+    let stderr = String::from_utf8(human.stderr).unwrap();
+    let lines: Vec<_> = stderr.lines().collect();
+    assert_eq!(lines[0], "[error UBI0010: Unknown name]");
+    assert!(lines[1].contains("missing"));
+    assert_eq!(
+        lines[2],
+        format!("  --> lib/broken.ubi:2:{}", before.chars().count() + 1)
+    );
+
+    let json = ubi_in(project.path(), &["check", "main.ubi", "--json"]);
+    assert_eq!(json.status.code(), Some(1));
+    assert!(json.stderr.is_empty());
+    let json: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(json["offsetUnit"], "utf8-byte");
+    let primary = &json["diagnostics"][0]["primary"];
+    assert_eq!(primary["sourceId"], "lib/broken.ubi");
+    assert_eq!(primary["start"], broken.find("missing").unwrap());
+    assert!(primary["line"].is_null());
+}
+
+#[test]
+fn interpreter_terminal_fault_points_to_the_failing_expression_in_an_import() {
+    let project = TempDir::new();
+    project.write(
+        "main.ubi",
+        "import { divide } from \"./lib/math.ubi\";\nexport fn main() -> int { divide(0) }\n",
+    );
+    project.write(
+        "lib/math.ubi",
+        "export fn divide(n: int) -> int {\n    100 / n\n}\n",
+    );
+    let result = ubi_without_node(
+        project.path(),
+        &["run", "main.ubi", "--engine", "interpreter"],
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert_eq!(
+        stderr.lines().collect::<Vec<_>>(),
+        [
+            "[error UBI-R0002: Division by zero]",
+            "Integer division or remainder by zero",
+            "  --> lib/math.ubi:2:5",
+        ]
+    );
+}
+
+#[test]
+fn node_terminal_fault_has_a_header_without_a_fake_source_location() {
+    let project = TempDir::new();
+    project.write("main.ubi", "export fn main() -> int { 100 / 0 }\n");
+    let result = ubi_in(project.path(), &["run", "main.ubi"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert_eq!(
+        stderr.lines().collect::<Vec<_>>(),
+        [
+            "[error UBI-R0002: Runtime fault]",
+            "Integer division or remainder by zero"
+        ]
+    );
+}

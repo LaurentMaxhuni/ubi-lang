@@ -293,6 +293,7 @@ impl Value {
 pub(crate) struct RuntimeFault {
     pub(crate) code: &'static str,
     pub(crate) message: String,
+    pub(crate) span: Option<Box<crate::Span>>,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum InvocationError {
@@ -1048,7 +1049,18 @@ impl Interpreter<'_> {
             .cloned()
     }
 
-    fn eval_expr(&mut self, mut expression: &Expr) -> Result<Completion, EvalError> {
+    fn eval_expr(&mut self, expression: &Expr) -> Result<Completion, EvalError> {
+        self.eval_expr_inner(expression).map_err(|mut error| {
+            if let EvalError::Runtime(fault) = &mut error {
+                if fault.span.is_none() {
+                    fault.span = Some(Box::new(expression.span.clone()));
+                }
+            }
+            error
+        })
+    }
+
+    fn eval_expr_inner(&mut self, mut expression: &Expr) -> Result<Completion, EvalError> {
         self.step()?;
         // Completed fixtures need no suspension frame, but await still consumes a step.
         while let ExprKind::Await(operand) = &expression.kind {
@@ -1488,6 +1500,7 @@ impl Interpreter<'_> {
             EvalError::Runtime(RuntimeFault {
                 code: "UBI-R0004",
                 message: "Unexpected trusted-adapter fault".to_owned(),
+                span: None,
             })
         })?;
         if let Some(value) = serde_json::from_str(&response)
@@ -1817,6 +1830,7 @@ fn checked_length(length: usize) -> Result<Value, EvalError> {
         EvalError::Runtime(RuntimeFault {
             code: "UBI-R0003",
             message: "Length exceeds int range".into(),
+            span: None,
         })
     })
 }
@@ -1853,6 +1867,7 @@ fn invalid_clamp_fault() -> EvalError {
     EvalError::Runtime(RuntimeFault {
         code: "UBI-R0003",
         message: "Clamp lower bound exceeds upper bound".to_owned(),
+        span: None,
     })
 }
 
@@ -2044,6 +2059,7 @@ fn overflow_fault() -> EvalError {
     EvalError::Runtime(RuntimeFault {
         code: "UBI-R0001",
         message: "Integer overflow".to_owned(),
+        span: None,
     })
 }
 
@@ -2051,6 +2067,7 @@ fn division_by_zero_fault() -> EvalError {
     EvalError::Runtime(RuntimeFault {
         code: "UBI-R0002",
         message: "Integer division or remainder by zero".to_owned(),
+        span: None,
     })
 }
 
@@ -2058,6 +2075,7 @@ fn resource_fault() -> EvalError {
     EvalError::Runtime(RuntimeFault {
         code: "UBI-R0005",
         message: "Runtime execution limit exceeded".to_owned(),
+        span: None,
     })
 }
 

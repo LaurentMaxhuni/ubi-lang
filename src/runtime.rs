@@ -25,6 +25,11 @@ impl std::error::Error for RuntimeError {}
 pub enum CliInvocationError {
     Invalid(String),
     Fault(String),
+    ProgramFault {
+        code: &'static str,
+        message: String,
+        span: Option<Box<crate::Span>>,
+    },
 }
 
 impl Runtime {
@@ -152,9 +157,11 @@ impl Runtime {
             }
         }
         let result = invoke(&self.analysis, &key, values).map_err(|error| match error {
-            InvocationError::Runtime(fault) => {
-                CliInvocationError::Fault(format!("{}: {}", fault.code, fault.message))
-            }
+            InvocationError::Runtime(fault) => CliInvocationError::ProgramFault {
+                code: fault.code,
+                message: fault.message,
+                span: fault.span,
+            },
             other => {
                 CliInvocationError::Invalid(format!("interpreter invocation rejected: {other:?}"))
             }

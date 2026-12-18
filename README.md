@@ -447,6 +447,21 @@ Existing files aren't overwritten. Unlisted keys and removal are denied. The
 interpreter CLI does not grant console or network capabilities.
 
 
+### Read terminal errors
+
+Compiler errors include a short name, a stable code, and a source location:
+
+```text
+[error UBI0010: Unknown name]
+Unknown name: missing
+  --> src/main.ubi:7:9
+```
+
+Line and column start at 1. The built-in interpreter also shows the Ubi
+location of runtime faults when available. The Node runner reports the fault
+without guessing a location in the original source. Use `--json` for the
+unchanged machine-readable compiler diagnostics with UTF-8 byte offsets.
+
 ### Build a standalone CLI that accepts arguments
 
 Export a synchronous `main(args: List<string>)` returning a scalar (int, float,
