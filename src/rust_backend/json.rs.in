@@ -1,0 +1,264 @@
+// Dependency-free JSON boundary for generated programs.
+mod wire {
+    use std::collections::BTreeMap;
+    use std::fmt::Write;
+    const LIMIT: usize = 4 * 1024 * 1024;
+    pub enum J {
+        Null,
+        Bool(bool),
+        Number(f64),
+        Text(String),
+        Array(Vec<J>),
+        Object(BTreeMap<String, J>),
+    }
+    impl J {
+        pub fn parse(text: &str) -> Option<Self> {
+            if text.len() > LIMIT {
+                return None;
+            }
+            let mut p = Parser {
+                rest: text,
+                left: 100_000,
+            };
+            let value = p.value(0)?;
+            p.space();
+            p.rest.is_empty().then_some(value)
+        }
+        pub fn text(&self) -> Option<&str> {
+            if let Self::Text(s) = self {
+                Some(s)
+            } else {
+                None
+            }
+        }
+        pub fn array(&self) -> Option<&[J]> {
+            if let Self::Array(a) = self {
+                Some(a)
+            } else {
+                None
+            }
+        }
+        pub fn object(&self) -> Option<&BTreeMap<String, J>> {
+            if let Self::Object(o) = self {
+                Some(o)
+            } else {
+                None
+            }
+        }
+        pub fn int(&self) -> Option<i32> {
+            let Self::Number(n) = self else { return None };
+            if n.fract() != 0.0 {
+                return None;
+            }
+            super::to_int(*n)
+        }
+        pub fn float(&self) -> Option<f64> {
+            if let Self::Number(n) = self {
+                return Some(*n);
+            }
+            Some(match self.text()? {
+                "NaN" => f64::NAN,
+                "+Infinity" => f64::INFINITY,
+                "-Infinity" => f64::NEG_INFINITY,
+                "+0" => 0.0,
+                "-0" => -0.0,
+                _ => return None,
+            })
+        }
+    }
+    struct Parser<'a> {
+        rest: &'a str,
+        left: usize,
+    }
+    impl Parser<'_> {
+        fn space(&mut self) {
+            self.rest = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);
+        }
+        fn eat(&mut self, s: &str) -> bool {
+            if let Some(rest) = self.rest.strip_prefix(s) {
+                self.rest = rest;
+                true
+            } else {
+                false
+            }
+        }
+        fn hex(&mut self) -> Option<u32> {
+            let s = self.rest.get(..4)?;
+            if !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return None;
+            }
+            self.rest = &self.rest[4..];
+            u32::from_str_radix(s, 16).ok()
+        }
+        fn string(&mut self) -> Option<String> {
+            if !self.eat("\"") {
+                return None;
+            }
+            let mut s = String::new();
+            loop {
+                let c = self.rest.chars().next()?;
+                self.rest = &self.rest[c.len_utf8()..];
+                match c {
+                    '"' => return Some(s),
+                    '\0'..='\u{1f}' => return None,
+                    '\\' => {
+                        let b = *self.rest.as_bytes().first()?;
+                        if !b.is_ascii() {
+                            return None;
+                        }
+                        self.rest = &self.rest[1..];
+                        s.push(match b {
+                            b'"' | b'\\' | b'/' => b as char,
+                            b'b' => '\x08',
+                            b'f' => '\x0c',
+                            b'n' => '\n',
+                            b'r' => '\r',
+                            b't' => '\t',
+                            b'u' => {
+                                let mut n = self.hex()?;
+                                if (0xd800..=0xdbff).contains(&n) {
+                                    if !self.eat("\\u") {
+                                        return None;
+                                    }
+                                    let low = self.hex()?;
+                                    if !(0xdc00..=0xdfff).contains(&low) {
+                                        return None;
+                                    }
+                                    n = 0x10000 + ((n - 0xd800) << 10) + (low - 0xdc00);
+                                }
+                                char::from_u32(n)?
+                            }
+                            _ => return None,
+                        })
+                    }
+                    _ => s.push(c),
+                }
+            }
+        }
+        fn value(&mut self, depth: usize) -> Option<J> {
+            if depth > 64 {
+                return None;
+            }
+            self.left = self.left.checked_sub(1)?;
+            self.space();
+            if self.eat("null") {
+                return Some(J::Null);
+            }
+            if self.eat("true") {
+                return Some(J::Bool(true));
+            }
+            if self.eat("false") {
+                return Some(J::Bool(false));
+            }
+            if self.rest.starts_with('"') {
+                return self.string().map(J::Text);
+            }
+            if self.eat("[") {
+                let mut a = Vec::new();
+                self.space();
+                if !self.eat("]") {
+                    loop {
+                        a.push(self.value(depth + 1)?);
+                        self.space();
+                        if self.eat("]") {
+                            break;
+                        }
+                        if !self.eat(",") {
+                            return None;
+                        }
+                    }
+                }
+                return Some(J::Array(a));
+            }
+            if self.eat("{") {
+                let mut o = BTreeMap::new();
+                self.space();
+                if !self.eat("}") {
+                    loop {
+                        self.space();
+                        let k = self.string()?;
+                        self.space();
+                        if !self.eat(":") {
+                            return None;
+                        }
+                        o.insert(k, self.value(depth + 1)?);
+                        self.space();
+                        if self.eat("}") {
+                            break;
+                        }
+                        if !self.eat(",") {
+                            return None;
+                        }
+                    }
+                }
+                return Some(J::Object(o));
+            }
+            let len = self
+                .rest
+                .bytes()
+                .take_while(|b| matches!(b, b'0'..=b'9' | b'-' | b'+' | b'.' | b'E' | b'e'))
+                .count();
+            let (num, rest) = self.rest.split_at(len);
+            self.rest = rest;
+            let digits = num.strip_prefix('-').unwrap_or(num);
+            if num.starts_with('+')
+                || (digits.starts_with('0')
+                    && digits.as_bytes().get(1).is_some_and(u8::is_ascii_digit))
+            {
+                return None;
+            }
+            super::parse_float(num).map(J::Number)
+        }
+    }
+    #[derive(Default)]
+    pub struct Writer {
+        pub s: String,
+        count: usize,
+    }
+    impl Writer {
+        pub fn add(&mut self, n: usize) -> Option<()> {
+            self.count += n;
+            (self.count <= 100_000 && self.s.len() <= LIMIT).then_some(())
+        }
+        pub fn finish(self) -> Option<String> {
+            (self.s.len() <= LIMIT).then_some(self.s)
+        }
+        pub fn text(&mut self, s: &str) -> Option<()> {
+            if self.s.len() + s.len() > LIMIT {
+                return None;
+            }
+            self.s.push('"');
+            for c in s.chars() {
+                match c {
+                    '"' | '\\' => {
+                        self.s.push('\\');
+                        self.s.push(c)
+                    }
+                    '\n' => self.s.push_str("\\n"),
+                    '\r' => self.s.push_str("\\r"),
+                    '\t' => self.s.push_str("\\t"),
+                    '\x08' => self.s.push_str("\\b"),
+                    '\x0c' => self.s.push_str("\\f"),
+                    '\0'..='\u{1f}' => write!(self.s, "\\u{:04x}", c as u32).ok()?,
+                    _ => self.s.push(c),
+                }
+            }
+            self.s.push('"');
+            Some(())
+        }
+        pub fn float(&mut self, n: f64) {
+            if n.is_nan() {
+                self.s.push_str("\"NaN\"")
+            } else if n == f64::INFINITY {
+                self.s.push_str("\"+Infinity\"")
+            } else if n == f64::NEG_INFINITY {
+                self.s.push_str("\"-Infinity\"")
+            } else if n == 0.0 && n.is_sign_negative() {
+                self.s.push_str("\"-0\"")
+            } else {
+                write!(self.s, "{n:?}").unwrap()
+            }
+        }
+    }
+}
+use wire::{Writer, J};

@@ -415,10 +415,22 @@ callback scoped to allowed operations and resources. The test host in
 `tests/rust_backend.rs` exercises suspension, joined calls and failure
 handling without real network requests.
 
+For `httpRequest`, the callback receives four strings in order — method,
+URL, request headers JSON and body. Return `Ok(Some(text))` where `text`
+is a JSON tuple such as `[404,"{}","missing"]`. Non-2xx responses are data.
+Missing or malformed tuples produce `HostError::Decode`. Return
+`Err(HostError::Failure(...))` for unsupported operations. The host owns
+network access, origin restrictions, deadlines and cancellation.
+
+Generated Rust supports `jsonDecode` and `jsonEncode` on concrete data,
+including tagged options and enums, records, lists, maps and tuples.
+The compiler emits only the codecs used by the program. See
+`examples/developer/lib.ubi` for a typed POST example.
+
 ### Preview limitations
 
-The compiled runtime covers a subset of Ubi. JSON helpers, httpRequest,
-synchronous host effects and some numeric and string helpers remain
+The compiled runtime covers a subset of Ubi. Generic JSON encoding with
+unresolved type parameters, some host effects and some string helpers remain
 unsupported. Generated Rust uses owned values and can copy collections.
 It enforces call and step budgets but lacks the interpreter's full aggregate
 depth checks. Treat generated Rust and platform projects as trusted build

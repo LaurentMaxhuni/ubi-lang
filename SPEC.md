@@ -1154,7 +1154,10 @@ generic functions, function references and captured closures. The typed Rust
 library keeps the ubi_ export prefix. Standard library coverage includes
 toString for int/bool/string, parseInt, length, join, append, map, filter,
 fold, find, mapEmpty/Set/Get/Has/Remove/Keys/Values and range. Unsupported
-builtins such as jsonDecode still produce UBI0091. Async functions expose Rust
+builtins still produce UBI0091. Concrete JSON codecs use the shapes and
+limits of §28. The Rust host callback for httpRequest accepts method, URL,
+headers JSON and body and returns the status, headers JSON and response body
+as a JSON array in Ok(Some(text)), or a HostError. Async functions expose Rust
 futures. Hosts supply Storage and Http capabilities explicitly. No implicit
 network or filesystem access is granted.
 

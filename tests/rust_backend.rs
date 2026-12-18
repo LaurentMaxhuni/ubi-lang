@@ -165,7 +165,7 @@ fn rust_rejection_precedes_writes_and_preserves_source_diagnostics() {
     let p = Project::new("reject");
     for (source, code) in [
         (
-            "fn unused() -> Option<string> { jsonEncode(42) } export fn main() -> int { 1 }",
+            "fn unused() -> bool { isLeapYear(2024) } export fn main() -> int { 1 }",
             "UBI0091",
         ),
         ("export fn main() -> int { missing }", "UBI0010"),
@@ -672,4 +672,69 @@ fn standalone_native_cli_passes_arguments_without_reinterpreting_them() {
         assert!(String::from_utf8_lossy(&non_utf8.stderr).contains("UTF-8"));
         assert!(non_utf8.stdout.is_empty());
     }
+}
+
+#[test]
+fn compiled_json_and_http_use_typed_data_and_explicit_hosts() {
+    let p = Project::new("json-http");
+    fs::write(
+        p.0.join("main.ubi"),
+        [
+            include_str!("../examples/developer/lib.ubi"),
+            r#"
+export enum Action { Add(int), Stop }
+export record Payload { events: List<Action>, meta: Map<string, (int, Option<bool>)> }
+export fn roundTrip(s: string) -> Option<string> {
+    let data: Option<Payload> = jsonDecode(s);
+    match(data) { Option.Some(v) => jsonEncode(v), Option.None => Option.None }
+}
+export fn readText(s: string) -> Option<string> { jsonDecode(s) }
+export fn readNumbers(s: string) -> Option<List<int>> { jsonDecode(s) }
+export fn floats(x: float) -> Option<string> { jsonEncode(x) }
+export fn text(x: string) -> Option<string> { jsonEncode(x) }
+"#,
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(r###"
+#[path=".ubi-build/ubi.rs"] mod api;
+use std::{future::{Future,ready},rc::Rc,task::{Context,Waker,Poll}};
+fn main(){
+    let input=r#"{"events":[{"tag":"Add","values":[2]},{"tag":"Stop","values":[]}],"meta":[["a",[3,{"tag":"Some","value":false}]]]}"#;
+    assert_eq!(api::ubi_roundTrip(input.into()).unwrap().as_deref(),Some(input));
+    for s in [input.replace("false","1"),input.replace("Add","Missing"),input.replace("[2]","[]"),
+              r#"{"events":[],"meta":[["x",[1,{"tag":"None"}]],["x",[2,{"tag":"None"}]]]}"#.into()] {
+        assert!(api::ubi_roundTrip(s).unwrap().is_none());
+    }
+    for bad in ["[01]","[+1]","[1.]","[1e]","[1e999]","[1,]","[1.1]","[2147483648]","[]x","[true]"]{
+        assert!(api::ubi_readNumbers(bad.into()).unwrap().is_none(),"{bad}");
+    }
+    assert!(api::ubi_readNumbers(format!("[{}0]","0,".repeat(99999))).unwrap().is_none());
+    assert!(api::ubi_readNumbers("[".repeat(1000)).unwrap().is_none());
+    assert_eq!(api::ubi_readNumbers("[ -1.0, 2e1 ]".into()).unwrap(),Some(vec![-1,20]));
+    assert!(api::ubi_text("a".repeat(4194304)).unwrap().is_none());
+    assert!(api::ubi_readText(r#""\ud800""#.into()).unwrap().is_none());
+    assert_eq!(api::ubi_readText(r#""\ud83d\udca7\n""#.into()).unwrap().unwrap(),"💧\n");
+    assert_eq!(api::ubi_floats(-0.0).unwrap().unwrap(),r#""-0""#);
+    for s in [r#"{"name":"a","quantity":2,"extra":1}"#,r#"{"name":"a"}"#,"{}"]{
+        assert!(api::ubi_readItem(s.into()).unwrap().is_none());
+    }
+    let invoke=|result:Result<Option<String>,api::HostError>|{
+        let host:api::Host=Rc::new(move |op,args|{
+            assert_eq!(op,"httpRequest");
+            assert_eq!(args,["POST","https://example.test",r#"{"Content-Type":"application/json"}"#,r#"{"name":"Tea","quantity":2}"#]);
+            Box::pin(ready(result.clone()))
+        });
+        let item=api::ubi_readItem(r#"{"quantity":2,"name":"Tea"}"#.into()).unwrap().unwrap();
+        let mut future=Box::pin(api::ubi_saveItem(host,"https://example.test".into(),item));
+        let Poll::Ready(Ok(v))=future.as_mut().poll(&mut Context::from_waker(Waker::noop())) else{panic!()};
+        v
+    };
+    assert_eq!(invoke(Ok(Some(r#"[404,"{}","missing"]"#.into()))),Ok((404,"{}".into(),"missing".into())));
+    assert!(matches!(invoke(Ok(Some("[]".into()))),Err(api::HostError::Decode(_))));
+    assert!(matches!(invoke(Err(api::HostError::Cancelled("stop".into()))),Err(api::HostError::Cancelled(_))));
+}
+"###);
 }

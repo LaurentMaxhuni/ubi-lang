@@ -1,5 +1,6 @@
 //! Experimental source backend. Generated code has no Ubi or Cargo dependencies.
 mod builtins;
+mod json;
 mod types;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -47,6 +48,7 @@ fn unsupported(span: &Span, feature: &str) -> Diagnostic {
 
 struct Emitter<'a> {
     program: &'a Program,
+    codecs: std::cell::RefCell<BTreeMap<ValueType, (usize, Span)>>,
     desktop: bool,
     native: bool,
     ids: BTreeMap<&'a FunctionKey, usize>,
@@ -79,6 +81,7 @@ pub(crate) fn emit(
     }
     let emitter = Emitter {
         program,
+        codecs: Default::default(),
         desktop: target == RustTarget::Desktop,
         native: target == RustTarget::Native,
         ids: program
@@ -125,6 +128,7 @@ pub(crate) fn emit(
         )
         .unwrap();
     }
+    emitter.emit_codecs(&mut out)?;
     if target == RustTarget::Desktop {
         for (name, arity) in [("init", 0), ("view", 1), ("update", 2)] {
             let export = program.functions.get(&(entry.into(), name.into()));

@@ -15,6 +15,22 @@ impl Emitter<'_> {
         }
         let first = args.first().map(|a| a.ty);
         let body = match name {
+            "jsonEncode" => {
+                let f=self.codec(args[0].ty,&expr.span);
+                return Ok(format!("{out}let mut w=Writer::default();{f}_write(&a0,&mut w,0).and_then(|_|w.finish())"))
+            }
+            "jsonDecode" => {
+                let V::Option(id)=expr.ty else{unreachable!()};
+                let TypeInfo::Option(t)=self.program.types[id] else{unreachable!()};
+                let f=self.codec(t,&expr.span);
+                return Ok(format!("{out}J::parse(&a0).and_then(|j|{f}_read(&j,1))"))
+            }
+            "httpRequest" => {
+                let V::Enum(id)=expr.ty else{unreachable!()};
+                let TypeInfo::Enum{variants,..}=&self.program.types[id] else{unreachable!()};
+                let f=self.codec(variants["Ok"][0],&expr.span);
+                return Ok(format!(r#"{out}a0("httpRequest",vec![a1,a2,a3,a4]).await.and_then(|reply|reply.and_then(|s|J::parse(&s)).and_then(|j|{f}_read(&j,1)).ok_or_else(||HostError::Decode("Invalid HTTP response".into())))"#))
+            }
             "range" => "a0..a1",
             "length" => {
                 let count = if first == Some(V::String) { "a0.chars().count()" } else { "a0.len()" };
