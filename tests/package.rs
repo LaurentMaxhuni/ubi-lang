@@ -307,3 +307,63 @@ fn packaging_replaces_hardlinked_output_without_mutating_unrelated_inode() {
     assert!(generated.contains("./modules/"));
     assert_ne!(generated.as_bytes(), contents);
 }
+
+#[test]
+fn standalone_cli_ships_one_relocatable_binary_and_preserves_it_on_failure() {
+    let project = Project::new();
+    fs::write(
+        project.0.join("ubi.json"),
+        r#"{"schemaVersion":1,"name":"portable","entry":"main.ubi","targets":["cli"]}"#,
+    )
+    .unwrap();
+    let source = project.0.join("main.ubi");
+    fs::write(&source, include_str!("../examples/node-free/argv.ubi")).unwrap();
+    let args = ["package", "--target", "cli", "--standalone"];
+    let built = project.run(&args);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let dist = project.0.join(".ubi-dist/cli/standalone");
+    assert_eq!(fs::read_dir(&dist).unwrap().count(), 1);
+    fs::write(source, "export fn main() int = missing").unwrap();
+    assert!(!project.run(&args).status.success());
+    let destination = Project::new();
+    let name = format!("ubi-app{}", std::env::consts::EXE_SUFFIX);
+    let app = destination.0.join(&name);
+    fs::copy(dist.join(name), &app).unwrap();
+    let run = Command::new(app)
+        .current_dir(&destination.0)
+        .env("PATH", "")
+        .args(["two words", "", "--literal"])
+        .output()
+        .unwrap();
+    assert!(run.status.success());
+    assert_eq!(
+        String::from_utf8(run.stdout).unwrap().trim_end(),
+        "two words||--literal"
+    );
+}
+
+#[test]
+fn standalone_package_rejects_bad_options_and_non_ui_desktop_entries() {
+    let project = Project::new();
+    fs::write(project.0.join("main.ubi"), "export fn main() int = 42").unwrap();
+    for (target, extra, expected) in [
+        ("web", false, "--standalone"),
+        ("mobile", false, "--standalone"),
+        ("cli", true, "only once"),
+        ("desktop", false, "UBI0091"),
+    ] {
+        let mut args = vec!["package", "main.ubi", "--target", target, "--standalone"];
+        if extra {
+            args.push("--standalone");
+        }
+        let result = project.run(&args);
+        assert!(!result.status.success());
+        let message = String::from_utf8_lossy(&result.stderr);
+        assert!(message.contains(expected), "{message}");
+        assert!(!project.0.join(".ubi-dist").exists());
+    }
+}

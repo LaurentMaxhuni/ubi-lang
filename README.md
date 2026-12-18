@@ -90,11 +90,35 @@ install dependencies and create native packages. Node 22.12+ and npm 10+ are
 required for native package tooling. Android and iOS additionally need their
 SDKs/build hosts. Packages remain unsigned; no store release is claimed.
 
+## Package a standalone app
+
+From the repository root, use a local build of Ubi and the Rust toolchain.
+Each command produces one executable for the build machine's OS and CPU.
+
+```powershell
+ubi package examples/node-free/argv.ubi --target cli --standalone
+./.ubi-dist/cli/standalone/ubi-app "hello world" second
+ubi package examples/components/button.ubi --root ubi-ui --target desktop --standalone
+./ubi-ui/.ubi-dist/desktop/standalone/ubi-app
+```
+
+Copy just `ubi-app` (`ubi-app.exe` on Windows) to a compatible machine.
+No Ubi, Rust, Node or Electron installation is needed to run it. Desktop apps
+need native graphics support. Building them requires Cargo, the original
+Ubi checkout and its UI dependencies. The first build can take several minutes.
+Set `CARGO_TARGET_DIR` to an absolute cache directory to reuse desktop builds.
+
+Omit the entry to use the selected project target. Use `--out-dir DIR` to
+write the executable directly into DIR. Existing unrelated files stay there.
+Without `--standalone`, packaging still builds the JavaScript host.
+
 ## Compiled backends
 
 Use `ubi build --backend` to compile checked Ubi functions through Rust.
 The preview supports records, enums, generic functions, pattern matching,
 collections, closures, loops, and a subset of standard library and async calls.
+Compiled programs support Unicode `slice` and `replace`, checked `toInt`,
+decimal `parseFloat`, and float `min`, `max`, `clamp` and `pow`.
 See [SPEC §§30–33](SPEC.md#30-experimental-rust-library-backend).
 
 | Backend | Output | Entry point |

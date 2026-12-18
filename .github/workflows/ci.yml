@@ -46,6 +46,14 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-Content tests/fixtures/compiled_button.rs | Add-Content target/button/desktop/src/main.rs
           cargo test --manifest-path target/button/desktop/Cargo.toml --target-dir target
+      - name: Package standalone Windows desktop app
+        if: matrix.os == 'windows-latest' && matrix.node == '22'
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path $PWD 'target'
+          cargo run --locked -- package examples/components/button.ubi --root ubi-ui --target desktop --standalone --out-dir target/standalone-button
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path target/standalone-button/ubi-app.exe -PathType Leaf)) { throw 'Missing desktop executable' }
       - name: Build portable targets
         run: |
           cargo run --locked -- package --root examples/v1 --target web

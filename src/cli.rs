@@ -241,7 +241,12 @@ fn run_inner(
                 Some(out_dir) => working_directory.join(out_dir),
                 None => match &target {
                     Some(target) if arguments.command == Command::Package => {
-                        root.join(".ubi-dist").join(target)
+                        let dist = root.join(".ubi-dist").join(target);
+                        if arguments.rust_backend.is_some() {
+                            dist.join("standalone")
+                        } else {
+                            dist
+                        }
                     }
                     Some(target) => root.join(".ubi-build").join(target),
                     None => root.join(".ubi-build"),
@@ -258,8 +263,11 @@ fn run_inner(
                 }
                 let (checked, source) = compiler.rust_source(&entry, backend);
                 if let Some(source) = source {
-                    if backend == RustTarget::Desktop {
-                        desktop_project(&out_dir, source)?;
+                    if arguments.command == Command::Package {
+                        let dir = crate::package::output_directory(&out_dir)?;
+                        compile_platform(&dir, backend, &source)?;
+                    } else if backend == RustTarget::Desktop {
+                        desktop_project(&out_dir, &source)?;
                     } else if backend == RustTarget::Library {
                         write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
                     } else {
@@ -369,6 +377,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut root = None;
     let mut out_dir = None;
     let mut backend = None;
+    let mut standalone = false;
     let mut json = false;
     let mut function = None;
     let mut call_args = None;
@@ -488,6 +497,12 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--function" | "--args" => return Err(format!("`{argument}` is valid only for `run`")),
             "--json" if !json => json = true,
             "--json" => return Err("`--json` may be specified only once".to_owned()),
+            "--standalone" if command == Command::Package => {
+                if standalone {
+                    return Err("`--standalone` may be specified only once".into());
+                }
+                standalone = true;
+            }
             "--backend" if command == Command::Build => {
                 if backend.is_some() {
                     return Err("`--backend` may be specified only once".into());
@@ -565,6 +580,13 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     }
     if command == Command::Package && target.is_none() {
         return Err("expected `package [entry] --target <target>`".to_owned());
+    }
+    if standalone {
+        backend = Some(Some(match target.as_deref() {
+            Some("cli") => RustTarget::Native,
+            Some("desktop") => RustTarget::Desktop,
+            _ => return Err("--standalone requires --target cli or --target desktop".into()),
+        }));
     }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
         return Err(
@@ -1518,7 +1540,7 @@ fn json_string(output: &mut String, value: &str) {
     output.push('"');
 }
 
-fn desktop_project(out_dir: &Path, source: String) -> Result<(), String> {
+fn desktop_project(out_dir: &Path, source: &str) -> Result<(), String> {
     let checkout = env!("CARGO_MANIFEST_DIR");
     if !Path::new(checkout)
         .join("ubi-ui/crates/ubi-ui-platform/Cargo.toml")
@@ -1555,7 +1577,7 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
                 "src/main.rs".into(),
                 include_str!("rust_backend/desktop.rs.in").into(),
             ),
-            ("src/ubi.rs".into(), source),
+            ("src/ubi.rs".into(), source.to_owned()),
         ]),
     )
 }
@@ -1592,7 +1614,7 @@ fn compile_platform(out_dir: &Path, target: RustTarget, source: &str) -> Result<
             "libubi_ios.a",
             &["--target", "aarch64-apple-ios", "--crate-type=staticlib"],
         ),
-        RustTarget::Native => (
+        RustTarget::Native | RustTarget::Desktop => (
             if cfg!(windows) {
                 "ubi-app.exe"
             } else {
@@ -1611,28 +1633,65 @@ fn compile_platform(out_dir: &Path, target: RustTarget, source: &str) -> Result<
         .create(&dir)
         .map_err(|e| format!("cannot stage Rust compilation: {e}"))?;
     let compile = || -> Result<(), String> {
-        fs::write(dir.join("app.rs"), source)
-            .map_err(|e| format!("cannot stage Rust source: {e}"))?;
-        let mut cmd = std::process::Command::new("rustc");
-        cmd.current_dir(&dir)
-            .args(["--edition=2021", "-O", "app.rs", "-o", name]);
-        cmd.args(flags);
-        let result = cmd
-            .output()
-            .map_err(|e| format!("cannot launch rustc: {e}"))?;
-        if !result.status.success() {
-            return Err(format!(
-                "rustc failed: {}",
-                String::from_utf8_lossy(&result.stderr)
-            ));
-        }
+        let artifact = if target == RustTarget::Desktop {
+            desktop_project(&dir, source)?;
+            let result = std::process::Command::new("cargo")
+                .current_dir(dir.join("desktop"))
+                .args([
+                    "build",
+                    "--release",
+                    "--message-format=json-render-diagnostics",
+                ])
+                .output()
+                .map_err(|e| format!("cannot launch cargo: {e}"))?;
+            if !result.status.success() {
+                return Err(format!(
+                    "desktop build failed: {}",
+                    String::from_utf8_lossy(&result.stderr)
+                ));
+            }
+            String::from_utf8_lossy(&result.stdout)
+                .lines()
+                .find_map(|line| {
+                    let msg: serde_json::Value = serde_json::from_str(line).ok()?;
+                    if msg["reason"] == "compiler-artifact"
+                        && msg["target"]["name"] == "ubi-desktop-app"
+                    {
+                        msg["executable"].as_str().map(PathBuf::from)
+                    } else {
+                        None
+                    }
+                })
+                .ok_or("cargo did not produce a desktop executable")?
+        } else {
+            fs::write(dir.join("app.rs"), source)
+                .map_err(|e| format!("cannot stage Rust source: {e}"))?;
+            let mut cmd = std::process::Command::new("rustc");
+            cmd.current_dir(&dir)
+                .args(["--edition=2021", "-O", "app.rs", "-o", name]);
+            cmd.args(flags);
+            let result = cmd
+                .output()
+                .map_err(|e| format!("cannot launch rustc: {e}"))?;
+            if !result.status.success() {
+                return Err(format!(
+                    "rustc failed: {}",
+                    String::from_utf8_lossy(&result.stderr)
+                ));
+            }
+            dir.join(name)
+        };
         let bytes =
-            fs::read(dir.join(name)).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
+            fs::read(artifact).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
         fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
         if matches!(target, RustTarget::Android | RustTarget::Ios) {
             replace_artifact(&out_dir.join("ubi.h"), MOBILE_HEADER)?;
         }
-        replace_output(&out_dir.join(name), &bytes, target == RustTarget::Native)
+        replace_output(
+            &out_dir.join(name),
+            &bytes,
+            matches!(target, RustTarget::Native | RustTarget::Desktop),
+        )
     };
     let result = compile();
     let cleanup = fs::remove_dir_all(&dir);

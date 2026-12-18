@@ -1168,6 +1168,13 @@ and byte(index) returning an output byte until the next run. Fault output
 is the stable fault code. No JS runtime is linked. Unsupported entry shapes
 fail before output. JS remains the default for all application packages.
 
+`ubi package [ENTRY] --target cli|desktop --standalone` uses the native
+CLI or compiled desktop entry contract respectively. It writes a host
+executable named `ubi-app` (`ubi-app.exe` on Windows) under
+`.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
+Compilation errors preserve the previous executable. Other targets and
+duplicate standalone flags are rejected.
+
 Native executables additionally accept an exported synchronous
 `main(args: List<string>)` returning one of the scalar types above. The
 operating system's arguments after the executable name become an ordered

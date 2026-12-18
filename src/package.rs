@@ -214,8 +214,7 @@ pub(crate) fn package(
         }
         _ => {}
     }
-    let out_dir = absolute(out_dir)?;
-    reject_links(&out_dir)?;
+    let out_dir = output_directory(out_dir)?;
     // Complete input and destination validation before touching existing outputs.
     for name in files.keys() {
         validate_relative(name)?;
@@ -331,6 +330,12 @@ fn module_url(name: &str) -> String {
         }
     }
     url
+}
+
+pub(crate) fn output_directory(path: &Path) -> Result<PathBuf, String> {
+    let dir = absolute(path)?;
+    reject_links(&dir)?;
+    Ok(dir)
 }
 
 fn absolute(path: &Path) -> Result<PathBuf, String> {
