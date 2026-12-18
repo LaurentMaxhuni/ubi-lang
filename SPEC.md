@@ -1168,6 +1168,23 @@ and byte(index) returning an output byte until the next run. Fault output
 is the stable fault code. No JS runtime is linked. Unsupported entry shapes
 fail before output. JS remains the default for all application packages.
 
+Native executables additionally accept an exported synchronous
+`main(args: List<string>)` returning one of the scalar types above. The
+operating system's arguments after the executable name become an ordered
+list of strings, including empty arguments and literal flags. Invalid UTF-8
+arguments cause exit status 2 before any Ubi code runs. This entry point
+does not grant filesystem access.
+
+The native file-report entry point is an exported synchronous
+`main(title: string, files: Storage) -> Result<string, HostError>`. The
+first argument supplies the title. Repeated `--read-file key=path` and
+`--create-file key=path` options grant access to named UTF-8 files up to
+1 MiB. A create grant does not permit reading, overwriting, or removing
+files. Unlisted keys, duplicate grants, and removal are refused. Programs
+receive keys, not filesystem paths. A successful return prints its string;
+invalid invocation exits 2 and a host or runtime failure exits 1. The
+WebAssembly and mobile targets do not accept either native entry shape.
+
 For joined async calls, poll all branches in source order under a shared
 budget and wait for all before returning the first fault in source order.
 Async host operations supported here are httpGet, storageGetAsync,

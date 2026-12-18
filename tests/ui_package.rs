@@ -8,7 +8,12 @@ struct OutputDir(PathBuf);
 impl OutputDir {
     fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
+        // macOS can report a temp directory under the /var symlink. Resolve only
+        // this trusted fixture root, not any package path supplied by a caller.
+        let root = std::env::temp_dir();
+        #[cfg(unix)]
+        let root = fs::canonicalize(root).expect("resolve system temp directory");
+        let path = root.join(format!(
             "ubi-ui-package-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

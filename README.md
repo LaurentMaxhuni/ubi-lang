@@ -100,9 +100,9 @@ See [SPEC §§30–33](SPEC.md#30-experimental-rust-library-backend).
 | Backend | Output | Entry point |
 | --- | --- | --- |
 | `rust` | Standalone `ubi.rs` library | Exported functions |
-| `native` | Local `ubi-app` executable | Synchronous scalar entry point or explicit file grants for `main(string, Storage)` |
-| `wasm` | `ubi.wasm` with `run` and `byte` exports | Same as native |
-| `android`, `ios` | ARM64 static library and `ubi.h` for a mobile host | Same as native |
+| `native` | Local `ubi-app` executable | Synchronous scalar `main()` or `main(List<string>)`; explicit file grants for `main(string, Storage)` |
+| `wasm` | `ubi.wasm` with `run` and `byte` exports | Synchronous scalar `main()` |
+| `android`, `ios` | ARM64 static library and `ubi.h` for a mobile host | Synchronous scalar `main()` |
 | `desktop` | Cargo project using the native UI renderer | `init`, `update`, `view` |
 
 From a checkout with Rust installed, try the same Ubi program on two targets.
@@ -446,6 +446,21 @@ regular files up to 1 MiB; a create grant can write up to 1 MiB to a new file.
 Existing files aren't overwritten. Unlisted keys and removal are denied. The
 interpreter CLI does not grant console or network capabilities.
 
+
+### Build a standalone CLI that accepts arguments
+
+Export a synchronous `main(args: List<string>)` returning a scalar (int, float,
+bool, string, or unit). The executable passes arguments in order, including
+empty strings and flags; your program owns their meaning. Invalid UTF-8
+arguments exit with code 2. This entry point does not grant file access.
+
+```powershell
+ubi build examples/node-free/argv.ubi --backend native --out-dir argv-build
+.\argv-build\ubi-app.exe 'two words' --help
+```
+
+The example prints `two words|--help`. On Linux or macOS, run
+`./argv-build/ubi-app` instead.
 
 ### Build the report as a standalone executable
 

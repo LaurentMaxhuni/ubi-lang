@@ -587,3 +587,68 @@ fn standalone_native_report_requires_explicit_file_grants_and_never_overwrites()
     ]);
     assert_eq!(invalid.status.code(), Some(2));
 }
+
+#[test]
+fn standalone_native_cli_passes_arguments_without_reinterpreting_them() {
+    let project = Project::new("native-argv");
+    fs::write(
+        project.0.join("main.ubi"),
+        include_str!("../examples/node-free/argv.ubi"),
+    )
+    .unwrap();
+    success(project.ubi(&["check", "main.ubi"]));
+    let wasm = project.ubi(&[
+        "build",
+        "main.ubi",
+        "--backend",
+        "wasm",
+        "--out-dir",
+        "wasm",
+    ]);
+    assert_eq!(wasm.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&wasm.stderr).contains("UBI0091"));
+    success(project.ubi(&["build", "main.ubi", "--backend", "native"]));
+    let shipped = project.0.join("standalone");
+    fs::create_dir(&shipped).unwrap();
+    let name = format!("ubi-app{}", std::env::consts::EXE_SUFFIX);
+    let app = shipped.join(&name);
+    fs::copy(project.0.join(".ubi-build").join(name), &app).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(&app)
+            .current_dir(&shipped)
+            .env("PATH", "")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let empty = run(&[]);
+    assert_eq!(String::from_utf8_lossy(&empty.stdout).trim_end(), "");
+    success(empty);
+    let actual = run(&[
+        "two words",
+        "",
+        "ç🦎",
+        "--help",
+        "--read-file",
+        "not=a-grant",
+    ]);
+    assert_eq!(
+        String::from_utf8_lossy(&actual.stdout).trim_end(),
+        "two words||ç🦎|--help|--read-file|not=a-grant"
+    );
+    success(actual);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let non_utf8 = Command::new(&app)
+            .current_dir(&shipped)
+            .env("PATH", "")
+            .arg(std::ffi::OsStr::from_bytes(b"\xff"))
+            .output()
+            .unwrap();
+        assert_eq!(non_utf8.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&non_utf8.stderr).contains("UTF-8"));
+        assert!(non_utf8.stdout.is_empty());
+    }
+}

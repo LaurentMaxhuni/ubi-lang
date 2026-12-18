@@ -4,7 +4,7 @@ mod types;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::analyzer::{CapabilityKind, FunctionKey, ValueType};
+use crate::analyzer::{CapabilityKind, FunctionKey, TypeInfo, ValueType};
 use crate::ir::{BlockIr, ExprIr, ExprKind as E, Program, StatementKind as S};
 use crate::lexer::Symbol;
 use crate::{Diagnostic, Span};
@@ -148,7 +148,7 @@ pub(crate) fn emit(
             Diagnostic::error(
                 "UBI0091",
                 if emitter.native {
-                    "native builds require an exported synchronous main() returning a scalar or main(string, Storage) returning Result<string, HostError>"
+                    "native builds require an exported synchronous main() or main(List<string>) returning a scalar, or main(string, Storage) returning Result<string, HostError>"
                 } else {
                     "platform builds require an exported synchronous main() returning a scalar"
                 },
@@ -171,9 +171,18 @@ pub(crate) fn emit(
             out.push_str(include_str!("rust_backend/native_cli.rs.in"));
             return Ok(out);
         }
-        if !main.parameters.is_empty() {
-            return Err(invalid());
-        }
+        let arguments = match main.parameters.as_slice() {
+            [] => "",
+            [args]
+                if emitter.native
+                    && matches!(args.ty, ValueType::List(id)
+                if matches!(program.types[id], TypeInfo::List(ValueType::String))) =>
+            {
+                out.push_str(NATIVE_ARGS);
+                "native_args()"
+            }
+            _ => return Err(invalid()),
+        };
         let value = match main.return_type {
             ValueType::Int | ValueType::Float | ValueType::Bool | ValueType::String => {
                 "value.to_string()"
@@ -183,7 +192,7 @@ pub(crate) fn emit(
         };
         writeln!(
             out,
-            "fn output() -> Result<String,Fault> {{ ubi_main().map(|value| {value}) }}"
+            "fn output() -> Result<String,Fault> {{ ubi_main({arguments}).map(|value| {value}) }}"
         )
         .unwrap();
         out.push_str(if target == RustTarget::Native {
@@ -194,6 +203,20 @@ pub(crate) fn emit(
     }
     Ok(out)
 }
+
+const NATIVE_ARGS: &str = r#"
+fn native_args() -> Vec<String> {
+    std::env::args_os().skip(1).map(|arg| {
+        match arg.into_string() {
+            Ok(text) => text,
+            Err(_) => {
+                eprintln!("Native CLI arguments must be UTF-8");
+                std::process::exit(2);
+            }
+        }
+    }).collect()
+}
+"#;
 
 const NATIVE: &str = r#"
 fn main() {
