@@ -25,6 +25,21 @@ test('browser module runs without host imports and formats valid Ubi', () => {
   assert.equal(invoke('export fn main() string = "Hello, 🌍"').result, 'Hello, 🌍');
 });
 
+test('Option propagation, Unicode search and strict ISO dates', () => {
+  const source = readFileSync(new URL('../../tests/fixtures/option_dates.ubi', import.meta.url), 'utf8')
+    .replace('./date.ubi', '@ubi/date');
+  assert.deepEqual(invoke(source).result, true);
+  for (const invalid of [
+    'fn f(x: Option<int>) int = x?',
+    'fn f(x: Option<int>) Result<int,string> = Result.Ok(x?)',
+    'fn f(x: Result<int,string>) Option<int> = Option.Some(x?)',
+    'fn f(x: Option<int>) Option<int> { let g = () => x?; Option.Some(g()) }',
+  ]) {
+    const { errors } = invoke(invalid + '\nexport fn main() int = 0');
+    assert.ok(errors.some(e => e.code === 'UBI0033' && e.offset === invalid.indexOf('?')), invalid);
+  }
+});
+
 test('browser module distinguishes compiler diagnostics and runtime faults', () => {
   const { errors } = invoke('export fn main() int = "no"');
   assert.equal(errors[0].code, 'UBI0020');

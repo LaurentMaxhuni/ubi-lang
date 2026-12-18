@@ -174,6 +174,7 @@ pub const BUILTINS: &[&str] = &[
     "asciiUpper",
     "reverseString",
     "indexOf",
+    "lastIndexOf",
     "reverseList",
     "sortedInts",
     "isLeapYear",
@@ -2594,6 +2595,11 @@ impl FunctionChecker<'_> {
     }
 
     fn propagate(&mut self, expression: &Expr, operand: &Expr, ty: ValueType) -> Option<ValueType> {
+        if self.propagation_allowed && matches!(self.expected_return, Some(ValueType::Option(_))) {
+            if let Some(inner) = self.option_inner(ty) {
+                return Some(inner);
+            }
+        }
         let result_args = |ty: ValueType, types: &[TypeInfo]| {
             if let ValueType::Enum(id) = ty {
                 if let TypeInfo::Enum { key, arguments, .. } = &types[id] {
@@ -2616,7 +2622,11 @@ impl FunctionChecker<'_> {
         }
         self.diagnostics.push(Diagnostic::error(
             "UBI0033",
-            "Propagation requires a named Result-returning function with identical error type",
+            if matches!(ty, ValueType::Option(_)) {
+                "Option propagation requires a named function explicitly returning Option"
+            } else {
+                "Propagation requires a named Result-returning function with identical error type"
+            },
             if expression.span.start < operand.span.start && expression.span.end == operand.span.end
             {
                 Span {
@@ -3789,9 +3799,8 @@ impl FunctionChecker<'_> {
         }
         let count = match name {
             "range" | "append" | "map" | "filter" | "find" | "contains" | "startsWith"
-            | "endsWith" | "split" | "join" | "min" | "max" | "pow" | "indexOf" | "daysInMonth" => {
-                2
-            }
+            | "endsWith" | "split" | "join" | "min" | "max" | "pow" | "indexOf" | "lastIndexOf"
+            | "daysInMonth" => 2,
             "set" | "fold" | "replace" | "slice" | "clamp" => 3,
             _ => 1,
         };
@@ -3989,7 +3998,7 @@ impl FunctionChecker<'_> {
                     Error
                 }
             }
-            "indexOf" => {
+            "indexOf" | "lastIndexOf" => {
                 check(self, 0, String);
                 check(self, 1, String);
                 Int

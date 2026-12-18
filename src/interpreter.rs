@@ -1322,39 +1322,28 @@ impl Interpreter<'_> {
                 };
                 self.option(self.expression_type(expression)?, value)?
             }
-            ExprKind::Propagate(operand) => {
-                let Value::Enum { tag, values, .. } = value!(self.eval_expr(operand)) else {
-                    return Err(invariant_error());
-                };
-                let [payload] = values.as_slice() else {
-                    return Err(invariant_error());
-                };
-                match tag.as_str() {
-                    "Ok" => payload.clone(),
-                    "Err" => {
-                        let return_type = self
-                            .analysis
-                            .signatures
-                            .get(&self.key)
-                            .and_then(|signature| signature.return_type)
-                            .ok_or_else(invariant_error)?;
-                        let Some(ValueType::Enum(type_id)) = substitute_type_existing(
-                            return_type,
-                            &self.type_arguments,
-                            &self.analysis.records,
-                            &self.analysis.types,
-                        ) else {
-                            return Err(invariant_error());
-                        };
-                        return Ok(Completion::Return(bounded(Value::Enum {
-                            type_id,
-                            tag,
-                            values,
-                        })?));
-                    }
-                    _ => return Err(invariant_error()),
+            ExprKind::Propagate(operand) => match value!(self.eval_expr(operand)) {
+                Value::Option { value: Some(v), .. } => (*v).clone(),
+                Value::Option { value: None, .. } => {
+                    return Ok(Completion::Return(
+                        self.option(self.propagation_return_type()?, None)?,
+                    ))
                 }
-            }
+                Value::Enum { tag, values, .. } if tag.as_str() == "Err" && values.len() == 1 => {
+                    let ValueType::Enum(type_id) = self.propagation_return_type()? else {
+                        return Err(invariant_error());
+                    };
+                    return Ok(Completion::Return(bounded(Value::Enum {
+                        type_id,
+                        tag,
+                        values,
+                    })?));
+                }
+                Value::Enum { tag, values, .. } if tag.as_str() == "Ok" && values.len() == 1 => {
+                    values[0].clone()
+                }
+                _ => return Err(invariant_error()),
+            },
         };
         Ok(Completion::Value(value))
     }
@@ -1437,6 +1426,22 @@ impl Interpreter<'_> {
         };
         let id = crate::analyzer::enum_type(&self.analysis.types, &key)?;
         Some((id, name.name.clone()))
+    }
+
+    fn propagation_return_type(&self) -> Result<ValueType, EvalError> {
+        let ty = self
+            .analysis
+            .signatures
+            .get(&self.key)
+            .and_then(|s| s.return_type)
+            .ok_or_else(invariant_error)?;
+        substitute_type_existing(
+            ty,
+            &self.type_arguments,
+            &self.analysis.records,
+            &self.analysis.types,
+        )
+        .ok_or_else(invariant_error)
     }
 
     fn option(&self, ty: ValueType, value: Option<Value>) -> Result<Value, EvalError> {
@@ -1535,7 +1540,6 @@ impl Interpreter<'_> {
         arguments: Vec<Value>,
         ty: ValueType,
     ) -> Result<Value, EvalError> {
-        let leap = |year: i32| year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         match (name, arguments.as_slice()) {
             (
                 "consoleLog" | "storageGet" | "storageSet" | "storageRemove" | "storageGetAsync"
@@ -1674,17 +1678,13 @@ impl Interpreter<'_> {
             ("reverseString", [Value::String(text)]) => {
                 Ok(Value::String(text.chars().rev().collect()))
             }
-            ("indexOf", [Value::String(text), Value::String(needle)]) => Ok(Value::Int(
-                text.find(needle)
-                    .map_or(-1, |i| text[..i].chars().count() as i32),
-            )),
-            ("isLeapYear", [Value::Int(y)]) => Ok(Value::Bool(leap(*y))),
-            ("daysInMonth", [Value::Int(y), Value::Int(m)]) => Ok(Value::Int(match m {
-                1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-                4 | 6 | 9 | 11 => 30,
-                2 => 28 + i32::from(leap(*y)),
-                _ => 0,
-            })),
+            ("indexOf" | "lastIndexOf", [Value::String(text), Value::String(needle)]) => Ok(
+                Value::Int(string_index(text, needle, name == "lastIndexOf")),
+            ),
+            ("isLeapYear", [Value::Int(y)]) => Ok(Value::Bool(is_leap_year(*y))),
+            ("daysInMonth", [Value::Int(y), Value::Int(m)]) => {
+                Ok(Value::Int(days_in_month(*y, *m)))
+            }
             ("reverseList", [Value::List { elements, .. }]) => {
                 self.list(ty, elements.iter().rev().cloned().collect())
             }

@@ -719,3 +719,12 @@ Resolve select anchors from the overlay relationship. Use vector marks for
 native checkboxes and list selections so custom fonts need no check glyph.
 
 Calendar composes existing keyed controls rather than adding a platform-specific widget. The caller owns the visible month and selected ISO date; the reducer handles navigation and selection.
+
+## Option propagation and optional fields
+
+Extend D004 and D024 for explicitly Option-returning named functions. A
+missing value can propagate across different payload types without inventing
+an error or converting between Option and Result. Keep identical error types
+for Result. Preserve the existing meaning of `row?.field` as optional field
+access, including in functions returning other types. To propagate absence
+before accessing a field, bind the record with `let item = row?` first.

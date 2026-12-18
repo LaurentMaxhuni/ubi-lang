@@ -161,11 +161,42 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
 }
 
 #[test]
+fn option_dates_agree_across_interpreter_javascript_and_compiled_wasm() {
+    let p = Project::new("option-dates");
+    fs::write(
+        p.0.join("main.ubi"),
+        include_str!("fixtures/option_dates.ubi"),
+    )
+    .unwrap();
+    fs::write(p.0.join("date.ubi"), include_str!("../std/date/lib.ubi")).unwrap();
+    for engine in ["interpreter", "node"] {
+        let result = p.ubi(&["run", "main.ubi", "--engine", engine]);
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout).trim(),
+            "true",
+            "{result:?}"
+        );
+        success(result);
+    }
+    if target_installed("wasm32-unknown-unknown") {
+        success(p.ubi(&["build", "main.ubi", "--backend", "wasm"]));
+        p.run("node",&["--input-type=module","-e",r#"
+            import assert from 'node:assert/strict';
+            import fs from 'node:fs';
+            const {instance} = await WebAssembly.instantiate(fs.readFileSync('.ubi-build/ubi.wasm'));
+            const {run,byte} = instance.exports;
+            assert.equal(run(),4);
+            assert.equal(Buffer.from([0,1,2,3].map(i=>byte(i))).toString(),"true");
+        "#]);
+    }
+}
+
+#[test]
 fn rust_rejection_precedes_writes_and_preserves_source_diagnostics() {
     let p = Project::new("reject");
     for (source, code) in [
         (
-            "fn unused() -> bool { isLeapYear(2024) } export fn main() -> int { 1 }",
+            r#"fn unused(c: Console) -> Result<unit, HostError> effects(console) { consoleLog(c, "hi") } export fn main() -> int { 1 }"#,
             "UBI0091",
         ),
         ("export fn main() -> int { missing }", "UBI0010"),

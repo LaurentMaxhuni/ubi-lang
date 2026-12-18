@@ -12,3 +12,13 @@ export fn isoDate(year: int, month: int, day: int) Option<string> {
         Option.Some(padded(year, 4) + "-" + padded(month, 2) + "-" + padded(day, 2))
     } else { Option.None }
 }
+
+export fn parseIsoDate(text: string) Option<(int, int, int)> {
+    if length(text) != 10 { return Option.None }
+    let year = parseInt(slice(text, 0, 4))?
+    let month = parseInt(slice(text, 5, 7))?
+    let day = parseInt(slice(text, 8, 10))?
+    if isoDate(year, month, day)? == text {
+        Option.Some((year, month, day))
+    } else { Option.None }
+}

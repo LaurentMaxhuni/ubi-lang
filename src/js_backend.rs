@@ -1195,8 +1195,9 @@ function $ubi_builtin(name, args, budget, type) {
     case "asciiLower": return a.replace(/[A-Z]/g, ch => ch.toLowerCase());
     case "asciiUpper": return a.replace(/[a-z]/g, ch => ch.toUpperCase());
     case "reverseString": return Array.from(a).reverse().join("");
-    case "indexOf": {
-      const i = a.indexOf(b);
+    case "indexOf":
+    case "lastIndexOf": {
+      const i = name === "indexOf" ? a.indexOf(b) : a.lastIndexOf(b);
       return i < 0 ? -1 : Array.from(a.slice(0,i)).length;
     }
     case "reverseList": return $ubi_make_list(a.slice().reverse());
@@ -1254,8 +1255,8 @@ function $ubi_builtin(name, args, budget, type) {
 
 const RUNTIME: &str = r#"const $ubi_return = Symbol("ubi:return");
 function $ubi_propagate(value) {
-  if (value.tag === "Err") throw { [$ubi_return]: true, value };
-  return value.values[0];
+  if (value.tag === "Err" || value.tag === "None") throw { [$ubi_return]: true, value };
+  return value.tag === "Some" ? value.value : value.values[0];
 }
 function $ubi_fault(code, message) { throw Object.freeze({ code, message }); }
 function $ubi_new_budget() { return { remaining: 1000000, depth: 0 }; }

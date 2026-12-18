@@ -426,6 +426,10 @@ impl Emitter<'_> {
                 E::Tuple(branches) => self.join(branches)?,
                 _ => self.expr(v)?,
             },
+            E::Propagate(v) if matches!(v.ty, ValueType::Option(_)) => format!(
+                "match {} {{Some(x)=>x,None=>return Ok(None)}}",
+                self.expr(v)?
+            ),
             E::Propagate(v) => format!(
                 "match {} {{Ok(x)=>x,Err(e)=>return Ok(Err(e))}}",
                 self.expr(v)?
@@ -438,6 +442,9 @@ impl Emitter<'_> {
                 } else {
                     format!("{obj}.get({index} as usize).cloned()")
                 }
+            }
+            E::Member { object, name } if matches!(object.ty, ValueType::Option(_)) => {
+                format!("{}.map(|item|item.v_{name})", self.expr(object)?)
             }
             E::Member { object, name } => format!("{}.v_{name}", self.expr(object)?),
             E::Record { base, fields } => {

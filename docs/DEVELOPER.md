@@ -325,13 +325,17 @@ locally and must produce the same type as the Ok payload. Runtime faults still
 stop execution. For `user: Option<User>`, `user?.name` yields Option<string>.
 For a Result, the same spelling propagates the error and selects the field.
 
+Use `let n = parseInt(text)?` or `let n = try parseInt(text)` inside a named
+function returning Option. Both forms return None immediately on bad input.
+Use `match` to convert between Option and Result explicitly.
+
 ## Standard packages and host settings
 
 Install a source package with `ubi add date ./std/date` from the checkout,
 or supply the corresponding relative path from your project. Import its
 exports from `./ubi_modules/date/lib.ubi` relative to a root entry file.
 
-- **date** provides `validDate(2024, 2, 29)` and `isoDate(2024, 2, 29)`.
+- **date** provides `validDate`, `isoDate` and `parseIsoDate`. Parsing requires exact `YYYY-MM-DD` with years 0001–9999 and returns `Option<(int, int, int)>` in year, month, day order.
   The latter returns `Option.Some("2024-02-29")`. Invalid dates yield None.
 - **pattern** provides `regexSearch("box 42", "\\d+")` for substring matching
   with the same bounds as regexMatch.

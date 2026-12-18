@@ -114,7 +114,7 @@ JavaScript output must check integer arithmetic and division, preserve binary64 
 - Built-in signatures are `length(string) -> int`, `length(List<T>) -> int`, `append(List<T>, T) -> List<T>`, `set(List<T>, int, T) -> Option<List<T>>`, `map(List<T>, pure (T) -> U) -> List<U>`, and `filter(List<T>, pure (T) -> bool) -> List<T>`. Function types here describe built-in contracts; they are not source type syntax. Built-ins become available with their owning profile (`length` on strings is Milestone 2). No other collection/string operations are implicit.
 - Resolve `length` statically from its argument's established type: string or List<T>. Neither result context nor runtime data selects an overload. `length([])` lacks an element type and is `UBI0020` on `[]`, even though both overloads return int; an explicitly typed empty list is valid. `length(x)` for unconstrained generic T is invalid (`UBI0020` on x); `length(xs)` for List<T> is valid. No further overloads or inferred type defaults exist.
 - `(x: int) => x + 1` is a pure closure with inferred return type. Parameter types are explicit. Named pure functions may also be passed to map/filter. Arrows snapshot free local values when created, including the then-current values of `let mut` bindings. Rebinding an outer local afterwards does not affect its captured value. Captures cannot be reassigned inside the closure; closure-owned `let mut` locals may be rebound. Closures cannot capture capabilities, including inside aggregates, or call an effectful function directly/indirectly. Named function references are resolved statically, not captured mutable bindings. Generic closure captures receive their instantiated types.
-- Map/filter invoke callbacks once per element, left to right. Map retains order; filter retains the original values for true results. They stop at the first fatal fault. Source-level function values may be inferred local bindings or built-in callback arguments, but cannot appear in exported signatures or be stored in records/lists in this version. A closure cannot contain `?` in this version because an explicit Result return annotation for arrows is deferred.
+- Map/filter invoke callbacks once per element, left to right. Map retains order; filter retains the original values for true results. They stop at the first fatal fault. Source-level function values may be inferred local bindings or built-in callback arguments, but cannot appear in exported signatures or be stored in records/lists in this version. A closure cannot contain `?` in this version because arrows have no explicit propagation boundary.
 
 ## 6. Enums, matching, and recoverable errors (Milestone 2)
 
@@ -127,7 +127,7 @@ enum Result<T, E> { Ok(T), Err(E) }
 
 `match (value) { pattern => expression, ... }` evaluates its subject once, tries arms in source order, and evaluates only the chosen arm. Patterns bind immutable names in that arm; nested enum patterns are permitted. Repeated binding names in one pattern are invalid. Literal patterns require the same subject type. An enum pattern must use the subject's nominal enum and correct payload arity/types. Matching an `int`, string, record, list, float, unit, or generic subject requires a wildcard/binding arm for exhaustive coverage; record/list/float/unit destructuring/literal patterns are deferred. Bool coverage is both literals or a catch-all. Enum coverage includes every variant's possible nested payload values. Guards require bool and never add exhaustive coverage. All completing arms have the same type. Reject non-exhaustive matches; an unreachable later arm may warn but is not an error.
 
-`value?` is valid only for a `Result<T, E>` inside a named function with explicit return annotation `Result<U, E>`. Evaluate value once. `Result.Ok(x)` yields x; `Result.Err(e)` immediately returns `Result.Err(e)` from that function. Error types must be identical, including nominal identity and generic arguments. `?` on Option, outside a Result-returning function, or with a different error type is rejected. No From-style conversion. Map different errors explicitly with `match` and construct the receiving function's error variant. Revisit conversion at Milestone 2 through `DECISIONS.md` before any change. `Result` describes recoverable failures; it does not catch integer overflow, resource exhaustion, or adapter defects.
+`value?` on a `Result<T, E>` requires use inside a named function with explicit return annotation `Result<U, E>`. Evaluate value once. `Result.Ok(x)` yields x; `Result.Err(e)` immediately returns `Result.Err(e)` from that function. Error types must be identical, including nominal identity and generic arguments. A Result cannot propagate into an Option or a Result with a different error type. No From-style conversion. Map different errors explicitly with `match` and construct the receiving function's error variant. Revisit conversion at Milestone 2 through `DECISIONS.md` before any change. `Result` describes recoverable failures; it does not catch integer overflow, resource exhaustion, or adapter defects.
 
 ## 7. Evaluation order and fatal faults
 
@@ -671,15 +671,19 @@ payload semantics apply. Prelude names cannot be redeclared or shadowed as types
 Host encoding is the enum envelope: exactly `{ "tag": "Ok", "values": [3] }`
 or `{ "tag": "Err", "values": [error] }`, recursively validated and frozen.
 
-Section 6's `?` contract now applies: only a Result operand inside a named
-function explicitly returning Result with exactly the same E. Evaluate once;
+A Result operand requires a named function explicitly returning Result with exactly the same E. Evaluate once;
 Ok unwraps its payload, Err exits that function preserving the error payload
 under the function's result type. U may differ from T. Propagation exits through
 loops, blocks, nested arguments, guards, and constructors without evaluating
 later operations. It does not exit the caller of that function. Arrows cannot
-use `?`, even inside a Result-returning named function. Invalid contexts, Option
-operands, and mismatched errors use `UBI0033` at the `?` token. There is no implicit
-error conversion, no Option propagation, and no interception of fatal faults.
+use `?`, even inside a Result-returning named function. Invalid contexts and mismatched errors use `UBI0033` at the `?` token.
+
+For an `Option<T>` operand, the named function must explicitly return
+`Option<U>`. Both `value?` and `try value` evaluate the operand once.
+Some yields its payload and None returns None from that function immediately.
+The inner types T and U may differ. Optional field access `value?.field`
+still maps over an Option without exiting the function. There is no implicit
+conversion between Result and Option. Runtime faults still stop execution.
 
 ## 19. Immutable maps (2026-10-05)
 
@@ -990,7 +994,7 @@ and arithmetic constraints remain deferred pending separate library evidence.
 
 - Pure builtins asciiLower, asciiUpper and reverseString take and return string.
   Case conversion only changes ASCII letters. Reversal uses Unicode scalars.
-  indexOf(string, string) returns the first scalar index or -1 (empty needle 0).
+  indexOf and lastIndexOf take two strings and return the first or last matching Unicode scalar index, or -1. An empty needle matches at 0 and length(text) respectively. Overlapping matches count.
   reverseList(List<T>) returns a reversed immutable List<T>. sortedInts(List<int>)
   sorts ascending. isLeapYear(int) and daysInMonth(int, int) use proleptic
   Gregorian rules, months 1 through 12, invalid months return 0.
@@ -1083,7 +1087,7 @@ declaration and name ranges. Completion includes the new declaration spellings.
 - `f"Hello, {user.name} ({count})"` interpolates names and dotted field paths
   using toString (string, int, bool). Double braces produce literal braces.
   Ordinary quoted strings remain literal.
-- `try call()` propagates a Result error like postfix ?. Alternatively
+- `try call()` propagates a Result error or Option.None like postfix ?. For Result, alternatively
   `try call() catch err { fallback }` evaluates once, yielding the success
   payload or evaluating the recovery block with the error bound to err.
   A statement `fail message` returns Result.Err(message) immediately.

@@ -93,3 +93,25 @@ fn float_pow(base: f64, exponent: f64) -> f64 {
         base.powf(exponent)
     }
 }
+
+fn string_index(text: &str, needle: &str, last: bool) -> i32 {
+    let found = if last {
+        text.rfind(needle)
+    } else {
+        text.find(needle)
+    };
+    found.map_or(-1, |i| text[..i].chars().count() as i32)
+}
+
+fn is_leap_year(year: i32) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+fn days_in_month(year: i32, month: i32) -> i32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => 28 + i32::from(is_leap_year(year)),
+        _ => 0,
+    }
+}

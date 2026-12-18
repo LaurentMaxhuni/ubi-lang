@@ -1,0 +1,56 @@
+import { parseIsoDate } from "./date.ubi";
+
+record Row { label: string }
+
+fn field(row: Option<Row>) -> Option<string> { row?.label }
+
+fn first<T>(items: List<T>) -> Option<T> {
+    Option.Some(items[0]?)
+}
+
+fn doubled(text: string) -> Option<int> {
+    let n = parseInt(text)?
+    Option.Some(n * 2)
+}
+
+fn stop(text: string) -> Option<string> {
+    let value = doubled(text)?
+    Option.Some(toString(value / 0))
+}
+
+fn viaTry(text: string) -> Option<int> {
+    let value = try parseInt(text)
+    Option.Some(value)
+}
+
+fn keepResult(r: Result<int, string>) -> Result<int, string> {
+    Result.Ok(r? + 1)
+}
+
+export fn main() -> bool {
+    let empty: List<int> = []
+    doubled("21") == Option.Some(42)
+        and viaTry("7") == Option.Some(7)
+        and viaTry("") == Option.None
+        and keepResult(Result.Ok(4)) == Result.Ok(5)
+        and keepResult(Result.Err("x")) == Result.Err("x")
+        and stop("bad") == Option.None
+        and first(empty) == Option.None
+        and first([7]) == Option.Some(7)
+        and field(Option.Some(Row { label: "ok" })) == Option.Some("ok")
+        and field(Option.None) == Option.None
+        and indexOf("a🌍a", "🌍") == 1
+        and lastIndexOf("a🌍a", "a") == 2
+        and lastIndexOf("aaa", "aa") == 1
+        and lastIndexOf("🌍a", "") == 2
+        and lastIndexOf("abc", "d") == -1
+        and isLeapYear(2000) and not isLeapYear(1900)
+        and daysInMonth(2024, 2) == 29 and daysInMonth(2024, 13) == 0
+        and parseIsoDate("2000-02-29") == Option.Some((2000, 2, 29))
+        and parseIsoDate("0001-01-01") == Option.Some((1, 1, 1))
+        and parseIsoDate("1900-02-29") == Option.None
+        and parseIsoDate("2024/02/29") == Option.None
+        and parseIsoDate("2024-+2-29") == Option.None
+        and parseIsoDate("0000-12-01") == Option.None
+        and parseIsoDate("2024-2-01") == Option.None
+}

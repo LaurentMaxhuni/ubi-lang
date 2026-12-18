@@ -276,11 +276,23 @@ lists; `map`, `filter`, `find`, and `fold` process them with typed callbacks.
 `while`, `break`, and `continue` support ordinary iterative programs.
 
 String helpers include `length`, `contains`, `startsWith`, `endsWith`, `trim`,
-`split`, `join`, `replace`, and scalar-indexed `slice`. Math includes `abs`,
+`split`, `join`, `replace`, and scalar-indexed `slice`, `indexOf` and `lastIndexOf`. Math includes `abs`,
 `min`, `max`, `clamp`, rounding, square roots, powers, trig, `log`, and `exp`.
 Conversions are explicit: `toFloat`, `toInt`, `parseInt`, `parseFloat`, `toString`.
 Parsing and float-to-int conversion return Option; `toString` accepts int, bool,
 or string. See [the contracts](SPEC.md#15-programming-foundations-2026-10-03).
+
+In a function returning Option, `?` unwraps Some or returns None immediately.
+For example, this function accepts two integer strings and returns their sum.
+
+```ubi
+export fn sum(a: string, b: string) Option<int> {
+    Option.Some(parseInt(a)? + parseInt(b)?)
+}
+```
+
+For dates, `parseIsoDate("2024-02-29")` from `@ubi/date` returns
+`Option.Some((2024, 2, 29))`. Invalid dates and noncanonical input return None.
 
 ## User-defined enums
 

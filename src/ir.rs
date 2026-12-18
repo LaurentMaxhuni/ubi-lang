@@ -628,7 +628,19 @@ impl FunctionLowerer<'_> {
                 }
             }
             AstExprKind::Member { object, name } => ExprKind::Member {
-                object: Box::new(self.lower_expr(object)?),
+                // In opt?.field the question mark maps the field over the Option.
+                object: Box::new(match &object.kind {
+                    AstExprKind::Propagate(inner)
+                        if matches!(
+                            self.expression_types
+                                .get(&(self.key.clone(), inner.span.clone())),
+                            Some(ValueType::Option(_))
+                        ) =>
+                    {
+                        self.lower_expr(inner)?
+                    }
+                    _ => self.lower_expr(object)?,
+                }),
                 name: name.name.clone(),
             },
             AstExprKind::If {
@@ -646,9 +658,6 @@ impl FunctionLowerer<'_> {
             },
             AstExprKind::Propagate(value) => {
                 let value = self.lower_expr(value)?;
-                if matches!(value.ty, ValueType::Option(_)) {
-                    return Ok(value);
-                }
                 ExprKind::Propagate(Box::new(value))
             }
         };
