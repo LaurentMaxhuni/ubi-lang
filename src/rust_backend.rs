@@ -89,6 +89,7 @@ pub(crate) fn emit(
             .collect(),
     };
     let mut out = PRELUDE.to_owned();
+    out.push_str(include_str!("numeric.rs"));
     if emitter.native {
         out.push_str("\nmod file_grants {\n");
         out.push_str(include_str!("file_grants.rs"));

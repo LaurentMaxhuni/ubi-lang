@@ -1768,27 +1768,10 @@ impl Interpreter<'_> {
             ("log", [Value::Float(value)]) => Ok(Value::Float(value.ln())),
             ("exp", [Value::Float(value)]) => Ok(Value::Float(value.exp())),
             ("pow", [Value::Float(base), Value::Float(exponent)]) => {
-                let result = if *exponent == 0.0 {
-                    1.0
-                } else if exponent.is_nan()
-                    || base.is_nan()
-                    || (base.abs() == 1.0 && exponent.is_infinite())
-                {
-                    f64::NAN
-                } else {
-                    base.powf(*exponent)
-                };
-                Ok(Value::Float(result))
+                Ok(Value::Float(float_pow(*base, *exponent)))
             }
             ("toFloat", [Value::Int(value)]) => Ok(Value::Float(f64::from(*value))),
-            ("toInt", [Value::Float(value)]) => {
-                let value = value.trunc();
-                let result = (value.is_finite()
-                    && value >= f64::from(i32::MIN)
-                    && value <= f64::from(i32::MAX))
-                .then_some(Value::Int(value as i32));
-                self.option(ty, result)
-            }
+            ("toInt", [Value::Float(value)]) => self.option(ty, to_int(*value).map(Value::Int)),
             ("parseInt", [Value::String(text)]) => {
                 let bytes = text.as_bytes();
                 let digits = if bytes
@@ -1807,15 +1790,7 @@ impl Interpreter<'_> {
                 self.option(ty, result)
             }
             ("parseFloat", [Value::String(text)]) => {
-                let result = if decimal_float(text) {
-                    text.parse::<f64>()
-                        .ok()
-                        .filter(|value| value.is_finite())
-                        .map(Value::Float)
-                } else {
-                    None
-                };
-                self.option(ty, result)
+                self.option(ty, parse_float(text).map(Value::Float))
             }
             ("toString", [Value::Int(value)]) => Ok(Value::String(value.to_string())),
             ("toString", [Value::Bool(value)]) => Ok(Value::String(value.to_string())),
@@ -1835,33 +1810,7 @@ fn checked_length(length: usize) -> Result<Value, EvalError> {
     })
 }
 
-fn float_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a == 0.0 && b == 0.0 {
-        if a.is_sign_negative() || b.is_sign_negative() {
-            -0.0
-        } else {
-            0.0
-        }
-    } else {
-        a.min(b)
-    }
-}
-
-fn float_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a == 0.0 && b == 0.0 {
-        if a.is_sign_positive() || b.is_sign_positive() {
-            0.0
-        } else {
-            -0.0
-        }
-    } else {
-        a.max(b)
-    }
-}
+include!("numeric.rs");
 
 fn invalid_clamp_fault() -> EvalError {
     EvalError::Runtime(RuntimeFault {
@@ -1869,52 +1818,6 @@ fn invalid_clamp_fault() -> EvalError {
         message: "Clamp lower bound exceeds upper bound".to_owned(),
         span: None,
     })
-}
-
-fn decimal_float(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let mut index = usize::from(
-        bytes
-            .first()
-            .is_some_and(|byte| matches!(byte, b'+' | b'-')),
-    );
-    let start = index;
-    while bytes.get(index).is_some_and(u8::is_ascii_digit) {
-        index += 1;
-    }
-    if start == index {
-        return false;
-    }
-    if bytes.get(index) == Some(&b'.') {
-        index += 1;
-        let start = index;
-        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
-            index += 1;
-        }
-        if start == index {
-            return false;
-        }
-    }
-    if bytes
-        .get(index)
-        .is_some_and(|byte| matches!(byte, b'e' | b'E'))
-    {
-        index += 1;
-        if bytes
-            .get(index)
-            .is_some_and(|byte| matches!(byte, b'+' | b'-'))
-        {
-            index += 1;
-        }
-        let start = index;
-        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
-            index += 1;
-        }
-        if start == index {
-            return false;
-        }
-    }
-    index == bytes.len()
 }
 
 fn bounded(value: Value) -> Result<Value, EvalError> {

@@ -75,6 +75,12 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
             total + branch(true)
         }
         export fn label(s: string) -> string { s + "💧" + s }
+        export fn clipped() -> string { replace(slice("λ💧aba", 1, 99), "a", "!") }
+        export fn number(s: string) -> Option<float> { parseFloat(s) }
+        export fn integer(n: float) -> Option<int> { toInt(n) }
+        export fn bounds(x: float) -> float { clamp(max(min(x, 8.0), -2.0), 0.0, 5.0) }
+        export fn badBounds() -> float { clamp(0.0, 2.0, 1.0) }
+        export fn power(x: float) -> float { pow(1.0, x) }
         export fn half(n: float) -> float { n / 2.0 }
         export fn depth(n: int) -> int { if (n == 0) { 0 } else { depth(n - 1) } }
         export fn exhaust() -> int { let mut n = 0; while (n < 1000000) { n = n + 1; } n }
@@ -102,6 +108,7 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
     );
     let mut rust = String::from("#[path=\"native/ubi.rs\"] mod u; fn main() {\n");
     for (call, code) in [
+        ("badBounds()", "UBI-R0003"),
         ("addition()", "UBI-R0001"),
         ("subtraction()", "UBI-R0001"),
         ("multiplication()", "UBI-R0001"),
@@ -118,6 +125,7 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
         rust.push_str(&format!("let e = u::ubi_{call}.err().unwrap(); assert_eq!(e.code, \"{code}\"); assert!(!e.message.is_empty());\n"));
     }
     for (call, expected) in [
+        ("bounds(9.0)", "5.0"),
         ("score(8)", "14"),
         ("half(3.0)", "1.5"),
         ("depth(31)", "0"),
@@ -132,6 +140,19 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
             "assert_eq!(u::ubi_{call}.ok().unwrap(), {expected});\n"
         ));
     }
+    rust.push_str(
+        r#"
+        assert_eq!(u::ubi_clipped().unwrap(), "💧!b!");
+        assert_eq!(u::ubi_number("+1.2e2".into()).unwrap(), Some(120.0));
+        for invalid in [".2", "1.", "1e999", "NaN"] {
+            assert_eq!(u::ubi_number(invalid.into()).unwrap(), None);
+        }
+        assert_eq!(u::ubi_integer(-3.9).unwrap(), Some(-3));
+        assert_eq!(u::ubi_integer(2147483648.0).unwrap(), None);
+        assert!(u::ubi_bounds(f64::NAN).unwrap().is_nan());
+        assert!(u::ubi_power(f64::INFINITY).unwrap().is_nan());
+    "#,
+    );
     js.push_str("assert.equal(u.label('λ'), 'λ💧λ');");
     rust.push_str(r#"assert_eq!(u::ubi_label("λ".into()).ok().unwrap(), "λ💧λ"); }"#);
     fs::write(p.0.join("verify.mjs"), js).unwrap();

@@ -44,6 +44,10 @@ impl Emitter<'_> {
             "asciiLower" => "a0.to_ascii_lowercase()",
             "asciiUpper" => "a0.to_ascii_uppercase()",
             "reverseString" => "a0.chars().rev().collect::<String>()",
+            "replace" => "a0.replace(&a1,&a2)",
+            "slice" => "let start=a1.max(0) as usize;a0.chars().skip(start).take((a2.max(0) as usize).saturating_sub(start)).collect::<String>()",
+            "parseFloat" => "parse_float(&a0)",
+            "toInt" => "to_int(a0)",
             "parseInt" => "a0.parse::<i32>().ok()",
             "toString" if matches!(first, Some(V::String | V::Int | V::Bool)) => "a0.to_string()",
             "toFloat" => "f64::from(a0)",
@@ -52,7 +56,10 @@ impl Emitter<'_> {
             "clamp" if first == Some(V::Int) => r#"if a1>a2{return Err(Fault{code:"UBI-R0003",message:"Clamp lower bound exceeds upper bound"})}a0.clamp(a1,a2)"#,
             "abs" | "sqrt" | "round" | "floor" | "ceil" | "sin" | "cos" | "tan" | "exp" => return Ok(format!("{out}a0.{name}()")),
             "log" => "a0.ln()",
-            "pow" => "a0.powf(a1)",
+            "pow" => "float_pow(a0,a1)",
+            "min" => "float_min(a0,a1)",
+            "max" => "float_max(a0,a1)",
+            "clamp" => r#"if a1>a2{return Err(Fault{code:"UBI-R0003",message:"Clamp lower bound exceeds upper bound"})}float_min(float_max(a0,a1),a2)"#,
             "storageGet" | "storageGetAsync" if self.native => {
                 r#"a0.read(&a1).map_err(|message| HostError::Failure(message.into()))"#
             }
