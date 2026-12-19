@@ -1,0 +1,149 @@
+mod single;
+mod ubi;
+
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::ffi::{c_char, CString};
+use ubi_ui_core::{Kind, View};
+
+const LIMIT: usize = 4 * 1024 * 1024;
+type Error = Box<dyn std::error::Error>;
+pub struct Screen {
+    model: Value,
+    view: Option<View>,
+    visible: BTreeSet<String>,
+    reply: CString,
+}
+
+impl Screen {
+    fn event(&self, input: &[u8]) -> Result<Value, Error> {
+        let event: Value = serde_json::from_slice(input)?;
+        let key = event["key"].as_str().ok_or("Missing control key")?;
+        let view = self.view.as_ref().ok_or("Screen not initialized")?;
+        let n = view
+            .nodes
+            .get(key)
+            .filter(|n| self.visible.contains(key) && !n.disabled && !n.busy)
+            .ok_or("Control unavailable")?;
+        let value = &event["value"];
+        let (tag, binding, arg) = match event["tag"].as_str() {
+            Some("Activate") => ("Activate", &n.activate, None),
+            Some("Dismiss") if n.open => ("Activate", &n.dismiss, None),
+            Some("Input") if !n.read_only && value.is_string() => {
+                ("Input", &n.input, Some(value.clone()))
+            }
+            Some("Toggle") if value.is_boolean() => ("Toggle", &n.toggle, Some(value.clone())),
+            Some("Select") if n.kind == Kind::Slider => {
+                let v = value
+                    .as_i64()
+                    .filter(|v| (0..=100).contains(v))
+                    .ok_or("Invalid slider value")?;
+                ("Select", &n.change, Some(json!(v.to_string())))
+            }
+            Some("Select") => ("Select", &n.change, Some(json!(n.option))),
+            _ => return Err("Invalid event".into()),
+        };
+        let mut values = vec![binding.clone().ok_or("Unregistered control event")?];
+        values.extend(arg);
+        Ok(json!({"tag":tag, "values":values}))
+    }
+
+    fn render(&mut self, input: Option<&[u8]>) -> Result<CString, Error> {
+        let model = if let Some(input) = input {
+            let event = self.event(input)?;
+            ubi::ubi_update(
+                serde_json::from_value(self.model.clone())?,
+                serde_json::from_value(event)?,
+            )
+        } else if self.view.is_some() {
+            Ok(serde_json::from_value(self.model.clone())?)
+        } else {
+            ubi::ubi_init()
+        }
+        .map_err(|fault| fault.code)?;
+        let raw = ubi::ubi_view(model.clone()).map_err(|fault| fault.code)?;
+        let view = View::decode(serde_json::to_value(raw)?)?;
+        let mut visible = BTreeSet::new();
+        let mut pending = vec![view.root.as_str()];
+        let mut nodes = serde_json::Map::new();
+        while let Some(key) = pending.pop() {
+            let n = &view.nodes[key];
+            if n.kind == Kind::Overlay && !n.open {
+                continue;
+            }
+            visible.insert(key.to_owned());
+            let children: Vec<_> = n
+                .children
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| {
+                    n.selected_child_index()
+                        .map_or(true, |selected| selected == *i)
+                })
+                .map(|(_, child)| child.as_str())
+                .collect();
+            pending.extend(children.iter().copied());
+            nodes.insert(
+                key.to_owned(),
+                json!({
+                    "kind":format!("{:?}",n.kind), "children":children,
+                    "text":n.content,"label":n.label,"value":n.value,"checked":n.checked,
+                    "disabled":n.disabled || n.busy,"readOnly":n.read_only,"progress":n.progress,
+                    "caption":n.input_caption,"padding":n.style.padding,"gap":n.style.gap,
+                    "size":n.style.font_size,"columns":n.style.columns,"variant":n.variant,
+                    "activate":n.activate.is_some(),"toggle":n.toggle.is_some(),
+                    "select":n.change.is_some(),"dismiss":n.dismiss.is_some()
+                }),
+            );
+        }
+        let data = serde_json::to_vec(&json!({
+            "root":view.root, "dark":view.nodes[&view.root].theme.as_deref()==Some("Dark"), "nodes":nodes
+        }))?;
+        if data.len() > LIMIT {
+            return Err("View exceeds 4 MiB".into());
+        }
+        let reply = CString::new(data)?;
+        self.model = serde_json::to_value(model)?;
+        self.view = Some(view);
+        self.visible = visible;
+        Ok(reply)
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn ubi_ui_create() -> *mut Screen {
+    Box::into_raw(Box::new(Screen {
+        model: Value::Null,
+        view: None,
+        visible: BTreeSet::new(),
+        reply: CString::default(),
+    }))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ubi_ui_destroy(screen: *mut Screen) {
+    if !screen.is_null() {
+        drop(Box::from_raw(screen));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ubi_ui_send(
+    screen: *mut Screen,
+    input: *const u8,
+    length: u32,
+) -> *const c_char {
+    let Some(screen) = screen.as_mut() else {
+        return std::ptr::null();
+    };
+    let result = if length as usize > LIMIT {
+        Err("Event exceeds 4 MiB".into())
+    } else if input.is_null() {
+        screen.render(None)
+    } else {
+        screen.render(Some(std::slice::from_raw_parts(input, length as usize)))
+    };
+    screen.reply = result
+        .unwrap_or_else(|e| CString::new(json!({"error":e.to_string()}).to_string()).unwrap());
+    screen.reply.as_ptr()
+}

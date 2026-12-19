@@ -412,6 +412,8 @@ fn mobile_app_projects_are_opt_in_and_preserve_host_edits() {
         vec!["--app"],
         vec!["--backend", "native", "--app"],
         vec!["--app", "--backend", "android", "--app"],
+        vec!["--backend", "android", "--ui"],
+        vec!["--backend", "native", "--app", "--ui"],
     ] {
         let mut args = vec!["build", "main.ubi"];
         args.extend(flags);
@@ -463,6 +465,38 @@ fn mobile_app_projects_are_opt_in_and_preserve_host_edits() {
         fs::write(&edited, "edited").unwrap();
         assert!(!p.ubi(&args).status.success());
         assert_eq!(fs::read_to_string(edited).unwrap(), "edited");
+    }
+}
+
+#[test]
+fn compiled_mobile_ui_uses_the_view_contract_and_a_separate_abi() {
+    let p = Project::new("mobile-ui");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    fs::write(p.0.join("main.ubi"), "export fn main() -> int { 1 }").unwrap();
+    let error = p.ubi(&["build", "main.ubi", "--backend", "android", "--app", "--ui"]);
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("UBI0091"));
+    assert!(!p.0.join(".ubi-build").exists());
+    if target_installed("aarch64-linux-android") {
+        success(p.ubi(&[
+            "build",
+            "examples/mobile.ubi",
+            "--root",
+            root.to_str().unwrap(),
+            "--backend",
+            "android",
+            "--app",
+            "--ui",
+            "--out-dir",
+            "ui",
+        ]));
+        let dir = p.0.join("ui/android");
+        let header = fs::read_to_string(dir.join("ubi.h")).unwrap();
+        assert!(header.contains("ubi_ui_send") && !header.contains("ubi_run("));
+        assert!(fs::read_to_string(dir.join("bridge.c"))
+            .unwrap()
+            .contains("ubi_ui_send"));
+        assert!(dir.join("libubi_android.a").metadata().unwrap().len() > 8);
     }
 }
 

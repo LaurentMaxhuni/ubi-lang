@@ -3,17 +3,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use ubi_lang::ui::{NativeApplication, platform::{self, Error}};
 
-// The Ubi event ABI stores even a single enum payload in an array.
-mod single {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    pub fn serialize<T: Serialize, S: Serializer>(value: &T, s: S) -> Result<S::Ok, S::Error> {
-        (value,).serialize(s)
-    }
-    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
-        <(T,)>::deserialize(d).map(|(v,)| v)
-    }
-}
+mod single;
 
 fn decode<T: DeserializeOwned>(v: &Value) -> Result<T, Error> {
     serde_json::from_value(v.clone()).map_err(|e| Error(e.to_string()))

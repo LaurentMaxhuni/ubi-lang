@@ -1,0 +1,9 @@
+// The Ubi event ABI stores even a single enum payload in an array.
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+pub fn serialize<T: Serialize, S: Serializer>(value: &T, s: S) -> Result<S::Ok, S::Error> {
+    (value,).serialize(s)
+}
+pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
+    <(T,)>::deserialize(d).map(|(v,)| v)
+}

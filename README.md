@@ -514,6 +514,18 @@ The native Activity runs scalar `main()` at launch and on demand. It displays
 the UTF-8 result or fault code, up to 4 MiB. Use a fresh output directory
 for regeneration. Without `--app`, the compiler still emits the archive and header.
 
+### Render Ubi UI on Android
+
+```sh
+ubi build examples/mobile.ubi --root ubi-ui --backend android --app --ui --out-dir target/reading
+gradle -p target/reading/android assembleDebug
+```
+
+The [reading log](ubi-ui/examples/mobile.ubi) uses Ubi's synchronous
+`init`, `view` and `update` exports. Build from a local checkout with Cargo
+and the Rust target installed. The generated app contains a compiled Rust
+reducer and native Android widgets. Its state lives in memory.
+
 ### Generate a native iOS app
 
 ```sh

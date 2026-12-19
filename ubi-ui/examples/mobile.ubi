@@ -1,0 +1,57 @@
+import { View, Event, Prop, Space, Theme, ButtonVariant, Choice } from "../packages/ubi-ui/core.ubi";
+import { window, card, row, text, heading, button, textInput, checkbox, switch, slider, progressBar, select } from "../packages/ubi-ui/components.ubi";
+
+export record Model { title: string, percent: int, dark: bool, favorite: bool, open: bool, format: string }
+export enum Message { Rename, Advance, Reset, Progress, Night, Favorite, Open, Close, Format }
+
+export fn init() -> Model {
+    Model { title: "The Odyssey", percent: 35, dark: false, favorite: false, open: false, format: "paper" }
+}
+
+export fn update(model: Model, event: Event<Message>) -> Model {
+    match (event) {
+        Event.Input(Message.Rename, title) => Model { ...model, title: title },
+        Event.Activate(Message.Advance) => Model { ...model, percent: min(100, model.percent + 5) },
+        Event.Activate(Message.Reset) => Model { ...model, percent: 0 },
+        Event.Toggle(Message.Night, dark) => Model { ...model, dark: dark },
+        Event.Toggle(Message.Favorite, favorite) => Model { ...model, favorite: favorite },
+        Event.Activate(Message.Open) => Model { ...model, open: true },
+        Event.Activate(Message.Close) => Model { ...model, open: false },
+        Event.Select(Message.Format, value) => Model { ...model, format: value, open: false },
+        Event.Select(Message.Progress, value) => match (parseInt(value)) {
+            Option.Some(n) => Model { ...model, percent: clamp(n, 0, 100) },
+            Option.None => model
+        },
+        _ => model
+    }
+}
+
+export fn view(model: Model) -> View<Message> {
+    window("root", [Prop.Padding(20), Prop.Gap(Space.Lg), Prop.Theme(if (model.dark) { Theme.Dark } else { Theme.Light })], [
+        row("top", [Prop.Gap(Space.Sm)], [
+            heading("title", "Reading log", 3),
+            switch("night", "Night mode", model.dark, Message.Night, [])
+        ]),
+        card("progress", [Prop.Padding(20), Prop.Gap(Space.Md)], [
+            heading("book", if (model.title == "") { "Untitled" } else { model.title }, 1),
+            text("summary", toString(model.percent) + "% complete"),
+            progressBar("bar", "Reading progress", model.percent),
+            slider("position", "Adjust progress", model.percent, Message.Progress, []),
+            row("actions", [Prop.Gap(Space.Sm)], [
+                button("add", "Add 5%", Message.Advance, [Prop.Disabled(model.percent == 100)]),
+                button("reset", "Reset", Message.Reset, [Prop.Variant(ButtonVariant.Outline)])
+            ])
+        ]),
+        card("details", [Prop.Padding(20), Prop.Gap(Space.Md)], [
+            heading("details-title", "Book details", 3),
+            text("caption", "Title"),
+            textInput("name", "Title", model.title, Message.Rename, []),
+            select("format", "Format", [
+                Choice { value: "paper", label: "Paperback", disabled: false },
+                Choice { value: "digital", label: "E-book", disabled: false },
+                Choice { value: "audio", label: "Audiobook", disabled: false }
+            ], model.format, model.open, Message.Open, Message.Format, Message.Close, []),
+            checkbox("favorite", "Add to favorites", model.favorite, Message.Favorite, [])
+        ])
+    ])
+}

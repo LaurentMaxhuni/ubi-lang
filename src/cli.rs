@@ -47,6 +47,7 @@ struct Arguments {
     out_dir: Option<PathBuf>,
     rust_backend: Option<RustTarget>,
     app: bool,
+    mobile_ui: bool,
     branding: crate::standalone::Branding,
     json: bool,
     function: Option<String>,
@@ -263,7 +264,12 @@ fn run_inner(
                 }) {
                     return Err("Use an explicit entry or a matching project target".into());
                 }
-                let (checked, source) = compiler.rust_source(&entry, backend);
+                let emission = if arguments.mobile_ui {
+                    RustTarget::Desktop
+                } else {
+                    backend
+                };
+                let (checked, source) = compiler.rust_source(&entry, emission);
                 if let Some(source) = source {
                     if arguments.command == Command::Package {
                         let dir = crate::package::output_directory(&out_dir)?;
@@ -381,6 +387,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut backend = None;
     let mut standalone = false;
     let mut app = false;
+    let mut mobile_ui = false;
     let mut branding = crate::standalone::Branding::default();
     let mut json = false;
     let mut function = None;
@@ -523,6 +530,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 standalone = true;
             }
             "--app" if command == Command::Build && !app => app = true,
+            "--ui" if command == Command::Build && !mobile_ui => mobile_ui = true,
             "--backend" if command == Command::Build => {
                 if backend.is_some() {
                     return Err("`--backend` may be specified only once".into());
@@ -602,6 +610,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
+    if mobile_ui && (!app || backend != Some(Some(RustTarget::Android))) {
+        return Err("--ui requires --app --backend android".into());
+    }
     if app && !matches!(backend, Some(Some(RustTarget::Android | RustTarget::Ios))) {
         return Err("--app requires --backend android or ios".into());
     }
@@ -652,6 +663,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         out_dir,
         rust_backend: backend.flatten(),
         app,
+        mobile_ui,
         branding,
         json,
         function,
@@ -1605,6 +1617,10 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
                     .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
             ),
             ("src/ubi.rs".into(), source.to_owned()),
+            (
+                "src/single.rs".into(),
+                include_str!("rust_backend/single.rs.in").into(),
+            ),
         ]),
     )
 }
@@ -1623,11 +1639,71 @@ uint8_t ubi_byte(uint32_t index);
 #endif
 "#;
 
+fn compile_mobile_ui(dir: &Path, source: &str, triple: &str) -> Result<PathBuf, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let core = root.join("ubi-ui/crates/ubi-ui-core");
+    let manifest = format!(
+        r#"[package]
+name = "ubi-mobile"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[lib]
+crate-type = ["staticlib"]
+[dependencies]
+serde = {{ version = "1", features = ["derive"] }}
+serde_json = "1"
+ubi-ui-core = {{ path = {core:?} }}
+"#
+    );
+    let lock = fs::read_to_string(root.join("Cargo.lock"))
+        .map_err(|e| format!("mobile UI requires a local Ubi checkout: {e}"))?;
+    write_artifacts(
+        dir,
+        &BTreeMap::from([
+            ("Cargo.toml".into(), manifest),
+            ("Cargo.lock".into(), lock),
+            (
+                "src/lib.rs".into(),
+                include_str!("mobile/runtime.rs.in").into(),
+            ),
+            (
+                "src/single.rs".into(),
+                include_str!("rust_backend/single.rs.in").into(),
+            ),
+            ("src/ubi.rs".into(), source.to_owned()),
+        ]),
+    )?;
+    let output = std::process::Command::new("cargo")
+        .current_dir(dir)
+        .args([
+            "build",
+            "--release",
+            "--target",
+            triple,
+            "--target-dir",
+            "target",
+        ])
+        .output()
+        .map_err(|e| format!("cannot launch cargo: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "mobile UI build failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(dir
+        .join("target")
+        .join(triple)
+        .join("release/libubi_mobile.a"))
+}
+
 fn mobile_project(
     out_dir: &Path,
     target: RustTarget,
     name: &str,
     archive: &[u8],
+    ui: bool,
 ) -> Result<(), String> {
     let (platform, files): (&str, &[(&str, &str)]) = match target {
         RustTarget::Ios => (
@@ -1653,14 +1729,25 @@ fn mobile_project(
                     "CMakeLists.txt",
                     include_str!("mobile/android/CMakeLists.txt"),
                 ),
-                ("bridge.c", include_str!("mobile/android/bridge.c")),
+                (
+                    "bridge.c",
+                    if ui {
+                        include_str!("mobile/android/ui.c")
+                    } else {
+                        include_str!("mobile/android/bridge.c")
+                    },
+                ),
                 (
                     "src/main/AndroidManifest.xml",
                     include_str!("mobile/android/AndroidManifest.xml"),
                 ),
                 (
                     "src/main/java/dev/ubi/app/MainActivity.java",
-                    include_str!("mobile/android/MainActivity.java"),
+                    if ui {
+                        include_str!("mobile/android/UiActivity.java")
+                    } else {
+                        include_str!("mobile/android/MainActivity.java")
+                    },
                 ),
             ],
         ),
@@ -1677,7 +1764,14 @@ fn mobile_project(
             .map(|&(path, text)| (path.into(), text.into()))
             .collect(),
     )?;
-    replace_artifact(&dir.join("ubi.h"), MOBILE_HEADER)?;
+    replace_artifact(
+        &dir.join("ubi.h"),
+        if ui {
+            include_bytes!("mobile/ui.h")
+        } else {
+            MOBILE_HEADER
+        },
+    )?;
     replace_artifact(&dir.join(name), archive)
 }
 
@@ -1725,7 +1819,14 @@ fn compile_platform(
         .map_err(|e| format!("cannot stage Rust compilation: {e}"))?;
     let compile = || -> Result<(), String> {
         let icon = branding.icon_flag(&dir)?;
-        let artifact = if target == RustTarget::Desktop {
+        let artifact = if arguments.mobile_ui {
+            let triple = match target {
+                RustTarget::Android => "aarch64-linux-android",
+                RustTarget::Ios => "aarch64-apple-ios",
+                _ => unreachable!(),
+            };
+            compile_mobile_ui(&dir, source, triple)?
+        } else if target == RustTarget::Desktop {
             desktop_project(&dir, source, branding.name.as_deref())?;
             let mut cmd = std::process::Command::new("cargo");
             cmd.current_dir(dir.join("desktop")).args([
@@ -1785,7 +1886,7 @@ fn compile_platform(
         let bytes =
             fs::read(artifact).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
         if arguments.app {
-            return mobile_project(out_dir, target, name, &bytes);
+            return mobile_project(out_dir, target, name, &bytes, arguments.mobile_ui);
         }
         fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
         if matches!(target, RustTarget::Android | RustTarget::Ios) {
