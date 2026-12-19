@@ -1280,6 +1280,17 @@ with a validated view commit state. Input and rendered output each have
 a 4 MiB limit. Copy the reply before another call and destroy the handle
 when the screen closes. Never mix the UI and scalar archives or headers.
 
+Only the top dismissible dialog, alert dialog, listbox or menu accepts
+events while modal. Snapshots expose its key in `modal`. For tabs marked
+with group role `navigation`, `route` is the selected tab key and `back`
+is the previous available tab key. Hosts send `Select` to navigate back.
+
+Sending `{"tag":"Save"}` outside a modal returns `{"state":model}` within
+the same 4 MiB limit. A fresh handle accepts this object before initialization.
+Restore must decode the typed model and validate its view before committing.
+`--state-key` opts the generated UI host into local preference storage.
+Keys contain 1–64 ASCII letters, digits, dots, underscores or hyphens.
+
 ## 34. Shared form controls
 
 Button, TextInput, Checkbox, Switch and Select retain controlled Ubi events.

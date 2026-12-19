@@ -518,19 +518,21 @@ for regeneration. Without `--app`, the compiler still emits the archive and head
 
 ```sh
 rustup target add aarch64-linux-android aarch64-apple-ios
-ubi build examples/mobile.ubi --root ubi-ui --backend android --app --ui --out-dir target/reading
+ubi build examples/mobile.ubi --root ubi-ui --backend android --app --ui --state-key reading-v1 --out-dir target/reading
 gradle -p target/reading/android assembleDebug
-ubi build examples/mobile.ubi --root ubi-ui --backend ios --app --ui --out-dir target/reading
+ubi build examples/mobile.ubi --root ubi-ui --backend ios --app --ui --state-key reading-v1 --out-dir target/reading
 ```
 
 The [reading log](ubi-ui/examples/mobile.ubi) uses Ubi's synchronous
 `init`, `view` and `update` exports. Build from a local checkout with Cargo
 and the Rust target installed. The generated app contains a compiled Rust
-reducer and native Android or SwiftUI controls. Its state lives in memory.
+reducer and native Android or SwiftUI controls. Switch pages, change the
+reading increment and reopen the app to see the saved model. Omit
+`--state-key` to keep the model in memory. Preferences store the entire
+model in plaintext, so keep secrets out of persisted models.
 Open `target/reading/ios/UbiApp.xcodeproj` on a Mac to build for an iOS
-device. Both platforms support text, headings, buttons, inputs, toggles,
-sliders, progress and inline choices. Layout and overlay behavior are a
-preview. See [mobile UI support](docs/DEVELOPER.md#compiled-mobile-ui).
+device. The example includes a responsive grid, radio choices, disclosure,
+format picker and reset confirmation. See [mobile UI support](docs/DEVELOPER.md#compiled-mobile-ui).
 
 ### Generate a native iOS app
 

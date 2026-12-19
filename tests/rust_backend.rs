@@ -414,6 +414,15 @@ fn mobile_app_projects_are_opt_in_and_preserve_host_edits() {
         vec!["--app", "--backend", "android", "--app"],
         vec!["--backend", "android", "--ui"],
         vec!["--backend", "native", "--app", "--ui"],
+        vec!["--backend", "android", "--app", "--state-key", "book"],
+        vec![
+            "--backend",
+            "ios",
+            "--app",
+            "--ui",
+            "--state-key",
+            "../book",
+        ],
     ] {
         let mut args = vec!["build", "main.ubi"];
         args.extend(flags);
@@ -493,10 +502,19 @@ fn compiled_mobile_ui_uses_the_view_contract_and_a_separate_abi() {
             platform,
             "--app",
             "--ui",
+            "--state-key",
+            "reading-v1",
             "--out-dir",
             "ui",
         ]));
         let dir = p.0.join("ui").join(platform);
+        let host = if platform == "android" {
+            "src/main/java/dev/ubi/app/MainActivity.java"
+        } else {
+            "UbiApp.swift"
+        };
+        let source = fs::read_to_string(dir.join(host)).unwrap();
+        assert!(source.contains("\"reading-v1\"") && !source.contains("__UBI_STATE_KEY__"));
         let header = fs::read_to_string(dir.join("ubi.h")).unwrap();
         assert!(header.contains("ubi_ui_send") && !header.contains("ubi_run("));
         assert!(fs::read_to_string(dir.join(bridge))

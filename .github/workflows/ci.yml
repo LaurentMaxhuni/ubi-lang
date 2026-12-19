@@ -67,7 +67,7 @@ jobs:
           rustup target add aarch64-apple-ios
           cargo run --locked -- build examples/node-free/mobile.ubi --backend ios --app --out-dir target/phone
           xcodebuild -project target/phone/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
-          cargo run --locked -- build examples/mobile.ubi --root ubi-ui --backend ios --app --ui --out-dir target/reading
+          cargo run --locked -- build examples/mobile.ubi --root ubi-ui --backend ios --app --ui --state-key reading-v1 --out-dir target/reading
           xcodebuild -project target/reading/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
       - name: Build portable targets
         run: |

@@ -1,18 +1,26 @@
 import { View, Event, Prop, Space, Theme, ButtonVariant, Choice } from "../packages/ubi-ui/core.ubi";
-import { window, card, row, text, heading, button, textInput, checkbox, switch, slider, progressBar, select } from "../packages/ubi-ui/components.ubi";
+import { window, card, row, text, heading, button, textInput, checkbox, switch, slider, progressBar, select, grid, tabs, radioGroup, accordion, dialog } from "../packages/ubi-ui/components.ubi";
 
-export record Model { title: string, percent: int, dark: bool, favorite: bool, open: bool, format: string }
-export enum Message { Rename, Advance, Reset, Progress, Night, Favorite, Open, Close, Format }
+export record Model { title: string, percent: int, dark: bool, favorite: bool, open: bool, format: string, page: string, step: int, help: bool, confirm: bool }
+export enum Message { Rename, Advance, Reset, Progress, Night, Favorite, Open, Close, Format, Navigate, Step, Help, AskReset, Cancel }
 
 export fn init() -> Model {
-    Model { title: "The Odyssey", percent: 35, dark: false, favorite: false, open: false, format: "paper" }
+    Model { title: "The Odyssey", percent: 35, dark: false, favorite: false, open: false, format: "paper", page: "book", step: 5, help: false, confirm: false }
 }
 
 export fn update(model: Model, event: Event<Message>) -> Model {
     match (event) {
         Event.Input(Message.Rename, title) => Model { ...model, title: title },
-        Event.Activate(Message.Advance) => Model { ...model, percent: min(100, model.percent + 5) },
-        Event.Activate(Message.Reset) => Model { ...model, percent: 0 },
+        Event.Activate(Message.Advance) => Model { ...model, percent: min(100, model.percent + model.step) },
+        Event.Activate(Message.AskReset) => Model { ...model, confirm: true },
+        Event.Activate(Message.Cancel) => Model { ...model, confirm: false },
+        Event.Activate(Message.Reset) => Model { ...model, percent: 0, confirm: false },
+        Event.Select(Message.Navigate, value) => Model { ...model, page: value, open: false, confirm: false },
+        Event.Toggle(Message.Help, value) => Model { ...model, help: value },
+        Event.Select(Message.Step, value) => match (parseInt(value)) {
+            Option.Some(n) => Model { ...model, step: n },
+            Option.None => model
+        },
         Event.Toggle(Message.Night, dark) => Model { ...model, dark: dark },
         Event.Toggle(Message.Favorite, favorite) => Model { ...model, favorite: favorite },
         Event.Activate(Message.Open) => Model { ...model, open: true },
@@ -32,14 +40,45 @@ export fn view(model: Model) -> View<Message> {
             heading("title", "Reading log", 3),
             switch("night", "Night mode", model.dark, Message.Night, [])
         ]),
+        tabs("pages", "Reading log", [
+            Choice { value: "book", label: "My book", disabled: false },
+            Choice { value: "settings", label: "Settings", disabled: false }
+        ], model.page, Message.Navigate, [Prop.Role("navigation"), Prop.Gap(Space.Lg)],
+            if (model.page == "settings") { [settings(model)] } else { [book(model)] })
+    ])
+}
+
+fn settings(model: Model) -> View<Message> {
+    card("preferences", [Prop.Padding(20), Prop.Gap(Space.Md)], [
+        heading("step-title", "Reading increments", 3),
+        text("step-label", "How much should each tap add?"),
+        radioGroup("step", "Reading increments", [
+            Choice { value: "5", label: "5%", disabled: false },
+            Choice { value: "10", label: "10%", disabled: false },
+            Choice { value: "20", label: "20%", disabled: false }
+        ], toString(model.step), Message.Step, []),
+        accordion("help", "Adjusting progress", model.help, Message.Help, [], [
+            text("tips", "Drag the slider for an exact percentage. Reset clears your progress and keeps the book details.")
+        ])
+    ])
+}
+
+fn book(model: Model) -> View<Message> {
+    grid("book-grid", [Prop.Columns(2), Prop.CollapseAt(680), Prop.Gap(Space.Lg)], [
         card("progress", [Prop.Padding(20), Prop.Gap(Space.Md)], [
             heading("book", if (model.title == "") { "Untitled" } else { model.title }, 1),
             text("summary", toString(model.percent) + "% complete"),
             progressBar("bar", "Reading progress", model.percent),
             slider("position", "Adjust progress", model.percent, Message.Progress, []),
             row("actions", [Prop.Gap(Space.Sm)], [
-                button("add", "Add 5%", Message.Advance, [Prop.Disabled(model.percent == 100)]),
-                button("reset", "Reset", Message.Reset, [Prop.Variant(ButtonVariant.Outline)])
+                button("add", "Add " + toString(model.step) + "%", Message.Advance, [Prop.Disabled(model.percent == 100)]),
+                button("reset", "Reset", Message.AskReset, [Prop.Variant(ButtonVariant.Outline)])
+            ]),
+            dialog("confirm", "Reset progress?", model.confirm, Message.Cancel, [Prop.Padding(20)], [
+                heading("confirm-title", "Reset progress?", 3),
+                text("confirm-body", "Your book details will stay the same."),
+                button("clear", "Reset to 0%", Message.Reset, [Prop.Variant(ButtonVariant.Destructive)]),
+                button("cancel", "Cancel", Message.Cancel, [Prop.Variant(ButtonVariant.Outline)])
             ])
         ]),
         card("details", [Prop.Padding(20), Prop.Gap(Space.Md)], [

@@ -48,6 +48,7 @@ struct Arguments {
     rust_backend: Option<RustTarget>,
     app: bool,
     mobile_ui: bool,
+    state_key: Option<String>,
     branding: crate::standalone::Branding,
     json: bool,
     function: Option<String>,
@@ -388,6 +389,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut standalone = false;
     let mut app = false;
     let mut mobile_ui = false;
+    let mut state_key = None;
     let mut branding = crate::standalone::Branding::default();
     let mut json = false;
     let mut function = None;
@@ -531,6 +533,18 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             }
             "--app" if command == Command::Build && !app => app = true,
             "--ui" if command == Command::Build && !mobile_ui => mobile_ui = true,
+            "--state-key" if command == Command::Build && state_key.is_none() => {
+                let key = args.next().ok_or("--state-key requires a name")?;
+                if key.is_empty()
+                    || key.len() > 64
+                    || !key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                {
+                    return Err("--state-key requires 1-64 ASCII letters, digits, dots, underscores or hyphens".into());
+                }
+                state_key = Some(key);
+            }
             "--backend" if command == Command::Build => {
                 if backend.is_some() {
                     return Err("`--backend` may be specified only once".into());
@@ -610,6 +624,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
+    if state_key.is_some() && !mobile_ui {
+        return Err("--state-key requires --ui".into());
+    }
     if mobile_ui && !app {
         return Err("--ui requires --app with --backend android or ios".into());
     }
@@ -664,6 +681,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         rust_backend: backend.flatten(),
         app,
         mobile_ui,
+        state_key,
         branding,
         json,
         function,
@@ -1703,8 +1721,9 @@ fn mobile_project(
     target: RustTarget,
     name: &str,
     archive: &[u8],
-    ui: bool,
+    arguments: &Arguments,
 ) -> Result<(), String> {
+    let ui = arguments.mobile_ui;
     let (platform, files): (&str, &[(&str, &str)]) = match target {
         RustTarget::Ios => (
             "ios",
@@ -1768,7 +1787,15 @@ fn mobile_project(
         &dir,
         &files
             .iter()
-            .map(|&(path, text)| (path.into(), text.into()))
+            .map(|&(path, text)| {
+                (
+                    path.into(),
+                    text.replace(
+                        "__UBI_STATE_KEY__",
+                        arguments.state_key.as_deref().unwrap_or(""),
+                    ),
+                )
+            })
             .collect(),
     )?;
     replace_artifact(
@@ -1893,7 +1920,7 @@ fn compile_platform(
         let bytes =
             fs::read(artifact).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
         if arguments.app {
-            return mobile_project(out_dir, target, name, &bytes, arguments.mobile_ui);
+            return mobile_project(out_dir, target, name, &bytes, arguments);
         }
         fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
         if matches!(target, RustTarget::Android | RustTarget::Ios) {

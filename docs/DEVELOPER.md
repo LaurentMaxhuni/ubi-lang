@@ -421,14 +421,23 @@ required to run the app. UI work is synchronous, so keep reducers small.
 Regenerate into a fresh folder after editing Ubi code. If preserving host
 edits, copy the regenerated UI archive and matching header together.
 
-The reading log demonstrates controlled fields, progress, selection and
-theme changes. Android uses platform widgets and iOS uses SwiftUI. Both
-render rows, vertical containers, cards and one scrolling page. Flex
-groups stack vertically, overlays appear inline, and Android grids stack
-vertically. Desktop sizing, effects, animated transitions, modal focus,
-and advanced widgets are not fully implemented. State survives ordinary
-redraws but is not persisted across process restarts. Use different app
-identifiers when installing multiple generated examples side by side.
+The reading log shows two cards side by side above 680 logical pixels.
+`CollapseAt(680)` stacks them at narrower widths. Both hosts render grids,
+flex groups, radio choices, accordion controls and selected tabs. Open
+dismissible dialogs, menus and listboxes use Android dialogs or SwiftUI
+sheets. Mark a tabs group with `Prop.Role("navigation")` for Android system
+Back and the SwiftUI Back button. Keep the selected page in your model.
+Back selects the previous tab through the reducer. Ordinary tabs stay local.
+Flex sizing, animations and advanced widgets still differ from desktop.
+
+Add `--state-key reading-v1` to persist the full model after successful
+events outside a modal. Omit it for memory-only state. Use a new key for
+incompatible model changes. Android SharedPreferences and iOS UserDefaults
+are local plaintext preferences. Keep models small and exclude credentials
+and sensitive input. A failed restore preserves the rejected bytes under
+the key with a `:rejected` suffix and starts fresh. Navigation history is
+session-only. A restored secondary page offers Back to the first tab.
+Use distinct app identifiers when installing generated apps side by side.
 
 ### Desktop and async hosts
 

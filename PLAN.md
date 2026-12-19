@@ -16,8 +16,11 @@ options and maps. Rust callers now wrap map entries in `UbiMap` (SPEC §31).
 Android and iOS now generate scalar app shells with `--app` (SPEC §33).
 Android launch and rerun passed on an emulator with ARM64 translation.
 Both support a native Ubi UI preview via `--app --ui`. The reading log
-and gallery ran on Android with ARM64 translation. The SwiftUI renderer
-still needs Xcode and device verification.
+and gallery ran on Android with ARM64 translation. The reading log also
+exercises responsive grids, navigation, modal choices, radio controls,
+disclosure and opt-in model persistence. Android emulator checks covered
+phone and tablet widths, Back and cold launch. The SwiftUI renderer still
+needs Xcode and device verification.
 
 ## Initial Rust backend preview, 2026-12-17
 

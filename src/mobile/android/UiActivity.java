@@ -1,6 +1,8 @@
 package dev.ubi.app;
 
 import android.app.Activity;
+import android.app.Dialog;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -21,11 +23,21 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private JSONObject nodes;
     private int ink, surface, accent, line;
+    private static final String STATE_KEY = "__UBI_STATE_KEY__";
+    private SharedPreferences storage;
+    private String restore, modal, route, back;
+    private Dialog dialog;
+    private ScrollView modalBody;
+    private Runnable removeBack;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         Object retained = getLastNonConfigurationInstance();
         screen = retained instanceof Long ? (Long)retained : create();
+        if (!STATE_KEY.isEmpty()) {
+            storage = getSharedPreferences("ubi-state", MODE_PRIVATE);
+            if (retained == null) restore = storage.getString(STATE_KEY, null);
+        }
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setOnApplyWindowInsetsListener((v, i) -> {
@@ -39,9 +51,57 @@ public final class MainActivity extends Activity {
 
     @Override public Object onRetainNonConfigurationInstance() { return screen; }
     @Override public void onDestroy() {
+        if (dialog != null) dialog.dismiss();
+        if (removeBack != null) removeBack.run();
         if (!isChangingConfigurations()) destroy(screen);
         screen = 0;
         super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (back != null) dispatch(back, "Select", null);
+        else super.onBackPressed();
+    }
+
+    private void setBack(String key) {
+        if (java.util.Objects.equals(key, back)) return;
+        back = key;
+        if (removeBack != null) { removeBack.run(); removeBack = null; }
+        if (back != null && android.os.Build.VERSION.SDK_INT >= 33) {
+            android.window.OnBackInvokedCallback callback = () -> dispatch(back, "Select", null);
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            removeBack = () -> getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(callback);
+        }
+    }
+
+    private void showModal(String key, int width) throws JSONException {
+        if (dialog != null && !java.util.Objects.equals(key, modal)) {
+            dialog.dismiss();
+            dialog = null;
+            modalBody = null;
+        }
+        modal = key;
+        if (key == null) return;
+        if (dialog == null) {
+            dialog = new Dialog(this);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setOnCancelListener(d -> dispatch(key, "Dismiss", null));
+            dialog.setCanceledOnTouchOutside(true);
+            modalBody = new ScrollView(this);
+            modalBody.setBackgroundColor(surface);
+            modalBody.setContentDescription(nodes.getJSONObject(key).getString("label"));
+            dialog.setContentView(modalBody);
+        }
+        ScrollView body = modalBody;
+        int w = Math.min(width - dp(32), dp(520));
+        View next = bind(key, body.getChildAt(0), w);
+        if (next != body.getChildAt(0)) {
+            body.removeAllViews();
+            body.addView(next);
+        }
+        if (!dialog.isShowing()) dialog.show();
+        dialog.getWindow().setLayout(w, -2);
     }
 
     private int dp(double n) { return Math.round((float)n * getResources().getDisplayMetrics().density); }
@@ -57,10 +117,26 @@ public final class MainActivity extends Activity {
         if (binding || screen == 0) return;
         binding = true;
         try {
-            byte[] input = key == null ? null : new JSONObject().put("key", key)
+            byte[] input = key == null ? (restore == null ? null : restore.getBytes(StandardCharsets.UTF_8)) : new JSONObject().put("key", key)
                 .put("tag", tag).put("value", value).toString().getBytes(StandardCharsets.UTF_8);
             JSONObject result = new JSONObject(new String(send(screen, input), StandardCharsets.UTF_8));
+            if (restore != null && result.has("error")) {
+                storage.edit().putString(STATE_KEY + ":rejected", restore).remove(STATE_KEY).apply();
+                Toast.makeText(this, "Saved state is incompatible. Starting fresh.", Toast.LENGTH_LONG).show();
+                result = new JSONObject(new String(send(screen, null), StandardCharsets.UTF_8));
+            }
+            restore = null;
             if (result.has("error")) throw new JSONException(result.getString("error"));
+            String nextModal = result.isNull("modal") ? null : result.getString("modal");
+            if (storage != null && key != null && nextModal == null) {
+                String saved = new String(send(screen, "{\"tag\":\"Save\"}".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                if (new JSONObject(saved).has("state")) storage.edit().putString(STATE_KEY, saved).apply();
+                else Toast.makeText(this, "Could not save changes", Toast.LENGTH_LONG).show();
+            }
+            setBack(result.isNull("back") ? null : result.getString("back"));
+            String nextRoute = result.isNull("route") ? null : result.getString("route");
+            if (!java.util.Objects.equals(nextRoute, route)) scroll.scrollTo(0,0);
+            route = nextRoute;
             boolean dark = result.getBoolean("dark");
             scroll.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | (android.os.Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
@@ -70,7 +146,9 @@ public final class MainActivity extends Activity {
             line = dark ? 0xff49546c : 0xffd6deec;
             scroll.setBackgroundColor(dark ? 0xff101725 : 0xfff3f6fc);
             nodes = result.getJSONObject("nodes");
-            View root = bind(result.getString("root"), scroll.getChildAt(0));
+            int width = dp(getResources().getConfiguration().screenWidthDp);
+            showModal(nextModal, width);
+            View root = bind(result.getString("root"), scroll.getChildAt(0), width);
             if (scroll.getChildAt(0) != root) {
                 scroll.removeAllViews();
                 scroll.addView(root);
@@ -84,7 +162,7 @@ public final class MainActivity extends Activity {
         } finally { binding = false; }
     }
 
-    private View bind(String key, View old) throws JSONException {
+    private View bind(String key, View old, int width) throws JSONException {
         JSONObject n = nodes.getJSONObject(key);
         String kind = n.getString("kind");
         boolean groupNode = n.getJSONArray("children").length() > 0 || kind.equals("Window");
@@ -140,7 +218,16 @@ public final class MainActivity extends Activity {
             String value = n.getString("value");
             if (!field.getText().toString().equals(value)) field.setText(value);
             view = field;
-        } else if (n.getBoolean("toggle")) {
+        } else if (kind.equals("Radio")) {
+            RadioButton radio = old == null ? new RadioButton(this) : (RadioButton)old;
+            radio.setText(text);
+            radio.setChecked(n.getBoolean("checked"));
+            radio.setTextColor(ink);
+            radio.setMinHeight(dp(48));
+            radio.setButtonTintList(ColorStateList.valueOf(accent));
+            radio.setOnClickListener(v -> dispatch(key, "Select", null));
+            view = radio;
+        } else if (n.getBoolean("toggle") && n.isNull("expanded")) {
             CompoundButton button = old != null ? (CompoundButton)old :
                 kind.equals("Switch") ? new Switch(this) : new CheckBox(this);
             button.setText(text);
@@ -155,42 +242,86 @@ public final class MainActivity extends Activity {
             button.setChecked(n.getBoolean("checked"));
             button.setOnCheckedChangeListener((v, checked) -> dispatch(key, "Toggle", checked));
             view = button;
-        } else if (n.getBoolean("activate") || n.getBoolean("select")) {
+        } else if (n.getBoolean("activate") || n.getBoolean("select") || n.getBoolean("toggle")) {
             Button button = old == null ? new Button(this) : (Button)old;
             boolean filled = n.getBoolean("select") ? n.getBoolean("checked") : n.getString("variant").equals("Primary");
-            button.setText(text);
+            button.setText(n.isNull("expanded") ? text : (n.getBoolean("expanded") ? "−  " : "+  ") + text);
+            button.setSelected(n.getBoolean("checked"));
             button.setAllCaps(false);
             button.setMinHeight(dp(48));
+            int fill = n.optString("variant").equals("Destructive") ? 0xffb42318 : 0xff2355bc;
+            filled |= n.optString("variant").equals("Destructive");
             button.setTextColor(filled ? 0xffffffff : accent);
-            button.setBackground(panel(filled ? 0xff2355bc : surface, filled ? 0xff2355bc : line, 10));
+            button.setBackground(panel(filled ? fill : surface, filled ? fill : line, 10));
             button.setContentDescription(label.isEmpty() ? null : label.equals(text) ? label : label + ", " + text);
-            button.setOnClickListener(v -> dispatch(key, n.optBoolean("select") ? "Select" : "Activate", null));
+            button.setOnClickListener(v -> {
+                if (n.optBoolean("toggle")) dispatch(key, "Toggle", !n.optBoolean("checked"));
+                else dispatch(key, n.optBoolean("select") ? "Select" : "Activate", null);
+            });
             view = button;
         } else if (groupNode) {
             LinearLayout group = old == null ? new LinearLayout(this) : (LinearLayout)old;
-            boolean row = kind.equals("Row") || kind.equals("TableRow");
+            boolean row = kind.equals("Row") || kind.equals("TableRow") || kind.equals("Pagination");
             group.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-            group.setGravity(row ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+            group.setGravity(n.getBoolean("center") ? Gravity.CENTER : row ? Gravity.CENTER_VERTICAL : Gravity.TOP);
             int pad = dp(n.getDouble("padding")), gap = dp(n.getDouble("gap"));
             group.setPadding(pad,pad,pad,pad);
             if (kind.equals("Card") || kind.equals("Overlay")) group.setBackground(panel(surface,line,18));
             JSONArray children = n.getJSONArray("children");
+            int inner = Math.max(1, width - 2 * pad);
+            int columns = 1;
+            if (kind.equals("Grid") && getResources().getConfiguration().screenWidthDp > n.optDouble("collapse", 0)) {
+                columns = Math.max(1, n.getInt("columns"));
+            } else if (kind.equals("Flex")) {
+                int basis = dp(112);
+                for (int i = 0; i < children.length(); i++) {
+                    JSONObject item = nodes.optJSONObject(children.getString(i));
+                    if (item != null) basis = Math.max(basis, dp(Math.max(item.optDouble("width", 0),item.optDouble("minWidth"))));
+                }
+                columns = Math.max(1, Math.min(children.length(), (inner + gap) / (basis + gap)));
+            }
+            LinearLayout parent = group;
             int index = 0;
             for (int i = 0; i < children.length(); i++) {
                 String child = children.getString(i);
-                if (!nodes.has(child)) continue;
-                View previous = group.getChildAt(index);
-                View next = bind(child, previous);
+                if (!nodes.has(child) || child.equals(modal)) continue;
+                int slot = columns > 1 ? index % columns : index;
+                if (columns > 1 && slot == 0) {
+                    int r = index / columns;
+                    View existing = group.getChildAt(r);
+                    if (existing == null || !"grid-row".equals(existing.getTag())) {
+                        if (existing != null) group.removeViewAt(r);
+                        parent = new LinearLayout(this);
+                        parent.setTag("grid-row");
+                        group.addView(parent, r);
+                    } else parent = (LinearLayout)existing;
+                    LinearLayout.LayoutParams strip = new LinearLayout.LayoutParams(-1,-2);
+                    if (r > 0) strip.topMargin = gap;
+                    parent.setLayoutParams(strip);
+                }
+                View previous = parent.getChildAt(slot);
+                int lanes = row ? Math.max(1, children.length()) : columns;
+                int cell = Math.max(1, (inner - gap * (lanes - 1)) / lanes);
+                JSONObject spec = nodes.getJSONObject(child);
+                int preferred = spec.isNull("percent") ? dp(spec.optDouble("width",0))
+                    : (int)(inner * spec.getDouble("percent"));
+                if (!spec.isNull("maxWidth")) preferred = Math.min(preferred > 0 ? preferred : cell, dp(spec.getDouble("maxWidth")));
+                int actual = preferred > 0 ? Math.min(preferred, row ? inner : cell) : cell;
+                View next = bind(child, previous, actual);
                 if (previous != next) {
-                    if (previous != null) group.removeViewAt(index);
-                    group.addView(next, index);
+                    if (previous != null) parent.removeViewAt(slot);
+                    parent.addView(next, slot);
                 }
                 int height = next instanceof SeekBar ? dp(48) : -2;
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(row ? 0 : -1, height, row ? 1 : 0);
-                if (index++ > 0) { if (row) params.setMarginStart(gap); else params.topMargin = gap; }
+                float weight = row && preferred == 0 ? Math.max(1, (float)spec.getDouble("grow")) : 0;
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(weight > 0 ? 0 : actual, height, weight);
+                if (slot > 0) { if (row || columns > 1) params.setMarginStart(gap); else params.topMargin = gap; }
                 next.setLayoutParams(params);
+                index++;
+                if (columns > 1 && slot + 1 == columns) trim(parent, columns);
             }
-            while (group.getChildCount() > index) group.removeViewAt(index);
+            if (columns > 1 && index % columns != 0) trim(parent, index % columns);
+            trim(group, (index + columns - 1) / columns);
             view = group;
         } else {
             TextView title = old == null ? new TextView(this) : (TextView)old;
@@ -206,5 +337,9 @@ public final class MainActivity extends Activity {
         view.setEnabled(enabled);
         view.setAlpha(enabled ? 1f : 0.5f);
         return view;
+    }
+
+    private static void trim(LinearLayout group, int count) {
+        if (group.getChildCount() > count) group.removeViews(count, group.getChildCount() - count);
     }
 }

@@ -10,6 +10,7 @@ struct UbiApp: App {
 
 private struct Snapshot: Decodable {
     let root: String
+    let modal, route, back: String?
     let dark: Bool
     let nodes: [String: Control]
 }
@@ -19,16 +20,33 @@ private struct Control: Decodable {
     let checked, disabled, readOnly, caption, activate, toggle, select, dismiss: Bool
     let progress, columns: Int
     let padding, gap, size: CGFloat
+    let collapse, width, percent, maxWidth: CGFloat?
+    let minWidth, grow: CGFloat
+    let center: Bool
+    let expanded: Bool?
     let children: [String]
     var title: String { text.isEmpty ? label : text }
 }
 
 private final class Screen: ObservableObject {
     private let handle = ubi_ui_create()
+    private let stateKey = "__UBI_STATE_KEY__"
+    private var storage: String { "ubi.state." + stateKey }
     @Published private(set) var snapshot: Snapshot?
     @Published var error: String?
 
-    init() { receive(ubi_ui_send(handle, nil, 0)) }
+    init() {
+        if !stateKey.isEmpty, let saved = UserDefaults.standard.data(forKey: storage) {
+            receive(request(saved))
+            if snapshot != nil { return }
+            UserDefaults.standard.set(saved, forKey: storage + ":rejected")
+            UserDefaults.standard.removeObject(forKey: storage)
+            receive(request(nil))
+            if snapshot != nil { error = "Saved state was incompatible. Started fresh." }
+        } else {
+            receive(request(nil))
+        }
+    }
     deinit { ubi_ui_destroy(handle) }
 
     func send(_ key: String, _ tag: String, _ value: Any? = nil) {
@@ -40,15 +58,35 @@ private final class Screen: ObservableObject {
                 error = "Event exceeds 4 MiB"
                 return
             }
-            data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
-                receive(ubi_ui_send(handle, buffer.bindMemory(to: UInt8.self).baseAddress, UInt32(buffer.count)))
+            receive(request(data))
+            if error == nil, snapshot?.modal == nil, !stateKey.isEmpty {
+                guard let saved = request(Data(#"{"tag":"Save"}"#.utf8)),
+                      let record = try JSONSerialization.jsonObject(with: saved) as? [String: Any],
+                      record["state"] != nil else {
+                    error = "Could not save application state"
+                    return
+                }
+                UserDefaults.standard.set(saved, forKey: storage)
             }
         } catch { self.error = error.localizedDescription }
     }
 
-    private func receive(_ reply: UnsafePointer<CChar>?) {
-        guard let reply else { error = "Missing Ubi screen"; return }
-        let data = Data(bytes: reply, count: strlen(reply))
+    private func request(_ input: Data?) -> Data? {
+        let reply: UnsafePointer<CChar>?
+        if let input {
+            guard !input.isEmpty, input.count <= 4 * 1024 * 1024 else { return nil }
+            reply = input.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+                ubi_ui_send(handle, buffer.bindMemory(to: UInt8.self).baseAddress, UInt32(buffer.count))
+            }
+        } else {
+            reply = ubi_ui_send(handle, nil, 0)
+        }
+        guard let reply else { return nil }
+        return Data(bytes: reply, count: strlen(reply))
+    }
+
+    private func receive(_ data: Data?) {
+        guard let data else { error = "Missing Ubi screen"; return }
         do {
             snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
             error = nil
@@ -63,36 +101,75 @@ private struct UbiWindow: View {
     @StateObject private var screen = Screen()
 
     var body: some View {
-        ScrollView {
-            if let error = screen.error {
-                Text(verbatim: error).foregroundColor(.red).padding()
-            }
-            if let snapshot = screen.snapshot {
-                NodeView(screen: screen, key: snapshot.root)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        GeometryReader { geometry in
+            VStack(alignment: .leading, spacing: 0) {
+                if let back = screen.snapshot?.back {
+                    Button { screen.send(back, "Select") } label: {
+                        Label("Back", systemImage: "chevron.left").frame(minHeight: 44)
+                    }.padding(.horizontal)
+                }
+                ScrollView {
+                    if let error = screen.error {
+                        Text(verbatim: error).foregroundColor(.red).padding()
+                    }
+                    if let snapshot = screen.snapshot {
+                        NodeView(screen: screen, key: snapshot.root, viewport: geometry.size.width)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .id(screen.snapshot?.route)
+                .scrollDismissesKeyboard(.interactively)
             }
         }
-        .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground))
+        .sheet(isPresented: Binding(get: { screen.snapshot?.modal != nil }, set: { shown in
+            if !shown, let key = screen.snapshot?.modal { screen.send(key, "Dismiss") }
+        })) {
+            GeometryReader { geometry in
+                if let key = screen.snapshot?.modal {
+                    ScrollView { NodeView(screen: screen, key: key, viewport: geometry.size.width) }
+                }
+            }.presentationDetents([.medium, .large])
+        }
         .preferredColorScheme(screen.snapshot?.dark == true ? .dark : .light)
+    }
+}
+
+// Size against the parent proposal so percentages also work inside grid cells.
+private struct ControlWidth: Layout {
+    let node: Control
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let available = proposal.width ?? .infinity
+        let requested = node.width ?? node.percent.flatMap { ratio in proposal.width.map { $0 * ratio } }
+        let limit = min(available, node.maxWidth ?? .infinity)
+        let width = min(limit, max(node.minWidth, requested ?? available))
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: proposal.height))
+        let natural = min(limit, max(node.minWidth, size.width))
+        return CGSize(width: width.isFinite && (requested != nil || node.grow > 0) ? width : natural, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
 private struct NodeView: View {
     @ObservedObject var screen: Screen
     let key: String
+    let viewport: CGFloat
 
     var body: some View {
         if let n = screen.snapshot?.nodes[key] {
-            widget(n)
+            ControlWidth(node: n) { VStack(spacing: 0) { widget(n) } }
                 .disabled(n.disabled)
                 .accessibilityIdentifier(key)
         }
     }
 
     private func children(_ n: Control) -> some View {
-        ForEach(n.children, id: \.self) { child in
-            NodeView(screen: screen, key: child)
+        ForEach(n.children.filter { $0 != screen.snapshot?.modal && screen.snapshot?.nodes[$0] != nil }, id: \.self) { child in
+            NodeView(screen: screen, key: child, viewport: viewport)
         }
     }
 
@@ -138,9 +215,17 @@ private struct NodeView: View {
         case "Badge":
             Text(verbatim: n.title).font(.subheadline).foregroundColor(.accentColor)
         case "Row", "TableRow":
-            HStack(spacing: n.gap) { children(n) }.padding(n.padding)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: n.gap) { children(n) }
+                VStack(spacing: n.gap) { children(n) }
+            }.padding(n.padding)
+        case "Flex":
+            let minimum = n.children.compactMap { screen.snapshot?.nodes[$0]?.minWidth }.max() ?? 0
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(112, minimum)), spacing: n.gap)],
+                      spacing: n.gap) { children(n) }.padding(n.padding)
         case "Grid":
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: max(1, n.columns)),
+            let count = viewport <= (n.collapse ?? 0) ? 1 : max(1, n.columns)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: n.gap), count: count),
                       spacing: n.gap) { children(n) }.padding(n.padding)
         case "Card", "Overlay":
             VStack(alignment: .leading, spacing: n.gap) {
@@ -154,7 +239,17 @@ private struct NodeView: View {
             .background(Color(uiColor: .secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 18))
         default:
-            if n.toggle {
+            if n.kind == "Radio" {
+                Button { screen.send(key, "Select") } label: {
+                    Label(n.title, systemImage: n.checked ? "circle.inset.filled" : "circle")
+                        .frame(minHeight: 44)
+                }.accessibilityAddTraits(n.checked ? .isSelected : [])
+            } else if n.toggle, let expanded = n.expanded {
+                Button { screen.send(key, "Toggle", !n.checked) } label: {
+                    Label(n.title, systemImage: expanded ? "chevron.down" : "chevron.right")
+                        .frame(minHeight: 44)
+                }.accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            } else if n.toggle {
                 let checked = Binding(get: { n.checked }, set: { screen.send(key, "Toggle", $0) })
                 if n.kind == "Checkbox" {
                     Button { checked.wrappedValue.toggle() } label: {
@@ -171,14 +266,18 @@ private struct NodeView: View {
                 } label: {
                     Text(verbatim: n.title).frame(maxWidth: .infinity, minHeight: 32)
                 }
-                if n.select ? n.checked : n.variant == "Primary" {
+                if n.variant == "Destructive" {
+                    action.buttonStyle(.borderedProminent).tint(.red)
+                } else if n.select && n.checked {
+                    action.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
+                } else if n.variant == "Primary" {
                     action.buttonStyle(.borderedProminent)
                 } else {
                     action.buttonStyle(.bordered)
                 }
             } else if !n.children.isEmpty || n.kind == "Window" {
-                VStack(alignment: .leading, spacing: n.gap) { children(n) }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: n.center ? .center : .leading, spacing: n.gap) { children(n) }
+                    .frame(maxWidth: .infinity, alignment: n.center ? .center : .leading)
                     .padding(n.padding)
             } else {
                 Text(verbatim: n.title).font(.system(size: n.size))

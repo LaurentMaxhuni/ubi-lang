@@ -4,7 +4,7 @@ mod ubi;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::ffi::{c_char, CString};
-use ubi_ui_core::{Kind, View};
+use ubi_ui_core::{Kind, Length, View};
 
 const LIMIT: usize = 4 * 1024 * 1024;
 type Error = Box<dyn std::error::Error>;
@@ -12,12 +12,14 @@ pub struct Screen {
     model: Value,
     view: Option<View>,
     visible: BTreeSet<String>,
+    route: Option<String>,
+    history: Vec<String>,
+    modal: Option<String>,
     reply: CString,
 }
 
 impl Screen {
-    fn event(&self, input: &[u8]) -> Result<Value, Error> {
-        let event: Value = serde_json::from_slice(input)?;
+    fn event(&self, event: &Value) -> Result<Value, Error> {
         let key = event["key"].as_str().ok_or("Missing control key")?;
         let view = self.view.as_ref().ok_or("Screen not initialized")?;
         let n = view
@@ -50,11 +52,26 @@ impl Screen {
 
     fn render(&mut self, input: Option<&[u8]>) -> Result<CString, Error> {
         let model = if let Some(input) = input {
-            let event = self.event(input)?;
-            ubi::ubi_update(
-                serde_json::from_value(self.model.clone())?,
-                serde_json::from_value(event)?,
-            )
+            let request: Value = serde_json::from_slice(input)?;
+            if request["tag"] == "Save" && self.view.is_some() {
+                if self.modal.is_some() {
+                    return Err("Close the overlay before saving".into());
+                }
+                let data = serde_json::to_vec(&json!({"state":self.model}))?;
+                if data.len() > LIMIT {
+                    return Err("State exceeds 4 MiB".into());
+                }
+                return Ok(CString::new(data)?);
+            }
+            if self.view.is_none() && request.get("state").is_some() {
+                Ok(serde_json::from_value(request["state"].clone())?)
+            } else {
+                let event = self.event(&request)?;
+                ubi::ubi_update(
+                    serde_json::from_value(self.model.clone())?,
+                    serde_json::from_value(event)?,
+                )
+            }
         } else if self.view.is_some() {
             Ok(serde_json::from_value(self.model.clone())?)
         } else {
@@ -64,13 +81,26 @@ impl Screen {
         let raw = ubi::ubi_view(model.clone()).map_err(|fault| fault.code)?;
         let view = View::decode(serde_json::to_value(raw)?)?;
         let mut visible = BTreeSet::new();
-        let mut pending = vec![view.root.as_str()];
+        let mut pending = vec![(view.root.as_str(), None)];
+        let mut owners = std::collections::BTreeMap::new();
+        let mut modal = None;
         let mut nodes = serde_json::Map::new();
-        while let Some(key) = pending.pop() {
+        while let Some((key, mut owner)) = pending.pop() {
             let n = &view.nodes[key];
-            if n.kind == Kind::Overlay && !n.open {
+            if (n.kind == Kind::Overlay && !n.open) || n.disclosure == Some(false) {
                 continue;
             }
+            if n.kind == Kind::Overlay
+                && n.dismiss.is_some()
+                && matches!(
+                    n.semantic_role(),
+                    "dialog" | "alertdialog" | "listbox" | "menu"
+                )
+            {
+                owner = Some(key);
+                modal = owner;
+            }
+            owners.insert(key, owner);
             visible.insert(key.to_owned());
             let children: Vec<_> = n
                 .children
@@ -82,7 +112,7 @@ impl Screen {
                 })
                 .map(|(_, child)| child.as_str())
                 .collect();
-            pending.extend(children.iter().copied());
+            pending.extend(children.iter().rev().map(|child| (*child, owner)));
             nodes.insert(
                 key.to_owned(),
                 json!({
@@ -91,12 +121,53 @@ impl Screen {
                     "disabled":n.disabled || n.busy,"readOnly":n.read_only,"progress":n.progress,
                     "caption":n.input_caption,"padding":n.style.padding,"gap":n.style.gap,
                     "size":n.style.font_size,"columns":n.style.columns,"variant":n.variant,
+                    "collapse":n.style.collapse_at, "minWidth":n.style.min_width,
+                    "width":match n.style.width {Length::Px(x)=>Some(x), _=>None},
+                    "percent":match n.style.width {Length::Percent(x)=>Some(x), _=>None},
+                    "maxWidth":n.style.max_width, "grow":n.style.grow, "center":n.style.center,
+                    "role":n.semantic_role(), "expanded":n.expanded, "busy":n.busy,
                     "activate":n.activate.is_some(),"toggle":n.toggle.is_some(),
                     "select":n.change.is_some(),"dismiss":n.dismiss.is_some()
                 }),
             );
         }
+        // Only tab groups explicitly marked as navigation contribute to Back.
+        let routes: Vec<_> = view
+            .order
+            .iter()
+            .filter(|k| {
+                let n = &view.nodes[*k];
+                n.kind == Kind::Tab
+                    && visible.contains(*k)
+                    && !n.disabled
+                    && !n.busy
+                    && view
+                        .nodes
+                        .get(&n.group)
+                        .is_some_and(|group| group.role == "navigation")
+            })
+            .collect();
+        let route = routes
+            .iter()
+            .copied()
+            .find(|k| view.nodes[*k].checked)
+            .cloned();
+        let mut history = self.history.clone();
+        history.retain(|key| routes.contains(&key));
+        if route != self.route {
+            if let Some(index) = history.iter().position(|key| Some(key) == route.as_ref()) {
+                history.truncate(index);
+            } else if let Some(prev) = self.route.as_ref().or_else(|| routes.first().copied()) {
+                if routes.contains(&prev) && Some(prev) != route.as_ref() {
+                    history.push(prev.clone());
+                }
+            }
+        }
+        if modal.is_some() {
+            visible.retain(|key| owners[key.as_str()] == modal);
+        }
         let data = serde_json::to_vec(&json!({
+            "modal":modal, "back":history.last(), "route":route,
             "root":view.root, "dark":view.nodes[&view.root].theme.as_deref()==Some("Dark"), "nodes":nodes
         }))?;
         if data.len() > LIMIT {
@@ -104,6 +175,9 @@ impl Screen {
         }
         let reply = CString::new(data)?;
         self.model = serde_json::to_value(model)?;
+        self.history = history;
+        self.route = route;
+        self.modal = modal.map(str::to_owned);
         self.view = Some(view);
         self.visible = visible;
         Ok(reply)
@@ -116,6 +190,9 @@ pub extern "C" fn ubi_ui_create() -> *mut Screen {
         model: Value::Null,
         view: None,
         visible: BTreeSet::new(),
+        route: None,
+        history: Vec::new(),
+        modal: None,
         reply: CString::default(),
     }))
 }
