@@ -37,6 +37,13 @@ fn rem(a: i32, b: i32) -> Result<i32, Fault> {
     if b == 0 { return Err(ZERO); }
     Ok(a.wrapping_rem(b))
 }
+fn storage_now(host: Host, op: &'static str, args: Vec<String>) -> Result<Option<String>,HostError> {
+    use std::task::{Context, Poll, Waker};
+    match host(op, args).as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(result) => result,
+        Poll::Pending => Err(HostError::Failure(format!("{op} must complete synchronously"))),
+    }
+}
 "#;
 
 fn unsupported(span: &Span, feature: &str) -> Diagnostic {

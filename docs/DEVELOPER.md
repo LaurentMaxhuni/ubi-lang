@@ -410,7 +410,11 @@ compiled button dispatch test from the README example, append
 and run `cargo test --manifest-path target/button/desktop/Cargo.toml`.
 
 Rust library exports return `Result<T, Fault>`. Async exports return futures
-for a host executor. Supply a `Host` callback for each declared capability.
+for a host executor. A `Console` parameter takes an `Rc` callback receiving
+the original text and returning `Result<(), HostError>`. The host controls
+line endings. Native CLIs write one line to stdout per call.
+
+Supply a `Host` callback for each Storage or Http capability.
 The callback takes the operation name and owned string arguments and returns
 a boxed future resolving to `Result<Option<String>, HostError>`. Use
 `Some(body)` for httpGet, an optional value for storageGetAsync and
@@ -418,6 +422,12 @@ a boxed future resolving to `Result<Option<String>, HostError>`. Use
 callback scoped to allowed operations and resources. The test host in
 `tests/rust_backend.rs` exercises suspension, joined calls and failure
 handling without real network requests.
+
+For `storageGet`, `storageSet` and `storageRemove`, use the same arguments
+and responses as their async counterparts. Return a ready future such as
+`Box::pin(std::future::ready(Ok(None)))` for a missing key. The generated
+library polls synchronous operations once and reports a pending response
+as `HostError::Failure`. Use the async variants for work that can suspend.
 
 For `httpRequest`, the callback receives four strings in order — method,
 URL, request headers JSON and body. Return `Ok(Some(text))` where `text`

@@ -206,15 +206,16 @@ fn option_dates_agree_across_interpreter_javascript_and_compiled_wasm() {
 #[test]
 fn rust_rejection_precedes_writes_and_preserves_source_diagnostics() {
     let p = Project::new("reject");
-    for (source, code) in [
+    for (backend, source, code) in [
         (
-            r#"fn unused(s: Storage) -> Result<unit, HostError> effects(storage) { storageRemove(s, "hi") } export fn main() -> int { 1 }"#,
+            "wasm",
+            r#"export fn main(c: Console) -> Result<unit, HostError> effects(console) { consoleLog(c, "hi") }"#,
             "UBI0091",
         ),
-        ("export fn main() -> int { missing }", "UBI0010"),
+        ("rust", "export fn main() -> int { missing }", "UBI0010"),
     ] {
         fs::write(p.0.join("main.ubi"), source).unwrap();
-        let out = p.ubi(&["build", "main.ubi", "--backend", "rust", "--json"]);
+        let out = p.ubi(&["build", "main.ubi", "--backend", backend, "--json"]);
         assert!(!out.status.success());
         assert!(
             String::from_utf8_lossy(&out.stdout).contains(code),
@@ -650,6 +651,49 @@ fn standalone_native_report_requires_explicit_file_grants_and_never_overwrites()
         "input=report.txt",
     ]);
     assert_eq!(invalid.status.code(), Some(2));
+}
+
+#[test]
+fn synchronous_storage_and_console_run_the_host_example() {
+    let p = Project::new("sync-host");
+    let source = concat!(
+        include_str!("../examples/host/main.ubi"),
+        "\nexport fn clear(s: Storage) -> Result<unit, HostError> effects(storage) { storageRemove(s, \"message\") }",
+        "\nexport fn read(s: Storage) -> Result<Option<string>, HostError> effects(storage) { storageGet(s, \"message\") }"
+    );
+    fs::write(p.0.join("main.ubi"), source).unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(r#"
+        #[path=".ubi-build/ubi.rs"] mod u;
+        use std::{cell::RefCell, rc::Rc};
+        fn main() {
+            let lines = Rc::new(RefCell::new(Vec::new()));
+            let log = lines.clone();
+            let console: u::Console = Rc::new(move |s| { log.borrow_mut().push(s.to_owned()); Ok(()) });
+            let value = RefCell::new(None);
+            let store: u::Host = Rc::new(move |op, args| {
+                assert_eq!(args[0], "message");
+                let reply = match op {
+                    "storageGet" => value.borrow().clone(),
+                    "storageSet" => { value.replace(Some(args[1].clone())); None }
+                    "storageRemove" => { value.take(); None }
+                    _ => panic!("unexpected operation {op}"),
+                };
+                Box::pin(std::future::ready(Ok(reply)))
+            });
+            assert_eq!(u::ubi_read(store.clone()).unwrap(), Ok(None));
+            assert_eq!(u::ubi_main(console, store.clone()).unwrap(), Ok("Explicit capabilities".into()));
+            assert_eq!(*lines.borrow(), ["Hello from Ubi host access", "Explicit capabilities"]);
+            assert_eq!(u::ubi_clear(store.clone()).unwrap(), Ok(()));
+            assert_eq!(u::ubi_read(store).unwrap(), Ok(None));
+            let denied: u::Host = Rc::new(|_, _| {
+                Box::pin(std::future::ready(Err(u::HostError::Failure("denied".into()))))
+            });
+            assert_eq!(u::ubi_clear(denied).unwrap(), Err(u::HostError::Failure("denied".into())));
+            let pending: u::Host = Rc::new(|_,_| Box::pin(std::future::pending()));
+            assert!(matches!(u::ubi_read(pending).unwrap(), Err(u::HostError::Failure(_))));
+        }
+    "#);
 }
 
 #[test]

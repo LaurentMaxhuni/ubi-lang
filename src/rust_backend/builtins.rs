@@ -91,6 +91,9 @@ impl Emitter<'_> {
                 r#"Err::<(), HostError>(HostError::Failure("File removal is not granted".into()))"#
             }
             "httpGet" => r#"a0("httpGet",vec![a1]).await.and_then(|v|v.ok_or_else(||HostError::Decode("Missing response".into())))"#,
+            "storageGet" => r#"storage_now(a0,"storageGet",vec![a1])"#,
+            "storageSet" => r#"storage_now(a0,"storageSet",vec![a1,a2]).map(|_|())"#,
+            "storageRemove" => r#"storage_now(a0,"storageRemove",vec![a1]).map(|_|())"#,
             "storageGetAsync" => r#"a0("storageGetAsync",vec![a1]).await"#,
             "storageSetAsync" => r#"a0("storageSetAsync",vec![a1,a2]).await.map(|_|())"#,
             "storageRemoveAsync" => r#"a0("storageRemoveAsync",vec![a1]).await.map(|_|())"#,

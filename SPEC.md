@@ -1165,6 +1165,15 @@ as a JSON array in Ok(Some(text)), or a HostError. Async functions expose Rust
 futures. Hosts supply Storage and Http capabilities explicitly. No implicit
 network or filesystem access is granted.
 
+Rust library hosts use the same `Host` callback for synchronous and
+asynchronous storage. The operation names `storageGet`, `storageSet` and
+`storageRemove` receive the key, followed by the value for set. Return
+`std::future::ready` wrapped in `Box::pin`, with `Ok(Some(text))` for a
+found value, `Ok(None)` for a missing key or successful write/removal,
+or `Err(HostError)`. Synchronous calls poll once. Pending callbacks are
+dropped and return HostError.Failure. Use the Async operations for deferred
+work. Native file grants retain their separate restrictions below.
+
 `ubi build ENTRY --backend native` and `--backend wasm` compile the same
 library via rustc for the current host or wasm32-unknown-unknown. Require
 a synchronous exported main with no arguments returning int, bool, float,
