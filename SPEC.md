@@ -1189,6 +1189,15 @@ list of strings, including empty arguments and literal flags. Invalid UTF-8
 arguments cause exit status 2 before any Ubi code runs. This entry point
 does not grant filesystem access.
 
+Native scalar entry points may take a final `Console` parameter, alone
+or after `List<string>`. These entries may also return `Result<unit, HostError>`
+or `Result<string, HostError>`. Each consoleLog writes the supplied text
+and a newline to stdout and flushes it. Write failure returns HostError.Failure.
+Unit success prints no extra line. Other successes print the returned value
+once. Unhandled host errors print their message to stderr and exit 1.
+The Rust library accepts an explicit `Console` callback of type
+`Rc<dyn Fn(&str) -> Result<(), HostError>>` receiving the original text.
+
 The native file-report entry point is an exported synchronous
 `main(title: string, files: Storage) -> Result<string, HostError>`. The
 first argument supplies the title. Repeated `--read-file key=path` and

@@ -64,6 +64,7 @@ impl Emitter<'_> {
             V::String => "String".into(),
             V::Unit => "()".into(),
             V::Parameter(id) => format!("T{id}"),
+            V::Capability(CapabilityKind::Console) => "Console".into(),
             V::Capability(CapabilityKind::Storage) if self.native => {
                 "std::rc::Rc<file_grants::Files>".into()
             }

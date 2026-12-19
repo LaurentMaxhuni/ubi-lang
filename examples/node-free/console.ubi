@@ -1,0 +1,7 @@
+export fn main(args: List<string>, console: Console) -> Result<unit, HostError> effects(console) {
+    consoleLog(console, "Arguments:")?;
+    for arg in args {
+        consoleLog(console, arg)?;
+    }
+    Result.Ok(())
+}

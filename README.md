@@ -124,7 +124,7 @@ See [SPEC §§30–33](SPEC.md#30-experimental-rust-library-backend).
 | Backend | Output | Entry point |
 | --- | --- | --- |
 | `rust` | Standalone `ubi.rs` library | Exported functions |
-| `native` | Local `ubi-app` executable | Synchronous scalar `main()` or `main(List<string>)`; explicit file grants for `main(string, Storage)` |
+| `native` | Local `ubi-app` executable | Optional argument list and Console, or explicit file grants for `main(string, Storage)` |
 | `wasm` | `ubi.wasm` with `run` and `byte` exports | Synchronous scalar `main()` |
 | `android`, `ios` | ARM64 static library and `ubi.h` for a mobile host | Synchronous scalar `main()` |
 | `desktop` | Cargo project using the native UI renderer | `init`, `update`, `view` |
@@ -497,6 +497,18 @@ Line and column start at 1. The built-in interpreter also shows the Ubi
 location of runtime faults when available. The Node runner reports the fault
 without guessing a location in the original source. Use `--json` for the
 unchanged machine-readable compiler diagnostics with UTF-8 byte offsets.
+
+### Write to the native console
+
+```sh
+ubi build examples/node-free/console.ubi --backend native
+./.ubi-build/ubi-app "hello world" second
+```
+
+Declare `console: Console` as the last parameter of `main` and add
+`effects(console)`. Each `consoleLog(console, text)?` writes one line.
+Return `Result.Ok(())` to finish without printing an extra line.
+See [console.ubi](examples/node-free/console.ubi) for the complete program.
 
 ### Build a standalone CLI that accepts arguments
 

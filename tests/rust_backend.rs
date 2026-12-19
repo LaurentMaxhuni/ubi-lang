@@ -208,7 +208,7 @@ fn rust_rejection_precedes_writes_and_preserves_source_diagnostics() {
     let p = Project::new("reject");
     for (source, code) in [
         (
-            r#"fn unused(c: Console) -> Result<unit, HostError> effects(console) { consoleLog(c, "hi") } export fn main() -> int { 1 }"#,
+            r#"fn unused(s: Storage) -> Result<unit, HostError> effects(storage) { storageRemove(s, "hi") } export fn main() -> int { 1 }"#,
             "UBI0091",
         ),
         ("export fn main() -> int { missing }", "UBI0010"),
@@ -650,6 +650,77 @@ fn standalone_native_report_requires_explicit_file_grants_and_never_overwrites()
         "input=report.txt",
     ]);
     assert_eq!(invalid.status.code(), Some(2));
+}
+
+#[test]
+fn console_preserves_lines_and_propagates_host_errors() {
+    let p = Project::new("console");
+    fs::write(
+        p.0.join("main.ubi"),
+        include_str!("../examples/node-free/console.ubi"),
+    )
+    .unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(
+        r#"
+        #[path=".ubi-build/ubi.rs"] mod u;
+        fn main() {
+            let writer: u::Console = std::rc::Rc::new(|line| match line {
+                "Arguments:" => Ok(()),
+                "stop" => Err(u::HostError::Failure("closed".into())),
+                _ => panic!("wrote after failure"),
+            });
+            assert_eq!(u::ubi_main(vec!["stop".into(), "later".into()], writer).unwrap(),
+                Err(u::HostError::Failure("closed".into())));
+        }
+    "#,
+    );
+    let app = p.0.join(format!(
+        ".ubi-build/ubi-app{}",
+        std::env::consts::EXE_SUFFIX
+    ));
+    let run = || {
+        success(p.ubi(&["build", "main.ubi", "--backend", "native"]));
+        Command::new(&app)
+            .env("PATH", "")
+            .args(["λ💧", "", "--help"])
+            .output()
+            .unwrap()
+    };
+    let output = run();
+    assert_eq!(output.stdout, "Arguments:\nλ💧\n\n--help\n".as_bytes());
+    assert!(output.stderr.is_empty());
+    success(output);
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+        export fn main(c: Console) -> Result<string, HostError> effects(console) {
+            consoleLog(c, "before")?;
+            Result.Err(HostError.Failure("stopped"))
+        }
+    "#,
+    )
+    .unwrap();
+    let error = run();
+    assert_eq!(error.status.code(), Some(1));
+    assert_eq!(error.stdout, b"before\n");
+    assert_eq!(error.stderr, b"stopped\n");
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+        export fn main(c: Console) -> int effects(console) {
+            consoleLog(c, "answer");
+            42
+        }
+    "#,
+    )
+    .unwrap();
+    let scalar = run();
+    assert_eq!(scalar.stdout, b"answer\n42\n");
+    success(scalar);
+    let wasm = p.ubi(&["build", "main.ubi", "--backend", "wasm"]);
+    assert!(!wasm.status.success());
+    assert!(String::from_utf8_lossy(&wasm.stderr).contains("UBI0091"));
 }
 
 #[test]

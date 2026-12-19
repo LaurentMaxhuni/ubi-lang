@@ -20,6 +20,7 @@ pub struct Fault {
 }
 #[derive(Clone,Debug,PartialEq)]
 pub enum HostError { Failure(String), Decode(String), Cancelled(String) }
+pub type Console = std::rc::Rc<dyn Fn(&str) -> Result<(), HostError>>;
 pub type Host = std::rc::Rc<dyn Fn(&'static str, Vec<String>) -> std::pin::Pin<Box<dyn std::future::Future<Output=Result<Option<String>,HostError>>>>>;
 const LIMIT: Fault = Fault { code: "UBI-R0005", message: "Runtime execution limit exceeded" };
 const OVERFLOW: Fault = Fault { code: "UBI-R0001", message: "Integer overflow" };
@@ -153,7 +154,7 @@ pub(crate) fn emit(
             Diagnostic::error(
                 "UBI0091",
                 if emitter.native {
-                    "native builds require an exported synchronous main() or main(List<string>) returning a scalar, or main(string, Storage) returning Result<string, HostError>"
+                    "native builds require an exported synchronous main with optional List<string> and Console returning a scalar, a Console entry returning Result<unit|string, HostError>, or main(string, Storage) returning Result<string, HostError>"
                 } else {
                     "platform builds require an exported synchronous main() returning a scalar"
                 },
@@ -176,7 +177,15 @@ pub(crate) fn emit(
             out.push_str(include_str!("rust_backend/native_cli.rs.in"));
             return Ok(out);
         }
-        let arguments = match main.parameters.as_slice() {
+        let (parameters, console) = match main.parameters.as_slice() {
+            [rest @ .., last]
+                if emitter.native && last.ty == ValueType::Capability(CapabilityKind::Console) =>
+            {
+                (rest, true)
+            }
+            params => (params, false),
+        };
+        let arguments = match parameters {
             [] => "",
             [args]
                 if emitter.native
@@ -184,10 +193,28 @@ pub(crate) fn emit(
                 if matches!(program.types[id], TypeInfo::List(ValueType::String))) =>
             {
                 out.push_str(NATIVE_ARGS);
-                "native_args()"
+                "native_args(),"
             }
             _ => return Err(invalid()),
         };
+        if console {
+            out.push_str(NATIVE_CONSOLE);
+            let output = match emitter.ty(main.return_type).as_str() {
+                "Result<(),HostError>" => "value",
+                "Result<String,HostError>" => "value.and_then(|text| write_line(&text))",
+                "()" => "Ok(())",
+                "String" | "i32" | "bool" | "f64" => "write_line(&value.to_string())",
+                _ => return Err(invalid()),
+            };
+            writeln!(
+                out,
+                "fn output() -> Result<Result<(),HostError>,Fault> {{
+                ubi_main({arguments}std::rc::Rc::new(write_line)).map(|value| {output})
+            }}"
+            )
+            .unwrap();
+            return Ok(out);
+        }
         let value = match main.return_type {
             ValueType::Int | ValueType::Float | ValueType::Bool | ValueType::String => {
                 "value.to_string()"
@@ -220,6 +247,23 @@ fn native_args() -> Vec<String> {
             }
         }
     }).collect()
+}
+"#;
+
+const NATIVE_CONSOLE: &str = r#"
+fn write_line(text: &str) -> Result<(), HostError> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{text}").and_then(|_| out.flush())
+        .map_err(|error| HostError::Failure(error.to_string()))
+}
+fn main() {
+    match output() {
+        Ok(Ok(())) => return,
+        Ok(Err(HostError::Failure(m) | HostError::Decode(m) | HostError::Cancelled(m))) => eprintln!("{m}"),
+        Err(fault) => eprintln!("{}", fault.code),
+    }
+    std::process::exit(1);
 }
 "#;
 

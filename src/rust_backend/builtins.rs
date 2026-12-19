@@ -80,6 +80,7 @@ impl Emitter<'_> {
             "min" => "float_min(a0,a1)",
             "max" => "float_max(a0,a1)",
             "clamp" => r#"if a1>a2{return Err(Fault{code:"UBI-R0003",message:"Clamp lower bound exceeds upper bound"})}float_min(float_max(a0,a1),a2)"#,
+            "consoleLog" => "a0(&a1)",
             "storageGet" | "storageGetAsync" if self.native => {
                 r#"a0.read(&a1).map_err(|message| HostError::Failure(message.into()))"#
             }
