@@ -1236,6 +1236,20 @@ budget and wait for all before returning the first fault in source order.
 Async host operations supported here are httpGet, storageGetAsync,
 storageSetAsync and storageRemoveAsync. Network and storage remain injected.
 
+### List operations across backends
+
+`anyMatch`, `allMatch`, `findIndex` and `countWhere` take a `List<T>`
+and a pure `fn(T) -> bool`. They visit items in order and charge one step
+per visited item before invoking the callback. The first three stop as
+soon as the result is known. On an empty list their results are false,
+true, -1 and 0 respectively. Indices are zero based and a failed search
+returns -1.
+
+`sliceList(items, start, end)` returns a new list for the half-open
+interval with both integer bounds clamped to the list length and zero.
+Reversed intervals are empty. `concatLists(left, right)` preserves order
+and requires lists of the same element type. Neither changes its inputs.
+
 ## 32. Compiled desktop preview
 
 `ubi build ENTRY --backend desktop` writes an isolated Cargo project in

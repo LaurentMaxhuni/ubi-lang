@@ -140,6 +140,12 @@ pub const BUILTINS: &[&str] = &[
     "map",
     "filter",
     "find",
+    "anyMatch",
+    "allMatch",
+    "countWhere",
+    "findIndex",
+    "sliceList",
+    "concatLists",
     "fold",
     "contains",
     "startsWith",
@@ -3800,8 +3806,9 @@ impl FunctionChecker<'_> {
         let count = match name {
             "range" | "append" | "map" | "filter" | "find" | "contains" | "startsWith"
             | "endsWith" | "split" | "join" | "min" | "max" | "pow" | "indexOf" | "lastIndexOf"
-            | "daysInMonth" => 2,
-            "set" | "fold" | "replace" | "slice" | "clamp" => 3,
+            | "daysInMonth" | "anyMatch" | "allMatch" | "countWhere" | "findIndex"
+            | "concatLists" => 2,
+            "set" | "fold" | "replace" | "slice" | "sliceList" | "clamp" => 3,
             _ => 1,
         };
         self.arity(call, arguments, count);
@@ -3811,7 +3818,10 @@ impl FunctionChecker<'_> {
             }
             return Some(Error);
         }
-        let list_expected = if matches!(name, "append" | "filter" | "reverseList") {
+        let list_expected = if matches!(
+            name,
+            "append" | "filter" | "reverseList" | "sliceList" | "concatLists"
+        ) {
             expected
         } else if name == "set" {
             expected.and_then(|ty| self.option_inner(ty))
@@ -3827,11 +3837,16 @@ impl FunctionChecker<'_> {
         for (index, arg) in arguments.iter().enumerate() {
             let hint = if index == 0 {
                 list_expected
+            } else if name == "concatLists" {
+                checked.first().copied()
             } else if name == "append" || (name == "set" && index == 2) {
                 checked.first().copied().and_then(|ty| self.list_inner(ty))
             } else if name == "fold" && index == 1 {
                 expected
-            } else if (matches!(name, "map" | "filter" | "find") && index == 1)
+            } else if (matches!(
+                name,
+                "map" | "filter" | "find" | "anyMatch" | "allMatch" | "countWhere" | "findIndex"
+            ) && index == 1)
                 || (name == "fold" && index == 2)
             {
                 let item = checked.first().copied().and_then(|ty| self.list_inner(ty));
@@ -3909,7 +3924,21 @@ impl FunctionChecker<'_> {
                     intern_type(self.types, TypeInfo::Option(a))
                 }
             }
-            "map" | "filter" | "find" | "fold" => {
+            "sliceList" | "concatLists" => {
+                if item.is_none() {
+                    self.error(&arguments[0].span, "Collection helper requires List");
+                    return Some(Error);
+                }
+                if name == "concatLists" {
+                    check(self, 1, a);
+                } else {
+                    check(self, 1, Int);
+                    check(self, 2, Int);
+                }
+                a
+            }
+            "map" | "filter" | "find" | "fold" | "anyMatch" | "allMatch" | "countWhere"
+            | "findIndex" => {
                 let Some(item) = item else {
                     self.error(&arguments[0].span, "Collection helper requires List");
                     return Some(Error);
@@ -3937,7 +3966,7 @@ impl FunctionChecker<'_> {
                         "Callback parameters have the wrong types",
                     );
                 }
-                if name == "filter" || name == "find" {
+                if !matches!(name, "map" | "fold") {
                     self.require_same_type(
                         Bool,
                         return_type,
@@ -3953,6 +3982,10 @@ impl FunctionChecker<'_> {
                         "Fold callback must return accumulator type",
                     );
                     checked[1]
+                } else if matches!(name, "anyMatch" | "allMatch") {
+                    Bool
+                } else if matches!(name, "countWhere" | "findIndex") {
+                    Int
                 } else if name == "filter" {
                     a
                 } else if name == "find" {

@@ -1177,6 +1177,21 @@ function $ubi_builtin(name, args, budget, type) {
       for (const value of a) { $ubi_tick(budget); if (b(value, budget)) result.push(value); }
       return $ubi_make_list(result);
     }
+    case "sliceList": return $ubi_make_list(a.slice(Math.max(0,b),Math.max(0,c)));
+    case "concatLists": return $ubi_make_list(a.concat(b));
+    case "anyMatch": case "allMatch": case "countWhere": case "findIndex": {
+      let count=0;
+      for(let i=0;i<a.length;i++){
+        $ubi_tick(budget);
+        const found=b(a[i],budget);
+        if(name==="allMatch" && !found) return false;
+        if(!found) continue;
+        if(name==="anyMatch") return true;
+        if(name==="findIndex") return i;
+        count++;
+      }
+      return name==="countWhere" ? count : name==="findIndex" ? -1 : name==="allMatch";
+    }
     case "find": {
       for (const value of a) { $ubi_tick(budget); if (b(value, budget)) return $ubi_some(value); }
       return $ubi_none;

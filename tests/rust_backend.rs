@@ -190,6 +190,61 @@ fn option_dates_agree_across_interpreter_javascript_and_compiled_wasm() {
     )
     .unwrap();
     fs::write(p.0.join("date.ubi"), include_str!("../std/date/lib.ubi")).unwrap();
+    check_boolean_program(&p);
+}
+
+#[test]
+fn collection_predicates_and_slices_agree_across_backends() {
+    let p = Project::new("predicates");
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+fn positive(n: int) -> bool { n > 0 }
+fn risky(n: int) -> bool { 10 / n > 0 }
+fn merge<T>(a: List<T>, b: List<T>) -> List<T> { concatLists(a, b) }
+export fn main() -> bool {
+    let empty: List<int> = [];
+    let input = [1, 2, 3, 4];
+    let pivot = 2;
+    let part = sliceList(input, -1, 2);
+    let words: List<string> = concatLists([], ["λ", "😀"]);
+    anyMatch([1, 0], risky) && !allMatch([-1, 0], risky) &&
+    allMatch(empty, positive) && !anyMatch(empty, positive) &&
+    countWhere(input, (n: int) => n > pivot) == 2 &&
+    findIndex(input, (n: int) => n > pivot) == 2 &&
+    findIndex([1, 0], risky) == 0 && findIndex(empty, positive) == -1 &&
+    findIndex([-1], positive) == -1 && countWhere(empty, positive) == 0 &&
+    merge(part, sliceList(input, 2, 99)) == input && length(input) == 4 &&
+    sliceList(input, 3, 1) == empty && sliceList(input, 0, -1) == empty &&
+    sliceList(words, 1, 2) == ["😀"] && concatLists(input, []) == input
+}
+"#,
+    )
+    .unwrap();
+    check_boolean_program(&p);
+    for expression in [
+        "anyMatch([1], (n: int) => n)",
+        "allMatch([1], (n: string) => true)",
+        "countWhere(1, positive)",
+        "findIndex([1], false)",
+        "sliceList([1], false, 2)",
+        "concatLists([1], [true])",
+    ] {
+        fs::write(p.0.join("main.ubi"), format!("fn positive(n: int) -> bool {{ n > 0 }} export fn main() -> bool {{ let bad = {expression}; true }}")).unwrap();
+        let out = p.ubi(&["check", "main.ubi"]);
+        assert!(
+            !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("UBI0020"),
+            "{expression}: {out:?}"
+        );
+    }
+}
+
+fn check_boolean_program(p: &Project) {
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(
+        r#"#[path=".ubi-build/ubi.rs"] mod api;
+fn main(){ assert!(api::ubi_main().unwrap()); }"#,
+    );
     for engine in ["interpreter", "node"] {
         let result = p.ubi(&["run", "main.ubi", "--engine", engine]);
         assert_eq!(

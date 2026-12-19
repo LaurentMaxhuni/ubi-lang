@@ -1629,19 +1629,41 @@ impl Interpreter<'_> {
                 }
                 self.list(ty, result)
             }
-            ("find", [Value::List { elements, .. }, callback]) => {
-                for value in elements.iter() {
+            ("sliceList", [Value::List { elements, .. }, Value::Int(start), Value::Int(end)]) => {
+                let start = (*start).max(0) as usize;
+                let end = ((*end).max(0) as usize).min(elements.len());
+                self.list(ty, elements[start.min(end)..end].to_vec())
+            }
+            ("concatLists", [Value::List { elements: a, .. }, Value::List { elements: b, .. }]) => {
+                self.list(ty, a.iter().chain(b.iter()).cloned().collect())
+            }
+            (
+                "find" | "anyMatch" | "allMatch" | "countWhere" | "findIndex",
+                [Value::List { elements, .. }, callback],
+            ) => {
+                let mut count = 0;
+                for (index, value) in elements.iter().enumerate() {
                     self.step()?;
                     let Value::Bool(found) =
                         self.call_value(callback.clone(), vec![value.clone()])?
                     else {
                         return Err(invariant_error());
                     };
-                    if found {
-                        return self.option(ty, Some(value.clone()));
+                    match name {
+                        "find" if found => return self.option(ty, Some(value.clone())),
+                        "anyMatch" if found => return Ok(Value::Bool(true)),
+                        "allMatch" if !found => return Ok(Value::Bool(false)),
+                        "findIndex" if found => return Ok(Value::Int(index as i32)),
+                        "countWhere" if found => count += 1,
+                        _ => {}
                     }
                 }
-                self.option(ty, None)
+                match name {
+                    "find" => self.option(ty, None),
+                    "countWhere" => Ok(Value::Int(count)),
+                    "findIndex" => Ok(Value::Int(-1)),
+                    _ => Ok(Value::Bool(name == "allMatch")),
+                }
             }
             ("fold", [Value::List { elements, .. }, initial, callback]) => {
                 let mut accumulator = initial.clone();
