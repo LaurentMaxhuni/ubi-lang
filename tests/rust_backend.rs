@@ -76,6 +76,12 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
         }
         export fn label(s: string) -> string { s + "💧" + s }
         export fn clipped() -> string { replace(slice("λ💧aba", 1, 99), "a", "!") }
+        export fn firstMatch() -> int { indexOf("💧λaaa", "aa") }
+        export fn overlappingMatch() -> int { lastIndexOf("💧λaaa", "aa") }
+        export fn emptyNeedle() -> int { lastIndexOf("💧λ", "") }
+        export fn missingNeedle() -> int { lastIndexOf("💧λ", "x") }
+        export fn leapCentury() -> int { daysInMonth(2000, 2) }
+        export fn commonCentury() -> int { daysInMonth(1900, 2) }
         export fn number(s: string) -> Option<float> { parseFloat(s) }
         export fn integer(n: float) -> Option<int> { toInt(n) }
         export fn bounds(x: float) -> float { clamp(max(min(x, 8.0), -2.0), 0.0, 5.0) }
@@ -126,6 +132,12 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
     }
     for (call, expected) in [
         ("bounds(9.0)", "5.0"),
+        ("firstMatch()", "2"),
+        ("overlappingMatch()", "3"),
+        ("emptyNeedle()", "2"),
+        ("missingNeedle()", "-1"),
+        ("leapCentury()", "29"),
+        ("commonCentury()", "28"),
         ("score(8)", "14"),
         ("half(3.0)", "1.5"),
         ("depth(31)", "0"),
