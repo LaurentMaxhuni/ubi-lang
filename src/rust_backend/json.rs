@@ -146,7 +146,9 @@ impl Emitter<'_> {
                                     enc.push_str("w.s.push(',');")
                                 }
                                 write!(enc, "{f}_write(x{i},w,d+1)?;").unwrap();
-                                write!(dec, "{f}_read(&a[{i}],d+1)?,").unwrap();
+                                let field =
+                                    self.payload(ty, tag, i, format!("{f}_read(&a[{i}],d+1)?"));
+                                write!(dec, "{field},").unwrap();
                             }
                             enc.push_str("w.s.push_str(\"]}\");},");
                             dec.push_str("),");

@@ -488,6 +488,37 @@ fn aggregate_depth_is_checked_on_construction_and_at_export_boundaries() {
 }
 
 #[test]
+fn recursive_enums_preserve_json_and_depth() {
+    let p = Project::new("recursive-enums");
+    fs::write(
+        p.0.join("main.ubi"),
+        include_str!("fixtures/recursive_enum.ubi"),
+    )
+    .unwrap();
+    for engine in ["interpreter", "node"] {
+        let out = p.ubi(&["run", "main.ubi", "--engine", engine]);
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "123",
+            "{out:?}"
+        );
+        success(out);
+    }
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(r##"
+        #[path=".ubi-build/ubi.rs"] mod u;
+        fn main() {
+            assert_eq!(u::ubi_main(), Ok(123));
+            assert_eq!(u::ubi_height(31), Ok(31));
+            assert_eq!(u::ubi_height(32).unwrap_err().code, "UBI-R0005");
+            let text = r#"{"tag":"Branch","values":[{"tag":"Leaf","values":[2]},{"tag":"Leaf","values":[3]}]}"#;
+            assert_eq!(u::ubi_roundTrip(text.into()).unwrap().as_deref(), Some(text));
+            assert_eq!(u::ubi_roundTrip(text.replace("Leaf","Missing")), Ok(None));
+        }
+    "##);
+}
+
+#[test]
 fn native_and_wasm_run_utf8_and_report_faults() {
     let p = Project::new("platform");
     let available = target_installed("wasm32-unknown-unknown");
@@ -502,6 +533,7 @@ fn native_and_wasm_run_utf8_and_report_faults() {
         ),
         ("export fn main() -> int { 42 / 0 }", "UBI-R0002", true),
         (include_str!("fixtures/aggregate_depth.ubi"), "2", false),
+        (include_str!("fixtures/recursive_enum.ubi"), "123", false),
         (
             "record Node { children: List<Node> }
           export fn main() -> int {

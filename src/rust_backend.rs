@@ -63,6 +63,7 @@ fn unsupported(span: &Span, feature: &str) -> Diagnostic {
 
 struct Emitter<'a> {
     program: &'a Program,
+    boxed: std::collections::BTreeSet<(&'a FunctionKey, &'a str, usize)>,
     codecs: std::cell::RefCell<BTreeMap<ValueType, (usize, Span)>>,
     desktop: bool,
     native: bool,
@@ -96,6 +97,7 @@ pub(crate) fn emit(
     }
     let emitter = Emitter {
         program,
+        boxed: types::recursive_payloads(program),
         codecs: Default::default(),
         desktop: target == RustTarget::Desktop,
         native: target == RustTarget::Native,
@@ -364,7 +366,7 @@ impl Emitter<'_> {
                 ),
                 S::LetPattern { pattern, value } => format!(
                     "let {} = {}",
-                    self.pattern(pattern, value.ty, &mut vec![])?,
+                    self.pattern(pattern, value.ty, &mut vec![], &mut vec![])?,
                     self.expr(value)?
                 ),
             };
@@ -536,22 +538,36 @@ impl Emitter<'_> {
                 result
             }
             E::Enum { tag, values } => {
-                format!("{}({})", self.variant(expr.ty, tag), self.args(values)?)
+                let mut fields = String::new();
+                for (i, v) in values.iter().enumerate() {
+                    write!(fields, "{},", self.payload(expr.ty, tag, i, self.expr(v)?)).unwrap();
+                }
+                format!("{}({fields})", self.variant(expr.ty, tag))
             }
             E::Match { subject, arms } => {
                 let mut result = format!("match {} {{", self.expr(subject)?);
                 for arm in arms {
                     let mut guards = vec![];
-                    let pat = self.pattern(&arm.pattern, subject.ty, &mut guards)?;
+                    let mut nested = vec![];
+                    let pat = self.pattern(&arm.pattern, subject.ty, &mut guards, &mut nested)?;
                     if let Some(g) = &arm.guard {
                         guards.push(self.expr(g)?);
                     }
-                    let when = if guards.is_empty() {
+                    let mut when = if guards.is_empty() {
                         String::new()
                     } else {
                         format!(" if {}", guards.join(" && "))
                     };
-                    write!(result, "{pat}{when}=>{},", self.expr(&arm.body)?).unwrap();
+                    // Stable Rust has no box patterns. Test borrowed payloads before
+                    // committing to this arm, then move their bindings into the body.
+                    for (i, sub) in nested.iter().enumerate().rev() {
+                        when = format!(" if matches!(boxed{i}.as_ref(), {sub}{when})");
+                    }
+                    write!(result, "{pat}{when}=>{{").unwrap();
+                    for (i, sub) in nested.iter().enumerate() {
+                        write!(result, "let {sub} = *boxed{i} else {{unreachable!()}};").unwrap();
+                    }
+                    write!(result, "{}}},", self.expr(&arm.body)?).unwrap();
                 }
                 result.push_str("_=>unreachable!()}");
                 result

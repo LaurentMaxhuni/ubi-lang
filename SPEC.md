@@ -1173,6 +1173,12 @@ even when the constructed value is discarded. Rust hosts represent maps
 as `UbiMap<K, V>(Vec<(K, V)>)` so entry pairs do not count as Ubi tuples.
 The serialized map format is unchanged.
 
+Recursive enum payloads that would create an infinite Rust layout use
+`Box<T>` in generated Rust. This applies to direct and mutual recursion,
+including generic enums. Lists and maps already provide indirection.
+Boxes add no Ubi aggregate levels and do not change the JSON representation.
+Pattern matching checks nested payloads and guards before moving bindings.
+
 Rust library hosts use the same `Host` callback for synchronous and
 asynchronous storage. The operation names `storageGet`, `storageSet` and
 `storageRemove` receive the key, followed by the value for set. Return

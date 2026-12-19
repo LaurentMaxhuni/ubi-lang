@@ -1,6 +1,50 @@
 use super::*;
 use crate::analyzer::{contains_function, TypeInfo as T, ValueType as V};
 use crate::parser::{Pattern, PatternKind as P};
+use std::collections::BTreeSet;
+
+// Decide layout once per declaration, before substituting generic arguments.
+// Lists, maps and functions already store their contents indirectly.
+pub(super) fn recursive_payloads(program: &Program) -> BTreeSet<(&FunctionKey, &str, usize)> {
+    let mut boxed = BTreeSet::new();
+    let mut declarations = BTreeSet::new();
+    for ty in &program.types {
+        let T::Enum { key, variants, .. } = ty else {
+            continue;
+        };
+        if key.0.is_empty() || !declarations.insert(key) {
+            continue;
+        }
+        for (tag, fields) in variants {
+            for (index, field) in fields.iter().enumerate() {
+                let mut pending = vec![*field];
+                let mut seen = BTreeSet::new();
+                while let Some(t) = pending.pop() {
+                    if !seen.insert(t) {
+                        continue;
+                    }
+                    match t {
+                        V::Record(i) => pending.extend(program.records[i].fields.values().copied()),
+                        V::Enum(i) | V::Tuple(i) | V::Option(i) => match &program.types[i] {
+                            T::Enum { key: other, .. } if other == key => {
+                                boxed.insert((key, tag.as_str(), index));
+                                break;
+                            }
+                            T::Enum { variants, .. } => {
+                                pending.extend(variants.values().flatten().copied())
+                            }
+                            T::Tuple(ts) => pending.extend(ts),
+                            T::Option(t) => pending.push(*t),
+                            _ => unreachable!(),
+                        },
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    boxed
+}
 
 impl Emitter<'_> {
     pub(super) fn generics(&self, key: &FunctionKey) -> String {
@@ -212,7 +256,19 @@ impl Emitter<'_> {
                 } else {
                     ""
                 };
-                writeln!(out, "V_{tag}({single}{}),", self.types(ts)).unwrap();
+                let fields = ts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        let field = self.ty(*t);
+                        if self.boxed.contains(&(key, tag.as_str(), i)) {
+                            format!("Box<{field}>")
+                        } else {
+                            field
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                writeln!(out, "V_{tag}({single}{}),", fields.join(",")).unwrap();
             }
             out.push_str("}\n");
             writeln!(
@@ -234,6 +290,18 @@ impl Emitter<'_> {
         }
     }
 
+    pub(super) fn payload(&self, ty: V, tag: &str, index: usize, value: String) -> String {
+        let V::Enum(id) = ty else { unreachable!() };
+        let T::Enum { key, .. } = &self.program.types[id] else {
+            unreachable!()
+        };
+        if self.boxed.contains(&(key, tag, index)) {
+            format!("Box::new({value})")
+        } else {
+            value
+        }
+    }
+
     pub(super) fn variant(&self, ty: V, tag: &str) -> String {
         let V::Enum(id) = ty else { unreachable!() };
         let T::Enum { key, .. } = &self.program.types[id] else {
@@ -248,16 +316,8 @@ impl Emitter<'_> {
         p: &Pattern,
         ty: V,
         guards: &mut Vec<String>,
+        nested: &mut Vec<String>,
     ) -> Result<String, Diagnostic> {
-        let children =
-            |ps: &[Pattern], ts: &[V], guards: &mut Vec<String>| -> Result<String, Diagnostic> {
-                Ok(ps
-                    .iter()
-                    .zip(ts)
-                    .map(|(p, t)| self.pattern(p, *t, guards))
-                    .collect::<Result<Vec<_>, _>>()?
-                    .join(","))
-            };
         Ok(match (&p.kind, ty) {
             (P::Wildcard, _) => "_".into(),
             (P::Binding(name), _) => format!("v_{}", name.name),
@@ -273,23 +333,35 @@ impl Emitter<'_> {
                 let T::Option(t) = self.program.types[id] else {
                     unreachable!()
                 };
-                format!("Some({})", self.pattern(p, t, guards)?)
+                format!("Some({})", self.pattern(p, t, guards, nested)?)
             }
             (P::Tuple(ps), V::Tuple(id)) => {
                 let T::Tuple(ts) = &self.program.types[id] else {
                     unreachable!()
                 };
-                format!("({})", children(ps, ts, guards)?)
+                let parts = ps
+                    .iter()
+                    .zip(ts)
+                    .map(|(p, t)| self.pattern(p, *t, guards, nested))
+                    .collect::<Result<Vec<_>, _>>()?;
+                format!("({})", parts.join(","))
             }
             (P::Variant { name, payloads, .. }, V::Enum(id)) => {
-                let T::Enum { variants, .. } = &self.program.types[id] else {
+                let T::Enum { key, variants, .. } = &self.program.types[id] else {
                     unreachable!()
                 };
-                format!(
-                    "{}({})",
-                    self.variant(ty, &name.name),
-                    children(payloads, &variants[&name.name], guards)?
-                )
+                let mut parts = Vec::new();
+                for (i, (p, t)) in payloads.iter().zip(&variants[&name.name]).enumerate() {
+                    if self.boxed.contains(&(key, name.name.as_str(), i)) {
+                        let index = nested.len();
+                        nested.push(String::new());
+                        nested[index] = self.pattern(p, *t, guards, nested)?;
+                        parts.push(format!("boxed{index}"));
+                    } else {
+                        parts.push(self.pattern(p, *t, guards, nested)?);
+                    }
+                }
+                format!("{}({})", self.variant(ty, &name.name), parts.join(","))
             }
             _ => return Err(unsupported(&p.span, "this pattern")),
         })

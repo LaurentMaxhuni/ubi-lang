@@ -1,0 +1,32 @@
+export enum Tree<T> { Leaf(T), Branch(Tree<T>, Tree<T>) }
+enum Chain { End, Next(Chain) }
+enum Even { Zero, Next(Odd) }
+enum Odd { Next(Even) }
+
+export fn total(tree: Tree<int>) -> int {
+    match (tree) {
+        Tree.Leaf(n) => n,
+        Tree.Branch(Tree.Leaf(a), Tree.Branch(Tree.Leaf(b), Tree.Leaf(c))) if (a < b) => 100 + a + b + c,
+        Tree.Branch(left, right) => total(left) + total(right)
+    }
+}
+
+export fn height(n: int) -> int {
+    let mut chain = Chain.End;
+    for (i in range(0, n)) { chain = Chain.Next(chain); }
+    match (chain) { Chain.Next(_) => n, Chain.End => 0 }
+}
+
+export fn roundTrip(text: string) -> Option<string> {
+    let tree: Option<Tree<int>> = jsonDecode(text);
+    jsonEncode(tree?)
+}
+
+export fn main() -> int {
+    let pair = Tree.Branch(Tree.Leaf(3), Tree.Leaf(4));
+    let two = Even.Next(Odd.Next(Even.Zero));
+    match (two) {
+        Even.Next(Odd.Next(Even.Zero)) => total(Tree.Branch(Tree.Leaf(2), pair)) + total(Tree.Branch(Tree.Leaf(7), pair)),
+        _ => 0
+    }
+}
