@@ -9,6 +9,7 @@ pub struct NativeApplication {
     invoke: Box<Invoke>,
     model: Value,
     tree: Tree,
+    state_file: Option<std::path::PathBuf>,
     style: Option<ubi_ui_platform::PreviewStyle>,
     pub view_evaluations: u64,
 }
@@ -45,12 +46,39 @@ impl NativeApplication {
             style.apply(&mut view);
         }
         Ok(Self {
+            state_file: None,
             style,
             invoke: Box::new(invoke),
             model,
             tree: Tree::new(view),
             view_evaluations: 1,
         })
+    }
+    /// Load only after the generated reducer and view have validated the model.
+    pub fn with_state_file(mut self, path: std::path::PathBuf) -> Result<Self, Error> {
+        match std::fs::File::open(&path) {
+            Ok(file) => {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                file.take(4194305)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| Error(e.to_string()))?;
+                if bytes.len() > 4194304 {
+                    return Err("State exceeds 4 MiB".into());
+                }
+                let model = serde_json::from_slice(&bytes).map_err(|e| Error(e.to_string()))?;
+                let mut view = View::decode((self.invoke)("view", std::slice::from_ref(&model))?)?;
+                if let Some(style) = &self.style {
+                    style.apply(&mut view);
+                }
+                self.tree = Tree::new(view);
+                self.model = model;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(Error(e.to_string())),
+        }
+        self.state_file = Some(path);
+        Ok(self)
     }
     pub fn model(&self) -> &Value {
         &self.model
@@ -120,6 +148,25 @@ impl Application for NativeApplication {
         let mut view = View::decode(view)?;
         if let Some(style) = &self.style {
             style.apply(&mut view);
+        }
+        if let Some(path) = &self.state_file {
+            use std::io::Write;
+            let bytes = serde_json::to_vec(&next).map_err(|e| Error(e.to_string()))?;
+            if bytes.len() > 4194304 {
+                return Err("State exceeds 4 MiB".into());
+            }
+            let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let mut file = options.open(&temp).map_err(|e| Error(e.to_string()))?;
+            let write = file.write_all(&bytes).and_then(|_| file.sync_all());
+            drop(file);
+            if let Err(e) = write.and_then(|_| std::fs::rename(&temp, path)) {
+                let _ = std::fs::remove_file(temp);
+                return Err(Error(e.to_string()));
+            }
         }
         let changes = self.tree.reconcile(view);
         self.model = next;

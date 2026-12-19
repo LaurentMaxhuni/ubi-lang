@@ -1,0 +1,6 @@
+import { View, Event } from "../packages/ubi-ui/core.ubi";
+import { Model, Message, taskView, initialTasks, reduceTasks } from "./tasks.ubi";
+
+export fn init() -> Model { initialTasks() }
+export fn update(model: Model, event: Event<Message>) -> Model { reduceTasks(model, event) }
+export fn view(model: Model) -> View<Message> { taskView(model, true) }

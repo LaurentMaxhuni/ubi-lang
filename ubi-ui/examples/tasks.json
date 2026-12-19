@@ -1,0 +1,9 @@
+{
+  "id": "dev.ubi.tasks",
+  "routes": {"inbox":"pages-tab-inbox","done":"pages-tab-done","tools":"pages-tab-tools"},
+  "actions": {
+    "backup":"backup", "restore":"restore",
+    "fetch":"https://jsonplaceholder.typicode.com/todos/1",
+    "locate":"location", "photo":"camera", "notify":"notify"
+  }
+}

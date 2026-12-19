@@ -20,6 +20,9 @@ mod deps;
 #[path = "cli_files.rs"]
 mod cli_files;
 
+#[path = "mobile/profile.rs"]
+mod mobile_profile;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
     Check,
@@ -49,6 +52,7 @@ struct Arguments {
     app: bool,
     mobile_ui: bool,
     state_key: Option<String>,
+    mobile_config: Option<mobile_profile::Profile>,
     branding: crate::standalone::Branding,
     json: bool,
     function: Option<String>,
@@ -276,7 +280,7 @@ fn run_inner(
                         let dir = crate::package::output_directory(&out_dir)?;
                         compile_platform(&dir, backend, &source, &arguments)?;
                     } else if backend == RustTarget::Desktop {
-                        desktop_project(&out_dir, &source, None)?;
+                        desktop_project(&out_dir, &source, None, arguments.state_key.as_deref())?;
                     } else if backend == RustTarget::Library {
                         write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
                     } else {
@@ -390,6 +394,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut app = false;
     let mut mobile_ui = false;
     let mut state_key = None;
+    let mut mobile_config = None;
     let mut branding = crate::standalone::Branding::default();
     let mut json = false;
     let mut function = None;
@@ -533,6 +538,11 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             }
             "--app" if command == Command::Build && !app => app = true,
             "--ui" if command == Command::Build && !mobile_ui => mobile_ui = true,
+            "--mobile-config" if command == Command::Build && mobile_config.is_none() => {
+                mobile_config = Some(mobile_profile::Profile::read(
+                    &args.next().ok_or("--mobile-config requires a JSON file")?,
+                )?);
+            }
             "--state-key" if command == Command::Build && state_key.is_none() => {
                 let key = args.next().ok_or("--state-key requires a name")?;
                 if key.is_empty()
@@ -624,8 +634,11 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
-    if state_key.is_some() && !mobile_ui {
-        return Err("--state-key requires --ui".into());
+    if mobile_config.is_some() && !mobile_ui {
+        return Err("--mobile-config requires --ui".into());
+    }
+    if state_key.is_some() && !mobile_ui && backend != Some(Some(RustTarget::Desktop)) {
+        return Err("--state-key requires --ui or --backend desktop".into());
     }
     if mobile_ui && !app {
         return Err("--ui requires --app with --backend android or ios".into());
@@ -682,6 +695,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         app,
         mobile_ui,
         state_key,
+        mobile_config,
         branding,
         json,
         function,
@@ -1596,7 +1610,12 @@ fn json_string(output: &mut String, value: &str) {
     output.push('"');
 }
 
-fn desktop_project(out_dir: &Path, source: &str, title: Option<&str>) -> Result<(), String> {
+fn desktop_project(
+    out_dir: &Path,
+    source: &str,
+    title: Option<&str>,
+    state_key: Option<&str>,
+) -> Result<(), String> {
     let checkout = env!("CARGO_MANIFEST_DIR");
     if !Path::new(checkout)
         .join("ubi-ui/crates/ubi-ui-platform/Cargo.toml")
@@ -1632,6 +1651,7 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
             (
                 "src/main.rs".into(),
                 include_str!("rust_backend/desktop.rs.in")
+                    .replace("__UBI_STATE_KEY__", state_key.unwrap_or(""))
                     .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
             ),
             ("src/ubi.rs".into(), source.to_owned()),
@@ -1783,21 +1803,28 @@ fn mobile_project(
     fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
     fs::create_dir(&dir)
         .map_err(|e| format!("cannot create fresh project in {}: {e}", dir.display()))?;
-    write_artifacts(
-        &dir,
-        &files
-            .iter()
-            .map(|&(path, text)| {
-                (
-                    path.into(),
-                    text.replace(
-                        "__UBI_STATE_KEY__",
-                        arguments.state_key.as_deref().unwrap_or(""),
-                    ),
-                )
-            })
-            .collect(),
-    )?;
+    let mut artifacts: BTreeMap<String, String> = files
+        .iter()
+        .map(|&(path, text)| {
+            let source = text.replace(
+                "__UBI_STATE_KEY__",
+                arguments.state_key.as_deref().unwrap_or(""),
+            );
+            (
+                path.into(),
+                match &arguments.mobile_config {
+                    Some(profile) => profile.configure(path, source),
+                    None => source,
+                },
+            )
+        })
+        .collect();
+    if platform == "ios" {
+        if let Some(profile) = &arguments.mobile_config {
+            artifacts.insert("Info.plist".into(), profile.plist());
+        }
+    }
+    write_artifacts(&dir, &artifacts)?;
     replace_artifact(
         &dir.join("ubi.h"),
         if ui {
@@ -1861,7 +1888,12 @@ fn compile_platform(
             };
             compile_mobile_ui(&dir, source, triple)?
         } else if target == RustTarget::Desktop {
-            desktop_project(&dir, source, branding.name.as_deref())?;
+            desktop_project(
+                &dir,
+                source,
+                branding.name.as_deref(),
+                arguments.state_key.as_deref(),
+            )?;
             let mut cmd = std::process::Command::new("cargo");
             cmd.current_dir(dir.join("desktop")).args([
                 "rustc",

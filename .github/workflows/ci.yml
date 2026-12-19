@@ -69,6 +69,8 @@ jobs:
           xcodebuild -project target/phone/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
           cargo run --locked -- build examples/mobile.ubi --root ubi-ui --backend ios --app --ui --state-key reading-v1 --out-dir target/reading
           xcodebuild -project target/reading/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          cargo run --locked -- build examples/tasks-mobile.ubi --root ubi-ui --backend ios --app --ui --mobile-config ubi-ui/examples/tasks.json --state-key tasks-v1 --out-dir target/tasks
+          xcodebuild -project target/tasks/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
       - name: Build portable targets
         run: |
           cargo run --locked -- package --root examples/v1 --target web

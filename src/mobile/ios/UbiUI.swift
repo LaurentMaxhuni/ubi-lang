@@ -24,12 +24,16 @@ private struct Control: Decodable {
     let minWidth, grow: CGFloat
     let center: Bool
     let expanded: Bool?
+    let opacity: Double
+    let tone: String
+    let pressed: Bool
     let children: [String]
     var title: String { text.isEmpty ? label : text }
 }
 
 private final class Screen: ObservableObject {
-    private let handle = ubi_ui_create()
+    private var handle = ubi_ui_create()
+    // UBI_SERVICES
     private let stateKey = "__UBI_STATE_KEY__"
     private var storage: String { "ubi.state." + stateKey }
     @Published private(set) var snapshot: Snapshot?
@@ -68,6 +72,7 @@ private final class Screen: ObservableObject {
                 }
                 UserDefaults.standard.set(saved, forKey: storage)
             }
+            // UBI_AFTER_EVENT
         } catch { self.error = error.localizedDescription }
     }
 
@@ -132,6 +137,8 @@ private struct UbiWindow: View {
             }.presentationDetents([.medium, .large])
         }
         .preferredColorScheme(screen.snapshot?.dark == true ? .dark : .light)
+        // UBI_OPEN_URL
+        // UBI_CAMERA_SHEET
     }
 }
 
@@ -162,6 +169,8 @@ private struct NodeView: View {
     var body: some View {
         if let n = screen.snapshot?.nodes[key] {
             ControlWidth(node: n) { VStack(spacing: 0) { widget(n) } }
+                .opacity(n.opacity)
+                .accessibilityAddTraits(n.pressed ? .isSelected : [])
                 .disabled(n.disabled)
                 .accessibilityIdentifier(key)
         }
@@ -213,7 +222,10 @@ private struct NodeView: View {
                 .font(.system(size: max(20, n.size), weight: .bold))
                 .accessibilityAddTraits(.isHeader)
         case "Badge":
-            Text(verbatim: n.title).font(.subheadline).foregroundColor(.accentColor)
+            let color: Color = n.tone == "Danger" ? .red : n.tone == "Success" ? .green : n.tone == "Warning" ? .orange : .accentColor
+            Text(verbatim: n.title).font(.subheadline).foregroundColor(color)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .overlay(Capsule().stroke(color))
         case "Row", "TableRow":
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: n.gap) { children(n) }

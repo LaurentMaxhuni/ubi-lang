@@ -35,6 +35,29 @@ impl Screen {
                 ("Input", &n.input, Some(value.clone()))
             }
             Some("Toggle") if value.is_boolean() => ("Toggle", &n.toggle, Some(value.clone())),
+            Some("Route") if n.kind == Kind::Tab && self.route.as_deref() == Some(key) => {
+                let group = view
+                    .nodes
+                    .get(&n.group)
+                    .filter(|g| {
+                        g.role == "navigation"
+                            && !g.disabled
+                            && !g.busy
+                            && !g.read_only
+                            && self.visible.contains(&n.group)
+                    })
+                    .ok_or("Unavailable route")?;
+                let param = value
+                    .as_str()
+                    .filter(|s| {
+                        !s.is_empty()
+                            && s.len() <= 128
+                            && s.bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                    })
+                    .ok_or("Invalid route parameter")?;
+                ("Input", &group.input, Some(json!(param)))
+            }
             Some("Select") if n.kind == Kind::Slider => {
                 let v = value
                     .as_i64()
@@ -126,6 +149,7 @@ impl Screen {
                     "percent":match n.style.width {Length::Percent(x)=>Some(x), _=>None},
                     "maxWidth":n.style.max_width, "grow":n.style.grow, "center":n.style.center,
                     "role":n.semantic_role(), "expanded":n.expanded, "busy":n.busy,
+                    "tone":n.tone,"opacity":n.opacity,"pressed":n.pressed,
                     "activate":n.activate.is_some(),"toggle":n.toggle.is_some(),
                     "select":n.change.is_some(),"dismiss":n.dismiss.is_some()
                 }),

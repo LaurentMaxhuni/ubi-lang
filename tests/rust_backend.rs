@@ -531,12 +531,106 @@ fn compiled_mobile_ui_uses_the_view_contract_and_a_separate_abi() {
 }
 
 #[test]
+fn mobile_profile_restricts_permissions_and_routes() {
+    let p = Project::new("mobile-profile");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    for invalid in [
+        r#"{"id":"dev.ubi.tasks","actions":{"x":"http://example.org/path"}}"#,
+        r#"{"id":"dev.ubi.tasks","actions":{"x":"https://user:password@example.org/"}}"#,
+        r#"{"id":"dev.ubi.tasks","routes":{"x":"bad\"key"}}"#,
+        r#"{"id":"dev.ubi.tasks","actions":{"x":"unknown"}}"#,
+        r#"{"id":"1.app"}"#,
+    ] {
+        fs::write(p.0.join("profile.json"), invalid).unwrap();
+        let out = p.ubi(&[
+            "build",
+            "main.ubi",
+            "--backend",
+            "android",
+            "--app",
+            "--ui",
+            "--mobile-config",
+            "profile.json",
+        ]);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("Invalid mobile"));
+    }
+    fs::write(
+        p.0.join("profile.json"),
+        include_str!("../ubi-ui/examples/tasks.json"),
+    )
+    .unwrap();
+    for (platform, triple) in [
+        ("android", "aarch64-linux-android"),
+        ("ios", "aarch64-apple-ios"),
+    ] {
+        if !target_installed(triple) {
+            continue;
+        }
+        success(p.ubi(&[
+            "build",
+            "examples/tasks-mobile.ubi",
+            "--root",
+            root.to_str().unwrap(),
+            "--backend",
+            platform,
+            "--app",
+            "--ui",
+            "--mobile-config",
+            "profile.json",
+            "--state-key",
+            "tasks-v1",
+            "--out-dir",
+            "tasks",
+        ]));
+        let dir = p.0.join("tasks").join(platform);
+        let host = if platform == "android" {
+            let manifest = fs::read_to_string(dir.join("src/main/AndroidManifest.xml")).unwrap();
+            assert!(
+                manifest.contains("android.permission.ACCESS_COARSE_LOCATION")
+                    && manifest.contains("android.permission.INTERNET")
+            );
+            assert!(!manifest.contains("ACCESS_FINE_LOCATION"));
+            "src/main/java/dev/ubi/app/MainActivity.java"
+        } else {
+            assert!(fs::read_to_string(dir.join("Info.plist"))
+                .unwrap()
+                .contains("dev.ubi.tasks"));
+            "UbiApp.swift"
+        };
+        let source = fs::read_to_string(dir.join(host)).unwrap();
+        assert!(
+            source.contains("pages-tab-tools")
+                && source.contains("https://jsonplaceholder.typicode.com/todos/1")
+        );
+        assert!(!source.contains("// UBI_") && !source.contains("__UBI_"));
+    }
+}
+
+#[test]
 fn mobile_bridge_dispatches_only_registered_visible_controls() {
-    let p = Project::new("mobile-bridge");
+    run_ui_fixture(
+        "reading",
+        "examples/mobile.ubi",
+        include_str!("fixtures/mobile_bridge.rs"),
+    );
+}
+
+#[test]
+fn mobile_tasks_validate_route_parameters_and_restore() {
+    run_ui_fixture(
+        "tasks",
+        "examples/tasks-mobile.ubi",
+        include_str!("fixtures/tasks_bridge.rs"),
+    );
+}
+
+fn run_ui_fixture(name: &str, entry: &str, fixture: &str) {
+    let p = Project::new(name);
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
     success(p.ubi(&[
         "build",
-        "examples/mobile.ubi",
+        entry,
         "--root",
         root.to_str().unwrap(),
         "--backend",
@@ -565,10 +659,7 @@ fn mobile_bridge_dispatches_only_registered_visible_controls() {
     .unwrap();
     fs::write(
         dir.join("src/main.rs"),
-        concat!(
-            include_str!("../src/mobile/runtime.rs.in"),
-            include_str!("fixtures/mobile_bridge.rs")
-        ),
+        format!("{}\n{fixture}", include_str!("../src/mobile/runtime.rs.in")),
     )
     .unwrap();
     success(

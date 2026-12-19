@@ -23,6 +23,37 @@ fn activate(app: &mut NativeApplication, key: &str) {
 }
 
 struct Text;
+
+#[test]
+fn task_state_survives_restart_and_rejects_bad_files() {
+    let source = "examples/tasks.ubi";
+    let compiler = sources::compiler(source).unwrap();
+    let dir = std::env::temp_dir().join(format!("ubi-tasks-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let file = dir.join("tasks.json");
+    let load = || {
+        NativeApplication::new(compiler.runtime().unwrap(), source)
+            .unwrap()
+            .with_state_file(file.clone())
+    };
+    let mut app = load().unwrap();
+    let binding = app.view().nodes["draft"].input.clone().unwrap();
+    app.dispatch(&Event {
+        key: "draft".into(),
+        value: json!({"tag":"Input","values":[binding,"  Off grid  "]}),
+    })
+    .unwrap();
+    activate(&mut app, "add");
+    let mut app = load().unwrap();
+    assert_eq!(app.view().nodes["check-1"].content, "Off grid");
+    activate(&mut app, "delete-1");
+    assert!(load().unwrap().view().nodes.contains_key("empty"));
+    std::fs::write(&file, b"{").unwrap();
+    assert!(load().is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
 impl TextMeasure for Text {
     fn measure(&mut self, text: &str, size: f32, max_width: f32) -> (f32, f32) {
         ((text.len() as f32 * size * 0.5).min(max_width), size * 1.5)

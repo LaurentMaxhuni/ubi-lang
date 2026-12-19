@@ -47,7 +47,34 @@ public final class MainActivity extends Activity {
         });
         setContentView(scroll);
         dispatch(null, null, null);
+        if (state == null) openRoute(getIntent().getData());
     }
+
+    private String routeKey(String path) {
+        switch (path) {
+            // UBI_ROUTES
+            default: return null;
+        }
+    }
+
+    private void openRoute(android.net.Uri uri) {
+        if (uri == null || !"__UBI_SCHEME__".equals(uri.getScheme()) || !"open".equals(uri.getAuthority())
+            || nodes == null || modal != null) return;
+        java.util.List<String> path = uri.getPathSegments();
+        if (path.size() != 1 && path.size() != 2) return;
+        String key = routeKey(path.get(0));
+        JSONObject tab = key == null ? null : nodes.optJSONObject(key);
+        if (tab == null || !"Tab".equals(tab.optString("kind")) || tab.optBoolean("disabled")) return;
+        dispatch(key, "Select", null);
+        if (path.size() == 2 && key.equals(route)) dispatch(key, "Route", path.get(1));
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        openRoute(intent.getData());
+    }
+
+    // UBI_SERVICES
 
     @Override public Object onRetainNonConfigurationInstance() { return screen; }
     @Override public void onDestroy() {
@@ -153,6 +180,7 @@ public final class MainActivity extends Activity {
                 scroll.removeAllViews();
                 scroll.addView(root);
             }
+            // UBI_AFTER_EVENT
         } catch (JSONException e) {
             if (scroll.getChildCount() == 0) {
                 TextView error = new TextView(this);
@@ -246,7 +274,7 @@ public final class MainActivity extends Activity {
             Button button = old == null ? new Button(this) : (Button)old;
             boolean filled = n.getBoolean("select") ? n.getBoolean("checked") : n.getString("variant").equals("Primary");
             button.setText(n.isNull("expanded") ? text : (n.getBoolean("expanded") ? "−  " : "+  ") + text);
-            button.setSelected(n.getBoolean("checked"));
+            button.setSelected(n.getBoolean("checked") || n.getBoolean("pressed"));
             button.setAllCaps(false);
             button.setMinHeight(dp(48));
             int fill = n.optString("variant").equals("Destructive") ? 0xffb42318 : 0xff2355bc;
@@ -330,12 +358,23 @@ public final class MainActivity extends Activity {
             title.setTextSize(heading ? Math.max(20, n.getInt("size")) : n.getInt("size"));
             title.setTypeface(Typeface.DEFAULT, heading ? Typeface.BOLD : Typeface.NORMAL);
             if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(heading);
-            title.setTextColor(kind.equals("Badge") ? accent : ink);
+            int color = kind.equals("Badge") || kind.equals("Link") ? accent : ink;
+            switch (n.getString("tone")) {
+                case "Danger": color = surface == 0xffffffff ? 0xffb42318 : 0xffffb4ac; break;
+                case "Success": color = surface == 0xffffffff ? 0xff12643e : 0xff83ebba; break;
+                case "Warning": color = surface == 0xffffffff ? 0xff844600 : 0xffffce80; break;
+            }
+            title.setTextColor(color);
+            if (kind.equals("Badge")) {
+                title.setBackground(panel(surface, color, 14));
+                title.setPadding(dp(10),dp(5),dp(10),dp(5));
+                title.setGravity(Gravity.CENTER);
+            }
             view = title;
         }
         view.setTag(id);
         view.setEnabled(enabled);
-        view.setAlpha(enabled ? 1f : 0.5f);
+        view.setAlpha((float)n.getDouble("opacity") * (enabled ? 1f : 0.5f));
         return view;
     }
 

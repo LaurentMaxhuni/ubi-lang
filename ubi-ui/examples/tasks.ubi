@@ -1,0 +1,121 @@
+import { View, Event, Prop, Space, ButtonVariant, Choice, Tone } from "../packages/ubi-ui/core.ubi";
+import { window, card, row, column, text, heading, button, textInput, checkbox, tabs, badge, grid, dialog } from "../packages/ubi-ui/components.ubi";
+
+export record Task { id: int, title: string, done: bool }
+export record Model { tasks: List<Task>, next: int, draft: string, page: string, status: string, detail: string, confirm: bool }
+export enum Message { Draft, Add, Done(int), Remove(int), Navigate, Start, ResultText, Route, Close, AskRestore }
+
+export fn init() -> Model {
+    initialTasks()
+}
+
+export fn initialTasks() -> Model {
+    Model { tasks: [], next: 1, draft: "", page: "inbox", status: "", detail: "", confirm: false }
+}
+
+export fn update(model: Model, event: Event<Message>) -> Model {
+    reduceTasks(model, event)
+}
+
+export fn reduceTasks(model: Model, event: Event<Message>) -> Model {
+    match (event) {
+        Event.Input(Message.Draft, value) => Model { ...model, draft: value },
+        Event.Activate(Message.Add) => {
+            let name = trim(model.draft);
+            if (name == "" || length(name) > 200 || length(model.tasks) >= 100) { model } else {
+                let item = Task { id: model.next, title: name, done: false };
+                Model { ...model, tasks: append(model.tasks, item), next: model.next + 1, draft: "", page: "inbox" }
+            }
+        },
+        Event.Toggle(Message.Done(id), checked) => Model { ...model, tasks: map(model.tasks, (t: Task) => if (t.id == id) { Task { ...t, done: checked } } else { t }) },
+        Event.Activate(Message.Remove(id)) => Model { ...model, tasks: filter(model.tasks, (t: Task) => t.id != id) },
+        Event.Select(Message.Navigate, page) => Model { ...model, page: page, status: "" },
+        Event.Input(Message.Route, id) => {
+            for (item in model.tasks) {
+                if (toString(item.id) == id && model.page != "tools" && item.done == (model.page == "done")) {
+                    return Model { ...model, detail: item.title };
+                }
+            }
+            model
+        },
+        Event.Activate(Message.AskRestore) => Model { ...model, confirm: true },
+        Event.Activate(Message.Close) => Model { ...model, detail: "", confirm: false },
+        Event.Activate(Message.Start) => Model { ...model, confirm: false, status: "Waiting for device…" },
+        Event.Input(Message.ResultText, result) => Model { ...model, status: result },
+        _ => model
+    }
+}
+
+fn action(key: string, title: string) -> View<Message> {
+    button(key, title, Message.Start, [Prop.Input(Message.ResultText), Prop.Variant(ButtonVariant.Outline)])
+}
+
+fn tools(model: Model) -> View<Message> {
+    card("services", [Prop.Padding(16), Prop.Gap(Space.Md)], [
+        heading("services-title", "Device tools", 3),
+        text("services-caption", "Requires the native Tasks profile. Results may be saved locally."),
+        action("backup", "Save local snapshot"),
+        if (model.confirm) { dialog("confirm", "Restore tasks?", true, Message.Close, [Prop.Padding(20), Prop.Gap(Space.Md)], [
+            heading("restore-title", "Replace current tasks?", 3),
+            text("warning", "Changes since your last snapshot will be lost."),
+            action("restore", "Replace tasks"),
+            button("cancel", "Cancel", Message.Close, [Prop.Variant(ButtonVariant.Outline)])
+        ]) } else {
+            button("restore", "Restore snapshot", Message.AskRestore, [Prop.Variant(ButtonVariant.Outline), Prop.Input(Message.ResultText)])
+        },
+        action("fetch", "Fetch a sample task"),
+        action("photo", "Take a photo"),
+        action("locate", "Check approximate location"),
+        action("notify", "Send a test notification"),
+        text("result", model.status)
+    ])
+}
+
+fn listPage(model: Model) -> View<Message> {
+    let mut items: List<View<Message>> = [];
+    for (task in model.tasks) {
+        if (task.done == (model.page == "done")) {
+            let id = toString(task.id);
+            items = append(items, card("task-" + id, [Prop.Padding(16), Prop.Gap(Space.Sm)], [
+                checkbox("check-" + id, task.title, task.done, Message.Done(task.id), []),
+                button("delete-" + id, "Delete", Message.Remove(task.id), [Prop.Variant(ButtonVariant.Outline)])
+            ]));
+        }
+    }
+    if (length(items) == 0) {
+        text("empty", if (model.page == "done") { "Completed tasks will appear here." } else { "Your inbox is clear." })
+    } else {
+        grid("tasks", [Prop.Columns(2), Prop.CollapseAt(680), Prop.Gap(Space.Md)], items)
+    }
+}
+
+export fn view(model: Model) -> View<Message> {
+    taskView(model, false)
+}
+
+export fn taskView(model: Model, mobile: bool) -> View<Message> {
+    let active = length(filter(model.tasks, (t: Task) => !t.done));
+    let pages = [
+        Choice { value: "inbox", label: "Inbox", disabled: false },
+        Choice { value: "done", label: "Done", disabled: false }
+    ];
+    window("root", [Prop.Padding(20), Prop.Gap(Space.Lg)], [
+        row("summary", [Prop.Gap(Space.Sm)], [
+            heading("title", "Tasks", 2),
+            badge("counter", toString(active) + " open", Tone.Primary)
+        ]),
+        column("compose", [Prop.Gap(Space.Sm)], [
+            textInput("draft", "New task", model.draft, Message.Draft, []),
+            button("add", if (length(model.tasks) >= 100) { "Task limit reached" } else { "Add task" }, Message.Add,
+                [Prop.Disabled(trim(model.draft) == "" || length(trim(model.draft)) > 200 || length(model.tasks) >= 100)])
+        ]),
+        tabs("pages", "Tasks", if (mobile) { append(pages, Choice { value: "tools", label: "Tools", disabled: false }) } else { pages },
+            model.page, Message.Navigate, [Prop.Role("navigation"), Prop.Input(Message.Route), Prop.Gap(Space.Lg)],
+            if (mobile && model.page == "tools") { [tools(model)] } else { [listPage(model)] }),
+        dialog("detail", "Task details", model.detail != "", Message.Close, [Prop.Padding(20), Prop.Gap(Space.Md)], [
+            heading("detail-heading", "Task details", 3),
+            text("detail-title", model.detail),
+            button("detail-close", "Close", Message.Close, [])
+        ])
+    ])
+}
