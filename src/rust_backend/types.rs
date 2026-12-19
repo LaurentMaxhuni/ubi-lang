@@ -48,6 +48,10 @@ pub(super) fn recursive_payloads(program: &Program) -> BTreeSet<(&FunctionKey, &
 
 impl Emitter<'_> {
     pub(super) fn generics(&self, key: &FunctionKey) -> String {
+        self.generic_bounds(key, false)
+    }
+
+    fn generic_bounds(&self, key: &FunctionKey, encoder: bool) -> String {
         let bounds = self
             .program
             .types
@@ -57,8 +61,13 @@ impl Emitter<'_> {
                 T::Parameter {
                     key: k, equatable, ..
                 } if k == key => Some(format!(
-                    "T{i}: Aggregate + Clone + 'static{}",
-                    if *equatable { " + PartialEq" } else { "" }
+                    "T{i}: Aggregate + Clone + 'static{}{}",
+                    if *equatable { " + PartialEq" } else { "" },
+                    if encoder || (*equatable && self.writes_json.get()) {
+                        " + JsonWrite"
+                    } else {
+                        ""
+                    }
                 )),
                 _ => None,
             })
@@ -155,6 +164,10 @@ impl Emitter<'_> {
         }
         out.push_str("#[derive(Clone,Debug)] pub struct UbiMap<K,V>(pub Vec<(K,V)>);\n");
         let mut arities = std::collections::BTreeSet::new();
+        if self.writes_json.get() {
+            // Map entries use the JSON representation of a pair.
+            out.push_str("tuple_json!(A0:0,A1:1);\n");
+        }
         for t in &self.program.types {
             if let T::Tuple(ts) = t {
                 if arities.insert(ts.len()) {
@@ -162,6 +175,9 @@ impl Emitter<'_> {
                         .map(|i| format!("A{i}:{i}"))
                         .collect::<Vec<_>>();
                     writeln!(out, "tuple_depth!({});", params.join(",")).unwrap();
+                    if self.writes_json.get() && ts.len() != 2 {
+                        writeln!(out, "tuple_json!({});", params.join(",")).unwrap();
+                    }
                 }
             }
         }
@@ -205,6 +221,22 @@ impl Emitter<'_> {
                 write!(out, " && self.v_{name}.fits(n-1)").unwrap();
             }
             out.push_str(" } }\n");
+            if self.writes_json.get()
+                && !contains_function(V::Record(id), &self.program.records, &self.program.types)
+            {
+                writeln!(out,"impl{} JsonWrite for {} {{ fn write_json(&self,w:&mut Writer)->Option<()> {{ w.add(1)?;w.s.push('{{');",self.generic_bounds(&r.key,true),self.ty(V::Record(id))).unwrap();
+                for (i, name) in r.fields.keys().enumerate() {
+                    if i > 0 {
+                        out.push_str("w.s.push(',');");
+                    }
+                    writeln!(
+                        out,
+                        "w.text({name:?})?;w.s.push(':');self.v_{name}.write_json(w)?;"
+                    )
+                    .unwrap();
+                }
+                out.push_str("w.s.push('}');Some(()) } }\n");
+            }
         }
         for (id, t) in self.program.types.iter().enumerate() {
             let T::Enum {
@@ -287,6 +319,28 @@ impl Emitter<'_> {
                 out.push_str(",\n");
             }
             out.push_str("} } }\n");
+            if self.writes_json.get()
+                && !contains_function(V::Enum(id), &self.program.records, &self.program.types)
+            {
+                writeln!(out,"impl{} JsonWrite for {} {{ fn write_json(&self,w:&mut Writer)->Option<()> {{ match self {{",self.generic_bounds(key,true),self.ty(V::Enum(id))).unwrap();
+                for (tag, ts) in variants {
+                    let fields = (0..ts.len()).map(|i| format!("a{i}")).collect::<Vec<_>>();
+                    writeln!(
+                        out,
+                        "Self::V_{tag}({})=>{{w.variant({tag:?})?;",
+                        fields.join(",")
+                    )
+                    .unwrap();
+                    for (i, field) in fields.iter().enumerate() {
+                        if i > 0 {
+                            out.push_str("w.s.push(',');");
+                        }
+                        writeln!(out, "{field}.write_json(w)?;").unwrap();
+                    }
+                    out.push_str("},");
+                }
+                out.push_str("} w.s.push_str(\"]}\");Some(()) } }\n");
+            }
         }
     }
 

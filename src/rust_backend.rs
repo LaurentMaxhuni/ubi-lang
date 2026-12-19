@@ -65,6 +65,7 @@ struct Emitter<'a> {
     program: &'a Program,
     boxed: std::collections::BTreeSet<(&'a FunctionKey, &'a str, usize)>,
     codecs: std::cell::RefCell<BTreeMap<ValueType, (usize, Span)>>,
+    writes_json: std::cell::Cell<bool>,
     desktop: bool,
     native: bool,
     ids: BTreeMap<&'a FunctionKey, usize>,
@@ -99,6 +100,7 @@ pub(crate) fn emit(
         program,
         boxed: types::recursive_payloads(program),
         codecs: Default::default(),
+        writes_json: Default::default(),
         desktop: target == RustTarget::Desktop,
         native: target == RustTarget::Native,
         ids: program
@@ -116,8 +118,17 @@ pub(crate) fn emit(
         out.push_str(include_str!("file_grants.rs"));
         out.push_str("\n}\n");
     }
+    // Discover codec requirements before emitting generic bounds and data types.
+    let bodies = program
+        .functions
+        .values()
+        .map(|f| emitter.block(&f.body))
+        .collect::<Result<Vec<_>, _>>()?;
+    if emitter.writes_json.get() {
+        out.push_str(include_str!("rust_backend/encode.rs.in"));
+    }
     emitter.declarations(&mut out);
-    for (key, function) in &program.functions {
+    for ((key, function), body) in program.functions.iter().zip(bodies) {
         let generics = emitter.generics(key);
         let (prefix, wait) = if function.asynchronous {
             ("async ", ".await")
@@ -155,7 +166,7 @@ pub(crate) fn emit(
     tick(steps)?;
     Ok({})
 }}",
-            emitter.block(&function.body)?
+            body
         )
         .unwrap();
     }

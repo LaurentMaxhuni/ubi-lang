@@ -1,0 +1,105 @@
+// Ubi checks aggregate depth on construction and entry. Count the extra
+// JSON containers (map entries, tag strings and payload arrays) here.
+pub trait JsonWrite {
+    fn write_json(&self, w: &mut Writer) -> Option<()>;
+}
+impl Writer {
+    fn variant(&mut self, tag: &str) -> Option<()> {
+        self.add(3)?;
+        self.s.push_str("{\"tag\":");
+        self.text(tag)?;
+        self.s.push_str(",\"values\":[");
+        Some(())
+    }
+    fn payload(&mut self, tag: &str, value: &impl JsonWrite) -> Option<()> {
+        self.variant(tag)?;
+        value.write_json(self)?;
+        self.s.push_str("]}");
+        Some(())
+    }
+}
+macro_rules! scalar_json {
+    ($ty:ty, $v:ident, $w:ident, $body:expr) => {
+        impl JsonWrite for $ty {
+            fn write_json(&$v, $w: &mut Writer) -> Option<()> {
+                $w.add(1)?;
+                $body;
+                Some(())
+            }
+        }
+    }
+}
+scalar_json!(i32, self, w, w.s.push_str(&self.to_string()));
+scalar_json!(
+    bool,
+    self,
+    w,
+    w.s.push_str(if *self { "true" } else { "false" })
+);
+scalar_json!(String, self, w, w.text(self)?);
+scalar_json!((), self, w, w.s.push_str("null"));
+scalar_json!(f64, self, w, w.float(*self));
+
+macro_rules! tuple_json {
+    ($($t:ident:$i:tt),+) => {
+        impl<$($t: JsonWrite),+> JsonWrite for ($($t,)+) {
+            fn write_json(&self, w:&mut Writer) -> Option<()> {
+                w.add(1)?;
+                w.s.push('[');
+                $(if $i != 0 { w.s.push(','); }
+                self.$i.write_json(w)?;)+
+                w.s.push(']');
+                Some(())
+            }
+        }
+    };
+}
+impl<T: JsonWrite> JsonWrite for Vec<T> {
+    fn write_json(&self, w: &mut Writer) -> Option<()> {
+        w.add(1)?;
+        w.s.push('[');
+        for (i, x) in self.iter().enumerate() {
+            if i > 0 {
+                w.s.push(',');
+            }
+            x.write_json(w)?;
+        }
+        w.s.push(']');
+        Some(())
+    }
+}
+impl<K: JsonWrite, V: JsonWrite> JsonWrite for UbiMap<K, V> {
+    fn write_json(&self, w: &mut Writer) -> Option<()> {
+        self.0.write_json(w)
+    }
+}
+impl<T: JsonWrite> JsonWrite for Option<T> {
+    fn write_json(&self, w: &mut Writer) -> Option<()> {
+        w.add(2)?;
+        if let Some(v) = self {
+            w.s.push_str("{\"tag\":\"Some\",\"value\":");
+            v.write_json(w)?;
+            w.s.push('}');
+        } else {
+            w.s.push_str("{\"tag\":\"None\"}");
+        }
+        Some(())
+    }
+}
+impl<T: JsonWrite, E: JsonWrite> JsonWrite for Result<T, E> {
+    fn write_json(&self, w: &mut Writer) -> Option<()> {
+        match self {
+            Ok(v) => w.payload("Ok", v),
+            Err(e) => w.payload("Err", e),
+        }
+    }
+}
+impl JsonWrite for HostError {
+    fn write_json(&self, w: &mut Writer) -> Option<()> {
+        match self {
+            Self::Failure(s) => w.payload("Failure", s),
+            Self::Cancelled(s) => w.payload("Cancelled", s),
+            Self::Decode(s) => w.payload("Decode", s),
+        }
+    }
+}

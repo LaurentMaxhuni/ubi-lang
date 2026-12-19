@@ -1251,6 +1251,29 @@ fn standalone_native_cli_passes_arguments_without_reinterpreting_them() {
 }
 
 #[test]
+fn generic_json_encoding_preserves_wire_shapes() {
+    let p = Project::new("pack");
+    fs::write(p.0.join("main.ubi"),r##"
+record Envelope<T> { body:T }
+enum Chain<T> { End, More(T,Chain<T>) }
+fn pack<T:Equatable>(input:T) -> Option<string> { jsonEncode(input) }
+fn wrap<T:Equatable>(input:T) -> Option<string> { jsonEncode(Envelope {body: input}) }
+export fn main() -> bool {
+    let m: Map<string,int> = mapEmpty();
+    let chain: Chain<int> = Chain.More(7,Chain.End);
+    let error: Result<int,HostError> = Result.Err(HostError.Cancelled("stop"));
+    pack([1,2]) == Option.Some("[1,2]") &&
+    wrap((true,"λ")) == Option.Some("{\"body\":[true,\"λ\"]}") &&
+    pack(mapSet(m,"k",2)) == Option.Some("[[\"k\",2]]") &&
+    pack(Option.Some(3)) == Option.Some("{\"tag\":\"Some\",\"value\":3}") &&
+    pack(chain) == Option.Some("{\"tag\":\"More\",\"values\":[7,{\"tag\":\"End\",\"values\":[]}]}") &&
+    pack(error) == Option.Some("{\"tag\":\"Err\",\"values\":[{\"tag\":\"Cancelled\",\"values\":[\"stop\"]}]}")
+}
+"##).unwrap();
+    check_boolean_program(&p);
+}
+
+#[test]
 fn compiled_json_and_http_use_typed_data_and_explicit_hosts() {
     let p = Project::new("json-http");
     fs::write(

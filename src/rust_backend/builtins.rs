@@ -16,8 +16,8 @@ impl Emitter<'_> {
         let first = args.first().map(|a| a.ty);
         let body = match name {
             "jsonEncode" => {
-                let f=self.codec(args[0].ty,&expr.span);
-                return Ok(format!("{out}let mut w=Writer::default();{f}_write(&a0,&mut w,0).and_then(|_|w.finish())"))
+                self.writes_json.set(true);
+                "let mut w=Writer::default();a0.write_json(&mut w).and_then(|_|w.finish())"
             }
             "jsonDecode" => {
                 let V::Option(id)=expr.ty else{unreachable!()};
