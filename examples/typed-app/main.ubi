@@ -1,0 +1,21 @@
+import { getJson, HttpError } from "@ubi/http";
+import { readJson, writeJson } from "@ubi/storage";
+
+export record Task { id: int, title: string, done: bool }
+export enum RefreshError { Request(HttpError), Cache(HostError) }
+
+fn decodeTasks(body: string) -> Option<List<Task>> { jsonDecode(body) }
+
+export fn cached(store: Storage) -> Result<Option<List<Task>>, HostError> effects(storage) {
+    readJson(store, "tasks", decodeTasks)
+}
+
+export async fn refresh(http: Http, store: Storage, url: string) -> Result<int, RefreshError> effects(http, storage) {
+    match (await getJson(http, url, decodeTasks)) {
+        Result.Err(error) => Result.Err(RefreshError.Request(error)),
+        Result.Ok(tasks) => match (writeJson(store, "tasks", tasks)) {
+            Result.Err(error) => Result.Err(RefreshError.Cache(error)),
+            Result.Ok(_) => Result.Ok(countWhere(tasks, (task: Task) => !task.done))
+        }
+    }
+}

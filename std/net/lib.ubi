@@ -2,3 +2,38 @@
 export async fn postJson(client: Http, url: string, body: string) Result<(int, string, string), HostError> effects(http) {
     await httpRequest(client, "POST", url, "{\"Content-Type\":\"application/json\"}", body)
 }
+
+export enum HttpError { Transport(HostError), Status(int), InvalidBody, Encode }
+
+/// Decode only successful responses. Never include response bodies in errors.
+export fn decodeResponse<T>(reply: Result<(int, string, string), HostError>, decode: fn(string) -> Option<T>) -> Result<T, HttpError> {
+    match (reply) {
+        Result.Err(error) => Result.Err(HttpError.Transport(error)),
+        Result.Ok((status, _, body)) => {
+            if (status < 200 || status >= 300) {
+                Result.Err(HttpError.Status(status))
+            } else {
+                match (decode(body)) {
+                    Option.Some(value) => Result.Ok(value),
+                    Option.None => Result.Err(HttpError.InvalidBody)
+                }
+            }
+        }
+    }
+}
+
+export async fn getJson<T>(client: Http, url: string, decode: fn(string) -> Option<T>) -> Result<T, HttpError> effects(http) {
+    let reply = await httpRequest(client, "GET", url, "{\"Accept\":\"application/json\"}", "");
+    decodeResponse(reply, decode)
+}
+
+/// Use a typed request body and an independent response type.
+export async fn sendJson<A: Equatable, B>(client: Http, method: string, url: string, data: A, decode: fn(string) -> Option<B>) -> Result<B, HttpError> effects(http) {
+    match (jsonEncode(data)) {
+        Option.None => Result.Err(HttpError.Encode),
+        Option.Some(body) => {
+            let reply = await httpRequest(client, method, url, "{\"Accept\":\"application/json\",\"Content-Type\":\"application/json\"}", body);
+            decodeResponse(reply, decode)
+        }
+    }
+}

@@ -12,6 +12,11 @@ V1 integration includes async/await, project creation, formatting, and productio
 host packages. Release readiness and unexecuted platform checks are tracked in
 [platform evidence](docs/PLATFORMS.md).
 
+Try the [typed application example](examples/typed-app/main.ubi) to fetch
+tasks, decode records, count open items and cache the list in SQLite.
+The [walkthrough](docs/DEVELOPER.md#typed-http-and-storage) runs entirely
+on localhost with the current checkout.
+
 ## Install the CLI
 
 Check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)

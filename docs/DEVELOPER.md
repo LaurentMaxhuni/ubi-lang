@@ -61,7 +61,8 @@ includes seven offline packages. A scoped import works from any project director
 | `@ubi/state` | Immutable snapshot history with `history`, `commit`, `value`, `undo` and `redo` |
 | `@ubi/forms` | `textField(raw, minimum, maximum)` returns trimmed text or a typed field error |
 | `@ubi/date` | Calendar validation and ISO dates |
-| `@ubi/http` | Asynchronous `postJson` with an explicit HTTP capability |
+| `@ubi/http` | Typed `getJson` and `sendJson`, response decoding and the original raw `postJson` |
+| `@ubi/storage` | Typed synchronous and asynchronous JSON storage with explicit capabilities |
 | `@ubi/pattern` | Pattern matching and search |
 
 Run these commands in an app to generate a standalone UI example.
@@ -224,6 +225,67 @@ from the generated `.ubi-host.mjs`. Supply exact HTTP(S) origins including
 non-default ports. Defaults are 10 seconds and 4 MiB. Redirects and ambient
 credentials are disabled. Existing `createHttpCapability(get)` hosts can add a
 `request` callback in the second argument to support more methods.
+
+## Typed HTTP and storage
+
+From a checkout, build the CLI and put it on PATH. Use a Node version with
+`node:sqlite` enabled. The example was tested on Node 22.23.4, which marks
+that module experimental.
+
+```sh
+cd examples/typed-app
+ubi install
+ubi build main.ubi
+node run.mjs
+ubi build main.ubi --backend rust
+```
+
+The [Ubi module](../examples/typed-app/main.ubi) validates a task list,
+stores successful responses and counts open tasks. Its [Node host](../examples/typed-app/run.mjs)
+starts a loopback HTTP server and opens an in-memory SQLite database. Expect
+one open task and two cached records. The final command emits Rust source.
+Supply Rust host callbacks to run the same module outside Node.
+
+In a new project run `ubi add @ubi/http` and `ubi add @ubi/storage`.
+New HTTP installs use 0.2.0. Existing 0.1.0 locks restore the original
+`postJson` source. Both packages work offline at install time.
+
+```ubi
+import { getJson, HttpError } from "@ubi/http";
+import { saveJson } from "@ubi/storage";
+
+export record Task { id: int, title: string, done: bool }
+
+fn decodeTasks(body: string) -> Option<List<Task>> { jsonDecode(body) }
+
+export async fn fetchTasks(client: Http, url: string) -> Result<List<Task>, HttpError> effects(http) {
+    await getJson(client, url, decodeTasks)
+}
+
+export async fn saveTasks(store: Storage, tasks: List<Task>) -> Result<unit, HostError> effects(storage) {
+    await saveJson(store, "tasks", tasks)
+}
+```
+
+The decoder supplies a concrete schema. `sendJson(client, method, url, value, decoder)`
+can use a different type for the request and response. Only 2xx responses
+reach the decoder. Handle `HttpError.Status(code)`, `InvalidBody`, `Encode`
+and `Transport(error)` separately. Transport preserves the original host
+error, including cancellation. For a response without a JSON body use
+`httpRequest` directly or pass a decoder that accepts empty text.
+
+`readJson` and `writeJson` use synchronous Storage. `loadJson` and
+`saveJson` use asynchronous Storage. Reads return `Ok(None)` for missing
+keys and a decode error for values that fail the supplied decoder. Writes
+encode before calling the host. Use a new key for incompatible schemas.
+
+The [SQLite adapter](../std/storage/sqlite.mjs) takes the generated
+`createStorageCapability` factory, a host-owned `DatabaseSync`, a namespace
+and optional `{readOnly: true}`. Writable hosts create the `ubi_storage`
+table. Read-only hosts require an existing table. Keys and values are bound
+as UTF-8 bytes, each limited to 4 MiB. Ubi can read, replace and remove
+entries in its namespace. The host owns connection lifetime and SQL. This
+adapter runs synchronously, so keep large operations off a UI thread.
 
 ## Node file storage
 

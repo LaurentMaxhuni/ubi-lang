@@ -1,0 +1,46 @@
+import { getJson, sendJson, HttpError, decodeResponse } from "./http.ubi";
+import { loadJson, saveJson, readJson, writeJson, decodeStored } from "./storage.ubi";
+
+export record Item { id: int, name: string }
+export record Draft { name: string }
+
+fn decodeItem(text: string) -> Option<Item> { jsonDecode(text) }
+
+export async fn fetch(client: Http) -> Result<Item, HttpError> effects(http) {
+    await getJson(client, "https://example.test/items/7", decodeItem)
+}
+
+export async fn wasCancelled(client: Http) -> bool effects(http) {
+    match (await fetch(client)) {
+        Result.Err(HttpError.Transport(HostError.Cancelled(_))) => true,
+        _ => false
+    }
+}
+
+export async fn create(client: Http) -> Result<Item, HttpError> effects(http) {
+    await sendJson(client, "POST", "https://example.test/items", Draft { name: "Tea" }, decodeItem)
+}
+
+export async fn cache(store: Storage) -> Result<Option<Item>, HostError> effects(storage) {
+    (await saveJson(store, "item", Item { id: 7, name: "Tea" }))?;
+    await loadJson(store, "item", decodeItem)
+}
+
+export fn local(store: Storage) -> Result<Option<Item>, HostError> effects(storage) {
+    writeJson(store, "item", Item { id: 7, name: "Tea" })?;
+    readJson(store, "item", decodeItem)
+}
+
+export fn main() -> bool {
+    let body = "{\"id\":7,\"name\":\"Tea\"}";
+    let ok: Result<(int, string, string), HostError> = Result.Ok((201, "{}", body));
+    let missing: Result<(int, string, string), HostError> = Result.Ok((404, "{}", body));
+    let bad: Result<(int, string, string), HostError> = Result.Ok((200, "{}", "invalid"));
+    let found: Result<Item, HttpError> = Result.Ok(Item { id: 7, name: "Tea" });
+    let empty: Result<Option<Item>, HostError> = Result.Ok(Option.None);
+    decodeResponse(ok, decodeItem) == found &&
+    decodeResponse(missing, decodeItem) == Result.Err(HttpError.Status(404)) &&
+    decodeResponse(bad, decodeItem) == Result.Err(HttpError.InvalidBody) &&
+    decodeStored(Option.None, decodeItem) == empty &&
+    decodeStored(Option.Some("{}"), decodeItem) == Result.Err(HostError.Decode("Invalid stored JSON"))
+}

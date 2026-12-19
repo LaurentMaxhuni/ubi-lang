@@ -220,6 +220,38 @@ impl Project {
 }
 
 #[test]
+fn previous_bundled_http_lock_restores_exact_source() {
+    let p = Project::new("legacy-http");
+    let lock = json!({"dependencies":{"@ubi/http":{
+        "path":"bundled:",
+        "manifest":{"name":"@ubi/http","version":"0.1.0","exports":"lib.ubi"},
+        "files":{"lib.ubi":"sha256:65501bc7e88a59a8bf23bd075afdfad531fc9e16c283d3f0e1c79035d230830b"}
+    }}});
+    fs::write(p.0.join("ubi.lock.json"), lock.to_string()).unwrap();
+    p.ubi(&["install"]);
+    assert_eq!(
+        fs::read_to_string(p.0.join("ubi_modules/@ubi/http/lib.ubi")).unwrap(),
+        include_str!("../std/net/legacy/0.1.0.ubi")
+    );
+}
+
+#[test]
+fn sqlite_tasks_preserve_cached_data_on_failed_refresh() {
+    let p = Project::new("sqlite-cache");
+    fs::write(
+        p.0.join("ubi.lock.json"),
+        include_str!("../examples/typed-app/ubi.lock.json"),
+    )
+    .unwrap();
+    p.ubi(&["install"]);
+    fs::copy("std/storage/sqlite.mjs", p.0.join("sqlite.mjs")).unwrap();
+    p.node(
+        include_str!("../examples/typed-app/main.ubi"),
+        include_str!("fixtures/sqlite_cache.mjs"),
+    );
+}
+
+#[test]
 fn bundled_packages_and_generators_work_offline() {
     let parent = Project::new("catalog");
     parent.ubi(&["new", "app"]);
@@ -230,7 +262,7 @@ fn bundled_packages_and_generators_work_offline() {
             .trim(),
         "@ubi/date 0.1.0"
     );
-    for name in ["@ubi/http", "@ubi/date", "@ubi/pattern"] {
+    for name in ["@ubi/http", "@ubi/storage", "@ubi/date", "@ubi/pattern"] {
         p.ubi(&["add", name]);
     }
     let path = p.0.join("tests/date.ubi");
@@ -240,6 +272,11 @@ fn bundled_packages_and_generators_work_offline() {
     fs::remove_dir_all(p.0.join("ubi_modules")).unwrap();
     p.ubi(&["install"]);
     p.ubi(&["test", "tests/date.ubi"]);
+    let source = include_str!("fixtures/application_api.ubi")
+        .replace("./http.ubi", "@ubi/http")
+        .replace("./storage.ubi", "@ubi/storage");
+    p.node(&source, include_str!("fixtures/application_api.mjs"));
+    p.ubi(&["build", "main.ubi", "--backend", "rust"]);
     fs::write(&path, "user edits").unwrap();
     p.refuses(&["generate", "date-test"]);
     assert_eq!(fs::read_to_string(path).unwrap(), "user edits");

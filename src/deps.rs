@@ -69,6 +69,10 @@ const LIBRARIES: &[(&str, &str)] = &[
         include_str!("../std/net/lib.ubi"),
     ),
     (
+        include_str!("../std/storage/ubi.package.json"),
+        include_str!("../std/storage/lib.ubi"),
+    ),
+    (
         include_str!("../std/pattern/ubi.package.json"),
         include_str!("../std/pattern/lib.ubi"),
     ),
@@ -334,7 +338,16 @@ fn library(
     } else if let Some(git) = &snapshot {
         (Some(parse_manifest(&git.read(MANIFEST)?)?), None, None)
     } else if path == BUNDLED {
-        let (m, src) = bundled(name)?;
+        let (mut m, mut src) = bundled(name)?;
+        // Existing locks pin the exact original source, even for bundled libraries.
+        if name == "@ubi/http"
+            && pin
+                .and_then(|p| p.manifest.as_ref())
+                .is_some_and(|m| m.version == "0.1.0")
+        {
+            m.version = "0.1.0".into();
+            src = include_str!("../std/net/legacy/0.1.0.ubi");
+        }
         (Some(m), None, Some(src))
     } else {
         let dir = source_dir(root, path)?;

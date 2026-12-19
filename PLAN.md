@@ -1,5 +1,15 @@
 # Ubi implementation plan
 
+## Pre-1.0 language and API coverage
+
+List predicates, counting, list slicing, concatenation and generic JSON
+encoding have interpreter, JavaScript, Rust and Wasm conformance cases.
+The typed HTTP and storage packages exercise generic callbacks, host errors
+and asynchronous calls. See [the task cache](examples/typed-app/main.ubi).
+SQLite support currently uses an explicit Node key-value adapter. Remaining
+work includes cross-platform database hosts, background execution and
+broader backend conformance before a stable release.
+
 ## Compiled platforms, 2026-12-17
 
 SPEC §§31–33 extend Rust generation to typed collections and closures,

@@ -1105,6 +1105,19 @@ declaration and name ranges. Completion includes the new declaration spellings.
   snapshots only listed environment names as read-only synchronous Storage.
   Missing listed names yield Ok(None), unknown names and mutations yield Err.
 
+### Typed application packages
+
+`@ubi/http` 0.2.0 adds `getJson`, `sendJson` and pure `decodeResponse`.
+The caller supplies a pure `fn(string) -> Option<T>` decoder. A transport
+failure retains its HostError. Non-2xx status takes precedence over body
+decoding. Failed encoding prevents the host call. The original `postJson`
+continues to return status, headers and text unchanged.
+
+`@ubi/storage` provides `readJson`, `writeJson`, `loadJson`, `saveJson`
+and pure `decodeStored`. A missing entry returns `Ok(None)`. An invalid
+entry returns `Err(HostError.Decode(...))`. The original capability and
+effect requirements apply transitively to these library calls.
+
 ## 29. Scoped imports
 
 A literal `@scope/name` resolves to `ubi_modules/@scope/name/lib.ubi` from

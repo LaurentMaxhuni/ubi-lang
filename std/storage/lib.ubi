@@ -1,0 +1,34 @@
+/// A missing key and a malformed saved value are different outcomes.
+export fn decodeStored<T>(saved: Option<string>, decode: fn(string) -> Option<T>) -> Result<Option<T>, HostError> {
+    match (saved) {
+        Option.None => Result.Ok(Option.None),
+        Option.Some(text) => match (decode(text)) {
+            Option.Some(value) => Result.Ok(Option.Some(value)),
+            Option.None => Result.Err(HostError.Decode("Invalid stored JSON"))
+        }
+    }
+}
+
+export fn readJson<T>(store: Storage, key: string, decode: fn(string) -> Option<T>) -> Result<Option<T>, HostError> effects(storage) {
+    let saved = storageGet(store, key)?;
+    decodeStored(saved, decode)
+}
+
+export fn writeJson<T: Equatable>(store: Storage, key: string, value: T) -> Result<unit, HostError> effects(storage) {
+    match (jsonEncode(value)) {
+        Option.Some(text) => storageSet(store, key, text),
+        Option.None => Result.Err(HostError.Decode("Value exceeds JSON limits"))
+    }
+}
+
+export async fn loadJson<T>(store: Storage, key: string, decode: fn(string) -> Option<T>) -> Result<Option<T>, HostError> effects(storage) {
+    let saved = (await storageGetAsync(store, key))?;
+    decodeStored(saved, decode)
+}
+
+export async fn saveJson<T: Equatable>(store: Storage, key: string, value: T) -> Result<unit, HostError> effects(storage) {
+    match (jsonEncode(value)) {
+        Option.Some(text) => await storageSetAsync(store, key, text),
+        Option.None => Result.Err(HostError.Decode("Value exceeds JSON limits"))
+    }
+}

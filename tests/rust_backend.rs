@@ -1251,6 +1251,24 @@ fn standalone_native_cli_passes_arguments_without_reinterpreting_them() {
 }
 
 #[test]
+fn typed_application_apis_run_with_explicit_rust_hosts() {
+    let p = Project::new("typed-api");
+    fs::write(
+        p.0.join("main.ubi"),
+        include_str!("fixtures/application_api.ubi"),
+    )
+    .unwrap();
+    fs::write(p.0.join("http.ubi"), include_str!("../std/net/lib.ubi")).unwrap();
+    fs::write(
+        p.0.join("storage.ubi"),
+        include_str!("../std/storage/lib.ubi"),
+    )
+    .unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(include_str!("fixtures/application_api.rs"));
+}
+
+#[test]
 fn generic_json_encoding_preserves_wire_shapes() {
     let p = Project::new("pack");
     fs::write(p.0.join("main.ubi"),r##"

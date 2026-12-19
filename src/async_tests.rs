@@ -6,6 +6,54 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 #[test]
+fn application_api_callbacks_run_in_the_interpreter() {
+    let modules = [
+        (
+            "main.ubi",
+            include_str!("../tests/fixtures/application_api.ubi"),
+        ),
+        ("http.ubi", include_str!("../std/net/lib.ubi")),
+        ("storage.ubi", include_str!("../std/storage/lib.ubi")),
+    ];
+    let a = checked(&modules);
+    assert_eq!(run(&a, "main", vec![]), Ok(Value::Bool(true)));
+    let http = Value::Capability(Rc::new(HostCapability::new(
+        CapabilityKind::Http,
+        |op, args| {
+            assert_eq!(op, "httpRequest");
+            assert_eq!(args[0], "POST");
+            assert_eq!(args[3], r#"{"name":"Tea"}"#);
+            Ok(r#"{"tag":"Ok","values":[[201,"{}","{\"id\":7,\"name\":\"Tea\"}"]]}"#.into())
+        },
+    )));
+    let data = run(&a, "create", vec![http]).unwrap();
+    let Value::Enum { tag, values, .. } = data else {
+        panic!()
+    };
+    assert_eq!(&*tag, "Ok");
+    assert_eq!(
+        crate::runtime::json_encode(&values[0]).unwrap(),
+        r#"{"id":7,"name":"Tea"}"#
+    );
+    for (module, source) in [
+        (
+            "http.ubi",
+            r#"import { getJson, HttpError } from "./http.ubi";
+        fn decode(s:string) -> Option<int> {parseInt(s)}
+        export async fn bad(h:Http) -> Result<int,HttpError> { await getJson(h,"url",decode) }"#,
+        ),
+        (
+            "storage.ubi",
+            r#"import { saveJson } from "./storage.ubi";
+        export async fn bad(s:Storage) -> Result<unit,HostError> { await saveJson(s,"key",1) }"#,
+        ),
+    ] {
+        let lib = modules.iter().find(|(name, _)| *name == module).unwrap();
+        rejected(&[("main.ubi", source), *lib], "UBI0040");
+    }
+}
+
+#[test]
 fn async_requires_annotations_immediate_direct_await_and_named_context() {
     rejected(&[("main.ubi", "async fn f() { 1 }")], "UBI0021");
     for source in [
