@@ -42,10 +42,17 @@ jobs:
         if: matrix.os == 'windows-latest' && matrix.node == '22'
         shell: pwsh
         run: |
-          cargo run --locked -- build examples/components/button.ubi --root ubi-ui --backend desktop --out-dir target/button
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-Content tests/fixtures/compiled_button.rs | Add-Content target/button/desktop/src/main.rs
-          cargo test --manifest-path target/button/desktop/Cargo.toml --target-dir target
+          foreach ($entry in 'components/button', 'components/select', 'components/dialog', 'gallery') {
+            $app = Split-Path $entry -Leaf
+            cargo run --locked -- build "examples/$entry.ubi" --root ubi-ui --backend desktop --out-dir "target/compiled-$app"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Get-Content "tests/fixtures/compiled_$app.rs" -Raw | Add-Content "target/compiled-$app/desktop/src/main.rs"
+            # A shared target directory can otherwise reuse a different example's test binary.
+            $manifest = "target/compiled-$app/desktop/Cargo.toml"
+            Add-Content $manifest @('', '[[bin]]', "name = `"compiled-$app`"", 'path = "src/main.rs"')
+            cargo test --bin "compiled-$app" --manifest-path $manifest --target-dir target
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Package standalone Windows desktop app
         if: matrix.os == 'windows-latest' && matrix.node == '22'
         shell: pwsh

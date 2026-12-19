@@ -404,10 +404,13 @@ The desktop generator creates a new `desktop` directory and refuses to
 overwrite it. Keep the checkout accessible at the path in the generated
 manifest. The project inherits the checkout lockfile on creation. Cargo
 updates it for the generated root package on first build. Run with
-`-- --capture new.png` to render the initial view. To reproduce the
-compiled button dispatch test from the README example, append
-`tests/fixtures/compiled_button.rs` to the generated `src/main.rs` once
-and run `cargo test --manifest-path target/button/desktop/Cargo.toml`.
+`-- --capture new.png` to render the initial view. The Windows CI step
+“Verify compiled desktop event dispatch” generates the button, select,
+dialog and gallery apps and appends their `tests/fixtures/compiled_*.rs`
+tests to each generated `src/main.rs`. Use a distinct binary name per
+app when sharing a Cargo target directory. Otherwise Cargo can reuse a
+previous example's test executable. These tests exercise state updates,
+event validation and focus changes without opening a window.
 
 Rust library exports return `Result<T, Fault>`. Async exports return futures
 for a host executor. A `Console` parameter takes an `Rc` callback receiving
