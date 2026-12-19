@@ -22,6 +22,13 @@ disclosure and opt-in model persistence. Android emulator checks covered
 phone and tablet widths, Back and cold launch. The SwiftUI renderer still
 needs Xcode and device verification.
 
+The [Tasks example](docs/TASKS.md) shares a reducer across web, desktop
+and mobile. Android emulator checks cover HTTPS, SQLite snapshots,
+parameterized links, camera previews, permission denial and notifications.
+Release checks use a disposable signing key. Remaining work includes
+physical devices, iOS verification, richer storage queries, background
+work and full component parity.
+
 ## Initial Rust backend preview, 2026-12-17
 
 SPEC §30 covers opt-in Rust library generation from checked scalar functions.

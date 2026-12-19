@@ -1291,6 +1291,20 @@ Restore must decode the typed model and validate its view before committing.
 `--state-key` opts the generated UI host into local preference storage.
 Keys contain 1–64 ASCII letters, digits, dots, underscores or hyphens.
 
+`--mobile-config FILE` applies only to `--app --ui`. The JSON profile
+contains an application `id` and optional `routes` and `actions` maps.
+Routes map URL names to tab keys. A `Route` event on the selected navigation
+tab delivers a parameter through the enabled group's registered Input
+binding. Parameters contain 1–128 ASCII letters, digits, underscores or
+hyphens. Device actions map control keys to fixed HTTPS GET endpoints or
+the operations listed in [Tasks](docs/TASKS.md). The host starts an action
+after successful activation and returns its result through Input. The
+reducer remains synchronous. Host operations may complete later.
+
+The compiled desktop backend also accepts `--state-key`. It validates a
+saved model with the view before loading it and replaces the JSON file
+after validating each changed view. Files are limited to 4 MiB.
+
 ## 34. Shared form controls
 
 Button, TextInput, Checkbox, Switch and Select retain controlled Ubi events.

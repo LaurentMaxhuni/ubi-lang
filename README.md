@@ -534,6 +534,11 @@ Open `target/reading/ios/UbiApp.xcodeproj` on a Mac to build for an iOS
 device. The example includes a responsive grid, radio choices, disclosure,
 format picker and reset confirmation. See [mobile UI support](docs/DEVELOPER.md#compiled-mobile-ui).
 
+Try [Ubi Tasks](docs/TASKS.md) for an offline task list on web, desktop,
+Android and iOS. Its mobile profile adds task links, local snapshots,
+an asynchronous HTTPS example, camera capture, location and notifications.
+The walkthrough includes web hot reload, Android deployment and release builds.
+
 ### Generate a native iOS app
 
 ```sh

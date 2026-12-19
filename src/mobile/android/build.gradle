@@ -10,9 +10,25 @@ android {
         applicationId 'dev.ubi.app'
         minSdk 24
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode providers.gradleProperty("ubiVersionCode").orElse("1").get().toInteger()
+        versionName providers.gradleProperty("ubiVersionName").orElse("1.0").get()
         ndk { abiFilters 'arm64-v8a' }
+    }
+    if (providers.gradleProperty("ubiSign").orNull == "true") {
+        def required = { name ->
+            def value = System.getenv(name)
+            if (!value) throw new GradleException("Missing " + name)
+            return value
+        }
+        signingConfigs {
+            distribution {
+                storeFile file(required("UBI_KEYSTORE"))
+                storePassword required("UBI_STORE_PASSWORD")
+                keyAlias required("UBI_KEY_ALIAS")
+                keyPassword required("UBI_KEY_PASSWORD")
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.distribution
     }
     externalNativeBuild {
         cmake {
