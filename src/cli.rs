@@ -46,6 +46,7 @@ struct Arguments {
     root: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     rust_backend: Option<RustTarget>,
+    app: bool,
     branding: crate::standalone::Branding,
     json: bool,
     function: Option<String>,
@@ -266,13 +267,13 @@ fn run_inner(
                 if let Some(source) = source {
                     if arguments.command == Command::Package {
                         let dir = crate::package::output_directory(&out_dir)?;
-                        compile_platform(&dir, backend, &source, &arguments.branding)?;
+                        compile_platform(&dir, backend, &source, &arguments)?;
                     } else if backend == RustTarget::Desktop {
                         desktop_project(&out_dir, &source, None)?;
                     } else if backend == RustTarget::Library {
                         write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
                     } else {
-                        compile_platform(&out_dir, backend, &source, &arguments.branding)?;
+                        compile_platform(&out_dir, backend, &source, &arguments)?;
                     }
                 }
                 return report(
@@ -379,6 +380,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut out_dir = None;
     let mut backend = None;
     let mut standalone = false;
+    let mut app = false;
     let mut branding = crate::standalone::Branding::default();
     let mut json = false;
     let mut function = None;
@@ -520,6 +522,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 }
                 standalone = true;
             }
+            "--app" if command == Command::Build && !app => app = true,
             "--backend" if command == Command::Build => {
                 if backend.is_some() {
                     return Err("`--backend` may be specified only once".into());
@@ -599,6 +602,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
+    if app && backend != Some(Some(RustTarget::Android)) {
+        return Err("--app requires --backend android".into());
+    }
     if standalone {
         backend = Some(Some(match target.as_deref() {
             Some("cli") => RustTarget::Native,
@@ -645,6 +651,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         root,
         out_dir,
         rust_backend: backend.flatten(),
+        app,
         branding,
         json,
         function,
@@ -1616,12 +1623,49 @@ uint8_t ubi_byte(uint32_t index);
 #endif
 "#;
 
+fn mobile_project(out_dir: &Path, name: &str, archive: &[u8]) -> Result<(), String> {
+    let dir = out_dir.join("android");
+    let files = [
+        (
+            "settings.gradle",
+            include_str!("mobile/android/settings.gradle"),
+        ),
+        ("build.gradle", include_str!("mobile/android/build.gradle")),
+        (
+            "CMakeLists.txt",
+            include_str!("mobile/android/CMakeLists.txt"),
+        ),
+        ("bridge.c", include_str!("mobile/android/bridge.c")),
+        (
+            "src/main/AndroidManifest.xml",
+            include_str!("mobile/android/AndroidManifest.xml"),
+        ),
+        (
+            "src/main/java/dev/ubi/app/MainActivity.java",
+            include_str!("mobile/android/MainActivity.java"),
+        ),
+    ];
+    fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+    fs::create_dir(&dir)
+        .map_err(|e| format!("cannot create fresh project in {}: {e}", dir.display()))?;
+    write_artifacts(
+        &dir,
+        &files
+            .into_iter()
+            .map(|(path, text)| (path.into(), text.into()))
+            .collect(),
+    )?;
+    replace_artifact(&dir.join("ubi.h"), MOBILE_HEADER)?;
+    replace_artifact(&dir.join(name), archive)
+}
+
 fn compile_platform(
     out_dir: &Path,
     target: RustTarget,
     source: &str,
-    branding: &crate::standalone::Branding,
+    arguments: &Arguments,
 ) -> Result<(), String> {
+    let branding = &arguments.branding;
     let (name, flags): (&str, &[&str]) = match target {
         RustTarget::Wasm => (
             "ubi.wasm",
@@ -1718,6 +1762,9 @@ fn compile_platform(
             .unwrap_or_else(|| name.to_owned());
         let bytes =
             fs::read(artifact).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
+        if arguments.app {
+            return mobile_project(out_dir, name, &bytes);
+        }
         fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
         if matches!(target, RustTarget::Android | RustTarget::Ios) {
             replace_artifact(&out_dir.join("ubi.h"), MOBILE_HEADER)?;

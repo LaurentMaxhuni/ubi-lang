@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+project(ubi C)
+add_library(ubi SHARED bridge.c)
+target_link_libraries(ubi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/libubi_android.a" dl m log)
+target_link_options(ubi PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--exclude-libs,ALL")

@@ -401,6 +401,57 @@ fn target_installed(target: &str) -> bool {
 }
 
 #[test]
+fn mobile_app_projects_are_opt_in_and_preserve_host_edits() {
+    let p = Project::new("mobile-shell");
+    fs::write(
+        p.0.join("main.ubi"),
+        include_str!("../examples/node-free/mobile.ubi"),
+    )
+    .unwrap();
+    for flags in [
+        vec!["--app"],
+        vec!["--backend", "native", "--app"],
+        vec!["--app", "--backend", "android", "--app"],
+    ] {
+        let mut args = vec!["build", "main.ubi"];
+        args.extend(flags);
+        assert!(!p.ubi(&args).status.success());
+    }
+    assert!(!p.0.join(".ubi-build").exists());
+    if target_installed("aarch64-linux-android") {
+        let args = [
+            "build",
+            "main.ubi",
+            "--app",
+            "--backend",
+            "android",
+            "--out-dir",
+            "apps",
+        ];
+        success(p.ubi(&args));
+        let project = p.0.join("apps/android");
+        for path in [
+            "settings.gradle",
+            "build.gradle",
+            "src/main/AndroidManifest.xml",
+            "CMakeLists.txt",
+            "bridge.c",
+            "src/main/java/dev/ubi/app/MainActivity.java",
+            "ubi.h",
+            "libubi_android.a",
+        ] {
+            assert!(project.join(path).metadata().unwrap().len() > 0, "{path}");
+        }
+        fs::write(project.join("build.gradle"), "edited").unwrap();
+        assert!(!p.ubi(&args).status.success());
+        assert_eq!(
+            fs::read_to_string(project.join("build.gradle")).unwrap(),
+            "edited"
+        );
+    }
+}
+
+#[test]
 fn mobile_builds_emit_static_archives_and_c_header() {
     use std::io::Read;
 

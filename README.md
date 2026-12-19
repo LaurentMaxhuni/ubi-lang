@@ -498,6 +498,22 @@ location of runtime faults when available. The Node runner reports the fault
 without guessing a location in the original source. Use `--json` for the
 unchanged machine-readable compiler diagnostics with UTF-8 byte offsets.
 
+### Generate a native Android app
+
+```sh
+rustup target add aarch64-linux-android
+ubi build examples/node-free/mobile.ubi --backend android --app --out-dir target/phone
+gradle -p target/phone/android assembleDebug
+```
+
+Open the generated Android project in Android Studio or use Gradle 8.14.3
+with JDK 21, Android SDK 36, NDK 27.1.12297006 and CMake 3.22.1.
+Install the debug APK from `android/build/outputs/apk/debug/` on a device
+supporting arm64-v8a. Change the application ID before distributing it.
+The native Activity runs scalar `main()` at launch and on demand. It displays
+the UTF-8 result or fault code, up to 4 MiB. Use a fresh output directory
+for regeneration. Without `--app`, the compiler still emits the archive and header.
+
 ### Write to the native console
 
 ```sh
