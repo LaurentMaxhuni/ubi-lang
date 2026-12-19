@@ -82,6 +82,14 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
         export fn missingNeedle() -> int { lastIndexOf("💧λ", "x") }
         export fn leapCentury() -> int { daysInMonth(2000, 2) }
         export fn commonCentury() -> int { daysInMonth(1900, 2) }
+        export fn mapEquality() -> bool {
+            let empty: Map<string, int> = mapEmpty();
+            let a = mapSet(mapSet(empty, "a", 1), "b", 2);
+            let b = mapSet(mapRemove(a, "a"), "a", 1);
+            a == b && a != mapSet(b, "a", 9) && a != mapRemove(b, "b")
+                && join(mapKeys(a), "") == "ab" && join(mapKeys(b), "") == "ba"
+                && [a] == [b]
+        }
         export fn number(s: string) -> Option<float> { parseFloat(s) }
         export fn integer(n: float) -> Option<int> { toInt(n) }
         export fn bounds(x: float) -> float { clamp(max(min(x, 8.0), -2.0), 0.0, 5.0) }
@@ -138,6 +146,7 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
         ("missingNeedle()", "-1"),
         ("leapCentury()", "29"),
         ("commonCentury()", "28"),
+        ("mapEquality()", "true"),
         ("score(8)", "14"),
         ("half(3.0)", "1.5"),
         ("depth(31)", "0"),

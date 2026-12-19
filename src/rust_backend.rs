@@ -20,6 +20,13 @@ pub struct Fault {
 }
 #[derive(Clone,Debug,PartialEq)]
 pub enum HostError { Failure(String), Decode(String), Cancelled(String) }
+impl<K: PartialEq, V: PartialEq> PartialEq for UbiMap<K, V> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|(entry, at_index)| {
+            entry == at_index || other.0.contains(entry)
+        })
+    }
+}
 pub type Console = std::rc::Rc<dyn Fn(&str) -> Result<(), HostError>>;
 pub type Host = std::rc::Rc<dyn Fn(&'static str, Vec<String>) -> std::pin::Pin<Box<dyn std::future::Future<Output=Result<Option<String>,HostError>>>>>;
 const LIMIT: Fault = Fault { code: "UBI-R0005", message: "Runtime execution limit exceeded" };

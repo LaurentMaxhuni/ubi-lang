@@ -109,7 +109,7 @@ impl Emitter<'_> {
         if self.desktop {
             writeln!(out, "{serde} #[serde(transparent)]").unwrap();
         }
-        out.push_str("#[derive(Clone,Debug,PartialEq)] pub struct UbiMap<K,V>(pub Vec<(K,V)>);\n");
+        out.push_str("#[derive(Clone,Debug)] pub struct UbiMap<K,V>(pub Vec<(K,V)>);\n");
         let mut arities = std::collections::BTreeSet::new();
         for t in &self.program.types {
             if let T::Tuple(ts) = t {
