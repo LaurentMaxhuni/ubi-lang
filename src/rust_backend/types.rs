@@ -13,7 +13,7 @@ impl Emitter<'_> {
                 T::Parameter {
                     key: k, equatable, ..
                 } if k == key => Some(format!(
-                    "T{i}: Clone + 'static{}",
+                    "T{i}: Aggregate + Clone + 'static{}",
                     if *equatable { " + PartialEq" } else { "" }
                 )),
                 _ => None,
@@ -82,7 +82,7 @@ impl Emitter<'_> {
             | V::Enum(id) => match &self.program.types[id] {
                 T::List(t) => format!("Vec<{}>", self.ty(*t)),
                 T::Option(t) => format!("Option<{}>", self.ty(*t)),
-                T::Map { key, value } => format!("Vec<({},{})>", self.ty(*key), self.ty(*value)),
+                T::Map { key, value } => format!("UbiMap<{},{}>", self.ty(*key), self.ty(*value)),
                 T::Tuple(ts) => format!("({})", self.types(ts)),
                 T::Enum { key, arguments, .. } => self.applied(key, arguments),
                 T::Function {
@@ -106,6 +106,21 @@ impl Emitter<'_> {
     pub(super) fn declarations(&self, out: &mut String) {
         let mut seen = std::collections::BTreeSet::new();
         let serde = "#[derive(serde::Serialize, serde::Deserialize)]";
+        if self.desktop {
+            writeln!(out, "{serde} #[serde(transparent)]").unwrap();
+        }
+        out.push_str("#[derive(Clone,Debug,PartialEq)] pub struct UbiMap<K,V>(pub Vec<(K,V)>);\n");
+        let mut arities = std::collections::BTreeSet::new();
+        for t in &self.program.types {
+            if let T::Tuple(ts) = t {
+                if arities.insert(ts.len()) {
+                    let params = (0..ts.len())
+                        .map(|i| format!("A{i}:{i}"))
+                        .collect::<Vec<_>>();
+                    writeln!(out, "tuple_depth!({});", params.join(",")).unwrap();
+                }
+            }
+        }
         let derives = |ty| {
             if contains_function(ty, &self.program.records, &self.program.types) {
                 "#[derive(Clone)]"
@@ -135,6 +150,17 @@ impl Emitter<'_> {
                 writeln!(out, "pub v_{name}: {},", self.ty(*t)).unwrap();
             }
             out.push_str("}\n");
+            write!(
+                out,
+                "impl{} Aggregate for {} {{ fn fits(&self,n:u8)->bool {{ n>0",
+                self.generics(&r.key),
+                self.ty(V::Record(id))
+            )
+            .unwrap();
+            for name in r.fields.keys() {
+                write!(out, " && self.v_{name}.fits(n-1)").unwrap();
+            }
+            out.push_str(" } }\n");
         }
         for (id, t) in self.program.types.iter().enumerate() {
             let T::Enum {
@@ -189,6 +215,22 @@ impl Emitter<'_> {
                 writeln!(out, "V_{tag}({single}{}),", self.types(ts)).unwrap();
             }
             out.push_str("}\n");
+            writeln!(
+                out,
+                "impl{} Aggregate for {} {{ fn fits(&self,n:u8)->bool {{ n>0 && match self {{",
+                self.generics(key),
+                self.ty(V::Enum(id))
+            )
+            .unwrap();
+            for (tag, ts) in variants {
+                let fields = (0..ts.len()).map(|i| format!("a{i}")).collect::<Vec<_>>();
+                write!(out, "Self::V_{tag}({})=>true", fields.join(",")).unwrap();
+                for field in fields {
+                    write!(out, " && {field}.fits(n-1)").unwrap();
+                }
+                out.push_str(",\n");
+            }
+            out.push_str("} } }\n");
         }
     }
 

@@ -1,0 +1,43 @@
+export record Node { children: List<Node> }
+enum Wrap<T> { Item(T) }
+
+export fn tree(n: int) -> Node {
+    let mut root = Node { children: [] };
+    for (i in range(0, n)) {
+        root = Node { children: [root] };
+    }
+    root
+}
+
+export fn ignore(node: Node) -> int { 1 }
+
+fn wrap<T>(value: T) -> int {
+    let item = Wrap.Item(value);
+    1
+}
+
+export fn throughMap(n: int) -> int {
+    let entries: Map<string, Node> = mapEmpty();
+    let filled = mapSet(entries, "root", tree(n));
+    length(filled)
+}
+
+export fn exactMap() -> int {
+    let entries: Map<int, Option<Node>> = mapEmpty();
+    let filled = mapSet(entries, 1, Option.Some(tree(14)));
+    length(filled)
+}
+
+export fn throughTuple(n: int) -> int {
+    let pair = (false, tree(n));
+    1
+}
+
+export fn throughEnum(n: int) -> int { wrap(tree(n)) }
+
+export fn throughOption(n: int) -> int {
+    let result = Option.Some(tree(n));
+    1
+}
+
+export fn main() -> int { ignore(tree(15)) + exactMap() }

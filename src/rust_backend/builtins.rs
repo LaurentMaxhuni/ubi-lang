@@ -33,22 +33,22 @@ impl Emitter<'_> {
             }
             "range" => "a0..a1",
             "length" => {
-                let count = if first == Some(V::String) { "a0.chars().count()" } else { "a0.len()" };
+                let count = if first == Some(V::String) { "a0.chars().count()" } else if matches!(first, Some(V::Map(_))) { "a0.0.len()" } else { "a0.len()" };
                 return Ok(format!("{out}i32::try_from({count}).map_err(|_|Fault{{code:\"UBI-R0003\",message:\"Length exceeds int range\"}})?"))
             }
-            "mapEmpty" => "Vec::new()",
-            "mapSet" => "let mut m=a0;if let Some(e)=m.iter_mut().find(|e|e.0==a1){e.1=a2}else{m.push((a1,a2))}m",
-            "mapRemove" => "a0.into_iter().filter(|e|e.0!=a1).collect::<Vec<_>>()",
-            "mapHas" => "a0.iter().any(|e|e.0==a1)",
-            "mapGet" => "a0.into_iter().find(|e|e.0==a1).map(|e|e.1)",
-            "mapKeys" => "a0.into_iter().map(|e|e.0).collect::<Vec<_>>()",
-            "mapValues" => "a0.into_iter().map(|e|e.1).collect::<Vec<_>>()",
+            "mapEmpty" => "UbiMap(Vec::new())",
+            "mapSet" => "let mut m=a0.0;if let Some(e)=m.iter_mut().find(|e|e.0==a1){e.1=a2}else{m.push((a1,a2))}UbiMap(m)",
+            "mapRemove" => "UbiMap(a0.0.into_iter().filter(|e|e.0!=a1).collect::<Vec<_>>())",
+            "mapHas" => "a0.0.iter().any(|e|e.0==a1)",
+            "mapGet" => "a0.0.into_iter().find(|e|e.0==a1).map(|e|e.1)",
+            "mapKeys" => "a0.0.into_iter().map(|e|e.0).collect::<Vec<_>>()",
+            "mapValues" => "a0.0.into_iter().map(|e|e.1).collect::<Vec<_>>()",
             "append" => "let mut list=a0;list.push(a1);list",
             "set" => "let mut list=a0;if let Some(slot)=list.get_mut(a1 as usize){*slot=a2;Some(list)}else{None}",
             "map" => "let mut v=Vec::with_capacity(a0.len());for x in a0 {tick(steps)?;v.push(a1(x,depth+1,steps)?);}v",
             "filter" => "let mut v=Vec::new();for x in a0 {tick(steps)?;if a1(x.clone(),depth+1,steps)?{v.push(x)}}v",
             "find" => "let mut v=None;for x in a0 {tick(steps)?;if a1(x.clone(),depth+1,steps)?{v=Some(x);break}}v",
-            "fold" => "let mut acc=a1;for x in a0 {tick(steps)?;acc=a2(acc,x,depth+1,steps)?;}acc",
+            "fold" => "let mut acc=a1;for x in a0 {tick(steps)?;acc=bounded(a2(acc,x,depth+1,steps)?)?;}acc",
             "reverseList" => "let mut list=a0;list.reverse();list",
             "sortedInts" => "let mut list=a0;list.sort();list",
             "join" => "a0.join(&a1)",

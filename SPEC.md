@@ -1165,6 +1165,14 @@ as a JSON array in Ok(Some(text)), or a HostError. Async functions expose Rust
 futures. Hosts supply Storage and Http capabilities explicitly. No implicit
 network or filesystem access is granted.
 
+Generated Rust checks the 32-level aggregate limit on construction and at
+exported function inputs. Scalars and functions cost zero levels. Lists,
+records, tuples, maps, options and enums each add one to the deepest child,
+including one level for empty aggregates. Exceeding 32 raises `UBI-R0005`
+even when the constructed value is discarded. Rust hosts represent maps
+as `UbiMap<K, V>(Vec<(K, V)>)` so entry pairs do not count as Ubi tuples.
+The serialized map format is unchanged.
+
 Rust library hosts use the same `Host` callback for synchronous and
 asynchronous storage. The operation names `storageGet`, `storageSet` and
 `storageRemove` receive the key, followed by the value for set. Return

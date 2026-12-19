@@ -1,0 +1,54 @@
+// Count Ubi aggregates, not Rust representation details such as map entry pairs.
+pub trait Aggregate {
+    const LEAF: bool = false;
+    fn fits(&self, remaining: u8) -> bool;
+}
+fn check_depth<T: Aggregate>(value: &T) -> Result<(), Fault> {
+    if value.fits(32) { Ok(()) } else { Err(LIMIT) }
+}
+fn bounded<T: Aggregate>(value: T) -> Result<T, Fault> {
+    check_depth(&value)?;
+    Ok(value)
+}
+macro_rules! leaf {
+    ($($t:ty),*) => { $(impl Aggregate for $t {
+        const LEAF: bool = true;
+        fn fits(&self, _: u8) -> bool { true }
+    })* };
+}
+leaf!(i32, f64, bool, String, ());
+macro_rules! tuple_depth {
+    ($($t:ident:$i:tt),+) => {
+        impl<$($t: Aggregate),+> Aggregate for ($($t,)+) {
+            fn fits(&self, n: u8) -> bool { n > 0 $(&& self.$i.fits(n - 1))+ }
+        }
+    };
+}
+impl<T: ?Sized> Aggregate for std::rc::Rc<T> {
+    const LEAF: bool = true;
+    fn fits(&self, _: u8) -> bool { true }
+}
+impl Aggregate for HostError {
+    fn fits(&self, n: u8) -> bool { n > 0 }
+}
+impl<T: Aggregate> Aggregate for Vec<T> {
+    fn fits(&self, n: u8) -> bool {
+        n > 0 && (T::LEAF || self.iter().all(|v| v.fits(n - 1)))
+    }
+}
+impl<T: Aggregate> Aggregate for Option<T> {
+    fn fits(&self, n: u8) -> bool {
+        n > 0 && self.as_ref().map_or(true, |v| v.fits(n - 1))
+    }
+}
+impl<T: Aggregate, E: Aggregate> Aggregate for Result<T, E> {
+    fn fits(&self, n: u8) -> bool {
+        n > 0 && match self { Ok(v) => v.fits(n - 1), Err(e) => e.fits(n - 1) }
+    }
+}
+impl<K: Aggregate, V: Aggregate> Aggregate for UbiMap<K,V> {
+    fn fits(&self, n: u8) -> bool {
+        n > 0 && ((K::LEAF && V::LEAF) ||
+            self.0.iter().all(|(k,v)| k.fits(n - 1) && v.fits(n - 1)))
+    }
+}

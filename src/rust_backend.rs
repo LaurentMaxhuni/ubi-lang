@@ -100,6 +100,7 @@ pub(crate) fn emit(
             .collect(),
     };
     let mut out = PRELUDE.to_owned();
+    out.push_str(include_str!("rust_backend/depth.rs.in"));
     out.push_str(include_str!("numeric.rs"));
     if emitter.native {
         out.push_str("\nmod file_grants {\n");
@@ -123,7 +124,20 @@ pub(crate) fn emit(
             write!(args, "v_{}, ", p.name).unwrap();
         }
         if key.0 == entry && function.exported {
-            writeln!(out, "pub {prefix}fn ubi_{}{generics}({params}) -> Result<{ty}, Fault> {{ f{id}({args}0, &std::cell::Cell::new(1_000_000)){wait} }}", key.1).unwrap();
+            writeln!(
+                out,
+                "pub {prefix}fn ubi_{}{generics}({params}) -> Result<{ty}, Fault> {{",
+                key.1
+            )
+            .unwrap();
+            for p in &function.parameters {
+                writeln!(out, "check_depth(&v_{})?;", p.name).unwrap();
+            }
+            writeln!(
+                out,
+                "f{id}({args}0, &std::cell::Cell::new(1_000_000)){wait} }}"
+            )
+            .unwrap();
         }
         writeln!(
             out,
@@ -562,6 +576,35 @@ impl Emitter<'_> {
                 result
             }
         };
+        let constructs = matches!(
+            expr.kind,
+            E::List(_)
+                | E::Tuple(_)
+                | E::Some(_)
+                | E::Record { .. }
+                | E::Enum { .. }
+                | E::Builtin { .. }
+                | E::Index { .. }
+                | E::Invoke { .. }
+                | E::Await(_)
+        );
+        if constructs
+            && matches!(
+                expr.ty,
+                ValueType::Record(_)
+                    | ValueType::List(_)
+                    | ValueType::Map(_)
+                    | ValueType::Tuple(_)
+                    | ValueType::Option(_)
+                    | ValueType::Enum(_)
+                    | ValueType::Parameter(_)
+            )
+        {
+            return Ok(format!(
+                "({{ tick(steps)?; bounded::<{}>({{ {value} }})? }})",
+                self.ty(expr.ty)
+            ));
+        }
         Ok(format!("({{ tick(steps)?; {value} }})"))
     }
 }

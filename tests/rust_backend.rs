@@ -439,6 +439,46 @@ fn mobile_builds_emit_static_archives_and_c_header() {
 }
 
 #[test]
+fn aggregate_depth_is_checked_on_construction_and_at_export_boundaries() {
+    let p = Project::new("aggregate-depth");
+    let source = include_str!("fixtures/aggregate_depth.ubi");
+    fs::write(p.0.join("main.ubi"), source).unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(r#"
+        #[path=".ubi-build/ubi.rs"] mod u;
+        fn main() {
+            let tree = u::ubi_tree(15).unwrap();
+            assert_eq!(u::ubi_exactMap(), Ok(1));
+            assert_eq!(u::ubi_ignore(tree.clone()), Ok(1));
+            let invalid = u::U0_Node { v_children: vec![tree] };
+            assert_eq!(u::ubi_ignore(invalid).unwrap_err().code, "UBI-R0005");
+            assert_eq!(u::ubi_tree(16).unwrap_err().code, "UBI-R0005");
+            for f in [u::ubi_throughMap, u::ubi_throughTuple, u::ubi_throughEnum, u::ubi_throughOption] {
+                assert_eq!(f(14), Ok(1));
+                assert_eq!(f(15).unwrap_err().code, "UBI-R0005");
+            }
+        }
+    "#);
+    for engine in ["interpreter", "node"] {
+        success(p.ubi(&["run", "main.ubi", "--engine", engine]));
+        let fault = p.ubi(&[
+            "run",
+            "main.ubi",
+            "--engine",
+            engine,
+            "--function",
+            "throughMap",
+            "--args",
+            "[15]",
+        ]);
+        assert!(
+            !fault.status.success() && String::from_utf8_lossy(&fault.stderr).contains("UBI-R0005"),
+            "{fault:?}"
+        );
+    }
+}
+
+#[test]
 fn native_and_wasm_run_utf8_and_report_faults() {
     let p = Project::new("platform");
     let available = target_installed("wasm32-unknown-unknown");
@@ -452,6 +492,17 @@ fn native_and_wasm_run_utf8_and_report_faults() {
             false,
         ),
         ("export fn main() -> int { 42 / 0 }", "UBI-R0002", true),
+        (include_str!("fixtures/aggregate_depth.ubi"), "2", false),
+        (
+            "record Node { children: List<Node> }
+          export fn main() -> int {
+            let mut root = Node { children: [] };
+            for (i in range(0, 16)) { root = Node { children: [root] }; }
+            1
+          }",
+            "UBI-R0005",
+            true,
+        ),
     ] {
         fs::write(p.0.join("main.ubi"), source).unwrap();
         success(p.ubi(&["build", "main.ubi", "--backend", "native"]));

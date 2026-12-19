@@ -98,8 +98,8 @@ impl Emitter<'_> {
                     T::Map { key, value } => {
                         let k = codec(*key);
                         let v = codec(*value);
-                        enc=format!("w.s.push('[');for (i,(key,val)) in v.iter().enumerate(){{w.add(1)?;if i>0{{w.s.push(',')}} w.s.push('[');{k}_write(key,w,d+1)?;w.s.push(',');{v}_write(val,w,d+1)?;w.s.push(']');}}w.s.push(']');");
-                        dec=format!("let mut seen=std::collections::BTreeSet::new();let mut entries=Vec::new();for pair in j.array()?{{let [a,b]=pair.array()? else{{return None}};let key={k}_read(a,d+1)?;if !seen.insert(key.clone()){{return None}}entries.push((key,{v}_read(b,d+1)?));}} entries");
+                        enc=format!("w.s.push('[');for (i,(key,val)) in v.0.iter().enumerate(){{w.add(1)?;if i>0{{w.s.push(',')}} w.s.push('[');{k}_write(key,w,d+1)?;w.s.push(',');{v}_write(val,w,d+1)?;w.s.push(']');}}w.s.push(']');");
+                        dec=format!("let mut seen=std::collections::BTreeSet::new();let mut entries=Vec::new();for pair in j.array()?{{let [a,b]=pair.array()? else{{return None}};let key={k}_read(a,d+1)?;if !seen.insert(key.clone()){{return None}}entries.push((key,{v}_read(b,d+1)?));}} UbiMap(entries)");
                     }
                     T::Option(t) => {
                         let f = codec(*t);
