@@ -126,7 +126,7 @@ See [SPEC §§30–33](SPEC.md#30-experimental-rust-library-backend).
 | `rust` | Standalone `ubi.rs` library | Exported functions |
 | `native` | Local `ubi-app` executable | Optional argument list and Console, or explicit file grants for `main(string, Storage)` |
 | `wasm` | `ubi.wasm` with `run` and `byte` exports | Synchronous scalar `main()` |
-| `android`, `ios` | ARM64 static library and `ubi.h` for a mobile host | Synchronous scalar `main()` |
+| `android`, `ios` | ARM64 library and header, or a native project with `--app` | Synchronous scalar `main()` |
 | `desktop` | Cargo project using the native UI renderer | `init`, `update`, `view` |
 
 From a checkout with Rust installed, try the same Ubi program on two targets.
@@ -513,6 +513,19 @@ supporting arm64-v8a. Change the application ID before distributing it.
 The native Activity runs scalar `main()` at launch and on demand. It displays
 the UTF-8 result or fault code, up to 4 MiB. Use a fresh output directory
 for regeneration. Without `--app`, the compiler still emits the archive and header.
+
+### Generate a native iOS app
+
+```sh
+rustup target add aarch64-apple-ios
+ubi build examples/node-free/mobile.ubi --backend ios --app --out-dir target/phone
+```
+
+Open `target/phone/ios/UbiApp.xcodeproj` on a Mac. Set a unique bundle ID
+in `App.xcconfig`, choose a signing team in Xcode and run on an iOS 16+
+device. The SwiftUI shell shares the Android result and rerun behavior.
+The archive targets physical ARM64 devices. Simulator builds and rendering
+Ubi UI's `init/update/view` contract are outside these mobile shells.
 
 ### Write to the native console
 

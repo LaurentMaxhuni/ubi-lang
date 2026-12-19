@@ -1257,7 +1257,9 @@ outside the result return zero. Each host must link its own platform SDK
 and supply the application lifecycle. Project mode uses --target mobile.
 
 With `--app`, the Android backend creates a fresh `android/` project with
-the archive, header, JNI bridge and Activity. Each launch or rerun performs
+the archive, header, JNI bridge and Activity. The iOS backend creates
+`ios/UbiApp.xcodeproj` with a SwiftUI lifecycle, device archive and
+`ubi.h` bridging header. Each launch or rerun performs
 one call off the UI thread and reads the complete result on that thread.
 The shell displays signed-length faults separately and limits output to
 4 MiB. Generation refuses to overwrite an existing project.

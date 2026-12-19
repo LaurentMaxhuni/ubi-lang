@@ -6,12 +6,16 @@ SPEC §§31–33 extend Rust generation to typed collections and closures,
 generics, match, async host futures, native executables, WebAssembly,
 compiled desktop projects and ARM64 mobile archives. Public cases live in
 `tests/rust_backend.rs`. Remaining work includes full builtin coverage,
-native mobile app shells, device tests,
+native mobile UI rendering, device tests,
 performance measurements and independent release evaluation.
 
 Compiled aggregate construction and Rust export inputs enforce 32 levels.
 The boundary fixture covers recursive records, lists, tuples, generic enums,
 options and maps. Rust callers now wrap map entries in `UbiMap` (SPEC §31).
+
+Android and iOS now generate scalar app shells with `--app` (SPEC §33).
+Android launch and rerun passed on an emulator with ARM64 translation.
+iOS still needs Xcode and device verification. Neither shell renders Ubi UI yet.
 
 ## Initial Rust backend preview, 2026-12-17
 

@@ -602,8 +602,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
-    if app && backend != Some(Some(RustTarget::Android)) {
-        return Err("--app requires --backend android".into());
+    if app && !matches!(backend, Some(Some(RustTarget::Android | RustTarget::Ios))) {
+        return Err("--app requires --backend android or ios".into());
     }
     if standalone {
         backend = Some(Some(match target.as_deref() {
@@ -1623,36 +1623,58 @@ uint8_t ubi_byte(uint32_t index);
 #endif
 "#;
 
-fn mobile_project(out_dir: &Path, name: &str, archive: &[u8]) -> Result<(), String> {
-    let dir = out_dir.join("android");
-    let files = [
-        (
-            "settings.gradle",
-            include_str!("mobile/android/settings.gradle"),
+fn mobile_project(
+    out_dir: &Path,
+    target: RustTarget,
+    name: &str,
+    archive: &[u8],
+) -> Result<(), String> {
+    let (platform, files): (&str, &[(&str, &str)]) = match target {
+        RustTarget::Ios => (
+            "ios",
+            &[
+                (
+                    "UbiApp.xcodeproj/project.pbxproj",
+                    include_str!("mobile/ios/project.pbxproj"),
+                ),
+                ("UbiApp.swift", include_str!("mobile/ios/UbiApp.swift")),
+                ("App.xcconfig", include_str!("mobile/ios/App.xcconfig")),
+            ],
         ),
-        ("build.gradle", include_str!("mobile/android/build.gradle")),
-        (
-            "CMakeLists.txt",
-            include_str!("mobile/android/CMakeLists.txt"),
+        RustTarget::Android => (
+            "android",
+            &[
+                (
+                    "settings.gradle",
+                    include_str!("mobile/android/settings.gradle"),
+                ),
+                ("build.gradle", include_str!("mobile/android/build.gradle")),
+                (
+                    "CMakeLists.txt",
+                    include_str!("mobile/android/CMakeLists.txt"),
+                ),
+                ("bridge.c", include_str!("mobile/android/bridge.c")),
+                (
+                    "src/main/AndroidManifest.xml",
+                    include_str!("mobile/android/AndroidManifest.xml"),
+                ),
+                (
+                    "src/main/java/dev/ubi/app/MainActivity.java",
+                    include_str!("mobile/android/MainActivity.java"),
+                ),
+            ],
         ),
-        ("bridge.c", include_str!("mobile/android/bridge.c")),
-        (
-            "src/main/AndroidManifest.xml",
-            include_str!("mobile/android/AndroidManifest.xml"),
-        ),
-        (
-            "src/main/java/dev/ubi/app/MainActivity.java",
-            include_str!("mobile/android/MainActivity.java"),
-        ),
-    ];
+        _ => unreachable!(),
+    };
+    let dir = out_dir.join(platform);
     fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
     fs::create_dir(&dir)
         .map_err(|e| format!("cannot create fresh project in {}: {e}", dir.display()))?;
     write_artifacts(
         &dir,
         &files
-            .into_iter()
-            .map(|(path, text)| (path.into(), text.into()))
+            .iter()
+            .map(|&(path, text)| (path.into(), text.into()))
             .collect(),
     )?;
     replace_artifact(&dir.join("ubi.h"), MOBILE_HEADER)?;
@@ -1763,7 +1785,7 @@ fn compile_platform(
         let bytes =
             fs::read(artifact).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
         if arguments.app {
-            return mobile_project(out_dir, name, &bytes);
+            return mobile_project(out_dir, target, name, &bytes);
         }
         fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
         if matches!(target, RustTarget::Android | RustTarget::Ios) {

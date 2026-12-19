@@ -398,6 +398,19 @@ Call `ubi_run()` then `ubi_byte(index)` on the same thread with the same
 length convention as Wasm. Apps still supply their UI, lifecycle, SDK,
 linker options and signing. The iOS device archive excludes simulators.
 
+For generated hosts, add `--app` and give both commands the same parent
+output directory. Ubi creates separate `android/` and `ios/` projects and
+refuses to replace either one. To update only Ubi code after editing the
+host, rerun the corresponding archive command above without `--app`,
+targeting the existing platform folder. Rebuild the host after the update.
+The shells display the scalar result or runtime fault and offer a rerun
+button. Supply your own application identifiers and distribution signing.
+For an unsigned device build on macOS use
+
+```sh
+xcodebuild -project target/mobile/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
+```
+
 ### Desktop and async hosts
 
 The desktop generator creates a new `desktop` directory and refuses to

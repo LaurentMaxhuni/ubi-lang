@@ -61,6 +61,12 @@ jobs:
           cargo run --locked -- package examples/components/button.ubi --root ubi-ui --target desktop --standalone --out-dir target/standalone-button
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (!(Test-Path target/standalone-button/ubi-app.exe -PathType Leaf)) { throw 'Missing desktop executable' }
+      - name: Build unsigned native iOS shell
+        if: matrix.os == 'macos-latest' && matrix.node == '22'
+        run: |
+          rustup target add aarch64-apple-ios
+          cargo run --locked -- build examples/node-free/mobile.ubi --backend ios --app --out-dir target/phone
+          xcodebuild -project target/phone/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
       - name: Build portable targets
         run: |
           cargo run --locked -- package --root examples/v1 --target web

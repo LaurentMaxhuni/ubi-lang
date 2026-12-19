@@ -418,36 +418,51 @@ fn mobile_app_projects_are_opt_in_and_preserve_host_edits() {
         assert!(!p.ubi(&args).status.success());
     }
     assert!(!p.0.join(".ubi-build").exists());
-    if target_installed("aarch64-linux-android") {
+    for (backend, target, files) in [
+        (
+            "android",
+            "aarch64-linux-android",
+            &[
+                "settings.gradle",
+                "build.gradle",
+                "src/main/AndroidManifest.xml",
+                "CMakeLists.txt",
+                "bridge.c",
+                "src/main/java/dev/ubi/app/MainActivity.java",
+            ][..],
+        ),
+        (
+            "ios",
+            "aarch64-apple-ios",
+            &[
+                "UbiApp.xcodeproj/project.pbxproj",
+                "App.xcconfig",
+                "UbiApp.swift",
+            ][..],
+        ),
+    ] {
+        if !target_installed(target) {
+            continue;
+        }
         let args = [
             "build",
             "main.ubi",
             "--app",
             "--backend",
-            "android",
+            backend,
             "--out-dir",
             "apps",
         ];
         success(p.ubi(&args));
-        let project = p.0.join("apps/android");
-        for path in [
-            "settings.gradle",
-            "build.gradle",
-            "src/main/AndroidManifest.xml",
-            "CMakeLists.txt",
-            "bridge.c",
-            "src/main/java/dev/ubi/app/MainActivity.java",
-            "ubi.h",
-            "libubi_android.a",
-        ] {
+        let project = p.0.join("apps").join(backend);
+        let archive = format!("libubi_{backend}.a");
+        for path in files.iter().copied().chain(["ubi.h", archive.as_str()]) {
             assert!(project.join(path).metadata().unwrap().len() > 0, "{path}");
         }
-        fs::write(project.join("build.gradle"), "edited").unwrap();
+        let edited = project.join(files[0]);
+        fs::write(&edited, "edited").unwrap();
         assert!(!p.ubi(&args).status.success());
-        assert_eq!(
-            fs::read_to_string(project.join("build.gradle")).unwrap(),
-            "edited"
-        );
+        assert_eq!(fs::read_to_string(edited).unwrap(), "edited");
     }
 }
 
