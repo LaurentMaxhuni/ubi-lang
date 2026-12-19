@@ -515,7 +515,6 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             }
             "--msi" if command == Command::Package && !branding.msi => branding.msi = true,
             "--standalone" if command == Command::Package => {
-                branding.validate(standalone)?;
                 if standalone {
                     return Err("`--standalone` may be specified only once".into());
                 }
@@ -599,6 +598,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if command == Command::Package && target.is_none() {
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
+    branding.validate(standalone)?;
     if standalone {
         backend = Some(Some(match target.as_deref() {
             Some("cli") => RustTarget::Native,

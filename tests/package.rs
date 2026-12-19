@@ -5,6 +5,32 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 struct Project(PathBuf);
+
+#[test]
+fn package_validates_all_branding_flags_before_building() {
+    let project = Project::new();
+    for (flags, expected) in [
+        ("--app-name Demo", "require --standalone"),
+        ("--standalone --msi", "--msi requires --app-name"),
+        ("--standalone --app-name ../escape", "invalid app name"),
+        ("--app-name CON --standalone", "invalid app name"),
+        ("--standalone --publisher Demo", "require --msi"),
+        (
+            "--msi --standalone --app-name Demo --app-version 256.0.0",
+            "--app-version requires",
+        ),
+    ] {
+        let mut args = vec!["package", "--target", "cli"];
+        args.extend(flags.split_whitespace());
+        let output = project.run(&args);
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && error.contains(expected),
+            "{flags}: {error}"
+        );
+    }
+}
+
 impl Project {
     fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
