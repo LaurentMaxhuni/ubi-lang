@@ -610,8 +610,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
-    if mobile_ui && (!app || backend != Some(Some(RustTarget::Android))) {
-        return Err("--ui requires --app --backend android".into());
+    if mobile_ui && !app {
+        return Err("--ui requires --app with --backend android or ios".into());
     }
     if app && !matches!(backend, Some(Some(RustTarget::Android | RustTarget::Ios))) {
         return Err("--app requires --backend android or ios".into());
@@ -1713,7 +1713,14 @@ fn mobile_project(
                     "UbiApp.xcodeproj/project.pbxproj",
                     include_str!("mobile/ios/project.pbxproj"),
                 ),
-                ("UbiApp.swift", include_str!("mobile/ios/UbiApp.swift")),
+                (
+                    "UbiApp.swift",
+                    if ui {
+                        include_str!("mobile/ios/UbiUI.swift")
+                    } else {
+                        include_str!("mobile/ios/UbiApp.swift")
+                    },
+                ),
                 ("App.xcconfig", include_str!("mobile/ios/App.xcconfig")),
             ],
         ),

@@ -514,17 +514,23 @@ The native Activity runs scalar `main()` at launch and on demand. It displays
 the UTF-8 result or fault code, up to 4 MiB. Use a fresh output directory
 for regeneration. Without `--app`, the compiler still emits the archive and header.
 
-### Render Ubi UI on Android
+### Render Ubi UI on Android and iOS
 
 ```sh
+rustup target add aarch64-linux-android aarch64-apple-ios
 ubi build examples/mobile.ubi --root ubi-ui --backend android --app --ui --out-dir target/reading
 gradle -p target/reading/android assembleDebug
+ubi build examples/mobile.ubi --root ubi-ui --backend ios --app --ui --out-dir target/reading
 ```
 
 The [reading log](ubi-ui/examples/mobile.ubi) uses Ubi's synchronous
 `init`, `view` and `update` exports. Build from a local checkout with Cargo
 and the Rust target installed. The generated app contains a compiled Rust
-reducer and native Android widgets. Its state lives in memory.
+reducer and native Android or SwiftUI controls. Its state lives in memory.
+Open `target/reading/ios/UbiApp.xcodeproj` on a Mac to build for an iOS
+device. Both platforms support text, headings, buttons, inputs, toggles,
+sliders, progress and inline choices. Layout and overlay behavior are a
+preview. See [mobile UI support](docs/DEVELOPER.md#compiled-mobile-ui).
 
 ### Generate a native iOS app
 
@@ -536,8 +542,7 @@ ubi build examples/node-free/mobile.ubi --backend ios --app --out-dir target/pho
 Open `target/phone/ios/UbiApp.xcodeproj` on a Mac. Set a unique bundle ID
 in `App.xcconfig`, choose a signing team in Xcode and run on an iOS 16+
 device. The SwiftUI shell shares the Android result and rerun behavior.
-The archive targets physical ARM64 devices. Simulator builds and rendering
-Ubi UI's `init/update/view` contract are outside these mobile shells.
+The archive targets physical ARM64 devices. Simulator builds are unsupported.
 
 ### Write to the native console
 

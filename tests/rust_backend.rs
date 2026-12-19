@@ -477,27 +477,89 @@ fn compiled_mobile_ui_uses_the_view_contract_and_a_separate_abi() {
     assert!(!error.status.success());
     assert!(String::from_utf8_lossy(&error.stderr).contains("UBI0091"));
     assert!(!p.0.join(".ubi-build").exists());
-    if target_installed("aarch64-linux-android") {
+    for (platform, triple, bridge) in [
+        ("android", "aarch64-linux-android", "bridge.c"),
+        ("ios", "aarch64-apple-ios", "UbiApp.swift"),
+    ] {
+        if !target_installed(triple) {
+            continue;
+        }
         success(p.ubi(&[
             "build",
             "examples/mobile.ubi",
             "--root",
             root.to_str().unwrap(),
             "--backend",
-            "android",
+            platform,
             "--app",
             "--ui",
             "--out-dir",
             "ui",
         ]));
-        let dir = p.0.join("ui/android");
+        let dir = p.0.join("ui").join(platform);
         let header = fs::read_to_string(dir.join("ubi.h")).unwrap();
         assert!(header.contains("ubi_ui_send") && !header.contains("ubi_run("));
-        assert!(fs::read_to_string(dir.join("bridge.c"))
+        assert!(fs::read_to_string(dir.join(bridge))
             .unwrap()
             .contains("ubi_ui_send"));
-        assert!(dir.join("libubi_android.a").metadata().unwrap().len() > 8);
+        assert!(
+            dir.join(format!("libubi_{platform}.a"))
+                .metadata()
+                .unwrap()
+                .len()
+                > 8
+        );
     }
+}
+
+#[test]
+fn mobile_bridge_dispatches_only_registered_visible_controls() {
+    let p = Project::new("mobile-bridge");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    success(p.ubi(&[
+        "build",
+        "examples/mobile.ubi",
+        "--root",
+        root.to_str().unwrap(),
+        "--backend",
+        "desktop",
+        "--out-dir",
+        "generated",
+    ]));
+    let dir = p.0.join("generated/desktop");
+    let core = root.join("crates/ubi-ui-core");
+    fs::write(
+        dir.join("Cargo.toml"),
+        format!(
+            r#"
+        [workspace]
+        [package]
+        name = "mobile-bridge-test"
+        version = "0.1.0"
+        edition = "2021"
+        [dependencies]
+        serde = {{ version = "1", features = ["derive"] }}
+        serde_json = "1"
+        ubi-ui-core = {{ path = {core:?} }}
+    "#
+        ),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/main.rs"),
+        concat!(
+            include_str!("../src/mobile/runtime.rs.in"),
+            include_str!("fixtures/mobile_bridge.rs")
+        ),
+    )
+    .unwrap();
+    success(
+        Command::new("cargo")
+            .current_dir(dir)
+            .args(["run", "--offline", "--quiet"])
+            .output()
+            .unwrap(),
+    );
 }
 
 #[test]

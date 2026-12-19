@@ -411,6 +411,25 @@ For an unsigned device build on macOS use
 xcodebuild -project target/mobile/ios/UbiApp.xcodeproj -target UbiApp -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
 ```
 
+### Compiled mobile UI
+
+Use `--app --ui` with either mobile backend. The compiler builds the same
+typed exports as desktop with Cargo, serde and the local `ubi-ui-core`
+crate. The host renders validated node data and sends control keys and
+values back to Rust. No WebView, JavaScript runtime or network service is
+required to run the app. UI work is synchronous, so keep reducers small.
+Regenerate into a fresh folder after editing Ubi code. If preserving host
+edits, copy the regenerated UI archive and matching header together.
+
+The reading log demonstrates controlled fields, progress, selection and
+theme changes. Android uses platform widgets and iOS uses SwiftUI. Both
+render rows, vertical containers, cards and one scrolling page. Flex
+groups stack vertically, overlays appear inline, and Android grids stack
+vertically. Desktop sizing, effects, animated transitions, modal focus,
+and advanced widgets are not fully implemented. State survives ordinary
+redraws but is not persisted across process restarts. Use different app
+identifiers when installing multiple generated examples side by side.
+
 ### Desktop and async hosts
 
 The desktop generator creates a new `desktop` directory and refuses to

@@ -1264,6 +1264,22 @@ one call off the UI thread and reads the complete result on that thread.
 The shell displays signed-length faults separately and limits output to
 4 MiB. Generation refuses to overwrite an existing project.
 
+### Compiled mobile UI preview
+
+`--app --ui` on Android and iOS uses the synchronous desktop exports
+from §32 in place of scalar main. The generated library has a separate
+C interface described in its own `ubi.h`. A screen owns its model and
+validated view. Create one handle per screen and serialize calls on the UI
+thread. Sending null initializes or refreshes the screen. For an event,
+send a UTF-8 JSON object containing `key`, `tag`, and an optional `value`.
+The runtime resolves the message against the current visible node.
+It rejects unregistered, disabled and busy controls. Text inputs accept
+strings, toggles accept booleans and sliders accept integers from 0 to 100.
+Option items always use their registered option. Only successful updates
+with a validated view commit state. Input and rendered output each have
+a 4 MiB limit. Copy the reply before another call and destroy the handle
+when the screen closes. Never mix the UI and scalar archives or headers.
+
 ## 34. Shared form controls
 
 Button, TextInput, Checkbox, Switch and Select retain controlled Ubi events.
