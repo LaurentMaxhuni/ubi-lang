@@ -1,6 +1,7 @@
 import { sidebar } from "./sidebar.ubi";
 import { appShell } from "./shell.ubi";
-import { View, Node, Prop } from "../packages/ubi-ui/core.ubi";
+import { commandPalette } from "../packages/ubi-ui/components.ubi";
+import { View, Node, Prop, MenuAction } from "../packages/ubi-ui/core.ubi";
 import { profileRow } from "./profile.ubi";
 import { retryNotice } from "./retry.ubi";
 import { completionSummary } from "./completion.ubi";
@@ -48,4 +49,11 @@ export fn test_sidebar() -> bool {
     let opened = sidebar("nav", "Navigation", true, 1, links);
     length(closed.nodes) == 2 && has(opened, "nav-toggle", Prop.Expanded(true)) &&
     has(opened, "net-retry", Prop.Activate(2))
+}
+
+export fn test_command_search() -> bool {
+    let actions = [MenuAction { value: "prefs", label: "Open settings", message: 1, disabled: false }];
+    let hits = commandPalette("cmd", "Actions", actions, "PREFS  open", true, 2, 3, []);
+    let miss = commandPalette("cmd", "Actions", actions, "open file", true, 2, 3, []);
+    has(hits, "cmd-item-prefs", Prop.Activate(1)) && has(miss, "cmd-empty", Prop.Content("No commands"))
 }

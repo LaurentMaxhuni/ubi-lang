@@ -3,9 +3,11 @@ import { textInputComponent } from "./input.ubi";
 
 export fn commandPaletteComponent<M>(key: string, label: string, actions: List<MenuAction<M>>, query: string, open: bool, input: M, dismiss: M, props: List<Prop<M>>) -> View<M> {
     let mut items: List<View<M>> = [];
+    let terms = split(asciiLower(query), " ");
     let mut matches = 0;
     for (action in actions) {
-        if (contains(asciiLower(action.label), asciiLower(query))) {
+        let searchable = asciiLower(action.label + " " + action.value);
+        if (allMatch(terms, (term: string) => term == "" || contains(searchable, term))) {
             items = append(items, node(key + "-item-" + action.value, Kind.MenuItem, [Prop.Label(action.label), Prop.Content(action.label), Prop.Option(action.value), Prop.Disabled(action.disabled), Prop.Activate(action.message), Prop.Role("menuitem")]));
             matches = matches + 1;
         }
