@@ -288,6 +288,36 @@ pub(crate) fn run(
             }
             return Ok(0);
         }
+        ("outdated", []) => {
+            let releases = registry::search()?;
+            for (name, p) in &lock.dependencies {
+                let Some(current) = p.path.strip_prefix("registry:") else {
+                    continue;
+                };
+                let Some(latest) = releases
+                    .iter()
+                    .filter(|(n, _)| n == name)
+                    .map(|(_, v)| v.as_str())
+                    .max_by_key(|v| versions::parts(v))
+                else {
+                    continue;
+                };
+                if versions::parts(latest) > versions::parts(current) {
+                    let wanted = p
+                        .requirement
+                        .as_deref()
+                        .and_then(|r| versions::latest(&releases, name, r))
+                        .filter(|v| versions::parts(v) > versions::parts(current))
+                        .unwrap_or(current);
+                    writeln!(
+                        stdout,
+                        "{name} current {current} wanted {wanted} latest {latest}"
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
+            return Ok(0);
+        }
         ("list", []) => {
             for (name, package) in lock.dependencies {
                 writeln!(stdout, "{name} {}", package.path).map_err(|e| e.to_string())?;

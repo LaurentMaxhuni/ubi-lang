@@ -1,5 +1,5 @@
 use super::valid_version;
-fn parts(s: &str) -> Option<[u32; 3]> {
+pub(super) fn parts(s: &str) -> Option<[u32; 3]> {
     if !valid_version(s) {
         return None;
     }

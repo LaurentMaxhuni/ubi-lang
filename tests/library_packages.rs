@@ -418,6 +418,7 @@ fn registry_round_trip_and_editable_copies() {
     run(&["install"], 2);
     fs::write(&release, original).unwrap();
     run(&["install"], 0);
+    assert!(run(&["outdated"], 0).is_empty());
     p.ubi(&["generate", "math-test"]);
     p.ubi(&["test", "tests/example.ubi"]);
     assert_eq!(fs::read_to_string(file).unwrap(), "edited");
