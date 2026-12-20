@@ -1369,3 +1369,4 @@ and focus changes visible without interpolating them.
 Ubi UI Grid accepts optional `CollapseAt(int)` (1-32768 logical pixels). At or below the threshold it uses one column. Without this property, both hosts retain the declared column count. The threshold is compared with the native viewport or browser mount width.
 Loop ranges `a..b` and `a..=b` lower to range(a,b) and range(a,b+1). Inclusive upper bounds require a representable successor.
 Mutable names accept +=, -=, *= and /= with the ordinary binary operator rules.
+The item annotation in a list comprehension can be omitted when the input establishes its element type.

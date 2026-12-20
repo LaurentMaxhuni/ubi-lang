@@ -3622,16 +3622,28 @@ impl FunctionChecker<'_> {
         self.scopes.push(BTreeMap::new());
         let mut parameter_types = Vec::new();
         for parameter in parameters {
-            let ty = type_from_syntax(
-                &parameter.ty,
-                self.module_id,
-                self.module_symbols,
-                self.record_keys,
-                &self.type_parameters,
-                self.records,
-                self.types,
-                &mut self.diagnostics,
-            );
+            let ty = if parameter.ty.name == "$item" {
+                expected
+                    .and_then(|t| match t {
+                        ValueType::Function(i) => match &self.types[i] {
+                            TypeInfo::Function { parameters, .. } => parameters.first().copied(),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .unwrap_or(ValueType::Error)
+            } else {
+                type_from_syntax(
+                    &parameter.ty,
+                    self.module_id,
+                    self.module_symbols,
+                    self.record_keys,
+                    &self.type_parameters,
+                    self.records,
+                    self.types,
+                    &mut self.diagnostics,
+                )
+            };
             parameter_types.push(ty);
             if self
                 .scopes
@@ -3649,7 +3661,9 @@ impl FunctionChecker<'_> {
         let previous_loop = std::mem::replace(&mut self.loop_depth, 0);
         let expected_return = expected.and_then(|ty| match ty {
             ValueType::Function(id) => match self.types[id] {
-                TypeInfo::Function { return_type, .. } => Some(return_type),
+                TypeInfo::Function { return_type, .. } if return_type != ValueType::Error => {
+                    Some(return_type)
+                }
                 _ => None,
             },
             _ => None,
@@ -3986,7 +4000,8 @@ impl FunctionChecker<'_> {
                     expected.and_then(|ty| self.list_inner(ty)).or_else(|| {
                         // A named generic callback can infer its output from its
                         // established inputs. Error means no output constraint.
-                        matches!(&arg.kind, ExprKind::Name(_)).then_some(Error)
+                        matches!(&arg.kind, ExprKind::Name(_) | ExprKind::Arrow { .. })
+                            .then_some(Error)
                     })
                 } else if name == "fold" {
                     checked.get(1).copied()

@@ -105,8 +105,15 @@ impl Parser<'_> {
     pub(super) fn comprehension(&mut self, start: Span) -> Result<Expr, ParseError> {
         let at = self.expect_keyword("for")?.span;
         let name = self.parse_identifier()?;
-        self.expect_symbol(Symbol::Colon)?;
-        let ty = self.parse_type()?;
+        let ty = if self.eat_symbol(Symbol::Colon).is_some() {
+            self.parse_type()?
+        } else {
+            Type {
+                name: "$item".into(),
+                arguments: vec![],
+                span: name.span.clone(),
+            }
+        };
         let param = Parameter {
             span: cover(&name.span, &ty.span),
             name,

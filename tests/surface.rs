@@ -62,6 +62,14 @@ fn compound() {
     check("fn f() int { let a=1; a+=2; a }", false);
 }
 
+#[test]
+fn inferred_items() {
+    check(
+        r#"export fn main() bool { let xs=["a","abc"]; let ns=[for x in xs if length(x)>1 => length(x)]; ns==[3] }"#,
+        true,
+    );
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();
