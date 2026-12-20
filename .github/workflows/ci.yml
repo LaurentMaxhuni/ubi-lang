@@ -55,6 +55,7 @@ jobs:
           CHROMIUM_PATH=$(command -v google-chrome)
           export CHROMIUM_PATH
           node tests/fixtures/offline-notes.cjs
+          node tests/fixtures/web-patterns.cjs
       - name: Run compiler and integration tests
         run: >-
           cargo test --all-targets --locked --

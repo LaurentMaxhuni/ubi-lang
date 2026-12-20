@@ -1,0 +1,26 @@
+const {chromium} = require("playwright");
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try {
+    const page = await browser.newPage();
+    await page.setContent("<main></main>");
+    const source = name => "data:text/javascript;base64," + readFileSync("ubi-ui/web/" + name + ".mjs").toString("base64");
+    for (const type of ["bar","line"]) {
+      await page.evaluate(async ([url,type]) => {
+        const {chart} = await import(url);
+        chart(document.querySelector("main"), {type,label:"Change",
+          points:[{label:"A",value:-1},{label:"B",value:2}],
+          select:(_,i) => { document.title = String(i); }});
+      }, [source("chart"),type]);
+      await page.getByRole("button",{name:"B · 2"}).press("Enter");
+      assert.equal(await page.title(), "1");
+      assert.equal(await page.locator("output").textContent(), "B · 2");
+      assert.equal(await page.locator("polyline").count(), type === "bar" ? 0 : 1);
+    }
+  } finally {
+    await browser.close();
+  }
+})();
