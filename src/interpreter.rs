@@ -1079,7 +1079,9 @@ impl Interpreter<'_> {
                 Value::Bool(false) => self.eval_expr(else_branch),
                 _ => Err(invariant_error()),
             },
-            ExprKind::Call { callee, arguments } => self.eval_call(expression, callee, arguments),
+            ExprKind::Call {
+                callee, arguments, ..
+            } => self.eval_call(expression, callee, arguments),
             ExprKind::Binary {
                 left,
                 operator,

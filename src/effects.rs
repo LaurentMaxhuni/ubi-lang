@@ -436,7 +436,9 @@ impl Checker<'_> {
                     self.awaited = previous;
                 }
             }
-            ExprKind::Call { callee, arguments } => {
+            ExprKind::Call {
+                callee, arguments, ..
+            } => {
                 if self.async_callee(callee)
                     && (arrow || self.awaited.as_ref() != Some(&expression.span))
                 {

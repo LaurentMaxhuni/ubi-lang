@@ -2032,9 +2032,50 @@ fn materialize_calls(
     }
 }
 
+struct Layout {
+    names: BTreeMap<String, usize>,
+    defaults: Vec<Option<Expr>>,
+}
+
+impl Layout {
+    fn arrange(
+        &self,
+        args: &mut Vec<Expr>,
+        labels: Vec<Identifier>,
+        remaining: &mut usize,
+    ) -> Result<(), String> {
+        if labels.is_empty() && args.len() >= self.defaults.len() {
+            return Ok(());
+        }
+        let positional = args.len() - labels.len();
+        let mut named = BTreeMap::new();
+        for (label, arg) in labels.into_iter().zip(args.split_off(positional)) {
+            let Some(&i) = self.names.get(&label.name) else {
+                return Err(format!("Unknown argument {}", label.name));
+            };
+            if i < positional || named.insert(i, arg).is_some() {
+                return Err(format!("Repeated argument {}", label.name));
+            }
+        }
+        for (i, default) in self.defaults.iter().enumerate().skip(positional) {
+            if let Some(arg) = named.remove(&i) {
+                args.push(arg);
+            } else if let Some(value) = default {
+                let cost = 128 + value.span.end - value.span.start;
+                *remaining = remaining
+                    .checked_sub(cost)
+                    .ok_or("Default argument expansion limit")?;
+                args.push(value.clone());
+            } else {
+                break;
+            }
+        }
+        Ok(())
+    }
+}
 struct Calls<'a> {
     edges: Vec<FunctionKey>,
-    layouts: &'a BTreeMap<FunctionKey, Vec<Option<Expr>>>,
+    layouts: &'a BTreeMap<FunctionKey, Layout>,
     diagnostics: &'a mut Vec<Diagnostic>,
     remaining: &'a mut usize,
 }
@@ -2048,7 +2089,18 @@ fn build_call_graph(
     for (id, module) in modules.iter() {
         for decl in &module.declarations {
             if let Declaration::Function(f) = decl {
-                layouts.insert((id.clone(), f.name.name.clone()), f.defaults.clone());
+                layouts.insert(
+                    (id.clone(), f.name.name.clone()),
+                    Layout {
+                        names: f
+                            .parameters
+                            .iter()
+                            .enumerate()
+                            .map(|(i, p)| (p.name.name.clone(), i))
+                            .collect(),
+                        defaults: f.defaults.clone(),
+                    },
+                );
             }
         }
     }
@@ -2184,32 +2236,38 @@ fn collect_expression_calls(
             collect_expression_calls(left, symbols, scopes, calls);
             collect_expression_calls(right, symbols, scopes, calls);
         }
-        ExprKind::Call { callee, arguments } => {
+        ExprKind::Call {
+            callee,
+            arguments,
+            labels,
+        } => {
             if let ExprKind::Name(name) = &callee.kind {
                 let is_local = scopes.iter().rev().any(|scope| scope.contains(&name.name));
                 if !is_local {
                     if let Some(key) = symbols.and_then(|map| map.get(&name.name)) {
                         calls.edges.push(key.clone());
-                        if let Some(defaults) = calls.layouts.get(key) {
-                            for value in defaults.iter().skip(arguments.len()) {
-                                let Some(value) = value else { break };
-                                let cost = 128 + value.span.end - value.span.start;
-                                if *calls.remaining < cost {
-                                    calls.diagnostics.push(Diagnostic::error(
-                                        "UBI0090",
-                                        "Default argument expansion limit",
-                                        expression.span.clone(),
-                                    ));
-                                    break;
-                                }
-                                *calls.remaining -= cost;
-                                arguments.push(value.clone());
+                        if let Some(layout) = calls.layouts.get(key) {
+                            if let Err(message) =
+                                layout.arrange(arguments, std::mem::take(labels), calls.remaining)
+                            {
+                                calls.diagnostics.push(Diagnostic::error(
+                                    "UBI0023",
+                                    message,
+                                    expression.span.clone(),
+                                ));
                             }
                         }
                     }
                 }
             } else {
                 collect_expression_calls(callee, symbols, scopes, calls);
+            }
+            if !labels.is_empty() {
+                calls.diagnostics.push(Diagnostic::error(
+                    "UBI0023",
+                    "Named arguments require a direct function call",
+                    expression.span.clone(),
+                ));
             }
             for argument in arguments {
                 collect_expression_calls(argument, symbols, scopes, calls);
@@ -2793,9 +2851,9 @@ impl FunctionChecker<'_> {
                 };
                 Some(self.binary_type(*operator, left_type, right_type, left, right))
             }
-            ExprKind::Call { callee, arguments } => {
-                self.check_call(expression, callee, arguments, expected)
-            }
+            ExprKind::Call {
+                callee, arguments, ..
+            } => self.check_call(expression, callee, arguments, expected),
             ExprKind::Member { object, name } => {
                 if let Some(id) = self.enum_namespace(object) {
                     let TypeInfo::Enum {

@@ -549,7 +549,9 @@ impl FunctionLowerer<'_> {
                 operator: *operator,
                 right: Box::new(self.lower_expr(right)?),
             },
-            AstExprKind::Call { callee, arguments } => {
+            AstExprKind::Call {
+                callee, arguments, ..
+            } => {
                 if let Some(tag) = self.enum_constructor(callee) {
                     ExprKind::Enum {
                         tag,

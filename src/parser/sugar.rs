@@ -73,6 +73,7 @@ impl Parser<'_> {
             nesting: self.nested_depth([callee.nesting, error.nesting].into_iter(), &span)?,
             span,
             kind: ExprKind::Call {
+                labels: vec![],
                 callee: Box::new(callee),
                 arguments: vec![error],
             },
@@ -226,6 +227,7 @@ impl Parser<'_> {
                     span: span(cursor, cursor + close + 1),
                     nesting: self.nested_depth([field.nesting].into_iter(), &string)?,
                     kind: ExprKind::Call {
+                        labels: vec![],
                         callee: Box::new(name_expr("toString", &span(cursor, cursor + 1))),
                         arguments: vec![field],
                     },

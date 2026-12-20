@@ -191,6 +191,7 @@ pub(crate) enum ExprKind {
         right: Box<Expr>,
     },
     Call {
+        labels: Vec<Identifier>,
         callee: Box<Expr>,
         arguments: Vec<Expr>,
     },
@@ -976,7 +977,8 @@ impl Parser<'_> {
                 }
             }
             if self.at_symbol(Symbol::LParen) {
-                let arguments = self.parse_arguments()?;
+                let mut labels = Vec::new();
+                let arguments = self.parse_arguments(&mut labels)?;
                 let end = self.previous().span.clone();
                 let span = cover(&left.span, &end);
                 let nesting = self.nested_depth(
@@ -988,6 +990,7 @@ impl Parser<'_> {
                     span,
                     nesting,
                     kind: ExprKind::Call {
+                        labels,
                         callee: Box::new(left),
                         arguments,
                     },
@@ -1475,11 +1478,19 @@ impl Parser<'_> {
         })
     }
 
-    fn parse_arguments(&mut self) -> Result<Vec<Expr>, ParseError> {
+    fn parse_arguments(&mut self, labels: &mut Vec<Identifier>) -> Result<Vec<Expr>, ParseError> {
         self.expect_symbol(Symbol::LParen)?;
         let mut arguments = Vec::new();
         if !self.at_symbol(Symbol::RParen) {
             loop {
+                if matches!(self.current().kind, TokenKind::Identifier(_))
+                    && self.tokens[self.position + 1].kind == TokenKind::Symbol(Symbol::Colon)
+                {
+                    labels.push(self.parse_identifier()?);
+                    self.advance();
+                } else if !labels.is_empty() {
+                    return Err(self.error("Positional argument after named argument"));
+                }
                 arguments.push(self.parse_expression(0)?);
                 if self.eat_symbol(Symbol::Comma).is_none() {
                     break;
