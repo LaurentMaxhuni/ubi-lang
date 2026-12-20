@@ -1,3 +1,4 @@
+import { wizard, advanceStep } from "./wizard.ubi";
 import { gridRows, dataGrid } from "./data-grid.ubi";
 import { Notice, notify, dismissNotice, toastStack } from "./toasts.ubi";
 import { sidebar } from "./sidebar.ubi";
@@ -78,4 +79,12 @@ export fn test_data_grid() -> bool {
     gridRows(rows, "AL", (r: TableRow) => length(r.key), false) == [a] &&
     gridRows(rows, "", (r: TableRow) => length(r.key), true) == [b, a, c] &&
     has(v, "g-table-header-name", Prop.Change(2))
+}
+
+export fn test_wizard() -> bool {
+    let page = retryNotice("field", "Name", false, 5);
+    let invalid = wizard("w", 1, 2, page, "Required", 1, 2, 3);
+    let last = wizard("w", 2, 2, page, "", 1, 2, 3);
+    advanceStep(1, 2, "Required") == 1 && advanceStep(1, 2, "") == 2 &&
+    has(invalid, "w-next", Prop.Disabled(true)) && has(last, "w-next", Prop.Activate(3))
 }

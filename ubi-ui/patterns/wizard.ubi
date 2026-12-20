@@ -1,0 +1,20 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { column, row, button, text } from "../packages/ubi-ui/components.ubi";
+
+/// Steps are one-based. A nonempty validation message blocks advancement.
+export fn advanceStep(step: int, total: int, error: string) -> int {
+    if (error == "" && step < total) { step + 1 } else { step }
+}
+
+export fn wizard<M>(key: string, step: int, total: int, page: View<M>, error: string, back: M, next: M, finish: M) -> View<M> {
+    let last = step >= total;
+    let title: View<M> = text(key + "-step", f"Step {step} of {total}");
+    let mut pages = [title, page];
+    if (error != "") { let hint: View<M> = text(key + "-error", error); pages = append(pages, hint); };
+    let controls = row(key + "-controls", [Prop.Gap(Space.Sm)], [
+        button(key + "-back", "Back", back, [Prop.Disabled(step <= 1)]),
+        button(key + "-next", if (last) { "Finish" } else { "Next" },
+            if (last) { finish } else { next }, [Prop.Disabled(error != "")])
+    ]);
+    column(key, [Prop.Gap(Space.Md)], append(pages, controls))
+}
