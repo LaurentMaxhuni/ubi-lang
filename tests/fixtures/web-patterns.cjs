@@ -20,6 +20,17 @@ const {readFileSync} = require("node:fs");
       assert.equal(await page.locator("output").textContent(), "B · 2");
       assert.equal(await page.locator("polyline").count(), type === "bar" ? 0 : 1);
     }
+    await page.evaluate(async url => {
+      const {virtualList} = await import(url);
+      const host = document.querySelector("main");
+      host.style.cssText = "height:200px;overflow:auto";
+      window.stopList = virtualList(host, {count:10000,rowHeight:20,render:i => "row " + i});
+      host.scrollTop = 199800;
+    }, source("virtual-list"));
+    await page.getByText("row 9999", {exact:true}).waitFor({timeout:3000});
+    assert.ok(await page.getByRole("listitem").count() <= 16);
+    await page.evaluate(() => window.stopList());
+    assert.equal(await page.getByRole("listitem").count(), 0);
   } finally {
     await browser.close();
   }
