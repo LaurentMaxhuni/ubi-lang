@@ -1,0 +1,9 @@
+import { parseBounded, pageCount } from "./lib.ubi";
+export fn test_parse() -> bool {
+    parseBounded("20", 1, 20) == Option.Some(20) &&
+    parseBounded("0", 1, 20) == Option.None && parseBounded("1x", 0, 2) == Option.None
+}
+export fn test_pages() -> bool {
+    pageCount(0, 5) == Option.Some(0) && pageCount(10, 5) == Option.Some(2) &&
+    pageCount(2147483647, 2) == Option.Some(1073741824) && pageCount(1, 0) == Option.None
+}

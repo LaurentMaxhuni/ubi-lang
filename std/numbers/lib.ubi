@@ -1,0 +1,11 @@
+export fn parseBounded(text: string, low: int, high: int) -> Option<int> {
+    let n = parseInt(text)?;
+    if (n >= low && n <= high) { Option.Some(n) } else { Option.None }
+}
+
+/// Number of pages required for a nonnegative item count.
+export fn pageCount(items: int, size: int) -> Option<int> {
+    if (items < 0 || size <= 0) { Option.None }
+    else if (items == 0) { Option.Some(0) }
+    else { Option.Some(1 + (items - 1) / size) }
+}
