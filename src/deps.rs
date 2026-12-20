@@ -396,6 +396,24 @@ fn check(compiler: &Compiler) -> Result<(), String> {
 
 // Check the same graph the consumer will see. Dependency files are read
 // from installed packages and verified against their own pins.
+fn check_requirement(owner: &str, dep: &str, req: &str, version: &str) -> Result<(), String> {
+    if versions::matches(req, version) {
+        return Ok(());
+    }
+    Err(format!(
+        "dependency conflict: {owner} requires {dep}@{req}, lock selects {version}"
+    ))
+}
+
+#[test]
+fn conflict_identifies_both_packages() {
+    let err = check_requirement("@app/ui", "@app/base", "^1.0.0", "2.0.0").unwrap_err();
+    assert_eq!(
+        err,
+        "dependency conflict: @app/ui requires @app/base@^1.0.0, lock selects 2.0.0"
+    );
+}
+
 fn library(
     root: &Path,
     name: &str,
@@ -446,14 +464,14 @@ fn library(
     if let Some(m) = &manifest {
         m.validate(name)?;
         for (dep, version) in &m.dependencies {
-            if lock
+            let locked = lock
                 .dependencies
                 .get(dep)
                 .and_then(|p| p.manifest.as_ref())
-                .is_none_or(|m| !versions::matches(version, &m.version))
-            {
-                return Err(format!("add {dep} version {version} first"));
-            }
+                .ok_or_else(|| {
+                    format!("{name} requires {dep}: add {dep} version {version} first")
+                })?;
+            check_requirement(name, dep, version, &locked.version)?;
         }
     }
     let mut compiler = Compiler::new();
