@@ -27,7 +27,7 @@ pub(crate) struct Import {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Declaration {
-    Function(Function),
+    Function(Box<Function>),
     Record(Record),
     Enum(Enum),
 }
@@ -364,6 +364,7 @@ impl Parser<'_> {
         if self.at_keyword("fn") || self.at_keyword("async") {
             return self
                 .parse_function(exported, export_span)
+                .map(Box::new)
                 .map(Declaration::Function);
         }
         let interface =

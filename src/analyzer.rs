@@ -1175,7 +1175,7 @@ fn collect_signatures<'a>(
                     function.name.span.clone(),
                 ));
             }
-            functions.insert(key.clone(), function);
+            functions.insert(key.clone(), function.as_ref());
             signatures.insert(
                 key,
                 Signature {

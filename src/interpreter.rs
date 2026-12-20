@@ -704,7 +704,9 @@ fn find_function<'a>(
         .declarations
         .iter()
         .find_map(|declaration| match declaration {
-            Declaration::Function(function) if function.name.name == key.1 => Some(function),
+            Declaration::Function(function) if function.name.name == key.1 => {
+                Some(function.as_ref())
+            }
             _ => None,
         })
 }

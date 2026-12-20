@@ -60,6 +60,69 @@ impl Project {
         }
         Some(compiler)
     }
+    pub(super) fn rename(mut self, params: &Value) -> Option<Value> {
+        let name = params["newName"].as_str()?;
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            || name == "_"
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || KEYWORDS.contains(&name)
+            || BUILTINS.contains(&name)
+            || name.len() > 128
+        {
+            return None;
+        }
+        let cursor = offset(&self.files.get(&self.entry)?.1, &params["position"])?;
+        let compiler = self.compiler()?;
+        if !compiler.check().diagnostics.is_empty() {
+            return None;
+        }
+        let mut spans = compiler.function_references(&self.entry, cursor)?;
+        let declaration = spans.first()?.clone();
+        if spans
+            .iter()
+            .any(|s| s.source_id.starts_with("ubi_modules/"))
+        {
+            return None;
+        }
+        let mut edits: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        spans.sort();
+        spans.dedup();
+        let mut new_start = declaration.start;
+        for span in spans.iter().rev() {
+            let (uri, source) = self.files.get_mut(&span.source_id)?;
+            if !edits.contains_key(uri)
+                && editor_tokens(source)
+                    .iter()
+                    .any(|t| &source[t.start..t.end] == name)
+            {
+                return None;
+            }
+            if span.source_id == declaration.source_id && span.start < declaration.start {
+                new_start = new_start
+                    .checked_sub(span.end - span.start)?
+                    .checked_add(name.len())?;
+            }
+            edits
+                .entry(uri.clone())
+                .or_default()
+                .push(json!({"range":range(source,span.start,span.end),"newText":name}));
+            source.replace_range(span.start..span.end, name);
+            if source.len() > MAX_SOURCE_BYTES {
+                return None;
+            }
+        }
+        let updated = self.compiler()?;
+        if !updated.check().diagnostics.is_empty()
+            || updated
+                .function_references(&declaration.source_id, new_start)?
+                .len()
+                != spans.len()
+        {
+            return None;
+        }
+        Some(json!({"changes":edits}))
+    }
+
     pub(super) fn references(&self, params: &Value) -> Option<Value> {
         let cursor = offset(&self.files.get(&self.entry)?.1, &params["position"])?;
         let spans = self.compiler()?.function_references(&self.entry, cursor)?;
@@ -73,6 +136,30 @@ impl Project {
         }
         Some(Value::Array(locations))
     }
+}
+
+#[test]
+fn renames_only_resolved_tokens() {
+    let project = || Project {
+        entry: "main.ubi".into(),
+        files: BTreeMap::from([(
+            "main.ubi".into(),
+            (
+                "file:///main.ubi".into(),
+                "fn first() int { 2 } fn next() int { first() }".into(),
+            ),
+        )]),
+    };
+    let request = |name: &str| json!({"position":{"line":0,"character":4},"newName":name});
+    assert_eq!(
+        project().rename(&request("start")).unwrap()["changes"]["file:///main.ubi"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(project().rename(&request("next")).is_none());
+    assert!(project().rename(&request("bad text")).is_none());
 }
 
 #[test]
