@@ -63,6 +63,31 @@ ubi test tests/date.ubi
 ```
 
 Import `{ validDate }` from `"@ubi/date"` anywhere in the project.
+
+### Utility packages
+
+Use `ubi add @ubi/text` to install a package from the compiler's bundled
+sources. Import only the functions you use. Commit `ubi.lock.json` and run
+`ubi install` in a fresh checkout. The [reading report](examples/reading-report/README.md)
+uses all six packages in a single program.
+
+| Package | Exports | Useful behavior |
+| --- | --- | --- |
+| `@ubi/lists` | `partition`, `compact` | Preserve input order when splitting groups or dropping absent values. |
+| `@ubi/text` | `stripPrefix`, `stripSuffix`, `lines` | Missing affixes return None. CRLF, CR and LF split consistently, including a final empty line. |
+| `@ubi/numbers` | `parseBounded`, `pageCount` | Bounds are inclusive. Negative counts and nonpositive page sizes return None. |
+| `@ubi/option` | `valueOrElse`, `mapOption` | Compute a fallback only for None and transform only present values. |
+| `@ubi/result` | `mapResult`, `mapError` | Transform one branch and preserve the other. |
+| `@ubi/maps` | `frequencies`, `groupBy` | Group by string keys in first-seen order. |
+
+```ubi
+import { lines, stripPrefix } from "@ubi/text";
+
+export fn test_heading() -> bool {
+    let parts = lines("# Example\r\nBody");
+    parts == ["# Example", "Body"] && stripPrefix("# Example", "# ") == Option.Some("Example")
+}
+```
 Create your own library with `ubi new math --template library`.
 See the [package guide](docs/DEVELOPER.md#packages-and-generators) for editable
 copies, Git pins, generators, and publishing to a local directory.
