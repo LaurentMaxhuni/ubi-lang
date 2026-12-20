@@ -34,15 +34,26 @@ export function createIndexedDBStorage(factory, db, scope, {readOnly = false, si
 
   function run(op, key, text) {
     const read = op === "get";
-    if (!valid(key) || (!read && readOnly) || (op === "put" && !valid(text)))
+    if (signal?.aborted || !valid(key) || (!read && readOnly) || (op === "put" && !valid(text)))
       return failed;
     return new Promise(resolve => {
       const tx = db.transaction("ubi_storage", read ? "readonly" : "readwrite");
       const store = tx.objectStore("ubi_storage");
       const id = [scope, key];
       const request = op === "put" ? store.put(text, id) : store[op](id);
-      tx.onabort = () => resolve(failed);
+      const cancel = () => {
+        try { tx.abort(); }
+        catch (error) {
+          if (error.name !== "InvalidStateError") throw error;
+        }
+      };
+      signal?.addEventListener("abort", cancel, {once:true});
+      tx.onabort = () => {
+        signal?.removeEventListener("abort", cancel);
+        resolve(failed);
+      };
       tx.oncomplete = () => {
+        signal?.removeEventListener("abort", cancel);
         const value = request.result;
         if (read && value !== undefined && !valid(value)) return resolve(failed);
         const option = value === undefined ? {tag:"None"} : {tag:"Some", value};

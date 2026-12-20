@@ -25,6 +25,12 @@ export async function checkStorage() {
     const key = "a\0b";
     const value = "☕\0";
     check(JSON.parse(await open("a").set(key, value)).tag, "Ok");
+    const controller = new AbortController();
+    const pending = createIndexedDBStorage(x => x, db, "a", {signal:controller.signal});
+    const write = pending.set(key, "cancelled");
+    controller.abort();
+    check(JSON.parse(await write).tag, "Err");
+    check(JSON.parse(await pending.remove(key)).tag, "Err");
     db.close();
     db = await openStorageDatabase(name);
     check(JSON.parse(await open("a", true).remove(key)).tag, "Err");
