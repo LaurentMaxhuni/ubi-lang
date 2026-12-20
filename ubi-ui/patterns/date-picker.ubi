@@ -1,0 +1,31 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { column, row, numberInput, button } from "../packages/ubi-ui/components.ubi";
+
+/// Dates use years 1 through 9999. Stay at the boundary on overflow.
+export fn shiftDay(year: int, month: int, day: int, forward: bool) -> (int,int,int) {
+    let last = daysInMonth(year, month);
+    if (day < 1 || day > last || year < 1 || year > 9999) { return (year,month,day); };
+    if (forward) {
+        if (day < last) { return (year,month,day+1); };
+        if (month < 12) { return (year,month+1,1); };
+        if (year < 9999) { return (year+1,1,1); };
+    } else {
+        if (day > 1) { return (year,month,day-1); };
+        if (month > 1) { return (year,month-1,daysInMonth(year,month-1)); };
+        if (year > 1) { return (year-1,12,31); };
+    };
+    (year,month,day)
+}
+
+export fn datePicker<M>(key: string, year: int, month: int, day: int, setYear: M, setMonth: M, setDay: M, previous: M, next: M) -> View<M> {
+    let last = daysInMonth(year,month);
+    column(key, [Prop.Gap(Space.Sm)], [
+        numberInput(key+"-year", "Year", toString(year), 1, 9999, 1, setYear, []),
+        numberInput(key+"-month", "Month", toString(month), 1, 12, 1, setMonth, []),
+        numberInput(key+"-day", "Day", toString(day), 1, max(1,last), 1, setDay, []),
+        row(key+"-days", [Prop.Gap(Space.Sm)], [
+            button(key+"-prev", "Previous day", previous, []),
+            button(key+"-next", "Next day", next, [])
+        ])
+    ])
+}
