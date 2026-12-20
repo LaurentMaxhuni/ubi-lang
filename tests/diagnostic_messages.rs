@@ -1,6 +1,14 @@
 use ubi_lang::Compiler;
 
 #[test]
+fn field_access() {
+    check(
+        "record R { x: int } export fn f(r: R) -> int { r.foo } export fn g(i: int) -> int { i.bar }",
+        &["Record has no field named foo", "Field bar requires a record receiver"],
+    );
+}
+
+#[test]
 fn missing_fields() {
     check(
         "record R { z: int, x: int, a: int } export fn f() -> R { R { x: 1 } }",

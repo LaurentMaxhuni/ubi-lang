@@ -2831,7 +2831,11 @@ impl FunctionChecker<'_> {
                 }
                 self.diagnostics.push(Diagnostic::error(
                     "UBI0030",
-                    "Invalid record field access",
+                    if matches!(ty, ValueType::Record(_)) {
+                        format!("Record has no field named {}", name.name)
+                    } else {
+                        format!("Field {} requires a record receiver", name.name)
+                    },
                     name.span.clone(),
                 ));
                 Some(ValueType::Error)
