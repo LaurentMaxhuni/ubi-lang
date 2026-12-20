@@ -1,0 +1,6 @@
+import { Rgb, parseHex, toHex } from "./lib.ubi";
+export fn test_color() bool {
+    let rgb = Rgb { red: 255, green: 170, blue: 0 };
+    parseHex("#Fa0") == Option.Some(rgb) && toHex(rgb) == Option.Some("#ffaa00") &&
+    parseHex("#00g000") == Option.None && toHex(Rgb { ...rgb, red: -1 }) == Option.None
+}
