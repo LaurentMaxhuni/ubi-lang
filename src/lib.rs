@@ -93,6 +93,46 @@ pub struct Compiler {
 }
 
 impl Compiler {
+    /// Declaration first, followed by explicit imports and resolved use sites.
+    pub fn function_references(&self, id: &str, offset: usize) -> Option<Vec<Span>> {
+        let analysis = analyzer::analyze(&self.sources);
+        let mut groups = std::collections::BTreeMap::new();
+        for (module_id, module) in &analysis.modules {
+            for decl in &module.declarations {
+                if let parser::Declaration::Function(f) = decl {
+                    groups.insert(
+                        (module_id.clone(), f.name.name.clone()),
+                        vec![f.name.span.clone()],
+                    );
+                }
+            }
+        }
+        for (module_id, module) in &analysis.modules {
+            let symbols = analysis.module_symbols.get(module_id)?;
+            for name in module.imports.iter().flat_map(|import| &import.names) {
+                if let Some(group) = symbols.get(&name.name).and_then(|key| groups.get_mut(key)) {
+                    group.push(name.span.clone());
+                }
+            }
+        }
+        for ((_, span), target) in analysis.reference_targets {
+            if let Some(group) = groups.get_mut(&target) {
+                if self
+                    .source_bytes(&span.source_id)?
+                    .get(span.start..span.end)
+                    == Some(target.1.as_bytes())
+                {
+                    group.push(span);
+                }
+            }
+        }
+        groups.into_values().find(|spans| {
+            spans
+                .iter()
+                .any(|s| s.source_id == id && s.start <= offset && offset < s.end)
+        })
+    }
+
     pub fn new() -> Self {
         Self::default()
     }

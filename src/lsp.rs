@@ -1,3 +1,4 @@
+mod references;
 mod signature;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,7 +95,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                     response["result"] = json!({"capabilities":{
                         "positionEncoding":"utf-16","textDocumentSync":1,
                         "signatureHelpProvider":{"triggerCharacters":["(",","]},"completionProvider":{},"hoverProvider":true,"documentSymbolProvider":true,
-                        "definitionProvider":true,"documentFormattingProvider":true
+                        "referencesProvider":true,"definitionProvider":true,"documentFormattingProvider":true
                     }});
                 }
                 "shutdown" => {
@@ -127,6 +128,12 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         publish(&mut out, file, graph.diagnostics)?;
                     }
                     continue;
+                }
+                "textDocument/references" => {
+                    response["result"] = workspace
+                        .project(uri)
+                        .and_then(|p| p.references(params))
+                        .unwrap_or(Value::Null);
                 }
                 "textDocument/documentSymbol" => {
                     response["result"] = workspace
