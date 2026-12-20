@@ -1,0 +1,49 @@
+// Host owns the connection. Only resolve writes after transaction commit.
+export function openStorageDatabase(name) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("ubi_storage");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+  });
+}
+
+const failed = JSON.stringify({tag:"Err", values:[
+  {tag:"Failure", values:["IndexedDB storage operation failed"]}
+]});
+const encoder = new TextEncoder();
+const valid = text => typeof text === "string" && text.length <= 4194304 &&
+  text.isWellFormed() && encoder.encode(text).length <= 4194304;
+
+export function createIndexedDBStorage(factory, db, scope, {readOnly = false, signal} = {}) {
+  if (typeof scope !== "string" || !/^[A-Za-z0-9_.-]{1,128}$/.test(scope) ||
+      typeof readOnly !== "boolean") throw new TypeError("Invalid IndexedDB storage scope");
+
+  function run(op, key, text) {
+    const read = op === "get";
+    if (!valid(key) || (!read && readOnly) || (op === "put" && !valid(text)))
+      return failed;
+    return new Promise(resolve => {
+      const tx = db.transaction("ubi_storage", read ? "readonly" : "readwrite");
+      const store = tx.objectStore("ubi_storage");
+      const id = [scope, key];
+      const request = op === "put" ? store.put(text, id) : store[op](id);
+      tx.onabort = () => resolve(failed);
+      tx.oncomplete = () => {
+        const value = request.result;
+        if (read && value !== undefined && !valid(value)) return resolve(failed);
+        const option = value === undefined ? {tag:"None"} : {tag:"Some", value};
+        resolve(JSON.stringify({tag:"Ok", values:[read ? option : null]}));
+      };
+    }).catch(() => failed);
+  }
+  return factory({
+    get: async key => run("get", key),
+    set: async (key, text) => run("put", key, text),
+    remove: async key => run("delete", key)
+  }, {signal});
+}

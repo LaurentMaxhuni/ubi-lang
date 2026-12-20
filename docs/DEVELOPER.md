@@ -287,6 +287,20 @@ as UTF-8 bytes, each limited to 4 MiB. Ubi can read, replace and remove
 entries in its namespace. The host owns connection lifetime and SQL. This
 adapter runs synchronously, so keep large operations off a UI thread.
 
+For generated Rust, include [sqlite.rs](../std/storage/sqlite.rs) alongside
+`mod api` and add `rusqlite = "0.41"` to the host. Pass
+`sqlite_storage(connection, "tasks", false)?` as a Storage argument.
+It owns the connection and uses the same table and byte limits as Node.
+Both sync and async calls run on the calling thread. See the
+[native check](../tests/fixtures/storage_native.rs) after building typed-app
+with `--backend rust`.
+
+In browsers, import `openStorageDatabase` and `createIndexedDBStorage` from
+[indexeddb.mjs](../std/storage/indexeddb.mjs). Use a dedicated database.
+Pass `createIndexedDBStorage(createAsyncStorageCapability, db, "tasks")`
+to Ubi's async storage functions. Writes resolve after commit. The host
+closes the database. Storage is local to the browser origin.
+
 ## Node file storage
 
 Use [the file adapter](../std/files/node.mjs) in a Node host. Pass the
