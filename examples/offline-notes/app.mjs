@@ -1,4 +1,4 @@
-import {add, edit, load, save, sync} from "./.ubi-build/main.mjs";
+import {add, edit, removeNote, load, save, sync} from "./.ubi-build/main.mjs";
 import {createAsyncStorageCapability, createFetchCapability} from "./.ubi-build/.ubi-host.mjs";
 import {openStorageDatabase, createIndexedDBStorage} from "./indexeddb.mjs";
 import {runJob} from "./jobs.mjs";
@@ -20,7 +20,9 @@ function compose(note) {
   field.focus();
 }
 cancel.onclick = () => compose();
-const show = notes => document.querySelector("ol").replaceChildren(...notes.slice().reverse().map(note => {
+const active = notes => notes.filter(n => n.text);
+let discard;
+const show = notes => document.querySelector("ol").replaceChildren(...active(notes).reverse().map(note => {
   const row = document.createElement("li");
   const body = document.createElement("div");
   body.textContent = note.text;
@@ -29,7 +31,10 @@ const show = notes => document.querySelector("ol").replaceChildren(...notes.slic
   change.onclick = () => {
     if (!submit.disabled && (!field.value || confirm("Replace your draft?"))) compose(note);
   };
-  row.append(body, change);
+  const remove = document.createElement("button");
+  remove.textContent = "Delete";
+  remove.onclick = () => discard(note);
+  row.append(body, change, remove);
   return row;
 }));
 function unwrap(result) {
@@ -44,6 +49,24 @@ async function start() {
   const write = async notes => {
     unwrap(await save(store, JSON.stringify(notes)));
     show(notes);
+  };
+  discard = async note => {
+    if (!confirm("Delete this note on all synced devices?")) return;
+    try {
+      await locked(async () => {
+        const notes = await read();
+        if (!notes.some(n => n.id === note.id && n.rev === note.rev && n.text === note.text)) {
+          show(notes);
+          status.value = "Note changed · review before deleting";
+          return;
+        }
+        await write(removeNote(JSON.stringify(notes), note.id));
+        if (editing?.id === note.id) compose();
+        status.value = "Deleted here · sync pending";
+      });
+    } catch {
+      status.value = "Could not delete note";
+    }
   };
   show(await read());
   const client = createFetchCapability({origins:[location.origin], timeoutMs:5000});
@@ -62,7 +85,7 @@ async function start() {
         const notes = unwrap(result);
         if (JSON.stringify(notes) !== before) await write(notes);
         else show(notes);
-        status.value = "Synced · " + notes.length + " / 100";
+        status.value = "Synced · " + active(notes).length + " / 100";
       });
     } catch {
       status.value = "Sync failed · try again";

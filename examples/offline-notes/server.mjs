@@ -16,20 +16,20 @@ if (!db.prepare("PRAGMA table_info(notes)").all().some(c => c.name === "rev"))
   db.exec("ALTER TABLE notes ADD COLUMN rev INTEGER NOT NULL DEFAULT 0");
 const insert = db.prepare(`INSERT INTO notes (id,text,rev) VALUES (?,?,?)
   ON CONFLICT(id) DO UPDATE SET text=excluded.text, rev=excluded.rev
-  WHERE excluded.rev > notes.rev`);
+  WHERE notes.text <> '' AND (excluded.text = '' OR excluded.rev > notes.rev)`);
 const all = db.prepare("SELECT id,text,rev FROM notes ORDER BY rowid");
 
 function merge(notes) {
-  if (!Array.isArray(notes) || notes.length > 100 || !notes.every(note =>
+  if (!Array.isArray(notes) || notes.length > 1000 || !notes.every(note =>
     typeof note?.id === "string" && /^[a-f0-9-]{36}$/.test(note.id) &&
     Number.isSafeInteger(note.rev) && note.rev >= 0 &&
     typeof note.text === "string" && note.text.isWellFormed() && !note.text.includes("\0") &&
-    note.text.trim() && note.text.length <= 500)) throw Error("Invalid notes");
+    (note.text.trim() || (note.text === "" && note.rev > 0)) && note.text.length <= 500)) throw Error("Invalid notes");
   db.exec("BEGIN IMMEDIATE");
   try {
     for (const {id,text,rev} of notes) insert.run(id,text,rev);
     const rows = all.all();
-    if (rows.length > 100 || !notes.every(n => rows.some(r => r.id === n.id && (r.rev > n.rev || r.text === n.text))))
+    if (rows.length > 1000 || rows.filter(r => r.text).length > 100 || !notes.every(n => rows.some(r => r.id === n.id && (!r.text || r.rev > n.rev || r.text === n.text))))
       throw Error("Conflict");
     db.exec("COMMIT");
     return rows;
