@@ -1,0 +1,10 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { row, text, button } from "../packages/ubi-ui/components.ubi";
+
+export fn quantityPicker<M>(key: string, label: string, value: int, low: int, high: int, less: M, more: M) -> View<M> {
+    row(key, [Prop.Gap(Space.Sm)], [
+        button(key + "-less", "−", less, [Prop.Label("Decrease " + label), Prop.Disabled(low >= high || value <= low)]),
+        text(key + "-value", label + " · " + toString(value)),
+        button(key + "-more", "+", more, [Prop.Label("Increase " + label), Prop.Disabled(low >= high || value >= high)])
+    ])
+}
