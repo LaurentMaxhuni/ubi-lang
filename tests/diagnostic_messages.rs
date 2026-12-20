@@ -1,6 +1,14 @@
 use ubi_lang::Compiler;
 
 #[test]
+fn missing_fields() {
+    check(
+        "record R { z: int, x: int, a: int } export fn f() -> R { R { x: 1 } }",
+        &["Missing fields in R: a, z"],
+    );
+}
+
+#[test]
 fn field_errors() {
     check(
         "record R { x: int } export fn f() -> R { R { x: 1, x: 2, y: 3 } }",

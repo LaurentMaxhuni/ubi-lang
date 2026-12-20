@@ -3166,12 +3166,20 @@ impl FunctionChecker<'_> {
             );
         }
         completes &= self.generic_values(&values, &templates, &record.arguments, &mut mapping);
-        if base.is_none() && record.fields.keys().any(|field| !seen.contains(field)) {
-            self.diagnostics.push(Diagnostic::error(
-                "UBI0030",
-                "Missing record field",
-                expression.span.clone(),
-            ));
+        if base.is_none() {
+            let missing: Vec<_> = record
+                .fields
+                .keys()
+                .filter(|field| !seen.contains(*field))
+                .map(String::as_str)
+                .collect();
+            if !missing.is_empty() {
+                self.diagnostics.push(Diagnostic::error(
+                    "UBI0030",
+                    format!("Missing fields in {}: {}", name.name, missing.join(", ")),
+                    expression.span.clone(),
+                ));
+            }
         }
         if !self.resolved(&record.arguments, &mapping) {
             self.error(&expression.span, "Unresolved record type arguments");
