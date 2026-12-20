@@ -7,6 +7,31 @@ the existing checked Rust interpreter directly; it needs no Node, DOM or
 JavaScript host. Existing Ubi JavaScript, Electron and Capacitor targets remain
 available independently.
 
+## Composed controls
+
+The [workshop example](examples/workshop.ubi) combines four reusable
+views from [patterns](patterns). Each caller supplies a unique root key.
+Child keys use that key plus a suffix, so reserve the prefix for that view.
+
+| View | Behavior |
+| --- | --- |
+| `profileRow` | Shows labelled initials and a name. Omits blank subtitles. |
+| `quantityPicker` | Sends separate decrease and increase messages. The reducer owns the value and enforces the limits. |
+| `completionSummary` | Shows counts and a bounded progress bar. A nonpositive total displays an empty state. |
+| `retryNotice` | Shows a warning and a retry action. Pass a pending flag to disable repeated clicks. |
+
+From the repository root, check the views and the example reducer with
+
+```sh
+ubi test patterns/tests.ubi --root ubi-ui
+ubi test examples/workshop.ubi --root ubi-ui
+ubi build examples/workshop.ubi --root ubi-ui --out-dir target/workshop-demo
+```
+
+The generated module is `target/workshop-demo/examples/workshop.mjs`.
+Call `view(init())` for the initial two seats or `view(9)` to exercise
+recovery from an out-of-range saved value.
+
 ## Web and WebViews
 
 ```powershell

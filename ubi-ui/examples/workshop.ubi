@@ -1,0 +1,38 @@
+import { View, Prop, Space, Event } from "../packages/ubi-ui/core.ubi";
+import { window, heading, button } from "../packages/ubi-ui/components.ubi";
+import { profileRow } from "../patterns/profile.ubi";
+import { quantityPicker } from "../patterns/quantity.ubi";
+import { completionSummary } from "../patterns/completion.ubi";
+import { retryNotice } from "../patterns/retry.ubi";
+
+export enum Message { Less, More, Reset }
+export fn init() -> int { 2 }
+
+export fn update(seats: int, event: Event<Message>) -> int {
+    match (event) {
+        Event.Activate(Message.Less) => max(0, clamp(seats, 0, 8) - 1),
+        Event.Activate(Message.More) => min(8, clamp(seats, 0, 8) + 1),
+        Event.Activate(Message.Reset) => init(),
+        _ => seats
+    }
+}
+
+export fn view(seats: int) -> View<Message> {
+    window("workshop", [Prop.Padding(20), Prop.Gap(Space.Lg)], [
+        heading("title", "Printmaking workshop", 1),
+        profileRow("host", "AR", "Alex Rivera", "Studio instructor"),
+        if (seats < 0 || seats > 8) {
+            retryNotice("invalid", "Saved seat count is outside the room capacity.", false, Message.Reset)
+        } else {
+            quantityPicker("seats", "Seats", seats, 0, 8, Message.Less, Message.More)
+        },
+        completionSummary("booked", "Reserved", seats, 8),
+        button("reset", "Reset selection", Message.Reset, [Prop.Disabled(seats == init())])
+    ])
+}
+
+export fn test_boundaries() -> bool {
+    update(8, Event.Activate(Message.More)) == 8 &&
+    update(0, Event.Activate(Message.Less)) == 0 &&
+    update(9, Event.Activate(Message.Reset)) == 2 && view(9).root == "workshop"
+}
