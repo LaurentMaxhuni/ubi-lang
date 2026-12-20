@@ -1,0 +1,9 @@
+fn negate(n: int) -> int { -n }
+fn encoded(n: int) -> string { match (jsonEncode(n)) { Option.Some(s) => s, Option.None => "" } }
+export fn main() -> bool {
+    let zero = negate(0);
+    encoded(zero) == "0" &&
+    encoded(-1 / 2) == "0" &&
+    encoded(-4 % 2) == "0" &&
+    jsonEncode(-toFloat(zero)) == Option.Some("\"-0\"")
+}

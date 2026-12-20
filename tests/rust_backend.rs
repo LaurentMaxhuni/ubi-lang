@@ -194,6 +194,13 @@ fn option_dates_agree_across_interpreter_javascript_and_compiled_wasm() {
 }
 
 #[test]
+fn integer_negation_preserves_json_zero_across_backends() {
+    let p = Project::new("signed-zero");
+    fs::write(p.0.join("main.ubi"), include_str!("fixtures/signed_zero.ubi")).unwrap();
+    check_boolean_program(&p);
+}
+
+#[test]
 fn collection_predicates_and_slices_agree_across_backends() {
     let p = Project::new("predicates");
     fs::write(

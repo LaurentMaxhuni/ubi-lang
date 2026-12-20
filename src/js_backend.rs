@@ -1294,7 +1294,7 @@ function $ubi_sub(left, right) { return $ubi_i32(BigInt(left) - BigInt(right)); 
 function $ubi_mul(left, right) { return $ubi_i32(BigInt(left) * BigInt(right)); }
 function $ubi_neg(value) {
   if (value === -2147483648) $ubi_fault("UBI-R0001", "Integer overflow");
-  return -value;
+  return value === 0 ? 0 : -value;
 }
 function $ubi_div(left, right) {
   if (right === 0) $ubi_fault("UBI-R0002", "Integer division or remainder by zero");
