@@ -22,21 +22,30 @@ function compose(note) {
 cancel.onclick = () => compose();
 const active = notes => notes.filter(n => n.text);
 let discard;
-const show = notes => document.querySelector("ol").replaceChildren(...active(notes).reverse().map(note => {
-  const row = document.createElement("li");
-  const body = document.createElement("div");
-  body.textContent = note.text;
-  const change = document.createElement("button");
-  change.textContent = "Edit";
-  change.onclick = () => {
-    if (!submit.disabled && (!field.value || confirm("Replace your draft?"))) compose(note);
-  };
-  const remove = document.createElement("button");
-  remove.textContent = "Delete";
-  remove.onclick = () => discard(note);
-  row.append(body, change, remove);
-  return row;
-}));
+const search = document.querySelector("#search");
+let snapshot = [];
+search.oninput = () => show(snapshot);
+function show(notes) {
+  snapshot = notes;
+  const terms = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = active(notes).filter(n => terms.every(t => n.text.toLowerCase().includes(t)));
+  document.querySelector("#matches").textContent = terms.length ? "Matches · " + hits.length : "";
+  document.querySelector("ol").replaceChildren(...hits.reverse().map(note => {
+    const row = document.createElement("li");
+    const body = document.createElement("div");
+    body.textContent = note.text;
+    const change = document.createElement("button");
+    change.textContent = "Edit";
+    change.onclick = () => {
+      if (!submit.disabled && (!field.value || confirm("Replace your draft?"))) compose(note);
+    };
+    const remove = document.createElement("button");
+    remove.textContent = "Delete";
+    remove.onclick = () => discard(note);
+    row.append(body, change, remove);
+    return row;
+  }));
+}
 function unwrap(result) {
   if (result.tag !== "Ok") throw Error("Storage unavailable");
   return result.values[0];

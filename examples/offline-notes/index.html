@@ -8,7 +8,7 @@
 body{margin:0 auto;padding:clamp(24px,7vw,80px) 22px;max-width:680px;background:#f8f6ee;color:#203932;font:16px/1.55 system-ui}
 header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font:normal clamp(40px,8vw,64px) Georgia;letter-spacing:-.05em;margin:0}
-button,textarea{font:inherit;color:inherit;border:1px solid #b7bcb1;border-radius:9px;padding:10px 17px}
+button,textarea,input{font:inherit;color:inherit;border:1px solid #b7bcb1;border-radius:9px;padding:10px 17px}
 button{cursor:pointer;background:transparent;font-weight:600}
 button:disabled{opacity:.55;cursor:wait}
 button[type=submit]{background:#215c47;color:white;border-color:#215c47}
@@ -17,6 +17,7 @@ output{font-size:14px}
 ol{list-style:none;padding:0;margin:36px 0;border-top:2px solid}
 li{padding:18px 0;border-bottom:1px solid #cecfc3;white-space:pre-wrap;overflow-wrap:anywhere}
 li button{margin:8px 8px 0 0;font-size:14px;padding:5px 12px}
+#search{width:100%;margin-top:6px}
 </style>
 <header><h1>Field notes</h1><button id="sync" disabled>Sync now</button></header>
 <form>
@@ -24,6 +25,8 @@ li button{margin:8px 8px 0 0;font-size:14px;padding:5px 12px}
 <footer><output role="status">Opening notebook…</output><button type="submit" disabled>Save note</button></footer>
 </form>
 <button id="cancel" hidden>Cancel edit</button>
+<p><label>Search notes <input type="search" id="search"></label></p>
+<div id="matches" role="status"></div>
 <ol aria-label="Saved notes"></ol>
 <script type="module" src="/app.mjs"></script>
 </html>
