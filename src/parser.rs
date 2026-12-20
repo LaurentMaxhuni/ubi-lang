@@ -1025,7 +1025,24 @@ impl Parser<'_> {
         min_binding_power: u8,
         comparison_seen: &mut bool,
     ) -> Result<Expr, ParseError> {
-        let mut left = self.parse_prefix_or_primary(comparison_seen)?;
+        // Finish recursive primaries before allocating the larger postfix and
+        // binary parsing frame. Deeply nested blocks otherwise retain both.
+        let left = if let Some(token) = self.eat_keyword("if") {
+            self.parse_if_expression(token.span)?
+        } else if let Some(token) = self.eat_keyword("match") {
+            self.parse_match_expression(token.span)?
+        } else {
+            self.parse_prefix_or_primary(comparison_seen)?
+        };
+        self.parse_expression_tail(left, min_binding_power, comparison_seen)
+    }
+
+    fn parse_expression_tail(
+        &mut self,
+        mut left: Expr,
+        min_binding_power: u8,
+        comparison_seen: &mut bool,
+    ) -> Result<Expr, ParseError> {
         loop {
             if self.at_symbol(Symbol::LBrace)
                 && (!self.header
@@ -1271,12 +1288,6 @@ impl Parser<'_> {
                     span: token.span,
                     nesting: 1,
                 })
-            }
-            TokenKind::Keyword(ref keyword) if keyword == "if" => {
-                self.parse_if_expression(token.span)
-            }
-            TokenKind::Keyword(ref keyword) if keyword == "match" => {
-                self.parse_match_expression(token.span)
             }
             TokenKind::Keyword(ref keyword) if keyword == "async" => Err(ParseError {
                 code: "UBI0041".to_owned(),
