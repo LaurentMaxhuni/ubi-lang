@@ -57,6 +57,7 @@ struct Arguments {
     json: bool,
     function: Option<String>,
     list_tests: bool,
+    fail_fast: bool,
     filter: Option<String>,
     call_args: Option<String>,
     interpreter: bool,
@@ -401,6 +402,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut json = false;
     let mut function = None;
     let mut list_tests = false;
+    let mut fail_fast = false;
     let mut filter = None;
     let mut call_args = None;
     let mut engine = None;
@@ -522,6 +524,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--function" => return Err("`--function` requires `run` or `test`".into()),
             "--args" => return Err("`--args` is valid only for `run`".into()),
             "--list" if command == Command::Test && !list_tests => list_tests = true,
+            "--fail-fast" if command == Command::Test && !fail_fast => fail_fast = true,
             "--filter" if command == Command::Test && filter.is_none() => {
                 let value = args.next().ok_or("--filter requires a name fragment")?;
                 if value.is_empty() || value.starts_with('-') {
@@ -650,6 +653,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
+    if list_tests && fail_fast {
+        return Err("--list cannot be combined with --fail-fast".into());
+    }
     if filter.is_some() && function.is_some() {
         return Err("Choose either --filter or --function".into());
     }
@@ -722,6 +728,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         json,
         function,
         list_tests,
+        fail_fast,
         filter,
         call_args,
         interpreter,
@@ -820,14 +827,18 @@ fn run_tests(
     tests.retain(|item| {
         item.name.starts_with("test_")
             && selected.is_none_or(|name| name == item.name)
-            && args.filter.as_ref().is_none_or(|part| item.name.contains(part))
+            && args
+                .filter
+                .as_ref()
+                .is_none_or(|part| item.name.contains(part))
             && matches!(item.declaration, DeclarationSummary::Function { .. })
     });
     tests.sort_by_key(|item| item.span.start);
     if args.list_tests {
         if json {
             let names: Vec<_> = tests.iter().map(|t| &t.name).collect();
-            writeln!(stdout, "{}", serde_json::json!({"tests":names})).map_err(|e| e.to_string())?;
+            writeln!(stdout, "{}", serde_json::json!({"tests":names}))
+                .map_err(|e| e.to_string())?;
         } else {
             for test in &tests {
                 writeln!(stdout, "{}", test.name).map_err(|e| e.to_string())?;
@@ -838,10 +849,11 @@ fn run_tests(
     let runtime = compiler
         .runtime()
         .map_err(|_| "cannot prepare checked test module")?;
-    let total = tests.len();
+    let mut total = 0;
     let mut outcomes = Vec::new();
     let mut passed = 0;
     for test in tests {
+        total += 1;
         let error = match test.declaration {
             DeclarationSummary::Function {
                 parameters,
@@ -871,6 +883,9 @@ fn run_tests(
                 None => writeln!(stdout, "PASS {}", test.name),
             }
             .map_err(|e| e.to_string())?;
+        }
+        if args.fail_fast && passed < total {
+            break;
         }
     }
     let failed = total - passed;

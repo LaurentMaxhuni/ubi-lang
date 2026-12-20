@@ -1024,7 +1024,8 @@ and arithmetic constraints remain deferred pending separate library evidence.
   In declaration order run exported test_ functions in that module. Require
   concrete pure synchronous () -> bool. Run each in the native interpreter
   with a fresh budget. False, faults, invalid signatures, no tests or compiler
-  errors exit 1. Report all outcomes. Operational errors exit 2. JSON reports
+  errors exit 1. Report all outcomes unless --fail-fast stops at the first failure.
+  Counts reflect executed tests. --fail-fast excludes --list. Operational errors exit 2. JSON reports
   passed, failed and tests with name, passed and optional error.
 - ubi lsp uses JSON-RPC over stdio with Content-Length and UTF-16 positions.
   Support initialize, shutdown/exit, full text synchronization, compiler
