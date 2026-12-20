@@ -1,0 +1,43 @@
+/// Strict quote handling. Accept LF, CRLF or CR row separators.
+export fn parseCsv(input: string) -> Option<List<List<string>>> {
+    let mut rows: List<List<string>> = [];
+    let mut row: List<string> = [];
+    let mut field = "";
+    let mut quoted = false;
+    let mut closed = false;
+    let mut cr = false;
+    let mut pending = false;
+    for (ch in input) {
+        if (cr && ch == "\n") { cr = false; continue; };
+        cr = false;
+        pending = true;
+        if (quoted) {
+            if (ch == "\"") { quoted = false; closed = true; }
+            else { field = field + ch; };
+        } else if (ch == "\"") {
+            if (closed) { field = field + ch; closed = false; }
+            else if (field != "") { return Option.None; };
+            quoted = true;
+        } else if (ch == "," || ch == "\r" || ch == "\n") {
+            row = append(row, field);
+            field = "";
+            closed = false;
+            if (ch != ",") {
+                rows = append(rows, row);
+                row = [];
+                pending = false;
+                cr = ch == "\r";
+            };
+        } else if (closed) { return Option.None; }
+        else { field = field + ch; };
+    }
+    if (quoted) { return Option.None; };
+    if (pending) { rows = append(rows, append(row, field)); };
+    Option.Some(rows)
+}
+
+fn quote(value: string) -> string { "\"" + replace(value, "\"", "\"\"") + "\"" }
+
+export fn writeCsv(rows: List<List<string>>) -> string {
+    join(map(rows, (row: List<string>) => join(map(row, quote), ",")), "\r\n")
+}

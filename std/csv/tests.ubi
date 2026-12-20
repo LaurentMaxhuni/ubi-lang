@@ -1,0 +1,9 @@
+import { parseCsv, writeCsv } from "./lib.ubi";
+export fn test_round_trip() bool {
+    let rows = [["a,b", "a\"b", "λ\nb"], ["", "x", ""]];
+    parseCsv(writeCsv(rows)) == Option.Some(rows) &&
+    parseCsv("a,\r\nb,c\n") == Option.Some([["a",""],["b","c"]])
+}
+export fn test_quotes() bool {
+    parseCsv("\"open") == Option.None && parseCsv("\"a\"b") == Option.None
+}
