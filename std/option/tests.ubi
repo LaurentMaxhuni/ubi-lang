@@ -1,0 +1,10 @@
+import { valueOrElse, mapOption } from "./lib.ubi";
+fn fail() -> int { 1 / 0 }
+fn defaultValue() -> int { 7 }
+export fn test_lazy() -> bool {
+    let missing: Option<int> = Option.None;
+    valueOrElse(Option.Some(0), fail) == 0 && valueOrElse(missing, defaultValue) == 7
+}
+export fn test_convert() -> bool {
+    mapOption(Option.Some(2), (n: int) => toString(n)) == Option.Some("2")
+}

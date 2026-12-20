@@ -1,0 +1,7 @@
+export fn valueOrElse<T>(item: Option<T>, fallback: fn() -> T) -> T {
+    match (item) { Option.Some(v) => v, Option.None => fallback() }
+}
+
+export fn mapOption<T, U>(item: Option<T>, transform: fn(T) -> U) -> Option<U> {
+    match (item) { Option.Some(v) => Option.Some(transform(v)), Option.None => Option.None }
+}
