@@ -1,0 +1,5 @@
+import { required, decimalCode, slug } from "./lib.ubi";
+export fn test_fields() bool {
+    !required("   ") && decimalCode("001", 3) && !decimalCode("+21", 3) &&
+    !decimalCode("", 0) && slug("ubi-2") && !slug("a--b") && !slug("A")
+}

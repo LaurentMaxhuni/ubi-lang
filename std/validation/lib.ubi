@@ -1,0 +1,18 @@
+export fn required(value: string) -> bool { trim(value) != "" }
+
+export fn decimalCode(value: string, size: int) -> bool {
+    if (size <= 0 || length(value) != size) { return false; };
+    for (ch in value) {
+        if (!contains("0123456789", ch)) { return false; };
+    }
+    true
+}
+
+/// Lowercase ASCII words separated by single hyphens.
+export fn slug(value: string) -> bool {
+    if (value == "" || startsWith(value, "-") || endsWith(value, "-") || contains(value, "--")) { return false; };
+    for (ch in value) {
+        if (!contains("abcdefghijklmnopqrstuvwxyz0123456789-", ch)) { return false; };
+    }
+    true
+}
