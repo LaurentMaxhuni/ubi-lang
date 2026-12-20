@@ -1,0 +1,5 @@
+import { distinct, sortBy } from "./lib.ubi";
+export fn test_collections() bool {
+    distinct(["x","y","x"]) == ["x","y"] &&
+    sortBy(["aba","λ","ab","cd"], (s: string) => length(s)) == ["λ","ab","cd","aba"]
+}

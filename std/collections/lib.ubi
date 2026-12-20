@@ -1,0 +1,25 @@
+export fn distinct<T: Equatable>(items: List<T>) -> List<T> {
+    let mut result: List<T> = [];
+    for (item in items) {
+        if (!anyMatch(result, (earlier: T) => earlier == item)) { result = append(result, item); };
+    }
+    result
+}
+
+/// Stable ascending order. Evaluate the key once per item.
+export fn sortBy<T>(items: List<T>, key: fn(T) -> int) -> List<T> {
+    let mut groups: Map<int, List<T>> = mapEmpty();
+    for (item in items) {
+        let k = key(item);
+        let bucket: List<T> = match (mapGet(groups, k)) { Option.Some(xs) => xs, Option.None => [] };
+        groups = mapSet(groups, k, append(bucket, item));
+    }
+    let mut result: List<T> = [];
+    for (k in sortedInts(mapKeys(groups))) {
+        match (mapGet(groups, k)) {
+            Option.Some(xs) => { result = concatLists(result, xs); },
+            Option.None => {}
+        };
+    }
+    result
+}
