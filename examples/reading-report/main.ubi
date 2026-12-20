@@ -1,0 +1,54 @@
+import { lines } from "@ubi/text";
+import { compact, partition } from "@ubi/lists";
+import { parseBounded, pageCount } from "@ubi/numbers";
+import { frequencies } from "@ubi/maps";
+import { valueOrElse } from "@ubi/option";
+import { mapError } from "@ubi/result";
+
+record Session { title: string, pages: int }
+export record Report { titles: Map<string, int>, longSessions: int, sheets: int, skipped: int }
+
+fn parseSession(line: string) -> Option<Session> {
+    let fields = split(line, "|");
+    if (length(fields) != 2) { return Option.None; }
+    let title = trim(fields[0]?);
+    if (title == "") { return Option.None; }
+    let pages = parseBounded(trim(fields[1]?), 1, 10000)?;
+    Option.Some(Session { title: title, pages: pages })
+}
+
+fn zero() -> int { 0 }
+
+fn summarize(input: string, rows: int) -> Result<Report, int> {
+    if (rows < 1) { return Result.Err(rows); }
+    let source = filter(lines(input), (line: string) => trim(line) != "");
+    let sessions = compact(map(source, parseSession));
+    let (long, short) = partition(sessions, (s: Session) => s.pages >= 30);
+    let count = length(long) + length(short);
+    Result.Ok(Report {
+        titles: frequencies(map(sessions, (s: Session) => s.title)),
+        longSessions: length(long),
+        sheets: valueOrElse(pageCount(count, rows), zero),
+        skipped: length(source) - count
+    })
+}
+
+export fn report(input: string, rows: int) -> Result<Report, string> {
+    mapError(summarize(input, rows), (n: int) => "Invalid rows per sheet: " + toString(n))
+}
+
+export fn main() -> Result<Report, string> {
+    report("Atlas | 45\r\nMoon | 12\nAtlas | 3\nBroken | 0", 2)
+}
+
+export fn test_report() -> bool {
+    match (main()) {
+        Result.Ok(r) => r.longSessions == 1 && r.skipped == 1 && r.sheets == 2 &&
+            mapGet(r.titles, "Atlas") == Option.Some(2),
+        Result.Err(_) => false
+    }
+}
+
+export fn test_bad_size() -> bool {
+    report("", 0) == Result.Err("Invalid rows per sheet: 0")
+}

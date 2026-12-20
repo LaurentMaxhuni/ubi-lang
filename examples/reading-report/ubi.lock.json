@@ -1,0 +1,70 @@
+{
+  "dependencies": {
+    "@ubi/lists": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/lists",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:0edbcc7c3518f92160e0ab64f5488845c40424baa731408095931990fb336945"
+      }
+    },
+    "@ubi/maps": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/maps",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:766a32ecb36947d3f7af5d9dea9f9b78c93329d46e1b3d1258430e25f143f900"
+      }
+    },
+    "@ubi/numbers": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/numbers",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:6dfb4855c7f11d40466b755968ac6746a2ccc38acb9f93e53c6a5b1342ce099d"
+      }
+    },
+    "@ubi/option": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/option",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:2343f6b4e55b7534f213aa4620089cae82b42994e08aa9110b118d2c267c2c82"
+      }
+    },
+    "@ubi/result": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/result",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:15cfd1a925fba24085b2babffaa21c296413debd985af85169f57abc12288553"
+      }
+    },
+    "@ubi/text": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/text",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:80febf85f54b2e62e0016ca54c7c97b45ff186fea34ac09a10a6f8daae32b336"
+      }
+    }
+  }
+}
