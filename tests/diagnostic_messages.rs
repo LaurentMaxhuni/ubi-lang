@@ -1,6 +1,14 @@
 use ubi_lang::Compiler;
 
 #[test]
+fn unknown_variants() {
+    check(
+        "enum E { A } fn f() -> E { E.B } fn g() -> E { E.C(1) } fn h(e: E) -> int { match (e) { E.D => 1, _ => 2 } }",
+        &["Unknown enum variant B", "Unknown enum variant C", "Unknown enum pattern variant D"],
+    );
+}
+
+#[test]
 fn field_access() {
     check(
         "record R { x: int } export fn f(r: R) -> int { r.foo } export fn g(i: int) -> int { i.bar }",

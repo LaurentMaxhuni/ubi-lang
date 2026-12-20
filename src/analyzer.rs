@@ -2790,7 +2790,7 @@ impl FunctionChecker<'_> {
                         Some(_) => {
                             self.error(&name.span, "Enum payload variant requires arguments")
                         }
-                        None => self.error(&name.span, "Unknown enum variant"),
+                        None => self.error(&name.span, &format!("Unknown enum variant {}", name.name)),
                     }
                     return Some(ValueType::Error);
                 }
@@ -3265,7 +3265,7 @@ impl FunctionChecker<'_> {
                     unreachable!()
                 };
                 let Some(payloads) = variants.get(&name.name) else {
-                    self.error(&name.span, "Unknown enum variant");
+                    self.error(&name.span, &format!("Unknown enum variant {}", name.name));
                     for value in arguments {
                         self.check_expr(value);
                     }
@@ -3789,7 +3789,7 @@ impl FunctionChecker<'_> {
                     Some(_) => {
                         self.error(&pattern.span, "Enum pattern has the wrong payload arity")
                     }
-                    None => self.error(&name.span, "Unknown enum pattern variant"),
+                    None => self.error(&name.span, &format!("Unknown enum pattern variant {}", name.name)),
                 }
                 for (index, payload) in payloads.iter().enumerate() {
                     let ty = declared
