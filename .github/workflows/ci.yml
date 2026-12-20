@@ -55,6 +55,8 @@ jobs:
           CHROMIUM_PATH=$(command -v google-chrome)
           export CHROMIUM_PATH
           node tests/fixtures/offline-notes.cjs
+          target/debug/ubi test kanban/main.ubi --root ubi-ui
+          target/debug/ubi build kanban/main.ubi --root ubi-ui --out-dir ubi-ui/.ubi-build
           node tests/fixtures/web-patterns.cjs
       - name: Run compiler and integration tests
         run: >-

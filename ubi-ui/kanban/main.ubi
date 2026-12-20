@@ -1,0 +1,78 @@
+import { View, Event, Space, Prop, Choice } from "../packages/ubi-ui/core.ubi";
+import { window, column, grid, card, heading, textInput, text, button, radioGroup } from "../packages/ubi-ui/components.ubi";
+
+export record Task { id: int, board: string, lane: int, title: string }
+export record Model { boards: List<string>, board: string, name: string, draft: string, tasks: List<Task>, next: int }
+export enum Msg { BoardName, Create, SwitchBoard, Draft, Add }
+
+export fn init() -> Model {
+    Model { boards: ["Personal"], board: "Personal", name: "", draft: "", tasks: [], next: 1 }
+}
+
+fn canCreate(m: Model) -> bool {
+    let name = trim(m.name);
+    length(name) > 0 && length(name) <= 32 && length(m.boards) < 8 &&
+        !anyMatch(m.boards, (b: string) => asciiLower(b) == asciiLower(name))
+}
+
+fn canAdd(m: Model) -> bool {
+    let title = trim(m.draft);
+    title != "" && length(title) <= 160 && length(m.tasks) < 100
+}
+
+export fn update(m: Model, event: Event<Msg>) -> Model {
+    match (event) {
+        Event.Input(Msg.BoardName, value) => Model { ...m, name: value },
+        Event.Input(Msg.Draft, value) => Model { ...m, draft: value },
+        Event.Select(Msg.SwitchBoard, value) => if (anyMatch(m.boards, (b: string) => b == value)) {
+            Model { ...m, board: value }
+        } else { m },
+        Event.Activate(Msg.Create) => if (canCreate(m)) {
+            let name = trim(m.name);
+            Model { ...m, board: name, boards: append(m.boards, name), name: "" }
+        } else { m },
+        Event.Activate(Msg.Add) => if (canAdd(m)) {
+            let task = Task { id: m.next, board: m.board, lane: 0, title: trim(m.draft) };
+            Model { ...m, tasks: append(m.tasks, task), draft: "", next: m.next + 1 }
+        } else { m },
+        _ => m
+    }
+}
+
+fn taskCard(task: Task) -> View<Msg> {
+    let key = "task-" + toString(task.id);
+    card(key, [Prop.Padding(12), Prop.Gap(Space.Sm)], [text(key+"-title", task.title)])
+}
+
+fn lane(m: Model, index: int, title: string) -> View<Msg> {
+    let key = "lane-" + toString(index);
+    let items = filter(m.tasks, (t: Task) => t.board == m.board && t.lane == index);
+    let label: View<Msg> = heading(key+"-heading", title + " · " + toString(length(items)), 2);
+    column(key, [Prop.Gap(Space.Sm)], concatLists([label], map(items, taskCard)))
+}
+
+export fn view(m: Model) -> View<Msg> {
+    let choices = map(m.boards, (b: string) => Choice { value: b, label: b, disabled: false });
+    window("kanban", [Prop.Padding(20), Prop.Gap(Space.Md)], [
+        heading("title", "Task board", 1),
+        radioGroup("boards", "Boards", choices, m.board, Msg.SwitchBoard, []),
+        grid("create", [Prop.Columns(2), Prop.CollapseAt(560), Prop.Gap(Space.Sm)], [
+            textInput("name", "New board", m.name, Msg.BoardName, []),
+            button("create-board", "Create board", Msg.Create, [Prop.Disabled(!canCreate(m))])
+        ]),
+        grid("compose", [Prop.Columns(2), Prop.CollapseAt(560), Prop.Gap(Space.Sm)], [
+            textInput("draft", "Task title", m.draft, Msg.Draft, []),
+            button("add", "Add task", Msg.Add, [Prop.Disabled(!canAdd(m))])
+        ]),
+        grid("lanes", [Prop.Columns(3), Prop.CollapseAt(800), Prop.Gap(Space.Md)], [
+            lane(m, 0, "To do"), lane(m, 1, "In progress"), lane(m, 2, "Done")
+        ])
+    ])
+}
+
+export fn test_create() -> bool {
+    let board = update(update(init(), Event.Input(Msg.BoardName, " Work ")), Event.Activate(Msg.Create));
+    let added = update(update(board, Event.Input(Msg.Draft, "Plan")), Event.Activate(Msg.Add));
+    board.board == "Work" && length(added.tasks) == 1 &&
+        update(added, Event.Activate(Msg.Add)) == added && length(view(added).nodes) > 10
+}
