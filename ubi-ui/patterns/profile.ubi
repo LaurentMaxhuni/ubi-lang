@@ -1,0 +1,11 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { row, avatar, column, text } from "../packages/ubi-ui/components.ubi";
+
+export fn profileRow<M>(key: string, initials: string, name: string, subtitle: string) -> View<M> {
+    let title: View<M> = text(key + "-name", name);
+    let labels = if (trim(subtitle) == "") { [title] } else { [title, text(key + "-subtitle", subtitle)] };
+    row(key, [Prop.Gap(Space.Md)], [
+        avatar(key + "-avatar", initials, name, []),
+        column(key + "-labels", [Prop.Gap(Space.Xs)], labels)
+    ])
+}
