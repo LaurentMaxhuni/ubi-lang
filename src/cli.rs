@@ -60,6 +60,7 @@ struct Arguments {
     json: bool,
     function: Option<String>,
     list_tests: bool,
+    watch: bool,
     fail_fast: bool,
     filter: Option<String>,
     call_args: Option<String>,
@@ -217,6 +218,27 @@ fn run_inner(
 
     if arguments.command == Command::Dev {
         return crate::dev::serve(&root, &entry, arguments.port, stdout, stderr);
+    }
+    if arguments.watch {
+        let mut previous = None;
+        loop {
+            let loaded = load_compiler(&root, &entry);
+            let snapshot = loaded
+                .as_ref()
+                .map(Compiler::source_revisions)
+                .map_err(Clone::clone);
+            if previous.as_ref() != Some(&snapshot) {
+                previous = Some(snapshot);
+                match loaded {
+                    Ok(c) => {
+                        run_tests(&c, &entry, &arguments, stdout, stderr)?;
+                    }
+                    Err(error) => writeln!(stderr, "{error}").map_err(|e| e.to_string())?,
+                }
+                stdout.flush().map_err(|e| e.to_string())?;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
     }
     let compiler = load_compiler(&root, &entry)?;
 
@@ -468,6 +490,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut json = false;
     let mut function = None;
     let mut list_tests = false;
+    let mut watch = false;
     let mut fail_fast = false;
     let mut filter = None;
     let mut call_args = None;
@@ -593,6 +616,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             }
             "--function" => return Err("`--function` requires `run` or `test`".into()),
             "--args" => return Err("`--args` is valid only for `run`".into()),
+            "--watch" if command == Command::Test && !watch => watch = true,
             "--list" if command == Command::Test && !list_tests => list_tests = true,
             "--fail-fast" if command == Command::Test && !fail_fast => fail_fast = true,
             "--filter" if command == Command::Test && filter.is_none() => {
@@ -799,6 +823,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         json,
         function,
         list_tests,
+        watch,
         fail_fast,
         filter,
         call_args,
@@ -873,6 +898,13 @@ fn run_interpreter(
         }
         Err(CliInvocationError::Invalid(error)) => Err(error),
     }
+}
+
+#[test]
+fn watch_only_for_tests() {
+    let parse = |cmd: &str| parse_arguments([OsString::from(cmd), OsString::from("--watch")]);
+    assert!(parse("test").unwrap().watch);
+    assert!(parse("run").is_err());
 }
 
 fn run_tests(

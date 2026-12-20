@@ -714,6 +714,12 @@ commands above.
 
 Registration follows Microsoft's [file association guidance](https://learn.microsoft.com/en-us/windows/win32/shell/fa-file-types).
 
+## Development commands
+
+`ubi doc lib.ubi > API.md` writes checked export signatures and doc comments.
+`ubi test --watch` reruns the selected suite when the entry or its imported
+sources change. Add `--filter NAME` to narrow the suite. Ctrl+C stops polling.
+
 ## Registry updates
 
 With `UBI_REGISTRY` set, `ubi add @local/math@^1.2.3` accepts compatible
