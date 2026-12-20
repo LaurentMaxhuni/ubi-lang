@@ -528,7 +528,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             {
                 if value.starts_with('-')
                     && !(command == Command::Dependencies("add") && value == "--source")
-                    && !(command == Command::Dependencies("generate") && value == "--dry-run")
+                    && !(matches!(command, Command::Dependencies("generate" | "update"))
+                        && value == "--dry-run")
                 {
                     return Err(format!("unknown option: {value}"));
                 }

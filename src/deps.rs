@@ -312,7 +312,14 @@ pub(crate) fn run(
             }
             return Ok(0);
         }
-        ("update", [] | [_]) => return update(root, lock, args.first()),
+        ("update", _) => {
+            let dry = args.last().is_some_and(|s| s == "--dry-run");
+            let args = &args[..args.len() - usize::from(dry)];
+            if args.len() > 1 {
+                return Err("expected ubi update [NAME] [--dry-run]".into());
+            }
+            return update(root, lock, args.first(), dry, stdout);
+        }
         ("outdated", []) => {
             let releases = registry::search()?;
             for (name, p) in &lock.dependencies {
@@ -453,7 +460,13 @@ pub(crate) fn run(
     Ok(0)
 }
 
-fn update(root: &Path, mut lock: Lock, target: Option<&String>) -> Result<u8, String> {
+fn update(
+    root: &Path,
+    mut lock: Lock,
+    target: Option<&String>,
+    dry: bool,
+    out: &mut impl Write,
+) -> Result<u8, String> {
     if let Some(name) = target {
         if !lock.dependencies.contains_key(name) {
             return Err(format!("package not tracked: {name}"));
@@ -497,6 +510,10 @@ fn update(root: &Path, mut lock: Lock, target: Option<&String>) -> Result<u8, St
     if pins.is_empty() {
         return Ok(0);
     }
+    let changes: Vec<_> = pins
+        .iter()
+        .map(|(n, p)| format!("{n} {} -> {}", lock.dependencies[n].path, p.path))
+        .collect();
     lock.dependencies.extend(pins);
     for (name, p) in &lock.dependencies {
         if let Some(m) = &p.manifest {
@@ -511,6 +528,12 @@ fn update(root: &Path, mut lock: Lock, target: Option<&String>) -> Result<u8, St
         }
     }
     let encoded = encode(&lock)?;
+    if dry {
+        for line in changes {
+            writeln!(out, "{line}").map_err(|e| e.to_string())?
+        }
+        return Ok(0);
+    }
     let mut done = 0;
     let result = (|| {
         for (path, _, bytes) in &writes {

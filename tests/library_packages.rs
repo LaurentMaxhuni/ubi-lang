@@ -462,6 +462,12 @@ fn registry_round_trip_and_editable_copies() {
     assert!(run(&["outdated", "--root", "client"], 0).contains("wanted 0.1.1"));
     let installed = p.0.join("client/ubi_modules/@local/math/lib.ubi");
     let old = fs::read(&installed).unwrap();
+    let lock = p.0.join("client/ubi.lock.json");
+    let before = fs::read(&lock).unwrap();
+    assert!(run(&["update", "--dry-run", "--root", "client"], 0)
+        .contains("registry:0.1.0 -> registry:0.1.1"));
+    assert_eq!(fs::read(&lock).unwrap(), before);
+    assert_eq!(fs::read(&installed).unwrap(), old);
     fs::write(&installed, "edited").unwrap();
     run(&["update", "--root", "client"], 2);
     assert_eq!(fs::read_to_string(&installed).unwrap(), "edited");
