@@ -1,0 +1,18 @@
+export fn mean(values: List<int>) -> Option<float> {
+    if (length(values) == 0) { return Option.None; };
+    let mut total = 0.0;
+    for (n in values) { total = total + toFloat(n); }
+    Option.Some(total / toFloat(length(values)))
+}
+
+export fn median(values: List<int>) -> Option<float> {
+    let xs = sortedInts(values);
+    let n = length(xs);
+    if (n == 0) { return Option.None; };
+    Option.Some((toFloat(xs[(n-1)/2]?) + toFloat(xs[n/2]?)) / 2.0)
+}
+
+/// Ties round away from zero. Out-of-range results return None.
+export fn roundNearest(x: float) -> Option<int> {
+    toInt(if (x < 0.0) { x - 0.5 } else { x + 0.5 })
+}

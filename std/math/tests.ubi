@@ -1,0 +1,7 @@
+import { mean, median, roundNearest } from "./lib.ubi";
+
+export fn test_math() bool {
+    mean([]) == Option.None && mean([2,4]) == Option.Some(3.0) &&
+    median([9,3,1,2]) == Option.Some(2.5) && median([5]) == Option.Some(5.0) &&
+    roundNearest(-1.5) == Option.Some(-2)
+}

@@ -402,7 +402,10 @@ fn registry_round_trip_and_editable_copies() {
     let publish = ["publish", "--root", "math"];
     assert_eq!(run(&publish, 0).trim(), "@local/math@0.1.0");
     run(&publish, 2);
-    assert_eq!(run(&["search", "math"], 0).trim(), "@local/math 0.1.0");
+    assert_eq!(
+        run(&["search", "math"], 0).trim(),
+        "@local/math 0.1.0\n@ubi/math 0.1.0"
+    );
     let release = registry.join("@local+math@0.1.0.json");
     let original = fs::read_to_string(&release).unwrap();
     assert!(!original.contains("unrelated"));
