@@ -747,8 +747,16 @@ impl Parser<'_> {
             }
 
             let expression = self.parse_expression(0)?;
-            if self.eat_symbol(Symbol::Equal).is_some() {
-                if matches!(expression.kind, ExprKind::Tuple(_)) {
+            let compound = match self.current().kind {
+                TokenKind::Symbol(Symbol::PlusAssign) => Some(Symbol::Plus),
+                TokenKind::Symbol(Symbol::MinusAssign) => Some(Symbol::Minus),
+                TokenKind::Symbol(Symbol::StarAssign) => Some(Symbol::Star),
+                TokenKind::Symbol(Symbol::SlashAssign) => Some(Symbol::Slash),
+                _ => None,
+            };
+            if compound.is_some() || self.at_symbol(Symbol::Equal) {
+                self.advance();
+                if compound.is_none() && matches!(expression.kind, ExprKind::Tuple(_)) {
                     let updates = self.assign_tuple(expression)?;
                     for statement in updates {
                         child_nesting = child_nesting.max(statement_nesting(&statement));
@@ -760,7 +768,19 @@ impl Parser<'_> {
                 if !matches!(expression.kind, ExprKind::Name(_)) {
                     return Err(self.unsupported(target_span, "Assignment to fields or indexes"));
                 }
-                let value = self.parse_expression(0)?;
+                let mut value = self.parse_expression(0)?;
+                if let Some(operator) = compound {
+                    value = Expr {
+                        span: cover(&expression.span, &value.span),
+                        nesting: self
+                            .nested_depth([value.nesting].into_iter(), &expression.span)?,
+                        kind: ExprKind::Binary {
+                            left: Box::new(expression.clone()),
+                            operator,
+                            right: Box::new(value),
+                        },
+                    };
+                }
                 let end = self.statement_end()?;
                 let statement = Statement {
                     span: cover(&expression.span, &end),
@@ -1740,6 +1760,10 @@ fn symbol_text(symbol: Symbol) -> &'static str {
         Symbol::Dot => ".",
         Symbol::Ellipsis => "...",
         Symbol::DotDot => "..",
+        Symbol::PlusAssign => "+=",
+        Symbol::MinusAssign => "-=",
+        Symbol::StarAssign => "*=",
+        Symbol::SlashAssign => "/=",
         Symbol::Underscore => "_",
         Symbol::Plus => "+",
         Symbol::Minus => "-",

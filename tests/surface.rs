@@ -53,6 +53,15 @@ fn loop_ranges() {
     check("export fn main() bool { let mut s=0; for (i in 1..4) { s=s+i; } for (j in 2..=3) { s=s+j; } s==11 }",true);
 }
 
+#[test]
+fn compound() {
+    check(
+        "export fn main() bool { let mut a=4; a+=2; a*=3; a-=4; a/=2; a==7 }",
+        true,
+    );
+    check("fn f() int { let a=1; a+=2; a }", false);
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();

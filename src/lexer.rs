@@ -26,6 +26,10 @@ pub(crate) enum Symbol {
     Semicolon,
     Dot,
     Ellipsis,
+    PlusAssign,
+    MinusAssign,
+    StarAssign,
+    SlashAssign,
     DotDot,
     Underscore,
     Plus,
@@ -370,6 +374,10 @@ impl Lexer<'_> {
     fn symbol(&self) -> Option<(&'static str, Symbol)> {
         const SYMBOLS: &[(&str, Symbol)] = &[
             ("...", Symbol::Ellipsis),
+            ("+=", Symbol::PlusAssign),
+            ("-=", Symbol::MinusAssign),
+            ("*=", Symbol::StarAssign),
+            ("/=", Symbol::SlashAssign),
             ("..", Symbol::DotDot),
             ("->", Symbol::ThinArrow),
             ("=>", Symbol::FatArrow),
