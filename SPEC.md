@@ -1093,7 +1093,7 @@ declaration and name ranges. Completion includes the new declaration spellings.
   Parenthesized expressions such as `f"Next {(n + 1)}"` may also appear
   inside braces, excluding nested braces, comments and string literals.
   Ordinary quoted strings remain literal.
-- Direct calls to named functions accept trailing scalar literal defaults
+- Direct calls to named functions accept trailing scalar expression defaults
   (nonnegative int or float, string, bool, up to 1024 source bytes per
   literal). Put positional arguments before named ones. For
   `fn scale(n: int, by: int = 2) int { n * by }`, both `scale(n: 3)` and
@@ -1367,8 +1367,12 @@ unless a preceding label already names the field. Reduced motion keeps state
 and focus changes visible without interpolating them.
 
 Ubi UI Grid accepts optional `CollapseAt(int)` (1-32768 logical pixels). At or below the threshold it uses one column. Without this property, both hosts retain the declared column count. The threshold is compared with the native viewport or browser mount width.
+
+## Expression and binding extensions
+
 Loop ranges `a..b` and `a..=b` lower to range(a,b) and range(a,b+1). Inclusive upper bounds require a representable successor.
 Mutable names accept +=, -=, *= and /= with the ordinary binary operator rules.
 The item annotation in a list comprehension can be omitted when the input establishes its element type.
 Default expressions can combine scalar literals using arithmetic, comparisons, boolean operations and string concatenation. Names and calls are excluded.
 Record bindings such as `let {x, y: height} = point;` evaluate the initializer once and bind immutable fields.
+The pipeline `x |> f |> g` evaluates as `g(f(x))`. Each stage is a bare function name.

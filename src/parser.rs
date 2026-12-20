@@ -766,31 +766,7 @@ impl Parser<'_> {
                     }
                     continue;
                 }
-                let target_span = expression.span.clone();
-                if !matches!(expression.kind, ExprKind::Name(_)) {
-                    return Err(self.unsupported(target_span, "Assignment to fields or indexes"));
-                }
-                let mut value = self.parse_expression(0)?;
-                if let Some(operator) = compound {
-                    value = Expr {
-                        span: cover(&expression.span, &value.span),
-                        nesting: self
-                            .nested_depth([value.nesting].into_iter(), &expression.span)?,
-                        kind: ExprKind::Binary {
-                            left: Box::new(expression.clone()),
-                            operator,
-                            right: Box::new(value),
-                        },
-                    };
-                }
-                let end = self.statement_end()?;
-                let statement = Statement {
-                    span: cover(&expression.span, &end),
-                    kind: StatementKind::Assign {
-                        target: expression,
-                        value,
-                    },
-                };
+                let statement = self.assignment(expression, compound)?;
                 child_nesting = child_nesting.max(statement_nesting(&statement));
                 statements.push(statement);
             } else if let Some(end) = self.eat_symbol(Symbol::Semicolon) {
@@ -830,6 +806,98 @@ impl Parser<'_> {
         })
     }
 
+    fn pipe_stage(&mut self, left: Expr) -> Result<Expr, ParseError> {
+        let name = self.parse_identifier()?;
+        let span = cover(&left.span, &name.span);
+        let callee = Expr {
+            span: name.span.clone(),
+            nesting: 1,
+            kind: ExprKind::Name(name),
+        };
+        let result = Expr {
+            nesting: self.nested_depth([left.nesting].into_iter(), &span)?,
+            span,
+            kind: ExprKind::Call {
+                callee: Box::new(callee),
+                arguments: vec![left],
+                labels: vec![],
+            },
+        };
+        Ok(result)
+    }
+    fn range_expr(&mut self, left: Expr) -> Result<Expr, ParseError> {
+        let at = self.advance().span.clone();
+        let inclusive = self.eat_symbol(Symbol::Equal).is_some();
+        let mut end = self.parse_expression(1)?;
+        if inclusive {
+            let one = Expr {
+                span: at.clone(),
+                nesting: 1,
+                kind: ExprKind::Integer {
+                    value: "1".into(),
+                    literal_span: at.clone(),
+                },
+            };
+            end = Expr {
+                span: end.span.clone(),
+                nesting: self.nested_depth([end.nesting].into_iter(), &at)?,
+                kind: ExprKind::Binary {
+                    left: Box::new(end),
+                    operator: Symbol::Plus,
+                    right: Box::new(one),
+                },
+            };
+        }
+        let callee = Expr {
+            span: at.clone(),
+            nesting: 1,
+            kind: ExprKind::Name(Identifier {
+                name: "range".into(),
+                span: at.clone(),
+            }),
+        };
+        let result = Expr {
+            span: cover(&left.span, &end.span),
+            nesting: self.nested_depth([left.nesting, end.nesting].into_iter(), &at)?,
+            kind: ExprKind::Call {
+                callee: Box::new(callee),
+                arguments: vec![left, end],
+                labels: vec![],
+            },
+        };
+        Ok(result)
+    }
+    fn assignment(
+        &mut self,
+        expression: Expr,
+        compound: Option<Symbol>,
+    ) -> Result<Statement, ParseError> {
+        let target_span = expression.span.clone();
+        if !matches!(expression.kind, ExprKind::Name(_)) {
+            return Err(self.unsupported(target_span, "Assignment to fields or indexes"));
+        }
+        let mut value = self.parse_expression(0)?;
+        if let Some(operator) = compound {
+            value = Expr {
+                span: cover(&expression.span, &value.span),
+                nesting: self.nested_depth([value.nesting].into_iter(), &expression.span)?,
+                kind: ExprKind::Binary {
+                    left: Box::new(expression.clone()),
+                    operator,
+                    right: Box::new(value),
+                },
+            };
+        }
+        let end = self.statement_end()?;
+        let statement = Statement {
+            span: cover(&expression.span, &end),
+            kind: StatementKind::Assign {
+                target: expression,
+                value,
+            },
+        };
+        Ok(statement)
+    }
     fn parse_let_statement(&mut self) -> Result<Statement, ParseError> {
         let var = self.word("var");
         let start = self.advance().span.clone();
@@ -1028,46 +1096,12 @@ impl Parser<'_> {
                 };
                 continue;
             }
+            if min_binding_power == 0 && self.eat_symbol(Symbol::Pipe).is_some() {
+                left = self.pipe_stage(left)?;
+                continue;
+            }
             if min_binding_power == 0 && self.at_symbol(Symbol::DotDot) {
-                let at = self.advance().span.clone();
-                let inclusive = self.eat_symbol(Symbol::Equal).is_some();
-                let mut end = self.parse_expression(1)?;
-                if inclusive {
-                    let one = Expr {
-                        span: at.clone(),
-                        nesting: 1,
-                        kind: ExprKind::Integer {
-                            value: "1".into(),
-                            literal_span: at.clone(),
-                        },
-                    };
-                    end = Expr {
-                        span: end.span.clone(),
-                        nesting: self.nested_depth([end.nesting].into_iter(), &at)?,
-                        kind: ExprKind::Binary {
-                            left: Box::new(end),
-                            operator: Symbol::Plus,
-                            right: Box::new(one),
-                        },
-                    };
-                }
-                let callee = Expr {
-                    span: at.clone(),
-                    nesting: 1,
-                    kind: ExprKind::Name(Identifier {
-                        name: "range".into(),
-                        span: at.clone(),
-                    }),
-                };
-                left = Expr {
-                    span: cover(&left.span, &end.span),
-                    nesting: self.nested_depth([left.nesting, end.nesting].into_iter(), &at)?,
-                    kind: ExprKind::Call {
-                        callee: Box::new(callee),
-                        arguments: vec![left, end],
-                        labels: vec![],
-                    },
-                };
+                left = self.range_expr(left)?;
                 continue;
             }
             if self.eat_symbol(Symbol::Dot).is_some() {
@@ -1762,6 +1796,7 @@ fn symbol_text(symbol: Symbol) -> &'static str {
         Symbol::Dot => ".",
         Symbol::Ellipsis => "...",
         Symbol::DotDot => "..",
+        Symbol::Pipe => "|>",
         Symbol::PlusAssign => "+=",
         Symbol::MinusAssign => "-=",
         Symbol::StarAssign => "*=",

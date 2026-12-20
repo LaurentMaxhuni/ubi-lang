@@ -88,6 +88,11 @@ fn record_fields() {
     check("fn f() int { let {x}=1; x }", false);
 }
 
+#[test]
+fn pipes() {
+    check("fn twice(x:int) int { x*2 } fn inc(x:int) int { x+1 } export fn main() bool { let n=1+2 |> twice |> inc; n==7 }",true);
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();

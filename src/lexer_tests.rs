@@ -126,12 +126,13 @@ fn line_and_block_comments_are_retained_in_source_order() {
 
 #[test]
 fn symbols_use_maximal_munch() {
-    let source = "....->-=>===!==<<=>>=&&||!+*/%?";
+    let source = "....->-?=>===!==<<=>>=&&||!+*/%?|>..+=-=*=/=";
     let expected = [
         (Symbol::Ellipsis, "..."),
         (Symbol::Dot, "."),
         (Symbol::ThinArrow, "->"),
         (Symbol::Minus, "-"),
+        (Symbol::Question, "?"),
         (Symbol::FatArrow, "=>"),
         (Symbol::EqualEqual, "=="),
         (Symbol::Equal, "="),
@@ -149,6 +150,12 @@ fn symbols_use_maximal_munch() {
         (Symbol::Slash, "/"),
         (Symbol::Percent, "%"),
         (Symbol::Question, "?"),
+        (Symbol::Pipe, "|>"),
+        (Symbol::DotDot, ".."),
+        (Symbol::PlusAssign, "+="),
+        (Symbol::MinusAssign, "-="),
+        (Symbol::StarAssign, "*="),
+        (Symbol::SlashAssign, "/="),
     ];
     let lexed = lex("main.ubi", source).unwrap();
 
@@ -163,7 +170,10 @@ fn symbols_use_maximal_munch() {
         assert_eq!(&source[actual.span.start..actual.span.end], spelling);
         offset += spelling.len();
     }
-    assert_eq!(lexed.tokens.last(), Some(&token(TokenKind::Eof, 31, 31)));
+    assert_eq!(
+        lexed.tokens.last(),
+        Some(&token(TokenKind::Eof, offset, offset))
+    );
 }
 
 fn assert_lex_error(source: &str, start: usize, end: usize) {
