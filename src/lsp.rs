@@ -162,9 +162,17 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                                 _ => json!([]),
                             };
                         }
-                        workspace
-                            .analyze(uri, source)
-                            .query(method, source, &params["position"])
+                        let mut answer = workspace.analyze(uri, source).query(
+                            method,
+                            source,
+                            &params["position"],
+                        );
+                        if method.ends_with("completion") {
+                            if let Some(items) = answer.as_array_mut() {
+                                workspace.auto_imports(uri, items);
+                            }
+                        }
+                        answer
                     });
                 }
                 _ => response["error"] = json!({"code":-32601,"message":"Method not found"}),
@@ -388,6 +396,56 @@ impl Workspace {
                         "severity":severity,"source":"ubi","code":d.code,"message":d.message}));
                 }
                 return graph;
+            }
+        }
+    }
+
+    fn auto_imports(&self, uri: &str, items: &mut Vec<Value>) {
+        let Some(path) = file_path(uri).and_then(|p| canonical(&p)) else {
+            return;
+        };
+        let Some(parent) = path
+            .parent()
+            .filter(|dir| self.roots.iter().any(|r| dir.starts_with(r)))
+        else {
+            return;
+        };
+        let Ok(entries) = fs::read_dir(parent) else {
+            return;
+        };
+        let visible: BTreeSet<_> = items
+            .iter()
+            .filter_map(|v| v["label"].as_str().map(str::to_owned))
+            .collect();
+        let mut budget = 4 * MAX_SOURCE_BYTES;
+        for entry in entries.take(256).flatten() {
+            let file = entry.file_name();
+            let Some(id) = file.to_str() else {
+                continue;
+            };
+            if entry.path() == path
+                || !id.ends_with(".ubi")
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+            {
+                continue;
+            }
+            let Some((_, text)) = self.load(parent, id) else {
+                continue;
+            };
+            if text.len() > budget {
+                break;
+            }
+            budget -= text.len();
+            for (decl, token, kind) in ubi_lang::editor_outline(&text) {
+                let name = &text[token.start..token.end];
+                if !text[decl.start..decl.end].starts_with("export") || visible.contains(name) {
+                    continue;
+                }
+                let insert = format!("import {{ {name} }} from \"./{id}\";\n");
+                items.push(json!({"label":name,"kind":if kind==12{3}else{22},"detail":format!("Auto-import from {id}"),
+                    "additionalTextEdits":[{"range":range("",0,0),"newText":insert}]}));
             }
         }
     }
