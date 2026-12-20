@@ -16,6 +16,9 @@
     "commands": [{
       "command": "ubi.runTest", "title": "Ubi: Run Test at Cursor",
       "enablement": "editorLangId == ubi && resourceScheme == file"
+    }, {
+      "command": "ubi.runTestFile", "title": "Ubi: Run Tests in Current File",
+      "enablement": "editorLangId == ubi && resourceScheme == file"
     }],
     "languages": [{
       "id": "ubi", "aliases": ["Ubi"], "extensions": [".ubi"],
