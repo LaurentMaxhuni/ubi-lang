@@ -1,0 +1,17 @@
+export enum Block { Heading(int, string), Bullet(string), Paragraph(string) }
+
+/// Parse line-oriented Markdown into data, without interpreting HTML.
+export fn parseBlocks(text: string) -> List<Block> {
+    let mut blocks: List<Block> = [];
+    for (line in split(replace(text, "\r\n", "\n"), "\n")) {
+        let n = indexOf(line, " ");
+        if (n > 0 && n <= 6 && slice(line, 0, n) == slice("######", 0, n)) {
+            blocks = append(blocks, Block.Heading(n, slice(line, n+1, length(line))));
+        } else if (startsWith(line, "- ") || startsWith(line, "* ")) {
+            blocks = append(blocks, Block.Bullet(slice(line, 2, length(line))));
+        } else if (trim(line) != "") {
+            blocks = append(blocks, Block.Paragraph(line));
+        };
+    }
+    blocks
+}

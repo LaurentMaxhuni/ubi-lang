@@ -1,0 +1,6 @@
+import { Block, parseBlocks } from "./lib.ubi";
+
+export fn test_markdown() bool {
+    parseBlocks("## Title\r\n\n- one\n<b>") ==
+        [Block.Heading(2,"Title"), Block.Bullet("one"), Block.Paragraph("<b>")]
+}
