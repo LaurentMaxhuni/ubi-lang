@@ -1,0 +1,10 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { column, grid } from "../packages/ubi-ui/components.ubi";
+
+export fn appShell<M>(key: string, header: View<M>, navigation: View<M>, content: View<M>, breakpoint: int) -> View<M> {
+    let width = if (breakpoint > 0) { breakpoint } else { 720 };
+    column(key, [Prop.Gap(Space.Md)], [
+        header,
+        grid(key + "-body", [Prop.Columns(2), Prop.CollapseAt(width), Prop.Gap(Space.Lg)], [navigation, content])
+    ])
+}

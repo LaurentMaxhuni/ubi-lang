@@ -1,3 +1,4 @@
+import { appShell } from "./shell.ubi";
 import { View, Node, Prop } from "../packages/ubi-ui/core.ubi";
 import { profileRow } from "./profile.ubi";
 import { retryNotice } from "./retry.ubi";
@@ -33,4 +34,9 @@ export fn test_quantity() -> bool {
     let high = quantityPicker("qty", "Seats", 9, 1, 9, 1, 2);
     has(low, "qty-less", Prop.Disabled(true)) && has(low, "qty-more", Prop.Activate(2)) &&
     has(high, "qty-more", Prop.Disabled(true))
+}
+
+export fn test_shell() -> bool {
+    let v = appShell("app", retryNotice("h", "", false, 1), retryNotice("n", "", false, 2), retryNotice("c", "", false, 3), 640);
+    has(v, "app-body", Prop.CollapseAt(640)) && has(v, "app-body", Prop.Columns(2))
 }
