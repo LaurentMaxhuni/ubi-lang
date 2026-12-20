@@ -1,0 +1,9 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { button, column } from "../packages/ubi-ui/components.ubi";
+
+export fn sidebar<M>(key: string, label: string, expanded: bool, toggle: M, links: List<View<M>>) -> View<M> {
+    let title = if (expanded) { "Hide " } else { "Show " };
+    let control = button(key + "-toggle", title + label, toggle, [Prop.Expanded(expanded)]);
+    let children = if (expanded) { concatLists([control], links) } else { [control] };
+    column(key, [Prop.Gap(Space.Sm), Prop.Label(label)], children)
+}

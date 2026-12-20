@@ -1,3 +1,4 @@
+import { sidebar } from "./sidebar.ubi";
 import { appShell } from "./shell.ubi";
 import { View, Node, Prop } from "../packages/ubi-ui/core.ubi";
 import { profileRow } from "./profile.ubi";
@@ -39,4 +40,12 @@ export fn test_quantity() -> bool {
 export fn test_shell() -> bool {
     let v = appShell("app", retryNotice("h", "", false, 1), retryNotice("n", "", false, 2), retryNotice("c", "", false, 3), 640);
     has(v, "app-body", Prop.CollapseAt(640)) && has(v, "app-body", Prop.Columns(2))
+}
+
+export fn test_sidebar() -> bool {
+    let links = [retryNotice("net", "Offline", false, 2)];
+    let closed = sidebar("nav", "Navigation", false, 1, links);
+    let opened = sidebar("nav", "Navigation", true, 1, links);
+    length(closed.nodes) == 2 && has(opened, "nav-toggle", Prop.Expanded(true)) &&
+    has(opened, "net-retry", Prop.Activate(2))
 }
