@@ -3,7 +3,7 @@ import { window, column, grid, card, heading, textInput, text, button, radioGrou
 
 export record Task { id: int, board: string, lane: int, title: string }
 export record Model { boards: List<string>, board: string, name: string, draft: string, tasks: List<Task>, next: int }
-export enum Msg { BoardName, Create, SwitchBoard, Draft, Add }
+export enum Msg { BoardName, Create, SwitchBoard, Draft, Add, Move(int,int), Reorder(int,bool) }
 
 export fn init() -> Model {
     Model { boards: ["Personal"], board: "Personal", name: "", draft: "", tasks: [], next: 1 }
@@ -20,8 +20,41 @@ fn canAdd(m: Model) -> bool {
     title != "" && length(title) <= 160 && length(m.tasks) < 100
 }
 
+fn moveTask(m: Model, id: int, delta: int) -> Model {
+    if (delta != 1 && delta != -1) { return m; };
+    let mut rest: List<Task> = [];
+    let mut moved: List<Task> = [];
+    for (t in m.tasks) {
+        if (t.board == m.board && t.id == id && t.lane + delta >= 0 && t.lane + delta <= 2) {
+            moved = append(moved, Task { ...t, lane: t.lane + delta });
+        } else { rest = append(rest, t); };
+    }
+    Model { ...m, tasks: concatLists(rest, moved) }
+}
+
+fn reorder(m: Model, id: int, up: bool) -> Option<Model> {
+    let index = findIndex(m.tasks, (t: Task) => t.id == id && t.board == m.board);
+    let task = m.tasks[index]?;
+    let step = if (up) { -1 } else { 1 };
+    let mut i = index + step;
+    while (i >= 0 && i < length(m.tasks)) {
+        let other = m.tasks[i]?;
+        if (other.board == m.board && other.lane == task.lane) {
+            let swapped = set(set(m.tasks, index, other)?, i, task)?;
+            return Option.Some(Model { ...m, tasks: swapped });
+        };
+        i = i + step;
+    }
+    Option.None
+}
+
 export fn update(m: Model, event: Event<Msg>) -> Model {
     match (event) {
+        Event.Activate(Msg.Move(id,delta)) => moveTask(m,id,delta),
+        Event.Activate(Msg.Reorder(id,up)) => match (reorder(m,id,up)) {
+            Option.Some(next) => next,
+            Option.None => m
+        },
         Event.Input(Msg.BoardName, value) => Model { ...m, name: value },
         Event.Input(Msg.Draft, value) => Model { ...m, draft: value },
         Event.Select(Msg.SwitchBoard, value) => if (anyMatch(m.boards, (b: string) => b == value)) {
@@ -41,7 +74,15 @@ export fn update(m: Model, event: Event<Msg>) -> Model {
 
 fn taskCard(task: Task) -> View<Msg> {
     let key = "task-" + toString(task.id);
-    card(key, [Prop.Padding(12), Prop.Gap(Space.Sm)], [text(key+"-title", task.title)])
+    card(key, [Prop.Padding(12), Prop.Gap(Space.Sm)], [
+        text(key+"-title", task.title),
+        grid(key+"-moves", [Prop.Columns(2), Prop.Gap(Space.Sm)], [
+            button(key+"-left", "Back", Msg.Move(task.id,-1), [Prop.Disabled(task.lane == 0)]),
+            button(key+"-right", "Advance", Msg.Move(task.id,1), [Prop.Disabled(task.lane == 2)]),
+            button(key+"-up", "Move up", Msg.Reorder(task.id,true), []),
+            button(key+"-down", "Move down", Msg.Reorder(task.id,false), [])
+        ])
+    ])
 }
 
 fn lane(m: Model, index: int, title: string) -> View<Msg> {
@@ -68,6 +109,16 @@ export fn view(m: Model) -> View<Msg> {
             lane(m, 0, "To do"), lane(m, 1, "In progress"), lane(m, 2, "Done")
         ])
     ])
+}
+
+export fn test_moves() -> bool {
+    let first = update(update(init(), Event.Input(Msg.Draft, "A")), Event.Activate(Msg.Add));
+    let both = update(update(first, Event.Input(Msg.Draft, "B")), Event.Activate(Msg.Add));
+    let ordered = update(both, Event.Activate(Msg.Reorder(2,true)));
+    let moved = update(ordered, Event.Activate(Msg.Move(2,1)));
+    map(ordered.tasks, (t: Task) => t.id) == [2,1] &&
+    map(moved.tasks, (t: Task) => t.lane) == [0,1] &&
+    update(moved, Event.Activate(Msg.Move(1,-1))) == moved
 }
 
 export fn test_create() -> bool {
