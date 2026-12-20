@@ -1,0 +1,18 @@
+export fn frequencies(keys: List<string>) -> Map<string, int> {
+    let mut counts: Map<string, int> = mapEmpty();
+    for (key in keys) {
+        let count = match (mapGet(counts, key)) { Option.Some(n) => n, Option.None => 0 };
+        counts = mapSet(counts, key, count + 1);
+    }
+    counts
+}
+
+export fn groupBy<T>(items: List<T>, keyOf: fn(T) -> string) -> Map<string, List<T>> {
+    let mut groups: Map<string, List<T>> = mapEmpty();
+    for (item in items) {
+        let key = keyOf(item);
+        let group: List<T> = match (mapGet(groups, key)) { Option.Some(xs) => xs, Option.None => [] };
+        groups = mapSet(groups, key, append(group, item));
+    }
+    groups
+}

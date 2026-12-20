@@ -1,0 +1,7 @@
+import { frequencies, groupBy } from "./lib.ubi";
+export fn test_groups() -> bool {
+    let counts = frequencies(["λ", "a", "λ"]);
+    let groups = groupBy(["hi", "a", "ok"], (s: string) => toString(length(s)));
+    mapKeys(counts) == ["λ", "a"] && mapGet(counts, "λ") == Option.Some(2) &&
+    mapGet(groups, "2") == Option.Some(["hi", "ok"])
+}
