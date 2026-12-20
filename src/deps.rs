@@ -375,6 +375,24 @@ pub(crate) fn run(
             dependency_tree(&lock, stdout).map_err(|e| e.to_string())?;
             return Ok(0);
         }
+        ("verify", []) => {
+            for (name, p) in &lock.dependencies {
+                for (id, wanted) in &p.files {
+                    let relative = Path::new("ubi_modules").join(name).join(id);
+                    let path = inspect_components(root, &relative)?;
+                    let bytes = read_file(&path)?
+                        .ok_or_else(|| format!("missing {}", relative.display()))?;
+                    let mut c = Compiler::new();
+                    c.add_source(id, bytes)
+                        .map_err(|e| format!("invalid {}: {e:?}", relative.display()))?;
+                    if c.source_revisions()[0].revision != *wanted {
+                        return Err(format!("modified {}", relative.display()));
+                    }
+                }
+                writeln!(stdout, "verified {name}").map_err(|e| e.to_string())?;
+            }
+            return Ok(0);
+        }
         ("list", []) => {
             for (name, package) in lock.dependencies {
                 writeln!(stdout, "{name} {}", package.path).map_err(|e| e.to_string())?;
@@ -597,6 +615,7 @@ fn dependency_tree(lock: &Lock, out: &mut impl Write) -> std::io::Result<()> {
     }
     Ok(())
 }
+
 fn encode(lock: &Lock) -> Result<Vec<u8>, String> {
     let mut bytes = serde_json::to_vec_pretty(lock).map_err(|e| e.to_string())?;
     bytes.push(b'\n');

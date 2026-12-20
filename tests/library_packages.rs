@@ -24,6 +24,22 @@ fn package_tree() {
     assert_eq!(p.ubi(&["tree"]), b"@ubi/slug 0.1.0\n");
 }
 
+#[test]
+fn package_verify() {
+    let p = Project::new("verify-cli");
+    p.ubi(&["add", "@ubi/math"]);
+    p.ubi(&["verify"]);
+    let path = p.0.join("ubi_modules/@ubi/math/lib.ubi");
+    fs::write(&path, "edited").unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&p.0)
+        .arg("verify")
+        .output()
+        .unwrap();
+    assert_eq!(status.status.code(), Some(2));
+    assert_eq!(fs::read_to_string(path).unwrap(), "edited");
+}
+
 impl Project {
     fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("ubi-{name}-{}", std::process::id()));
