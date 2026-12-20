@@ -10,6 +10,8 @@ use ubi_lang::{Compiler, Severity, MAX_MODULES, MAX_PROJECT_BYTES};
 mod git_source;
 #[path = "registry.rs"]
 mod registry;
+#[path = "versions.rs"]
+mod versions;
 
 fn validate_location(path: &str) -> Result<(), String> {
     if let Some(version) = path.strip_prefix("registry:") {
@@ -35,6 +37,8 @@ struct Lock {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Package {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requirement: Option<String>,
     path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     manifest: Option<Manifest>,
@@ -159,7 +163,10 @@ impl Manifest {
         }
         for (dep, version) in &self.dependencies {
             validate_name(dep)?;
-            if !dep.starts_with('@') || dep == name || !valid_version(version) {
+            if !dep.starts_with('@')
+                || dep == name
+                || !valid_version(version.strip_prefix(['^', '~']).unwrap_or(version))
+            {
                 return Err(format!("invalid dependency {dep}"));
             }
         }
@@ -221,6 +228,15 @@ pub(crate) fn run(
             return Err(format!("duplicate package name: {name}"));
         }
         validate_location(&package.path)?;
+        if let Some(req) = &package.requirement {
+            if !package
+                .path
+                .strip_prefix("registry:")
+                .is_some_and(|v| versions::matches(req, v))
+            {
+                return Err(format!("invalid version pin for {name}"));
+            }
+        }
         if let Some(m) = &package.manifest {
             m.validate(name)?;
         }
@@ -314,8 +330,21 @@ pub(crate) fn run(
             if !source && names.contains(&name.to_ascii_lowercase()) {
                 return Err(format!("package already tracked: {name}"));
             }
+            let requirement = path
+                .strip_prefix("registry:")
+                .filter(|v| v.starts_with(['^', '~']))
+                .map(str::to_owned);
+            let path = if let Some(req) = &requirement {
+                let available = registry::search()?;
+                let version = versions::latest(&available, name, req)
+                    .ok_or_else(|| format!("no release satisfies {name}@{req}"))?;
+                format!("registry:{version}")
+            } else {
+                path
+            };
             validate_location(&path)?;
-            let (package, compiler) = library(root, name, &path, &lock, None)?;
+            let (mut package, compiler) = library(root, name, &path, &lock, None)?;
+            package.requirement = requirement;
             if source {
                 install(root, &format!("src/vendor/{name}"), &compiler)?;
                 return Ok(0);
@@ -421,8 +450,7 @@ fn library(
                 .dependencies
                 .get(dep)
                 .and_then(|p| p.manifest.as_ref())
-                .map(|m| &m.version)
-                != Some(version)
+                .is_none_or(|m| !versions::matches(version, &m.version))
             {
                 return Err(format!("add {dep} version {version} first"));
             }
@@ -525,6 +553,7 @@ fn library(
     check(&compiler)?;
     Ok((
         Package {
+            requirement: pin.and_then(|p| p.requirement.clone()),
             path: path.into(),
             manifest,
             files,
