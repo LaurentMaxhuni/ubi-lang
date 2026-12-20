@@ -343,6 +343,27 @@ pub(crate) fn run(
             }
             return Ok(0);
         }
+        ("info", [name]) => {
+            let data = if let Some(p) = lock.dependencies.get(name) {
+                serde_json::to_value(p)
+            } else if let Some((n, v)) = name.rsplit_once('@').filter(|(n, _)| n.starts_with('@')) {
+                validate_name(n)?;
+                if !valid_version(v) {
+                    return Err("expected an exact release".into());
+                }
+                serde_json::to_value(registry::load(n, v)?.manifest)
+            } else {
+                serde_json::to_value(bundled(name)?.0)
+            }
+            .map_err(|e| e.to_string())?;
+            writeln!(
+                stdout,
+                "{}",
+                serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?
+            )
+            .map_err(|e| e.to_string())?;
+            return Ok(0);
+        }
         ("list", []) => {
             for (name, package) in lock.dependencies {
                 writeln!(stdout, "{name} {}", package.path).map_err(|e| e.to_string())?;

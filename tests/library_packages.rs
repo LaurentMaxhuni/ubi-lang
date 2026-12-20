@@ -7,6 +7,16 @@ use ubi_lang::Compiler;
 
 struct Project(PathBuf);
 
+#[test]
+fn package_info() {
+    let p = Project::new("info-cli");
+    let info: Value = serde_json::from_slice(&p.ubi(&["info", "@ubi/math"])).unwrap();
+    assert_eq!(info["name"], "@ubi/math");
+    p.ubi(&["add", "@ubi/math"]);
+    let pin: Value = serde_json::from_slice(&p.ubi(&["info", "@ubi/math"])).unwrap();
+    assert_eq!(pin["path"], "bundled:");
+}
+
 impl Project {
     fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("ubi-{name}-{}", std::process::id()));

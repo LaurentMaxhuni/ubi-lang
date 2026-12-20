@@ -455,6 +455,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("add") => Command::Dependencies("add"),
             Some("outdated") => Command::Dependencies("outdated"),
             Some("update") => Command::Dependencies("update"),
+            Some("info") => Command::Dependencies("info"),
             Some("list") => Command::Dependencies("list"),
             Some("remove") => Command::Dependencies("remove"),
             Some("install") => Command::Dependencies("install"),
