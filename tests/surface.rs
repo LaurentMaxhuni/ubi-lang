@@ -79,6 +79,15 @@ fn expression_defaults() {
     check("fn f(a:int=1+true) int { a }", false);
 }
 
+#[test]
+fn record_fields() {
+    check(
+        "record P { x:int, y:int } export fn main() bool { let {x,y:z}=P{x:3,y:4}; x+z==7 }",
+        true,
+    );
+    check("fn f() int { let {x}=1; x }", false);
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();

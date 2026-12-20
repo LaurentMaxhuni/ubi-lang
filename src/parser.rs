@@ -727,6 +727,15 @@ impl Parser<'_> {
                         TokenKind::Identifier(_)
                     ))
             {
+                if self.at_keyword("let")
+                    && self.tokens[self.position + 1].kind == TokenKind::Symbol(Symbol::LBrace)
+                {
+                    for stmt in self.record_bindings()? {
+                        child_nesting = child_nesting.max(statement_nesting(&stmt));
+                        statements.push(stmt);
+                    }
+                    continue;
+                }
                 let statement = self.parse_let_statement()?;
                 child_nesting = child_nesting.max(statement_nesting(&statement));
                 statements.push(statement);

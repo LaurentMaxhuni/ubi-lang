@@ -1371,3 +1371,4 @@ Loop ranges `a..b` and `a..=b` lower to range(a,b) and range(a,b+1). Inclusive u
 Mutable names accept +=, -=, *= and /= with the ordinary binary operator rules.
 The item annotation in a list comprehension can be omitted when the input establishes its element type.
 Default expressions can combine scalar literals using arithmetic, comparisons, boolean operations and string concatenation. Names and calls are excluded.
+Record bindings such as `let {x, y: height} = point;` evaluate the initializer once and bind immutable fields.

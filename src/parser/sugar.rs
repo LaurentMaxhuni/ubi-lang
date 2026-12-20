@@ -49,6 +49,56 @@ fn name_expr(name: &str, span: &Span) -> Expr {
     }
 }
 impl Parser<'_> {
+    pub(super) fn record_bindings(&mut self) -> Result<Vec<Statement>, ParseError> {
+        let start = self.advance().span.clone();
+        self.expect_symbol(Symbol::LBrace)?;
+        let temp = format!("$record{}", start.start);
+        let mut fields = vec![];
+        let mut names = std::collections::BTreeSet::new();
+        loop {
+            let field = self.parse_identifier()?;
+            let name = if self.eat_symbol(Symbol::Colon).is_some() {
+                self.parse_identifier()?
+            } else {
+                field.clone()
+            };
+            if !names.insert(name.name.clone()) {
+                return Err(self.error_previous("Duplicate record binding"));
+            }
+            fields.push((field, name));
+            if self.eat_symbol(Symbol::Comma).is_none() {
+                break;
+            }
+        }
+        self.expect_symbol(Symbol::RBrace)?;
+        self.expect_symbol(Symbol::Equal)?;
+        let value = self.parse_expression(0)?;
+        let end = self.statement_end()?;
+        let bind = |span, name, value| Statement {
+            span,
+            kind: StatementKind::Let {
+                name,
+                mutable: false,
+                annotation: None,
+                value,
+            },
+        };
+        let mut out = vec![bind(cover(&start, &end), ident(&temp, &start), value)];
+        for (field, name) in fields {
+            let span = field.span.clone();
+            let member = Expr {
+                span: span.clone(),
+                nesting: 2,
+                kind: ExprKind::Member {
+                    object: Box::new(name_expr(&temp, &start)),
+                    name: field,
+                },
+            };
+            out.push(bind(span, name, member));
+        }
+        Ok(out)
+    }
+
     pub(super) fn assign_tuple(&mut self, target: Expr) -> Result<Vec<Statement>, ParseError> {
         let ExprKind::Tuple(items) = target.kind else {
             unreachable!()
