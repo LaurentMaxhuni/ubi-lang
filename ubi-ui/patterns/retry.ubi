@@ -1,0 +1,10 @@
+import { View, Prop, Space, Tone } from "../packages/ubi-ui/core.ubi";
+import { column, button, alert } from "../packages/ubi-ui/components.ubi";
+
+export fn retryNotice<M>(key: string, reason: string, pending: bool, retry: M) -> View<M> {
+    column(key, [Prop.Gap(Space.Sm)], [
+        alert(key + "-reason", "Could not load", reason, Tone.Warning, []),
+        button(key + "-retry", if (pending) { "Retrying…" } else { "Try again" }, retry,
+            [Prop.Disabled(pending), Prop.Busy(pending)])
+    ])
+}

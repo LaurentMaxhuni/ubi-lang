@@ -1,5 +1,6 @@
 import { View, Node, Prop } from "../packages/ubi-ui/core.ubi";
 import { profileRow } from "./profile.ubi";
+import { retryNotice } from "./retry.ubi";
 
 fn has(view: View<int>, key: string, prop: Prop<int>) -> bool {
     anyMatch(view.nodes, (n: Node<int>) => n.key == key && anyMatch(n.props, (p: Prop<int>) => p == prop))
@@ -10,4 +11,11 @@ export fn test_profile() -> bool {
     let b: View<int> = profileRow("b", "AV", "Ava", " ");
     has(a, "a-avatar", Prop.Label("Ava")) && has(a, "a-subtitle", Prop.Content("Editor")) &&
     length(b.nodes) == 4
+}
+
+export fn test_retry() -> bool {
+    let busy = retryNotice("net", "Offline", true, 1);
+    let ready = retryNotice("net", "Offline", false, 1);
+    has(busy, "net-retry", Prop.Disabled(true)) && has(ready, "net-retry", Prop.Activate(1)) &&
+    has(ready, "net-retry", Prop.Disabled(false))
 }
