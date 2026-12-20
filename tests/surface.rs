@@ -1,6 +1,18 @@
 use ubi_lang::Compiler;
 
 #[test]
+fn comprehension() {
+    check(
+        "export fn main() bool { let k = 3; [for n: int in [1,2,3] if n > 1 => n*k] == [6,9] }",
+        true,
+    );
+    check(
+        "export fn main() bool { [for n: int in [1] if n => n] == [1] }",
+        false,
+    );
+}
+
+#[test]
 fn named_calls() {
     check("fn sub(a: int, b: int = 2, c: int = 3) int { a-b-c } export fn main() bool { sub(c: 1, a: 9) == 6 && sub(9, b: 1) == 5 }",true);
     check("fn f(n: int) int { n } fn g() int { f(1,n: 2) }", false);

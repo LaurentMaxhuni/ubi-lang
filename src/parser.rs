@@ -1217,6 +1217,9 @@ impl Parser<'_> {
                 })
             }
             TokenKind::Symbol(Symbol::LBracket) => {
+                if self.at_keyword("for") {
+                    return self.comprehension(token.span);
+                }
                 let mut values = Vec::new();
                 while !self.at_symbol(Symbol::RBracket) {
                     values.push(self.parse_expression(0)?);

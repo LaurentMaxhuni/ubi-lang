@@ -15,6 +15,57 @@ fn name_expr(name: &str, span: &Span) -> Expr {
     }
 }
 impl Parser<'_> {
+    pub(super) fn comprehension(&mut self, start: Span) -> Result<Expr, ParseError> {
+        let at = self.expect_keyword("for")?.span;
+        let name = self.parse_identifier()?;
+        self.expect_symbol(Symbol::Colon)?;
+        let ty = self.parse_type()?;
+        let param = Parameter {
+            span: cover(&name.span, &ty.span),
+            name,
+            ty,
+        };
+        self.expect_keyword("in")?;
+        let mut items = self.parse_expression(0)?;
+        let predicate = if let Some(token) = self.eat_keyword("if") {
+            Some((token.span, self.parse_expression(0)?))
+        } else {
+            None
+        };
+        self.expect_symbol(Symbol::FatArrow)?;
+        let body = self.parse_expression(0)?;
+        let end = self.expect_symbol(Symbol::RBracket)?.span;
+        let apply = |op: &str,
+                     token: &Span,
+                     list: Expr,
+                     body: Expr,
+                     span: Span|
+         -> Result<Expr, ParseError> {
+            let arrow = Expr {
+                span: cover(token, &body.span),
+                nesting: self.nested_depth([body.nesting].into_iter(), token)?,
+                kind: ExprKind::Arrow {
+                    parameters: vec![param.clone()],
+                    body: Box::new(body),
+                },
+            };
+            Ok(Expr {
+                nesting: self.nested_depth([list.nesting, arrow.nesting].into_iter(), &span)?,
+                span,
+                kind: ExprKind::Call {
+                    callee: Box::new(name_expr(op, token)),
+                    arguments: vec![list, arrow],
+                    labels: vec![],
+                },
+            })
+        };
+        if let Some((guard, condition)) = predicate {
+            let span = cover(&start, &condition.span);
+            items = apply("filter", &guard, items, condition, span)?;
+        }
+        apply("map", &at, items, body, cover(&start, &end))
+    }
+
     pub(super) fn newline(&self) -> bool {
         self.source[self.previous().span.end..self.current().span.start].contains(['\n', '\r'])
     }
