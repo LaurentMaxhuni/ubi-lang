@@ -21,7 +21,7 @@ floors rather than arbitrary historical browser or OS versions.
 | iOS simulator/device | Unsigned simulator application builds on hosted macOS; UI/lifecycle and device checks not executed | Build passed; runtime verification pending |
 | Store distribution/signing | No signing credentials requested or inspected | Not required for local debug/portable packages; required before store release |
 | Hidden conformance | Evaluator-owned corpus unavailable | blocked-on-human; independent evaluator |
-| GitHub CI execution | All 11 compiler/desktop/mobile jobs pass for a6328bc | Passed; hosted CI |
+| GitHub CI execution | All 11 compiler/desktop/mobile jobs passed for [793b007](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/50655239296) | Passed; hosted CI |
 
 SDK licenses already installed are reused. No global Java/Android settings,
 signing identities, or developer accounts are changed. Test emulators use

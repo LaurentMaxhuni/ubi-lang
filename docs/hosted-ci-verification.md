@@ -1,4 +1,20 @@
-# Hosted CI verification, 2026-10-14
+# Hosted CI verification
+
+## 2026-12-20
+
+Revision [793b007](https://github.com/LaurentMaxhuni/ubi-lang/commit/793b007fc3d2762e472d10c6a3760b6804cabdc1)
+passed all 11 jobs in [run 50655239296](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/50655239296).
+The preceding [failed run](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/50654636732)
+stopped all six compiler jobs at Clippy 1.100. The ICO reader now iterates
+fixed-size directory entries with `as_chunks`. Warnings remain errors.
+
+The matrix covered Node 22 and 24 on Linux, macOS and Windows. It also
+checked desktop packaging on all three systems, Android debug packaging,
+the iOS simulator build and unsigned native iOS shells including Tasks.
+These builds do not verify iOS device behavior, scheduled execution,
+store signing or release publication. The CLI release workflow runs separately.
+
+## 2026-10-14
 
 Verified revision: `a6328bcc232849149aaab66a9378ae5cc7a72038`.
 [GitHub Actions run](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/38598365263)
