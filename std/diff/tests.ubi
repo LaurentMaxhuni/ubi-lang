@@ -1,0 +1,7 @@
+import { Change, lineDiff } from "./lib.ubi";
+
+export fn test_diff() bool {
+    let delta = lineDiff("a\nb\nc","a\nx\ny\nc");
+    delta.start == 1 && delta.removed == ["b"] && delta.inserted == ["x","y"] &&
+    lineDiff("", "a").inserted == ["a"] && length(lineDiff("a","a").removed) == 0
+}

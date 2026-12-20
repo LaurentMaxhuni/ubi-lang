@@ -1,0 +1,20 @@
+export record Change { start: int, removed: List<string>, inserted: List<string> }
+
+fn lines(text: string) -> List<string> {
+    if (text == "") { [] } else { split(text, "\n") }
+}
+
+/// One contiguous replacement with unchanged prefix and suffix trimmed.
+export fn lineDiff(before: string, after: string) -> Change {
+    let a = lines(before);
+    let b = lines(after);
+    let mut start = 0;
+    let mut i = length(a);
+    let mut j = length(b);
+    while (start < i && start < j && a[start] == b[start]) { start = start + 1; }
+    while (i > start && j > start && a[i-1] == b[j-1]) {
+        i = i - 1;
+        j = j - 1;
+    }
+    Change { start: start, removed: sliceList(a,start,i), inserted: sliceList(b,start,j) }
+}
