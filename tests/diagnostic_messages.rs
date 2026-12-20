@@ -1,6 +1,14 @@
 use ubi_lang::Compiler;
 
 #[test]
+fn arity() {
+    check(
+        "fn inc(n: int) -> int { n + 1 } export fn f() -> int { inc() }",
+        &["inc expects 1 argument, found 0"],
+    );
+}
+
+#[test]
 fn unknown_variants() {
     check(
         "enum E { A } fn f() -> E { E.B } fn g() -> E { E.C(1) } fn h(e: E) -> int { match (e) { E.D => 1, _ => 2 } }",
@@ -28,7 +36,10 @@ fn missing_fields() {
 fn field_errors() {
     check(
         "record R { x: int } export fn f() -> R { R { x: 1, x: 2, y: 3 } }",
-        &["Duplicate field x in record R", "Unknown field y in record R"],
+        &[
+            "Duplicate field x in record R",
+            "Unknown field y in record R",
+        ],
     );
 }
 

@@ -2790,7 +2790,9 @@ impl FunctionChecker<'_> {
                         Some(_) => {
                             self.error(&name.span, "Enum payload variant requires arguments")
                         }
-                        None => self.error(&name.span, &format!("Unknown enum variant {}", name.name)),
+                        None => {
+                            self.error(&name.span, &format!("Unknown enum variant {}", name.name))
+                        }
                     }
                     return Some(ValueType::Error);
                 }
@@ -3364,9 +3366,17 @@ impl FunctionChecker<'_> {
 
     fn arity(&mut self, call: &Expr, arguments: &[Expr], count: usize) {
         if arguments.len() != count {
+            let target = match &call.kind {
+                ExprKind::Call { callee, .. } => match &callee.kind {
+                    ExprKind::Name(name) | ExprKind::Member { name, .. } => name.name.as_str(),
+                    _ => "Function",
+                },
+                _ => "Function",
+            };
+            let noun = if count == 1 { "argument" } else { "arguments" };
             self.diagnostics.push(Diagnostic::error(
                 "UBI0023",
-                format!("Expected {count} arguments, found {}", arguments.len()),
+                format!("{target} expects {count} {noun}, found {}", arguments.len()),
                 call.span.clone(),
             ));
         }
@@ -3789,7 +3799,10 @@ impl FunctionChecker<'_> {
                     Some(_) => {
                         self.error(&pattern.span, "Enum pattern has the wrong payload arity")
                     }
-                    None => self.error(&name.span, &format!("Unknown enum pattern variant {}", name.name)),
+                    None => self.error(
+                        &name.span,
+                        &format!("Unknown enum pattern variant {}", name.name),
+                    ),
                 }
                 for (index, payload) in payloads.iter().enumerate() {
                     let ty = declared
