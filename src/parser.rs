@@ -1006,6 +1006,48 @@ impl Parser<'_> {
                 };
                 continue;
             }
+            if min_binding_power == 0 && self.at_symbol(Symbol::DotDot) {
+                let at = self.advance().span.clone();
+                let inclusive = self.eat_symbol(Symbol::Equal).is_some();
+                let mut end = self.parse_expression(1)?;
+                if inclusive {
+                    let one = Expr {
+                        span: at.clone(),
+                        nesting: 1,
+                        kind: ExprKind::Integer {
+                            value: "1".into(),
+                            literal_span: at.clone(),
+                        },
+                    };
+                    end = Expr {
+                        span: end.span.clone(),
+                        nesting: self.nested_depth([end.nesting].into_iter(), &at)?,
+                        kind: ExprKind::Binary {
+                            left: Box::new(end),
+                            operator: Symbol::Plus,
+                            right: Box::new(one),
+                        },
+                    };
+                }
+                let callee = Expr {
+                    span: at.clone(),
+                    nesting: 1,
+                    kind: ExprKind::Name(Identifier {
+                        name: "range".into(),
+                        span: at.clone(),
+                    }),
+                };
+                left = Expr {
+                    span: cover(&left.span, &end.span),
+                    nesting: self.nested_depth([left.nesting, end.nesting].into_iter(), &at)?,
+                    kind: ExprKind::Call {
+                        callee: Box::new(callee),
+                        arguments: vec![left, end],
+                        labels: vec![],
+                    },
+                };
+                continue;
+            }
             if self.eat_symbol(Symbol::Dot).is_some() {
                 let name = self.parse_identifier()?;
                 let span = cover(&left.span, &name.span);
@@ -1697,6 +1739,7 @@ fn symbol_text(symbol: Symbol) -> &'static str {
         Symbol::Semicolon => ";",
         Symbol::Dot => ".",
         Symbol::Ellipsis => "...",
+        Symbol::DotDot => "..",
         Symbol::Underscore => "_",
         Symbol::Plus => "+",
         Symbol::Minus => "-",

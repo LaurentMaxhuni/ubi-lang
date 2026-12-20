@@ -48,6 +48,11 @@ fn scalar_defaults() {
     check("fn bad(x: int = 0, y: int) int { y }", false);
 }
 
+#[test]
+fn loop_ranges() {
+    check("export fn main() bool { let mut s=0; for (i in 1..4) { s=s+i; } for (j in 2..=3) { s=s+j; } s==11 }",true);
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();

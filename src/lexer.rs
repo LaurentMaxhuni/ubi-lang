@@ -26,6 +26,7 @@ pub(crate) enum Symbol {
     Semicolon,
     Dot,
     Ellipsis,
+    DotDot,
     Underscore,
     Plus,
     Minus,
@@ -369,6 +370,7 @@ impl Lexer<'_> {
     fn symbol(&self) -> Option<(&'static str, Symbol)> {
         const SYMBOLS: &[(&str, Symbol)] = &[
             ("...", Symbol::Ellipsis),
+            ("..", Symbol::DotDot),
             ("->", Symbol::ThinArrow),
             ("=>", Symbol::FatArrow),
             ("==", Symbol::EqualEqual),
