@@ -77,6 +77,10 @@ const LIBRARIES: &[(&str, &str)] = &[
         include_str!("../std/pattern/lib.ubi"),
     ),
     (
+        include_str!("../std/text/ubi.package.json"),
+        include_str!("../std/text/lib.ubi"),
+    ),
+    (
         include_str!("../std/lists/ubi.package.json"),
         include_str!("../std/lists/lib.ubi"),
     ),

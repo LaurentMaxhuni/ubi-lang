@@ -1,0 +1,14 @@
+export fn stripPrefix(text: string, prefix: string) -> Option<string> {
+    if (startsWith(text, prefix)) { Option.Some(slice(text, length(prefix), length(text))) }
+    else { Option.None }
+}
+
+export fn stripSuffix(text: string, suffix: string) -> Option<string> {
+    if (endsWith(text, suffix)) { Option.Some(slice(text, 0, length(text) - length(suffix))) }
+    else { Option.None }
+}
+
+/// Normalize CRLF and CR. Preserve a final empty line.
+export fn lines(text: string) -> List<string> {
+    split(replace(replace(text, "\r\n", "\n"), "\r", "\n"), "\n")
+}

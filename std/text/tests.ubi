@@ -1,0 +1,8 @@
+import { stripPrefix, stripSuffix, lines } from "./lib.ubi";
+export fn test_affixes() -> bool {
+    stripPrefix("🌳tea", "🌳") == Option.Some("tea") &&
+    stripSuffix("tea🌳", "🌳") == Option.Some("tea") &&
+    stripSuffix("tea", "x") == Option.None &&
+    stripPrefix("tea", "") == Option.Some("tea")
+}
+export fn test_lines() -> bool { lines("a\r\nb\rc\n") == ["a", "b", "c", ""] }
