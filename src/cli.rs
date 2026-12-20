@@ -14,6 +14,8 @@ use ubi_lang::{
 #[path = "edit_transaction_tests.rs"]
 mod edit_transaction_tests;
 
+#[path = "api_docs.rs"]
+mod api_docs;
 #[path = "deps.rs"]
 mod deps;
 
@@ -29,6 +31,7 @@ enum Command {
     Test,
     Dependencies(&'static str),
     Inspect,
+    Doc,
     Edit,
     Build,
     Run,
@@ -277,6 +280,15 @@ fn run_inner(
             stderr,
         ),
         Command::Edit => edit_project(&root, &entry, &compiler, &arguments, stdout, stderr),
+        Command::Doc => match compiler.inspect() {
+            Ok(s) => {
+                stdout
+                    .write_all(api_docs::render(&s).as_bytes())
+                    .map_err(|e| e.to_string())?;
+                Ok(0)
+            }
+            Err(d) => report(&compiler, &d, false, stdout, stderr),
+        },
         Command::Inspect => match compiler.inspect() {
             Ok(summary) => {
                 serde_json::to_writer(&mut *stdout, &summary)
@@ -426,6 +438,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("install") => Command::Dependencies("install"),
             Some("build") => Command::Build,
             Some("run") => Command::Run,
+            Some("doc")=>Command::Doc,
             Some("inspect") => Command::Inspect,
             Some("edit") => Command::Edit,
             Some("dev") => Command::Dev,
