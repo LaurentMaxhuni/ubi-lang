@@ -157,7 +157,7 @@ fn icon_resources(data: &[u8]) -> Result<Vec<u8>, String> {
     let mut group = data[..6].to_vec();
     let mut out = Vec::new();
     entry(&mut out, 0, 0, &[]);
-    for (i, item) in data[6..end].chunks_exact(16).enumerate() {
+    for (i, item) in data[6..end].as_chunks::<16>().0.iter().enumerate() {
         let size = u32::from_le_bytes(item[8..12].try_into().unwrap()) as usize;
         let offset = u32::from_le_bytes(item[12..16].try_into().unwrap()) as usize;
         let bytes = data
