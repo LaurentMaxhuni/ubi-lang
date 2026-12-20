@@ -15,3 +15,18 @@ containing .ubi files. The extension starts **ubi lsp** over stdio.
 
 Use **Go to Definition**, **Hover**, **Trigger Suggest** and **Format Document**.
 Compiler diagnostics appear in **Problems** as you edit.
+
+If using a launcher, set `ubi.serverPath` to its executable and
+`ubi.serverArgs` to the argument array preceding `lsp` or `test`. These
+machine settings are shared by both commands. The launcher must preserve
+the project working directory and understand the editor's file paths.
+
+To check the command in a VS Code development host, run from this directory
+with a current Ubi CLI on PATH and the extension dependencies installed.
+
+```powershell
+code --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD/test/run.cjs" "$PWD/test/project"
+```
+
+The test opens the fixture, selects each test by cursor position and
+checks that the tasks exit with codes 0 and 1 respectively.

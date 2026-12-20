@@ -6,7 +6,9 @@ const { LanguageClient } = require('vscode-languageclient/node');
 let client;
 
 exports.activate = async context => {
-  const command = vscode.workspace.getConfiguration('ubi').get('serverPath');
+  const settings = vscode.workspace.getConfiguration('ubi');
+  const command = settings.get('serverPath');
+  const args = settings.get('serverArgs', []);
   context.subscriptions.push(vscode.commands.registerCommand('ubi.runTest', async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'ubi') return;
@@ -17,7 +19,7 @@ exports.activate = async context => {
     if (!folder || !name?.startsWith('test_') || doc.isDirty)
       return vscode.window.showWarningMessage('Open the project folder, save the file and place the cursor on a test_ name.');
     const entry = require('node:path').relative(folder.uri.fsPath, doc.uri.fsPath).replaceAll('\\', '/');
-    const run = new vscode.ProcessExecution(command, ['test', entry, '--function', name], {
+    const run = new vscode.ProcessExecution(command, [...args, 'test', entry, '--function', name], {
       cwd: folder.uri.fsPath
     });
     await vscode.tasks.executeTask(new vscode.Task(
@@ -26,7 +28,7 @@ exports.activate = async context => {
   }));
   client = new LanguageClient('ubi', 'Ubi', {
     command,
-    args: ['lsp'],
+    args: [...args, 'lsp'],
     // The default stdio transport preserves argv. Explicit stdio adds "--stdio".
     options: { cwd: require('node:os').homedir(), shell: false }
   }, {

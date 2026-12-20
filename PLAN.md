@@ -9,8 +9,10 @@ and asynchronous calls. See [the task cache](examples/typed-app/main.ubi).
 Storage hosts include Node and Rust SQLite plus browser IndexedDB.
 [Field notes](examples/offline-notes/README.md) exercises offline reload
 and scheduled sync while the browser is open. The CLI and VS Code support
-running one exported test. Remaining work includes mobile host integration,
-OS-managed background work, broader backend conformance and release checks.
+running one exported test. Decimal JSON decoding has cross-backend
+rounding checks. Native Tasks uses Android JobScheduler and iOS
+BGAppRefreshTask for optional local snapshots. The Android restore path
+has emulator coverage. iOS runtime, OS timing and release checks remain.
 
 ## Compiled platforms, 2026-12-17
 

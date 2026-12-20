@@ -25,6 +25,13 @@
     "configuration": {
       "title": "Ubi",
       "properties": {
+        "ubi.serverArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "scope": "machine",
+          "default": [],
+          "description": "Launcher arguments before the Ubi subcommand, shared by the language server and tests. Reload after changing."
+        },
         "ubi.serverPath": {
           "type": "string",
           "scope": "machine",

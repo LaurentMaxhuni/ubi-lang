@@ -1,0 +1,2 @@
+export fn test_pass() -> bool { true }
+export fn test_fail() -> bool { false }
