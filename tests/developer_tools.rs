@@ -279,6 +279,9 @@ export fn test_a() -> bool { true }
         "test_a",
     ];
     assert_eq!(tests.len(), names.len());
+    let list = p.run(&["test", "--root", "app", "--list", "--json"], 0);
+    let listed: Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(listed["tests"], json!(names));
     for (test, name) in tests.iter().zip(names) {
         assert_eq!(test["name"], name);
         assert_eq!(test["passed"], name == "test_a");

@@ -56,6 +56,7 @@ struct Arguments {
     branding: crate::standalone::Branding,
     json: bool,
     function: Option<String>,
+    list_tests: bool,
     call_args: Option<String>,
     interpreter: bool,
     file_grants: BTreeMap<String, cli_files::Grant>,
@@ -214,14 +215,7 @@ fn run_inner(
     }
 
     match arguments.command {
-        Command::Test => run_tests(
-            &compiler,
-            &entry,
-            arguments.function.as_deref(),
-            arguments.json,
-            stdout,
-            stderr,
-        ),
+        Command::Test => run_tests(&compiler, &entry, &arguments, stdout, stderr),
         Command::Run if arguments.interpreter => run_interpreter(
             &compiler,
             &entry,
@@ -405,6 +399,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut branding = crate::standalone::Branding::default();
     let mut json = false;
     let mut function = None;
+    let mut list_tests = false;
     let mut call_args = None;
     let mut engine = None;
     let mut file_grants = BTreeMap::new();
@@ -524,6 +519,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             }
             "--function" => return Err("`--function` requires `run` or `test`".into()),
             "--args" => return Err("`--args` is valid only for `run`".into()),
+            "--list" if command == Command::Test && !list_tests => list_tests = true,
             "--json" if !json => json = true,
             "--json" => return Err("`--json` may be specified only once".to_owned()),
             "--app-name" if command == Command::Package && branding.name.is_none() => {
@@ -713,6 +709,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         branding,
         json,
         function,
+        list_tests,
         call_args,
         interpreter,
         file_grants,
@@ -790,12 +787,13 @@ fn run_interpreter(
 fn run_tests(
     compiler: &Compiler,
     entry: &str,
-    selected: Option<&str>,
-    json: bool,
+    args: &Arguments,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
     use ubi_lang::DeclarationSummary;
+    let json = args.json;
+    let selected = args.function.as_deref();
     let summary = match compiler.inspect() {
         Ok(summary) => summary,
         Err(errors) => return report(compiler, &errors, json, stdout, stderr),
@@ -812,6 +810,17 @@ fn run_tests(
             && matches!(item.declaration, DeclarationSummary::Function { .. })
     });
     tests.sort_by_key(|item| item.span.start);
+    if args.list_tests {
+        if json {
+            let names: Vec<_> = tests.iter().map(|t| &t.name).collect();
+            writeln!(stdout, "{}", serde_json::json!({"tests":names})).map_err(|e| e.to_string())?;
+        } else {
+            for test in &tests {
+                writeln!(stdout, "{}", test.name).map_err(|e| e.to_string())?;
+            }
+        }
+        return Ok(u8::from(tests.is_empty()));
+    }
     let runtime = compiler
         .runtime()
         .map_err(|_| "cannot prepare checked test module")?;
