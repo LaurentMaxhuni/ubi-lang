@@ -169,34 +169,59 @@ impl Parser<'_> {
                         span(segment, cursor),
                     )?;
                 }
-                let mut offset = cursor + 1;
-                let mut field: Option<Expr> = None;
-                for part in path.split('.') {
-                    if !part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-                        || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                        || part == "_"
-                        || crate::KEYWORDS.contains(&part)
-                    {
-                        return Err(
-                            self.error_previous("Interpolation requires a name or field path")
-                        );
+                let field = if path.starts_with('(') && path.ends_with(')') {
+                    let mut inner = lex(&string.source_id, path).map_err(from_lex_error)?;
+                    for token in &mut inner.tokens {
+                        token.span.start += cursor + 1;
+                        token.span.end += cursor + 1;
                     }
-                    let at = span(offset, offset + part.len());
-                    field = Some(if let Some(object) = field {
-                        Expr {
-                            span: cover(&object.span, &at),
-                            nesting: self.nested_depth([object.nesting].into_iter(), &at)?,
-                            kind: ExprKind::Member {
-                                object: Box::new(object),
-                                name: ident(part, &at),
-                            },
+                    if inner.tokens.len() > MAX_TOKENS || !inner.comments.is_empty() {
+                        return Err(self.error_previous("Invalid interpolation expression"));
+                    }
+                    let mut parser = Parser {
+                        source: self.source,
+                        breaks: vec![],
+                        header: false,
+                        tokens: inner.tokens,
+                        comments: vec![],
+                        position: 0,
+                        depth: self.depth,
+                    };
+                    let expr = parser.parse_expression(0)?;
+                    if !parser.at_eof() {
+                        return Err(parser.error("Expected a single expression"));
+                    }
+                    expr
+                } else {
+                    let mut offset = cursor + 1;
+                    let mut field: Option<Expr> = None;
+                    for part in path.split('.') {
+                        if !part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                            || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            || part == "_"
+                            || crate::KEYWORDS.contains(&part)
+                        {
+                            return Err(
+                                self.error_previous("Interpolation requires a name or field path")
+                            );
                         }
-                    } else {
-                        name_expr(part, &at)
-                    });
-                    offset += part.len() + 1;
-                }
-                let field = field.unwrap();
+                        let at = span(offset, offset + part.len());
+                        field = Some(if let Some(object) = field {
+                            Expr {
+                                span: cover(&object.span, &at),
+                                nesting: self.nested_depth([object.nesting].into_iter(), &at)?,
+                                kind: ExprKind::Member {
+                                    object: Box::new(object),
+                                    name: ident(part, &at),
+                                },
+                            }
+                        } else {
+                            name_expr(part, &at)
+                        });
+                        offset += part.len() + 1;
+                    }
+                    field.unwrap()
+                };
                 let call = Expr {
                     span: span(cursor, cursor + close + 1),
                     nesting: self.nested_depth([field.nesting].into_iter(), &string)?,
