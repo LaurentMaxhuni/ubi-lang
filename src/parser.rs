@@ -59,6 +59,7 @@ pub(crate) struct Record {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Function {
+    pub(crate) defaults: Vec<Option<Expr>>,
     pub(crate) exported: bool,
     pub(crate) asynchronous: bool,
     pub(crate) name: Identifier,
@@ -460,11 +461,35 @@ impl Parser<'_> {
         let type_parameters = self.parse_generics()?;
         self.expect_symbol(Symbol::LParen)?;
         let mut parameters = Vec::new();
+        let mut defaults = Vec::new();
         if !self.at_symbol(Symbol::RParen) {
             loop {
                 let parameter_name = self.parse_identifier()?;
                 self.expect_symbol(Symbol::Colon)?;
                 let ty = self.parse_type()?;
+                let default = if self.eat_symbol(Symbol::Equal).is_some() {
+                    let value = self.parse_expression(0)?;
+                    let valid = match (&value.kind, ty.name.as_str()) {
+                        (ExprKind::Integer { value, .. }, "int") => value.parse::<i32>().is_ok(),
+                        (ExprKind::Float { value, .. }, "float") => {
+                            value.parse::<f64>().is_ok_and(f64::is_finite)
+                        }
+                        (ExprKind::String(_), "string") | (ExprKind::Bool(_), "bool") => true,
+                        _ => false,
+                    };
+                    if !valid || value.span.end - value.span.start > 1024 {
+                        return Err(self.error_previous(
+                            "Expected a matching scalar literal of at most 1024 bytes",
+                        ));
+                    }
+                    Some(value)
+                } else {
+                    if matches!(defaults.last(), Some(Some(_))) {
+                        return Err(self.error_previous("Required parameter after a default"));
+                    }
+                    None
+                };
+                defaults.push(default);
                 let parameter = Parameter {
                     span: cover(&parameter_name.span, &ty.span),
                     name: parameter_name,
@@ -525,6 +550,7 @@ impl Parser<'_> {
             &body.span,
         );
         Ok(Function {
+            defaults,
             exported,
             asynchronous,
             name,

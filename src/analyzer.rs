@@ -400,6 +400,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
     let mut types = Vec::new();
     let (mut records, record_keys) =
         collect_records(&modules, &mut module_symbols, &mut types, &mut diagnostics);
+    let mut call_graph = build_call_graph(&mut modules, &module_symbols, &mut diagnostics);
     let (functions, mut signatures) = collect_signatures(
         &modules,
         &module_symbols,
@@ -408,7 +409,10 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
         &mut types,
         &mut diagnostics,
     );
-    let call_graph = build_call_graph(&functions, &module_symbols);
+    call_graph.retain(|key, edges| {
+        edges.retain(|target| functions.contains_key(target));
+        functions.contains_key(key)
+    });
     let components = strongly_connected_components(&call_graph);
     let mut expression_types = BTreeMap::new();
     let mut reference_targets = BTreeMap::new();
@@ -2028,41 +2032,68 @@ fn materialize_calls(
     }
 }
 
+struct Calls<'a> {
+    edges: Vec<FunctionKey>,
+    layouts: &'a BTreeMap<FunctionKey, Vec<Option<Expr>>>,
+    diagnostics: &'a mut Vec<Diagnostic>,
+    remaining: &'a mut usize,
+}
+
 fn build_call_graph(
-    functions: &BTreeMap<FunctionKey, &Function>,
+    modules: &mut BTreeMap<String, Module>,
     module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
+    diagnostics: &mut Vec<Diagnostic>,
 ) -> BTreeMap<FunctionKey, Vec<FunctionKey>> {
+    let mut layouts = BTreeMap::new();
+    for (id, module) in modules.iter() {
+        for decl in &module.declarations {
+            if let Declaration::Function(f) = decl {
+                layouts.insert((id.clone(), f.name.name.clone()), f.defaults.clone());
+            }
+        }
+    }
     let mut graph = BTreeMap::new();
-    for (key, function) in functions {
-        let mut calls = Vec::new();
-        let mut scopes = vec![function
-            .parameters
-            .iter()
-            .map(|parameter| parameter.name.name.clone())
-            .collect::<HashSet<_>>()];
-        collect_block_calls(
-            &function.body,
-            module_symbols.get(&key.0),
-            &mut scopes,
-            &mut calls,
-        );
-        calls.retain(|target| functions.contains_key(target));
-        calls.sort();
-        calls.dedup();
-        graph.insert(key.clone(), calls);
+    for (id, module) in modules {
+        let mut remaining = crate::source::MAX_SOURCE_BYTES;
+        for decl in &mut module.declarations {
+            let Declaration::Function(function) = decl else {
+                continue;
+            };
+            let key = (id.clone(), function.name.name.clone());
+            let mut calls = Calls {
+                edges: vec![],
+                layouts: &layouts,
+                diagnostics,
+                remaining: &mut remaining,
+            };
+            let mut scopes = vec![function
+                .parameters
+                .iter()
+                .map(|parameter| parameter.name.name.clone())
+                .collect::<HashSet<_>>()];
+            collect_block_calls(
+                &mut function.body,
+                module_symbols.get(&key.0),
+                &mut scopes,
+                &mut calls,
+            );
+            calls.edges.sort();
+            calls.edges.dedup();
+            graph.insert(key, calls.edges);
+        }
     }
     graph
 }
 
 fn collect_block_calls(
-    block: &Block,
+    block: &mut Block,
     symbols: Option<&BTreeMap<String, FunctionKey>>,
     scopes: &mut Vec<HashSet<String>>,
-    calls: &mut Vec<FunctionKey>,
+    calls: &mut Calls<'_>,
 ) {
     scopes.push(HashSet::new());
-    for statement in &block.statements {
-        match &statement.kind {
+    for statement in &mut block.statements {
+        match &mut statement.kind {
             StatementKind::Let { name, value, .. } => {
                 collect_expression_calls(value, symbols, scopes, calls);
                 scopes.last_mut().unwrap().insert(name.name.clone());
@@ -2101,23 +2132,23 @@ fn collect_block_calls(
             StatementKind::Break | StatementKind::Continue => {}
         }
     }
-    if let Some(tail) = &block.tail {
+    if let Some(tail) = &mut block.tail {
         collect_expression_calls(tail, symbols, scopes, calls);
     }
     scopes.pop();
 }
 
 fn collect_expression_calls(
-    expression: &Expr,
+    expression: &mut Expr,
     symbols: Option<&BTreeMap<String, FunctionKey>>,
     scopes: &mut Vec<HashSet<String>>,
-    calls: &mut Vec<FunctionKey>,
+    calls: &mut Calls<'_>,
 ) {
-    match &expression.kind {
+    match &mut expression.kind {
         ExprKind::Name(name) => {
             if !scopes.iter().rev().any(|scope| scope.contains(&name.name)) {
                 if let Some(key) = symbols.and_then(|map| map.get(&name.name)) {
-                    calls.push(key.clone());
+                    calls.edges.push(key.clone());
                 }
             }
         }
@@ -2137,10 +2168,10 @@ fn collect_expression_calls(
                 let mut bindings = HashSet::new();
                 collect_pattern_names(&arm.pattern, &mut bindings);
                 scopes.push(bindings);
-                if let Some(guard) = &arm.guard {
+                if let Some(guard) = &mut arm.guard {
                     collect_expression_calls(guard, symbols, scopes, calls);
                 }
-                collect_expression_calls(&arm.body, symbols, scopes, calls);
+                collect_expression_calls(&mut arm.body, symbols, scopes, calls);
                 scopes.pop();
             }
         }
@@ -2158,7 +2189,23 @@ fn collect_expression_calls(
                 let is_local = scopes.iter().rev().any(|scope| scope.contains(&name.name));
                 if !is_local {
                     if let Some(key) = symbols.and_then(|map| map.get(&name.name)) {
-                        calls.push(key.clone());
+                        calls.edges.push(key.clone());
+                        if let Some(defaults) = calls.layouts.get(key) {
+                            for value in defaults.iter().skip(arguments.len()) {
+                                let Some(value) = value else { break };
+                                let cost = 128 + value.span.end - value.span.start;
+                                if *calls.remaining < cost {
+                                    calls.diagnostics.push(Diagnostic::error(
+                                        "UBI0090",
+                                        "Default argument expansion limit",
+                                        expression.span.clone(),
+                                    ));
+                                    break;
+                                }
+                                *calls.remaining -= cost;
+                                arguments.push(value.clone());
+                            }
+                        }
                     }
                 }
             } else {

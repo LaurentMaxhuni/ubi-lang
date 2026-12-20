@@ -1,5 +1,15 @@
 use ubi_lang::Compiler;
 
+#[test]
+fn scalar_defaults() {
+    check(
+        r#"fn repeat(n: int, by: int = 2) int { n * by } export fn main() bool { repeat(3) == 6 && repeat(3, 4) == 12 }"#,
+        true,
+    );
+    check("fn bad(x: int = true) int { x }", false);
+    check("fn bad(x: int = 0, y: int) int { y }", false);
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();
