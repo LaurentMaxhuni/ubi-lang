@@ -1,0 +1,6 @@
+import { slug } from "./lib.ubi";
+
+export fn test_slug() bool {
+    slug("  Hello,  WORLD! 42 ") == "hello-world-42" &&
+    slug("---") == "" && slug(slug("A / B")) == "a-b"
+}

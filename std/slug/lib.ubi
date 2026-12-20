@@ -1,0 +1,13 @@
+/// ASCII slug with collapsed separator runs.
+export fn slug(text: string) -> string {
+    let mut result = "";
+    let mut gap = false;
+    for (ch in asciiLower(text)) {
+        if (contains("abcdefghijklmnopqrstuvwxyz0123456789", ch)) {
+            if (gap) { result = result + "-"; };
+            result = result + ch;
+            gap = false;
+        } else { gap = length(result) > 0; };
+    }
+    result
+}
