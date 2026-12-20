@@ -1,11 +1,20 @@
 // The host owns the DatabaseSync connection and chooses a namespace.
-// Ubi code sees only a synchronous Storage capability.
+// DatabaseSync runs on the caller's thread for both capability types.
 const limit = 4 * 1024 * 1024;
 const ok = value => JSON.stringify({tag: "Ok", values: [value]});
 const failed = JSON.stringify({tag: "Err", values: [
   {tag: "Failure", values: ["SQLite storage operation failed"]}
 ]});
 const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true});
+
+export function createAsyncSqliteStorage(factory, db, namespace, {readOnly = false, signal} = {}) {
+  const adapter = createSqliteStorage(x => x, db, namespace, {readOnly});
+  return factory({
+    get: async key => adapter.get(key),
+    set: async (key, value) => adapter.set(key, value),
+    remove: async key => adapter.remove(key)
+  }, {signal});
+}
 
 export function createSqliteStorage(factory, db, namespace, {readOnly = false} = {}) {
   if (typeof namespace !== "string" || !/^[A-Za-z0-9_.-]{1,128}$/.test(namespace) ||

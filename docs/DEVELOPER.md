@@ -287,6 +287,9 @@ table. Read-only hosts require an existing table. Keys and values are bound
 as UTF-8 bytes, each limited to 4 MiB. Ubi can read, replace and remove
 entries in its namespace. The host owns connection lifetime and SQL. This
 adapter runs synchronously, so keep large operations off a UI thread.
+For async Ubi code, pass `createAsyncStorageCapability` to
+`createAsyncSqliteStorage` with the same database and scope. The optional
+`signal` cancels before dispatch. The SQLite call itself remains synchronous.
 
 For generated Rust, include [sqlite.rs](../std/storage/sqlite.rs) alongside
 `mod api` and add `rusqlite = "0.41"` to the host. Pass
