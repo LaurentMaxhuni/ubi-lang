@@ -95,7 +95,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                     response["result"] = json!({"capabilities":{
                         "positionEncoding":"utf-16","textDocumentSync":1,
                         "signatureHelpProvider":{"triggerCharacters":["(",","]},"completionProvider":{},"hoverProvider":true,"documentSymbolProvider":true,
-                        "codeActionProvider":true,"inlayHintProvider":true,"renameProvider":true,"referencesProvider":true,"definitionProvider":true,"documentFormattingProvider":true
+                        "workspaceSymbolProvider":true,"codeActionProvider":true,"inlayHintProvider":true,"renameProvider":true,"referencesProvider":true,"definitionProvider":true,"documentFormattingProvider":true
                     }});
                 }
                 "shutdown" => {
@@ -128,6 +128,9 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         publish(&mut out, file, graph.diagnostics)?;
                     }
                     continue;
+                }
+                "workspace/symbol" => {
+                    response["result"] = workspace.symbols(params["query"].as_str().unwrap_or(""))
                 }
                 "textDocument/codeAction" => {
                     let mut imports = vec![];

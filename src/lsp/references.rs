@@ -13,8 +13,16 @@ impl Workspace {
             .filter(|p| path.starts_with(p))
             .max_by_key(|p| p.components().count())?;
         let entry = path.strip_prefix(root).ok()?.to_str()?.replace('\\', "/");
+        let mut files = self.scan_modules(root)?;
+        if !files.contains_key(&entry) {
+            files.insert(entry.clone(), (uri.into(), self.open.get(uri)?.clone()));
+        }
+        Some(Project { entry, files })
+    }
+
+    fn scan_modules(&self, root: &Path) -> Option<BTreeMap<String, (String, String)>> {
         let mut files = BTreeMap::new();
-        let mut dirs = vec![root.clone()];
+        let mut dirs = vec![root.to_owned()];
         let mut budget = 4096usize;
         let mut bytes = 8 * MAX_SOURCE_BYTES;
         while let Some(dir) = dirs.pop() {
@@ -45,10 +53,29 @@ impl Workspace {
                 }
             }
         }
-        if !files.contains_key(&entry) {
-            files.insert(entry.clone(), (uri.into(), self.open.get(uri)?.clone()));
+        Some(files)
+    }
+
+    pub(super) fn symbols(&self, query: &str) -> Value {
+        let needle = query.to_lowercase();
+        let mut matches = vec![];
+        for root in &self.roots {
+            let Some(files) = self.scan_modules(root) else {
+                continue;
+            };
+            for (uri, source) in files.values() {
+                for (_, span, kind) in ubi_lang::editor_outline(source) {
+                    let name = &source[span.start..span.end];
+                    if name.to_lowercase().contains(&needle) {
+                        matches.push(json!({"name":name,"kind":kind,"location":{"uri":uri,"range":range(source,span.start,span.end)}}));
+                        if matches.len() >= 256 {
+                            return Value::Array(matches);
+                        }
+                    }
+                }
+            }
         }
-        Some(Project { entry, files })
+        Value::Array(matches)
     }
 }
 
