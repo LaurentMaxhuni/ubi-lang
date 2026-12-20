@@ -1,3 +1,4 @@
+mod signature;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -92,7 +93,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         .collect();
                     response["result"] = json!({"capabilities":{
                         "positionEncoding":"utf-16","textDocumentSync":1,
-                        "completionProvider":{},"hoverProvider":true,"documentSymbolProvider":true,
+                        "signatureHelpProvider":{"triggerCharacters":["(",","]},"completionProvider":{},"hoverProvider":true,"documentSymbolProvider":true,
                         "definitionProvider":true,"documentFormattingProvider":true
                     }});
                 }
@@ -134,6 +135,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         .map_or(Value::Null, |s| document_symbols(s));
                 }
                 "textDocument/formatting"
+                | "textDocument/signatureHelp"
                 | "textDocument/completion"
                 | "textDocument/hover"
                 | "textDocument/definition" => {
@@ -433,6 +435,9 @@ impl Graph {
             symbols.extend(exports.into_iter().filter(|(name, _)| names.contains(name)));
         }
         declarations(&mut symbols, &self.uri, source, &tokens, Some(cursor));
+        if method.ends_with("signatureHelp") {
+            return signature::help(source, &tokens, cursor, &symbols).unwrap_or(Value::Null);
+        }
         if method.ends_with("completion") {
             let mut items = vec![];
             for (name, symbol) in symbols {
