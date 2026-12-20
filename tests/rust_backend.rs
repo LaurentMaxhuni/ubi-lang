@@ -626,6 +626,17 @@ fn mobile_profile_restricts_permissions_and_routes() {
         include_str!("../ubi-ui/examples/tasks.json"),
     )
     .unwrap();
+    let missing = p.ubi(&[
+        "build",
+        "main.ubi",
+        "--backend",
+        "android",
+        "--app",
+        "--ui",
+        "--mobile-config",
+        "profile.json",
+    ]);
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("restoreAuto requires --state-key"));
     for (platform, triple) in [
         ("android", "aarch64-linux-android"),
         ("ios", "aarch64-apple-ios"),
@@ -657,14 +668,16 @@ fn mobile_profile_restricts_permissions_and_routes() {
                     && manifest.contains("android.permission.INTERNET")
             );
             assert!(!manifest.contains("ACCESS_FINE_LOCATION"));
+            assert!(manifest.contains("android.permission.BIND_JOB_SERVICE"));
             "src/main/java/dev/ubi/app/MainActivity.java"
         } else {
             assert!(fs::read_to_string(dir.join("Info.plist"))
                 .unwrap()
-                .contains("dev.ubi.tasks"));
+                .contains("dev.ubi.tasks.snapshot"));
             "UbiApp.swift"
         };
         let source = fs::read_to_string(dir.join(host)).unwrap();
+        assert!(source.contains("SnapshotJob") && source.contains("restoreAuto"));
         assert!(
             source.contains("pages-tab-tools")
                 && source.contains("https://jsonplaceholder.typicode.com/todos/1")

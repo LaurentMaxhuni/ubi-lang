@@ -648,6 +648,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if mobile_config.is_some() && !mobile_ui {
         return Err("--mobile-config requires --ui".into());
     }
+    if mobile_config.as_ref().is_some_and(|p| p.scheduled()) && state_key.is_none() {
+        return Err("restoreAuto requires --state-key".into());
+    }
     if state_key.is_some() && !mobile_ui && backend != Some(Some(RustTarget::Desktop)) {
         return Err("--state-key requires --ui or --backend desktop".into());
     }
@@ -1822,16 +1825,16 @@ fn mobile_project(
     let mut artifacts: BTreeMap<String, String> = files
         .iter()
         .map(|&(path, text)| {
-            let source = text.replace(
-                "__UBI_STATE_KEY__",
-                arguments.state_key.as_deref().unwrap_or(""),
-            );
+            let source = match &arguments.mobile_config {
+                Some(profile) => profile.configure(path, text.to_owned()),
+                None => text.to_owned(),
+            };
             (
                 path.into(),
-                match &arguments.mobile_config {
-                    Some(profile) => profile.configure(path, source),
-                    None => source,
-                },
+                source.replace(
+                    "__UBI_STATE_KEY__",
+                    arguments.state_key.as_deref().unwrap_or(""),
+                ),
             )
         })
         .collect();

@@ -3,7 +3,7 @@ import { window, card, row, column, text, heading, button, textInput, checkbox, 
 
 export record Task { id: int, title: string, done: bool }
 export record Model { tasks: List<Task>, next: int, draft: string, page: string, status: string, detail: string, confirm: bool }
-export enum Message { Draft, Add, Done(int), Remove(int), Navigate, Start, ResultText, Route, Close, AskRestore }
+export enum Message { Draft, Add, Done(int), Remove(int), Navigate, Start, ResultText, Route, Close, AskRestore(string) }
 
 export fn init() -> Model {
     initialTasks()
@@ -38,9 +38,9 @@ export fn reduceTasks(model: Model, event: Event<Message>) -> Model {
             }
             model
         },
-        Event.Activate(Message.AskRestore) => Model { ...model, confirm: true },
+        Event.Activate(Message.AskRestore(source)) => Model { ...model, confirm: true, detail: source },
         Event.Activate(Message.Close) => Model { ...model, detail: "", confirm: false },
-        Event.Activate(Message.Start) => Model { ...model, confirm: false, status: "Waiting for device…" },
+        Event.Activate(Message.Start) => Model { ...model, confirm: false, detail: "", status: "Waiting for device…" },
         Event.Input(Message.ResultText, result) => Model { ...model, status: result },
         _ => model
     }
@@ -58,10 +58,13 @@ fn tools(model: Model) -> View<Message> {
         if (model.confirm) { dialog("confirm", "Restore tasks?", true, Message.Close, [Prop.Padding(20), Prop.Gap(Space.Md)], [
             heading("restore-title", "Replace current tasks?", 3),
             text("warning", "Changes since your last snapshot will be lost."),
-            action("restore", "Replace tasks"),
+            if (model.detail == "automatic") { action("automatic", "Use automatic snapshot") } else { action("restore", "Replace tasks") },
             button("cancel", "Cancel", Message.Close, [Prop.Variant(ButtonVariant.Outline)])
         ]) } else {
-            button("restore", "Restore snapshot", Message.AskRestore, [Prop.Variant(ButtonVariant.Outline), Prop.Input(Message.ResultText)])
+            column("snapshots", [Prop.Gap(Space.Sm)], [
+                button("restore", "Restore snapshot", Message.AskRestore("manual"), [Prop.Variant(ButtonVariant.Outline), Prop.Input(Message.ResultText)]),
+                button("automatic", "Restore automatic snapshot", Message.AskRestore("automatic"), [Prop.Variant(ButtonVariant.Outline), Prop.Input(Message.ResultText)])
+            ])
         },
         action("fetch", "Fetch a sample task"),
         action("photo", "Take a photo"),
@@ -112,7 +115,7 @@ export fn taskView(model: Model, mobile: bool) -> View<Message> {
         tabs("pages", "Tasks", if (mobile) { append(pages, Choice { value: "tools", label: "Tools", disabled: false }) } else { pages },
             model.page, Message.Navigate, [Prop.Role("navigation"), Prop.Input(Message.Route), Prop.Gap(Space.Lg)],
             if (mobile && model.page == "tools") { [tools(model)] } else { [listPage(model)] }),
-        dialog("detail", "Task details", model.detail != "", Message.Close, [Prop.Padding(20), Prop.Gap(Space.Md)], [
+        dialog("detail", "Task details", !model.confirm && model.detail != "", Message.Close, [Prop.Padding(20), Prop.Gap(Space.Md)], [
             heading("detail-heading", "Task details", 3),
             text("detail-title", model.detail),
             button("detail-close", "Close", Message.Close, [])

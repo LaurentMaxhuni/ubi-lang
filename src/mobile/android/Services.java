@@ -28,11 +28,13 @@ private String action(String key) {
             switch (op) {
                 case "backup":
                 case "restore":
+                case "restoreAuto":
                     boolean writing = op.equals("backup");
                     byte[] saved = writing ? send(screen, "{\"tag\":\"Save\"}".getBytes(StandardCharsets.UTF_8)) : null;
                     if (writing && !new JSONObject(new String(saved,StandardCharsets.UTF_8)).has("state"))
                         throw new JSONException("Save failed");
-                    new Thread(() -> snapshot(ticket, saved)).start();
+                    String name = op.equals("restoreAuto") ? "auto:" + STATE_KEY : STATE_KEY;
+                    new Thread(() -> snapshot(ticket, saved, name)).start();
                     break;
                 case "camera":
                     startActivityForResult(new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), 71);
@@ -76,7 +78,7 @@ private String action(String key) {
         } finally { c.disconnect(); }
     }
 
-    private void snapshot(int ticket, byte[] data) {
+    private void snapshot(int ticket, byte[] data, String name) {
         try (android.database.sqlite.SQLiteDatabase db = openOrCreateDatabase("snapshots.db", MODE_PRIVATE, null)) {
             db.execSQL("CREATE TABLE IF NOT EXISTS snapshots (name TEXT PRIMARY KEY, model BLOB NOT NULL)");
             if (data != null) {
@@ -84,21 +86,22 @@ private String action(String key) {
                 finishAction(ticket,"Local snapshot saved.");
                 return;
             }
-            try (android.database.Cursor cursor = db.rawQuery("SELECT length(model) FROM snapshots WHERE name=?", new String[]{STATE_KEY})) {
+            db.beginTransactionNonExclusive();
+            try (android.database.Cursor cursor = db.rawQuery("SELECT length(model) FROM snapshots WHERE name=?", new String[]{name})) {
                 if (!cursor.moveToFirst()) { finishAction(ticket,"No saved snapshot."); return; }
                 int size = cursor.getInt(0);
                 if (size <= 0 || size > 4194304) throw new java.io.IOException();
                 byte[] bytes = new byte[size];
                 // Keep each read below the platform CursorWindow limit.
                 for (int i = 0; i < size; i += 524288) {
-                    try (android.database.Cursor part = db.rawQuery("SELECT substr(model,?,524288) FROM snapshots WHERE name=?", new String[]{Integer.toString(i+1),STATE_KEY})) {
+                    try (android.database.Cursor part = db.rawQuery("SELECT substr(model,?,524288) FROM snapshots WHERE name=?", new String[]{Integer.toString(i+1),name})) {
                         if (!part.moveToFirst()) throw new java.io.IOException();
                         byte[] chunk = part.getBlob(0);
                         System.arraycopy(chunk,0,bytes,i,chunk.length);
                     }
                 }
                 runOnUiThread(() -> restoreSnapshot(ticket,bytes));
-            }
+            } finally { db.endTransaction(); }
         } catch (Exception e) { finishAction(ticket,"Snapshot unavailable."); }
     }
 

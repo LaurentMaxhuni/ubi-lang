@@ -1332,6 +1332,9 @@ hyphens. Device actions map control keys to fixed HTTPS GET endpoints or
 the operations listed in [Tasks](docs/TASKS.md). The host starts an action
 after successful activation and returns its result through Input. The
 reducer remains synchronous. Host operations may complete later.
+The `restoreAuto` action opts the profile into OS-scheduled local snapshots
+and requires `--state-key`. Automatic and manual snapshots are independent.
+Execution time is controlled by the OS.
 
 The compiled desktop backend also accepts `--state-key`. It validates a
 saved model with the view before loading it and replaces the JSON file

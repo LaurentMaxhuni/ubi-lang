@@ -32,6 +32,7 @@ An enabled button sends its normal `Activate` event. Register `Prop.Input(messag
 | --- | --- |
 | Fixed HTTPS URL | Asynchronous GET when tapped. Returns up to 16 KiB of UTF-8 text, an HTTP status or an error. No redirects or model data in the request. The demo displays sample JSON. |
 | backup, restore | One manual snapshot per state key in Android SQLite or an iOS Application Support file. The demo asks before replacing current tasks. Restore validates a fresh screen before swapping handles. |
+| restoreAuto | Enables a separate automatic snapshot of the last persisted state. Choose Restore automatic snapshot and confirm to replace the task list. Requires a state key. |
 | camera | Launches the platform camera. Saves the most recent JPEG privately as capture.jpg. Android receives a thumbnail. |
 | location | Requests foreground location on demand and displays coordinates rounded to two decimal places. The user can decline. |
 | notify | Requests notification access when needed. Posts a local Android notification or schedules an iOS notification after five seconds. |
@@ -41,6 +42,17 @@ Automatic preference storage is separate from manual snapshots. The model includ
 Open `dev.ubi.tasks://open/inbox/1` after adding the first task. The native host selects the registered tab. An optional second segment goes through the navigation group's Input binding. The example checks task ID and completion status before displaying details. Treat URL input as untrusted. Custom schemes do not authenticate the sender.
 
 ## Android development and release
+
+With the Tasks profile, Android JobScheduler requests a snapshot every
+six hours. iOS requests a BGAppRefreshTask no earlier than six hours after
+scheduling. Both are best effort. Device settings, lock state and OS budgets
+can delay or prevent a snapshot. Android reschedules on launch after reboot.
+Manual snapshots remain separate. Neither job sends data over the network.
+
+On a disposable Android test install, add a task, press Home and run
+`adb shell cmd jobscheduler run -f dev.ubi.tasks 7811`. Once the job finishes,
+delete the task, save a manual snapshot, then restore the automatic one.
+Check that the task returns.
 
 With a configured Android SDK, NDK 27.1.12297006, CMake 3.22.1, JDK 21, Gradle 8.14.3, adb and rtk, run the following in PowerShell. Replace the serial with an ARM64-capable test device.
 

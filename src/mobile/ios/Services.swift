@@ -51,8 +51,9 @@
                       record["state"] != nil else { finish("Save failed."); return }
                 try data.write(to: file(storage + ".json"), options: [.atomic, .completeFileProtection])
                 finish("Local snapshot saved.")
-            case "restore":
-                let data = try Data(contentsOf: file(storage + ".json"), options: .mappedIfSafe)
+            case "restore", "restoreAuto":
+                let name = (op == "restoreAuto" ? "auto-" : "") + storage + ".json"
+                let data = try Data(contentsOf: file(name), options: .mappedIfSafe)
                 let old = handle
                 handle = ubi_ui_create()
                 guard let bytes = request(data), let restored = try? JSONDecoder().decode(Snapshot.self, from: bytes),

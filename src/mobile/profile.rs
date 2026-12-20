@@ -51,13 +51,17 @@ impl Profile {
                 token(k)
                     && (matches!(
                         v.as_str(),
-                        "camera" | "location" | "notify" | "backup" | "restore"
+                        "camera" | "location" | "notify" | "backup" | "restore" | "restoreAuto"
                     ) || endpoint(v))
             })
         {
             return Err("Invalid mobile app id, route, action or HTTPS endpoint".into());
         }
         Ok(p)
+    }
+
+    pub(super) fn scheduled(&self) -> bool {
+        self.actions.values().any(|a| a == "restoreAuto")
     }
 
     pub(super) fn configure(&self, path: &str, mut text: String) -> String {
@@ -68,6 +72,10 @@ impl Profile {
                 &format!("applicationId '{}'", self.id),
             ),
             "src/main/AndroidManifest.xml" => {
+                if self.scheduled() {
+                    text = text.replace("</application>", r#"<service android:name="dev.ubi.app.MainActivity$SnapshotJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
+    </application>"#);
+                }
                 let mut permissions = String::new();
                 for (needed, permission) in [
                     (has("location"), "ACCESS_COARSE_LOCATION"),
@@ -114,6 +122,30 @@ impl Profile {
             }
             "UbiApp.swift" | "src/main/java/dev/ubi/app/MainActivity.java" => {
                 let swift = path.ends_with(".swift");
+                if self.scheduled() {
+                    text = if swift {
+                        text.replace(
+                            "@main",
+                            &format!("{}\n@main", include_str!("ios/SnapshotJob.swift")),
+                        )
+                        .replace(
+                            "struct UbiApp: App {",
+                            "struct UbiApp: App {\n    init() { SnapshotJob.register() }",
+                        )
+                    } else {
+                        text.replace(
+                            "// UBI_SERVICES",
+                            &format!(
+                                "{}\n    // UBI_SERVICES",
+                                include_str!("android/SnapshotJob.java")
+                            ),
+                        )
+                        .replace(
+                            "super.onCreate(state);",
+                            "super.onCreate(state);\n        SnapshotJob.schedule(this);",
+                        )
+                    };
+                }
                 let cases = |items: &BTreeMap<String, String>| {
                     items
                         .iter()
@@ -144,6 +176,11 @@ impl Profile {
     }
 
     pub(super) fn plist(&self) -> String {
+        let background = if self.scheduled() {
+            format!("<key>UIBackgroundModes</key><array><string>fetch</string></array><key>BGTaskSchedulerPermittedIdentifiers</key><array><string>{}.snapshot</string></array>", self.id)
+        } else {
+            String::new()
+        };
         let urls = if self.routes.is_empty() {
             String::new()
         } else {
@@ -151,7 +188,7 @@ impl Profile {
         };
         format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>{urls}</dict></plist>"#
+<plist version="1.0"><dict>{urls}{background}</dict></plist>"#
         )
     }
 }
