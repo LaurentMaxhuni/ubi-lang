@@ -15,6 +15,53 @@ fn name_expr(name: &str, span: &Span) -> Expr {
     }
 }
 impl Parser<'_> {
+    pub(super) fn assign_tuple(&mut self, target: Expr) -> Result<Vec<Statement>, ParseError> {
+        let ExprKind::Tuple(items) = target.kind else {
+            unreachable!()
+        };
+        let mut names = std::collections::BTreeSet::new();
+        let mut bindings = Vec::new();
+        let mut updates = Vec::new();
+        for item in items {
+            let ExprKind::Name(id) = &item.kind else {
+                return Err(self.error_previous("Expected variable in tuple assignment"));
+            };
+            if !names.insert(id.name.clone()) {
+                return Err(self.error_previous("Duplicate tuple assignment target"));
+            }
+            let temp = format!("$swap{}", item.span.start);
+            bindings.push(Pattern {
+                span: id.span.clone(),
+                kind: PatternKind::Binding(ident(&temp, &id.span)),
+            });
+            updates.push(Statement {
+                span: item.span.clone(),
+                kind: StatementKind::Assign {
+                    value: name_expr(&temp, &id.span),
+                    target: item,
+                },
+            });
+        }
+        let rhs = self.parse_expression(0)?;
+        let end = self.statement_end()?;
+        let pattern = Pattern {
+            span: target.span.clone(),
+            kind: PatternKind::Tuple(bindings),
+        };
+        updates.insert(
+            0,
+            Statement {
+                span: cover(&target.span, &end),
+                kind: StatementKind::LetPattern {
+                    pattern,
+                    annotation: None,
+                    value: rhs,
+                },
+            },
+        );
+        Ok(updates)
+    }
+
     pub(super) fn coalesce(&mut self, subject: Expr) -> Result<Expr, ParseError> {
         let some = self.advance().span.clone();
         let none = self.advance().span.clone();

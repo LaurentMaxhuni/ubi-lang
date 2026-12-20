@@ -747,6 +747,14 @@ impl Parser<'_> {
 
             let expression = self.parse_expression(0)?;
             if self.eat_symbol(Symbol::Equal).is_some() {
+                if matches!(expression.kind, ExprKind::Tuple(_)) {
+                    let updates = self.assign_tuple(expression)?;
+                    for statement in updates {
+                        child_nesting = child_nesting.max(statement_nesting(&statement));
+                        statements.push(statement);
+                    }
+                    continue;
+                }
                 let target_span = expression.span.clone();
                 if !matches!(expression.kind, ExprKind::Name(_)) {
                     return Err(self.unsupported(target_span, "Assignment to fields or indexes"));

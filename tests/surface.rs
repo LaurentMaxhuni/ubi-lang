@@ -1,6 +1,16 @@
 use ubi_lang::Compiler;
 
 #[test]
+fn tuple_swap() {
+    check(
+        "export fn main() bool { let mut a=1; let mut b=2; (a,b)=(b,a); a==2 && b==1 }",
+        true,
+    );
+    check("fn f() int { let mut a=1; (a,a)=(1,2); a }", false);
+    check("fn f() int { let a=1; let mut b=2; (a,b)=(b,a); a }", false);
+}
+
+#[test]
 fn lazy_fallback() {
     check(
         r#"export fn main() bool { let n = parseInt("x") ?? parseInt("2") ?? 3; n == 2 && (Option.Some(0) ?? 1 / 0) == 0 }"#,

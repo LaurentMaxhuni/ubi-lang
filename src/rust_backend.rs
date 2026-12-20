@@ -53,6 +53,13 @@ fn storage_now(host: Host, op: &'static str, args: Vec<String>) -> Result<Option
 }
 "#;
 
+fn local_name(name: &str) -> String {
+    match name.strip_prefix('$') {
+        Some(internal) => format!("ubi_tmp_{internal}"),
+        None => format!("v_{name}"),
+    }
+}
+
 fn unsupported(span: &Span, feature: &str) -> Diagnostic {
     Diagnostic::error(
         "UBI0091",
@@ -427,7 +434,7 @@ impl Emitter<'_> {
             E::String(s) => format!("String::from({s:?})"),
             E::Bool(b) => b.to_string(),
             E::Unit => "()".into(),
-            E::Local(name) => format!("v_{name}.clone()"),
+            E::Local(name) => format!("{}.clone()", local_name(name)),
             E::Block(block) => self.block(block)?,
             E::If {
                 condition,

@@ -374,7 +374,7 @@ impl Emitter<'_> {
     ) -> Result<String, Diagnostic> {
         Ok(match (&p.kind, ty) {
             (P::Wildcard, _) => "_".into(),
-            (P::Binding(name), _) => format!("v_{}", name.name),
+            (P::Binding(name), _) => local_name(&name.name),
             (P::Bool(b), _) => b.to_string(),
             (P::Integer(n), _) => n.clone(),
             (P::String(s), _) => {

@@ -200,7 +200,9 @@ fn expr_return(expr: &Expr, inside_if: bool) -> bool {
         ExprKind::Binary { left, right, .. } => {
             expr_return(left, inside_if) || expr_return(right, inside_if)
         }
-        ExprKind::Call { callee, arguments } => {
+        ExprKind::Call {
+            callee, arguments, ..
+        } => {
             expr_return(callee, inside_if)
                 || arguments.iter().any(|arg| expr_return(arg, inside_if))
         }

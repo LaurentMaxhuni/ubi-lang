@@ -214,6 +214,31 @@ export fn main() -> bool {
 }
 
 #[test]
+fn surface_syntax_runs_across_backends() {
+    let p = Project::new("surface");
+    fs::write(
+        p.0.join("math.ubi"),
+        "export fn scale(n: int, by: int = 2) int { n * by }",
+    )
+    .unwrap();
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+import { scale } from "./math.ubi";
+export fn main() bool {
+    let mut a = 1;
+    let mut b = 3;
+    (a, b) = (b, a);
+    let xs = [for x: int in [a,b] if x > 1 => scale(n: x)];
+    let first = xs[0] ?? 1 / 0;
+    f"{(first + b)}" == "7" && scale(by: 3, n: 2) == 6
+}"#,
+    )
+    .unwrap();
+    check_boolean_program(&p);
+}
+
+#[test]
 fn integer_negation_preserves_json_zero_across_backends() {
     let p = Project::new("signed-zero");
     fs::write(
