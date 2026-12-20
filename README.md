@@ -17,6 +17,9 @@ tasks, decode records, count open items and cache the list in SQLite.
 The [walkthrough](docs/DEVELOPER.md#typed-http-and-storage) runs entirely
 on localhost with the current checkout.
 
+[Field notes](examples/offline-notes/README.md) saves notes offline in
+IndexedDB and syncs them with a loopback SQLite server.
+
 ## Install the CLI
 
 Check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)

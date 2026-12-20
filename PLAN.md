@@ -6,9 +6,11 @@ List predicates, counting, list slicing, concatenation and generic JSON
 encoding have interpreter, JavaScript, Rust and Wasm conformance cases.
 The typed HTTP and storage packages exercise generic callbacks, host errors
 and asynchronous calls. See [the task cache](examples/typed-app/main.ubi).
-SQLite support currently uses an explicit Node key-value adapter. Remaining
-work includes cross-platform database hosts, background execution and
-broader backend conformance before a stable release.
+Storage hosts include Node and Rust SQLite plus browser IndexedDB.
+[Field notes](examples/offline-notes/README.md) exercises offline reload
+and scheduled sync while the browser is open. The CLI and VS Code support
+running one exported test. Remaining work includes mobile host integration,
+OS-managed background work, broader backend conformance and release checks.
 
 ## Compiled platforms, 2026-12-17
 

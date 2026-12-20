@@ -1,0 +1,35 @@
+# Field notes
+
+An append-only notebook for one local, shared dataset. Use a current Ubi
+CLI, Node 22.23.4 or newer with node:sqlite, and a modern Chromium browser.
+From the repository root run
+
+```sh
+cd examples/offline-notes
+ubi install
+ubi test main.ubi
+ubi build main.ubi
+node server.mjs
+```
+
+Open [Field notes](http://127.0.0.1:8787/) and wait for the first sync and
+service worker installation. Stop the server, reload the tab, save a note,
+then restart the server. Click **Sync now** or wait up to 15 seconds in an
+active tab. A second browser profile visiting the same URL can retrieve it.
+
+[main.ubi](main.ubi) creates notes, reads and writes typed lists, and
+checks that a sync response preserves every local note. The browser host
+serializes local writes with Web Locks and skips stale network responses.
+IndexedDB stores local data. The service worker caches only the app files.
+When changing the app, update the cache version in sw.js and close old tabs.
+
+The loopback server merges by UUID in a SQLite transaction. Repeated
+submissions are safe. Conflicting IDs and merges above 100 notes reject
+the whole batch. Local notes remain available. Each note allows 500 UTF-16
+code units in the browser. The server stores notes in notes.db beside
+server.mjs. All profiles on this machine can share that database. Use
+sample data only. There is no authentication, editing or deletion.
+
+For the isolated browser check, make Playwright and Chromium available
+and run `node tests/fixtures/offline-notes.cjs` from the repository root
+after the build. The check uses an ephemeral port and in-memory SQLite.

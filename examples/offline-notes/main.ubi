@@ -1,0 +1,43 @@
+import { sendJson, HttpError } from "@ubi/http";
+import { loadJson, saveJson } from "@ubi/storage";
+
+export record Note { id: string, text: string }
+
+fn decode(body: string) -> Option<List<Note>> { jsonDecode(body) }
+
+export fn add(notes: List<Note>, id: string, text: string) -> List<Note> {
+    let clean = trim(text);
+    if (length(clean) == 0 || length(clean) > 500 || length(notes) >= 100 ||
+        anyMatch(notes, (note: Note) => note.id == id)) {
+        notes
+    } else {
+        append(notes, Note { id: id, text: clean })
+    }
+}
+
+export async fn load(store: Storage) -> Result<Option<List<Note>>, HostError> effects(storage) {
+    await loadJson(store, "notes", decode)
+}
+
+export async fn save(store: Storage, notes: List<Note>) -> Result<unit, HostError> effects(storage) {
+    await saveJson(store, "notes", notes)
+}
+
+export async fn sync(client: Http, url: string, notes: List<Note>) -> Result<List<Note>, HttpError> effects(http) {
+    match (await sendJson(client, "POST", url, notes, decode)) {
+        Result.Err(error) => Result.Err(error),
+        Result.Ok(remote) => {
+            let retained = allMatch(notes, (note: Note) => anyMatch(remote, (other: Note) => note == other));
+            if (retained && length(remote) <= 100) {
+                Result.Ok(remote)
+            } else {
+                Result.Err(HttpError.InvalidBody)
+            }
+        }
+    }
+}
+
+export fn test_add() -> bool {
+    let notes = add([], "one", "  Rain  ");
+    length(notes) == 1 && add(notes, "one", "Wind") == notes && add(notes, "two", " ") == notes
+}
