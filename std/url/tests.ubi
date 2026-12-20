@@ -1,0 +1,6 @@
+import { splitUrl, queryValues, withQuery } from "./lib.ubi";
+export fn test_query() bool {
+    let url = "/λ?a=1&a=b=c#x?y";
+    queryValues(url, "a") == ["1","b=c"] && withQuery(url, "n=2") == "/λ?n=2#x?y" &&
+    splitUrl("a#b?c").query == "" && withQuery("/path", "") == "/path"
+}

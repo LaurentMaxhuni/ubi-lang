@@ -1,0 +1,27 @@
+/// Preserve escaped octets. This splits references, it does not authorize destinations.
+export record Reference { path: string, query: string, fragment: string }
+
+export fn splitUrl(raw: string) -> Reference {
+    let hash = indexOf(raw, "#");
+    let end = if (hash < 0) { length(raw) } else { hash };
+    let base = slice(raw, 0, end);
+    let mark = indexOf(base, "?");
+    let cut = if (mark < 0) { end } else { mark };
+    Reference { path: slice(base, 0, cut), query: slice(base, cut + 1, end), fragment: slice(raw, end + 1, length(raw)) }
+}
+
+export fn queryValues(raw: string, key: string) -> List<string> {
+    let mut found: List<string> = [];
+    for (part in split(splitUrl(raw).query, "&")) {
+        if (startsWith(part, key + "=")) {
+            found = append(found, slice(part, length(key) + 1, length(part)));
+        };
+    }
+    found
+}
+
+export fn withQuery(raw: string, query: string) -> string {
+    let ref = splitUrl(raw);
+    let suffix = if (query == "") { "" } else { "?" + query };
+    ref.path + suffix + if (contains(raw, "#")) { "#" + ref.fragment } else { "" }
+}
