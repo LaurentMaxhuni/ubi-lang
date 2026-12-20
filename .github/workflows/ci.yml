@@ -39,6 +39,13 @@ jobs:
             target/debug/ubi test "$pkg.ubi" --root "$project"
           done
           target/debug/ubi test patterns/tests.ubi --root ubi-ui
+      - name: Verify scheduling and asynchronous storage
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node tests/fixtures/jobs.mjs
+          cargo run --locked -- install --root examples/offline-notes
+          cargo run --locked -- build main.ubi --root examples/offline-notes
+          node tests/fixtures/async-sqlite.mjs
       - name: Run compiler and integration tests
         run: >-
           cargo test --all-targets --locked --
