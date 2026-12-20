@@ -12,12 +12,21 @@ const assert = require("node:assert/strict");
     const [data] = await Promise.race([once(server.stdout, "data"),
       once(server, "exit").then(() => { throw Error("Server exited"); })]);
     const origin = data.toString().trim();
+    const storage = await browser.newPage();
+    await storage.route(origin + "/storage-test", route => route.fulfill({contentType:"text/html", body:"<!doctype html>"}));
+    for (const path of ["tests/fixtures/indexeddb.mjs", "std/storage/indexeddb.mjs"]) {
+      await storage.route(origin + "/" + path, route => route.fulfill({path, contentType:"text/javascript"}));
+    }
+    await storage.goto(origin + "/storage-test");
+    await storage.evaluate(async () => (await import("/tests/fixtures/indexeddb.mjs")).checkStorage());
+    await storage.close();
+    console.log("IndexedDB storage checks passed");
     const page = await browser.newPage({viewport:{width:360,height:700}});
     page.setDefaultTimeout(6000);
     page.on("pageerror", error => console.error(error));
     await page.goto(origin);
     await page.getByText("Synced · 0 / 100").waitFor();
-    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.active);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await page.context().setOffline(true);
     const note = "Rain 🌧 <b>field</b>";

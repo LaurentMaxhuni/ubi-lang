@@ -46,6 +46,15 @@ jobs:
           cargo run --locked -- install --root examples/offline-notes
           cargo run --locked -- build main.ubi --root examples/offline-notes
           node tests/fixtures/async-sqlite.mjs
+      - name: Verify offline reload, sync and IndexedDB transactions
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        timeout-minutes: 3
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          CHROMIUM_PATH=$(command -v google-chrome)
+          export CHROMIUM_PATH
+          node tests/fixtures/offline-notes.cjs
       - name: Run compiler and integration tests
         run: >-
           cargo test --all-targets --locked --
