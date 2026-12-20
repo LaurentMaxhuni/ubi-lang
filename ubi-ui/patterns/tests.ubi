@@ -1,6 +1,7 @@
 import { View, Node, Prop } from "../packages/ubi-ui/core.ubi";
 import { profileRow } from "./profile.ubi";
 import { retryNotice } from "./retry.ubi";
+import { completionSummary } from "./completion.ubi";
 
 fn has(view: View<int>, key: string, prop: Prop<int>) -> bool {
     anyMatch(view.nodes, (n: Node<int>) => n.key == key && anyMatch(n.props, (p: Prop<int>) => p == prop))
@@ -18,4 +19,10 @@ export fn test_retry() -> bool {
     let ready = retryNotice("net", "Offline", false, 1);
     has(busy, "net-retry", Prop.Disabled(true)) && has(ready, "net-retry", Prop.Activate(1)) &&
     has(ready, "net-retry", Prop.Disabled(false))
+}
+
+export fn test_completion() -> bool {
+    let large: View<int> = completionSummary("a", "Done", 2147483647, 2147483647);
+    let empty: View<int> = completionSummary("b", "Done", 0, 0);
+    has(large, "a-bar", Prop.Progress(100)) && has(empty, "b", Prop.Content("Done · No items"))
 }

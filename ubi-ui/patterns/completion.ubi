@@ -1,0 +1,14 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { column, text, progressBar } from "../packages/ubi-ui/components.ubi";
+
+export fn completionSummary<M>(key: string, label: string, completed: int, total: int) -> View<M> {
+    if (total <= 0) { return text(key, label + " · No items"); }
+    let count = clamp(completed, 0, total);
+    let percent = match (toInt(toFloat(count) * 100.0 / toFloat(total))) {
+        Option.Some(n) => n, Option.None => 0
+    };
+    column(key, [Prop.Gap(Space.Sm)], [
+        text(key + "-summary", label + " · " + toString(count) + " of " + toString(total)),
+        progressBar(key + "-bar", label, percent)
+    ])
+}
