@@ -95,7 +95,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                     response["result"] = json!({"capabilities":{
                         "positionEncoding":"utf-16","textDocumentSync":1,
                         "signatureHelpProvider":{"triggerCharacters":["(",","]},"completionProvider":{},"hoverProvider":true,"documentSymbolProvider":true,
-                        "inlayHintProvider":true,"renameProvider":true,"referencesProvider":true,"definitionProvider":true,"documentFormattingProvider":true
+                        "codeActionProvider":true,"inlayHintProvider":true,"renameProvider":true,"referencesProvider":true,"definitionProvider":true,"documentFormattingProvider":true
                     }});
                 }
                 "shutdown" => {
@@ -128,6 +128,12 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         publish(&mut out, file, graph.diagnostics)?;
                     }
                     continue;
+                }
+                "textDocument/codeAction" => {
+                    let mut imports = vec![];
+                    workspace.auto_imports(uri, &mut imports);
+                    response["result"] =
+                        quick_fixes(uri, &params["context"]["diagnostics"], &imports);
                 }
                 "textDocument/inlayHint" => {
                     let hints=workspace.project(uri).and_then(|p|{
@@ -193,6 +199,46 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn quick_fixes(uri: &str, diagnostics: &Value, items: &[Value]) -> Value {
+    let mut fixes = vec![];
+    for d in diagnostics
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|d| d["source"] == "ubi")
+    {
+        let Some(name) = d["message"]
+            .as_str()
+            .and_then(|m| m.strip_prefix("Unknown name: "))
+        else {
+            continue;
+        };
+        for item in items.iter().filter(|i| i["label"] == name) {
+            fixes.push(
+                json!({"title":item["detail"],"kind":"quickfix","diagnostics":[d],
+                "edit":{"changes":{(uri):item["additionalTextEdits"]}}}),
+            );
+        }
+    }
+    Value::Array(fixes)
+}
+
+#[test]
+fn quick_fix_matches_only_the_missing_export() {
+    let items =
+        [json!({"label":"sum","detail":"Import sum","additionalTextEdits":[{"newText":"import"}]})];
+    let fixes = quick_fixes(
+        "file:///a",
+        &json!([{"source":"ubi","message":"Unknown name: sum"},{"source":"ubi","message":"Unknown name: other"}]),
+        &items,
+    );
+    assert_eq!(fixes.as_array().unwrap().len(), 1);
+    assert_eq!(
+        fixes[0]["edit"]["changes"]["file:///a"][0]["newText"],
+        "import"
+    );
 }
 
 fn publish(out: &mut impl Write, uri: &str, diagnostics: Vec<Value>) -> io::Result<()> {
