@@ -1,0 +1,32 @@
+import { View, Prop, Space, TableColumn, TableRow } from "../packages/ubi-ui/core.ubi";
+import { column, textInput, table } from "../packages/ubi-ui/components.ubi";
+
+/// Supply a numeric rank for the selected column. Equal ranks keep input order.
+export fn gridRows(rows: List<TableRow>, query: string, rank: fn(TableRow) -> int, descending: bool) -> List<TableRow> {
+    let needle = asciiLower(query);
+    let mut groups: Map<int, List<TableRow>> = mapEmpty();
+    for (item in rows) {
+        if (needle == "" || anyMatch(item.cells, (cell: string) => contains(asciiLower(cell), needle))) {
+            let k = rank(item);
+            let bucket: List<TableRow> = match (mapGet(groups, k)) { Option.Some(xs) => xs, Option.None => [] };
+            groups = mapSet(groups, k, append(bucket, item));
+        };
+    }
+    let keys = sortedInts(mapKeys(groups));
+    let order = if (descending) { reverseList(keys) } else { keys };
+    let mut result: List<TableRow> = [];
+    for (k in order) {
+        match (mapGet(groups, k)) {
+            Option.Some(xs) => { result = concatLists(result, xs); },
+            Option.None => {}
+        };
+    }
+    result
+}
+
+export fn dataGrid<M>(key: string, label: string, columns: List<TableColumn>, rows: List<TableRow>, query: string, rank: fn(TableRow) -> int, descending: bool, input: M, sort: M) -> View<M> {
+    column(key, [Prop.Gap(Space.Sm)], [
+        textInput(key + "-filter", "Filter " + label, query, input, []),
+        table(key + "-table", label, columns, gridRows(rows, query, rank, descending), sort, [])
+    ])
+}

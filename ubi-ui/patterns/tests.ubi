@@ -1,8 +1,9 @@
+import { gridRows, dataGrid } from "./data-grid.ubi";
 import { Notice, notify, dismissNotice, toastStack } from "./toasts.ubi";
 import { sidebar } from "./sidebar.ubi";
 import { appShell } from "./shell.ubi";
 import { commandPalette } from "../packages/ubi-ui/components.ubi";
-import { View, Node, Prop, MenuAction } from "../packages/ubi-ui/core.ubi";
+import { View, Node, Prop, MenuAction, TableRow, TableColumn } from "../packages/ubi-ui/core.ubi";
 import { profileRow } from "./profile.ubi";
 import { retryNotice } from "./retry.ubi";
 import { completionSummary } from "./completion.ubi";
@@ -65,4 +66,16 @@ export fn test_toasts() -> bool {
     let stack = toastStack("alerts", queue, 1);
     length(queue) == 1 && length(dismissNotice(queue, "save")) == 0 &&
     has(stack, "alerts-save-body", Prop.Content("Saved"))
+}
+
+export fn test_data_grid() -> bool {
+    let a = TableRow { key: "a", cells: ["Alice"] };
+    let b = TableRow { key: "bb", cells: ["Bob"] };
+    let c = TableRow { key: "c", cells: ["Carol"] };
+    let rows = [a, b, c];
+    let columns = [TableColumn { key: "name", label: "Name", sortable: true }];
+    let v = dataGrid("g", "Names", columns, rows, "", (r: TableRow) => length(r.key), false, 1, 2);
+    gridRows(rows, "AL", (r: TableRow) => length(r.key), false) == [a] &&
+    gridRows(rows, "", (r: TableRow) => length(r.key), true) == [b, a, c] &&
+    has(v, "g-table-header-name", Prop.Change(2))
 }
