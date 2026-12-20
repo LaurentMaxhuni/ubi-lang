@@ -1,0 +1,24 @@
+import { View, Prop, Space } from "../packages/ubi-ui/core.ubi";
+import { column, toast, text } from "../packages/ubi-ui/components.ubi";
+
+export record Notice<M> { id: string, body: string, dismiss: M }
+
+export fn dismissNotice<M>(queue: List<Notice<M>>, id: string) -> List<Notice<M>> {
+    filter(queue, (n: Notice<M>) => n.id != id)
+}
+
+export fn notify<M>(queue: List<Notice<M>>, item: Notice<M>) -> List<Notice<M>> {
+    append(dismissNotice(queue, item.id), item)
+}
+
+export fn toastStack<M>(key: string, queue: List<Notice<M>>, limit: int) -> View<M> {
+    let mut visible: List<View<M>> = [];
+    for (item in queue) {
+        if (length(visible) < limit) {
+            let id = key + "-" + item.id;
+            let body: View<M> = text(id + "-body", item.body);
+            visible = append(visible, toast(id, "Notification", true, item.dismiss, [], [body]));
+        };
+    }
+    column(key, [Prop.Gap(Space.Sm)], visible)
+}

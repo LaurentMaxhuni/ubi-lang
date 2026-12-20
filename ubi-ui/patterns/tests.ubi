@@ -1,3 +1,4 @@
+import { Notice, notify, dismissNotice, toastStack } from "./toasts.ubi";
 import { sidebar } from "./sidebar.ubi";
 import { appShell } from "./shell.ubi";
 import { commandPalette } from "../packages/ubi-ui/components.ubi";
@@ -56,4 +57,12 @@ export fn test_command_search() -> bool {
     let hits = commandPalette("cmd", "Actions", actions, "PREFS  open", true, 2, 3, []);
     let miss = commandPalette("cmd", "Actions", actions, "open file", true, 2, 3, []);
     has(hits, "cmd-item-prefs", Prop.Activate(1)) && has(miss, "cmd-empty", Prop.Content("No commands"))
+}
+
+export fn test_toasts() -> bool {
+    let first = Notice { id: "save", body: "Saving", dismiss: 1 };
+    let queue = notify([first], Notice { id: "save", body: "Saved", dismiss: 1 });
+    let stack = toastStack("alerts", queue, 1);
+    length(queue) == 1 && length(dismissNotice(queue, "save")) == 0 &&
+    has(stack, "alerts-save-body", Prop.Content("Saved"))
 }
