@@ -1,0 +1,38 @@
+/// Stable numeric release triples with registry-style caret and tilde ranges.
+fn parse(raw: string) -> Option<List<int>> {
+    let parts = split(raw, ".");
+    if (length(parts) != 3) { return Option.None; };
+    let mut values: List<int> = [];
+    for (part in parts) {
+        let n = parseInt(part)?;
+        if (n < 0 || toString(n) != part) { return Option.None; };
+        values = append(values, n);
+    }
+    Option.Some(values)
+}
+
+export fn compareVersions(a: string, b: string) -> Option<int> {
+    let x = parse(a)?;
+    let y = parse(b)?;
+    for (i in range(0,3)) {
+        if (x[i]? < y[i]?) { return Option.Some(-1); };
+        if (x[i]? > y[i]?) { return Option.Some(1); };
+    }
+    Option.Some(0)
+}
+
+export fn satisfies(version: string, requirement: string) -> Option<bool> {
+    let caret = startsWith(requirement, "^");
+    if (!caret && !startsWith(requirement, "~")) {
+        return Option.Some(compareVersions(version, requirement)? == 0);
+    };
+    let base = slice(requirement, 1, length(requirement));
+    let x = parse(version)?;
+    let y = parse(base)?;
+    if (compareVersions(version, base)? < 0) { return Option.Some(false); };
+    for (i in range(0,3)) {
+        if (x[i]? != y[i]?) { return Option.Some(false); };
+        if ((caret && y[i]? > 0) || (!caret && i == 1)) { break; };
+    }
+    Option.Some(true)
+}

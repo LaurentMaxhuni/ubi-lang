@@ -1,0 +1,8 @@
+import { compareVersions, satisfies } from "./lib.ubi";
+
+export fn test_semver() bool {
+    compareVersions("1.10.0","1.2.0") == Option.Some(1) &&
+    satisfies("0.3.0","^0.2.0") == Option.Some(false) &&
+    satisfies("1.2.6","~1.2.1") == Option.Some(true) &&
+    satisfies("01.0.0","1.0.0") == Option.None
+}
