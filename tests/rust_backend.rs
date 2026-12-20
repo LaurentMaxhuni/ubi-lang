@@ -194,6 +194,26 @@ fn option_dates_agree_across_interpreter_javascript_and_compiled_wasm() {
 }
 
 #[test]
+fn json_decimals_round_like_parse_float_across_backends() {
+    let p = Project::new("decimal-roundtrip");
+    let samples = (1..=80)
+        .map(|i| format!("\"{}e-{i}\"", 123456789123456781_i64 + 33 * i))
+        .collect::<Vec<_>>()
+        .join(",");
+    let source = r#"
+fn same(text: string) -> bool {
+    let number: Option<float> = jsonDecode(text);
+    number == parseFloat(text) && number != Option.None
+}
+export fn main() -> bool {
+    allMatch([SAMPLES], same) &&
+    allMatch(["-123456789123456946e-5", "1.7976931348623157e308", "5e-324"], same)
+}"#;
+    fs::write(p.0.join("main.ubi"), source.replace("SAMPLES", &samples)).unwrap();
+    check_boolean_program(&p);
+}
+
+#[test]
 fn integer_negation_preserves_json_zero_across_backends() {
     let p = Project::new("signed-zero");
     fs::write(
