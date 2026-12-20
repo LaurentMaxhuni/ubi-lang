@@ -1,0 +1,12 @@
+export record Page<T> { items: List<T>, number: int, pages: int, previous: bool, more: bool }
+
+/// Empty lists have one empty page. Invalid pages return None.
+export fn paginate<T>(items: List<T>, number: int, size: int) -> Option<Page<T>> {
+    if (size < 1 || number < 1) { return Option.None; };
+    let n = length(items);
+    let pages = if (n == 0) { 1 } else { 1 + (n - 1) / size };
+    if (number > pages) { return Option.None; };
+    let start = (number - 1) * size;
+    let end = start + min(n - start, size);
+    Option.Some(Page { items: sliceList(items, start, end), number: number, pages: pages, previous: number > 1, more: number < pages })
+}

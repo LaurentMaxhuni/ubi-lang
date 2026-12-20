@@ -1,0 +1,8 @@
+import { paginate } from "./lib.ubi";
+export fn test_page() bool {
+    let items = ["one", "two", "three"];
+    let empty: List<int> = [];
+    paginate(items, 2, 2)?.items == Option.Some(["three"]) &&
+    paginate(items, 0, 2) == Option.None && paginate(items, 3, 2) == Option.None &&
+    paginate(empty, 1, 2147483647)?.pages == Option.Some(1)
+}

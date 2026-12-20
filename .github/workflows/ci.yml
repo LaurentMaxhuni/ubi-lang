@@ -33,7 +33,7 @@ jobs:
         run: |
           cargo build --locked --bin ubi
           project=$(mktemp -d)
-          for pkg in lists validation color url csv text numbers option result maps; do
+          for pkg in lists pagination validation color url csv text numbers option result maps; do
             target/debug/ubi add "@ubi/$pkg" --root "$project"
             sed "s|./lib.ubi|@ubi/$pkg|" "std/$pkg/tests.ubi" > "$project/$pkg.ubi"
             target/debug/ubi test "$pkg.ubi" --root "$project"
