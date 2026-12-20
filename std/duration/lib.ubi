@@ -1,0 +1,22 @@
+/// Nonnegative elapsed time in H:MM:SS form.
+export fn parseDuration(raw: string) -> Option<int> {
+    let parts = split(raw, ":");
+    if (length(parts) != 3) { return Option.None; };
+    let h = parseInt(parts[0]?)?;
+    let m = parseInt(parts[1]?)?;
+    let s = parseInt(parts[2]?)?;
+    if (h < 0 || m < 0 || m >= 60 || s < 0 || s >= 60 || h > (2147483647-m*60-s)/3600) {
+        return Option.None;
+    };
+    let total = h*3600 + m*60 + s;
+    if (formatDuration(total)? == raw) { Option.Some(total) } else { Option.None }
+}
+
+fn two(n: int) -> string {
+    if (n < 10) { "0" + toString(n) } else { toString(n) }
+}
+
+export fn formatDuration(seconds: int) -> Option<string> {
+    if (seconds < 0) { return Option.None; };
+    Option.Some(toString(seconds/3600) + ":" + two(seconds/60%60) + ":" + two(seconds%60))
+}

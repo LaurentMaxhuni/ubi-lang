@@ -1,0 +1,7 @@
+import { parseDuration, formatDuration } from "./lib.ubi";
+
+export fn test_duration() bool {
+    parseDuration("1:03:06") == Option.Some(3786) &&
+    formatDuration(59) == Option.Some("0:00:59") &&
+    parseDuration("0:60:00") == Option.None && parseDuration("600000:00:00") == Option.None
+}
