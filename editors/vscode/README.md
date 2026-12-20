@@ -1,5 +1,9 @@
 # Ubi for VS Code
 
+Open the Ubi project root, save the file and put the cursor on an exported
+`test_` name. **Ubi: Run Test at Cursor** runs that test in the task terminal
+using a CLI with `ubi test --function` support.
+
 Build the compiler from the repository root with **cargo build --release**.
 In this directory run **npm ci** and **npm run package**. Install
 **target/ubi-lang.vsix** from the repository root using **Extensions → Install from VSIX**.

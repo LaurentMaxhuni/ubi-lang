@@ -284,6 +284,16 @@ export fn test_a() -> bool { true }
         assert_eq!(test["passed"], name == "test_a");
     }
     assert!(tests[1]["error"].is_string());
+    let one = p.run(
+        &["test", "--root", "app", "--function", "test_a", "--json"],
+        0,
+    );
+    let report: Value = serde_json::from_slice(&one.stdout).unwrap();
+    assert_eq!(report["tests"], serde_json::json!([tests[7]]));
+    for name in ["test_private", "test_", "test_fault", "test_arg"] {
+        p.run(&["test", "--root", "app", "--function", name], 1);
+    }
+    p.run(&["test", "--args", "[]"], 2);
     p.write("ok.ubi", "export fn test_ok() -> bool { true }");
     p.run(&["test", "ok.ubi"], 0);
     p.write("empty.ubi", "fn test_hidden() -> bool { true }");

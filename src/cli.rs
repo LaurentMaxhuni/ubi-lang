@@ -214,7 +214,14 @@ fn run_inner(
     }
 
     match arguments.command {
-        Command::Test => run_tests(&compiler, &entry, arguments.json, stdout, stderr),
+        Command::Test => run_tests(
+            &compiler,
+            &entry,
+            arguments.function.as_deref(),
+            arguments.json,
+            stdout,
+            stderr,
+        ),
         Command::Run if arguments.interpreter => run_interpreter(
             &compiler,
             &entry,
@@ -489,7 +496,10 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     .ok_or_else(|| format!("`{argument}` needs key=path"))?;
                 cli_files::insert_grant(&mut file_grants, key, path, argument == "--create-file")?;
             }
-            "--function" | "--args" if command == Command::Run => {
+            "--function" | "--args"
+                if command == Command::Run
+                    || (command == Command::Test && argument == "--function") =>
+            {
                 let slot = if argument == "--function" {
                     &mut function
                 } else {
@@ -512,7 +522,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 }
                 *slot = Some(value);
             }
-            "--function" | "--args" => return Err(format!("`{argument}` is valid only for `run`")),
+            "--function" => return Err("`--function` requires `run` or `test`".into()),
+            "--args" => return Err("`--args` is valid only for `run`".into()),
             "--json" if !json => json = true,
             "--json" => return Err("`--json` may be specified only once".to_owned()),
             "--app-name" if command == Command::Package && branding.name.is_none() => {
@@ -776,6 +787,7 @@ fn run_interpreter(
 fn run_tests(
     compiler: &Compiler,
     entry: &str,
+    selected: Option<&str>,
     json: bool,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
@@ -793,6 +805,7 @@ fn run_tests(
         .exports;
     tests.retain(|item| {
         item.name.starts_with("test_")
+            && selected.is_none_or(|name| name == item.name)
             && matches!(item.declaration, DeclarationSummary::Function { .. })
     });
     tests.sort_by_key(|item| item.span.start);
@@ -843,7 +856,10 @@ fn run_tests(
             serde_json::json!({"passed":passed,"failed":failed,"tests":outcomes})
         )
     } else if empty {
-        writeln!(stdout, "No exported test_ functions found in {entry}")
+        match selected {
+            Some(name) => writeln!(stdout, "No exported test named {name} in {entry}"),
+            None => writeln!(stdout, "No exported test_ functions found in {entry}"),
+        }
     } else {
         writeln!(stdout, "{passed} passed, {failed} failed")
     }

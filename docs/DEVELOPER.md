@@ -19,7 +19,8 @@ the server on exit. The sample uses Node 22.
 `ubi test` runs exported functions starting with `test_` in `tests/main.ubi`.
 Use `ubi test path/to/suite.ubi` to select another module. Import helpers or
 application functions with ordinary relative imports. Imported tests do not
-run automatically.
+run automatically. Run one exported test with `ubi test --function test_leap_day`.
+The name must match exactly. A missing test exits 1.
 
 ```ubi
 export fn test_leap_day() -> bool {

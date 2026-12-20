@@ -5,8 +5,25 @@ const { LanguageClient } = require('vscode-languageclient/node');
 
 let client;
 
-exports.activate = async () => {
+exports.activate = async context => {
   const command = vscode.workspace.getConfiguration('ubi').get('serverPath');
+  context.subscriptions.push(vscode.commands.registerCommand('ubi.runTest', async () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'ubi') return;
+    const doc = editor.document;
+    const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+    const range = doc.getWordRangeAtPosition(editor.selection.active);
+    const name = range && doc.getText(range);
+    if (!folder || !name?.startsWith('test_') || doc.isDirty)
+      return vscode.window.showWarningMessage('Open the project folder, save the file and place the cursor on a test_ name.');
+    const entry = require('node:path').relative(folder.uri.fsPath, doc.uri.fsPath).replaceAll('\\', '/');
+    const run = new vscode.ProcessExecution(command, ['test', entry, '--function', name], {
+      cwd: folder.uri.fsPath
+    });
+    await vscode.tasks.executeTask(new vscode.Task(
+      {type: 'ubi', entry, name}, folder, name, 'Ubi', run
+    ));
+  }));
   client = new LanguageClient('ubi', 'Ubi', {
     command,
     args: ['lsp'],
