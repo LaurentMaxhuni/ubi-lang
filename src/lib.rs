@@ -93,6 +93,40 @@ pub struct Compiler {
 }
 
 impl Compiler {
+    /// Checked types of unannotated bindings directly inside each function.
+    pub fn binding_hints(&self, id: &str) -> Vec<(Span, String)> {
+        let a = analyzer::analyze(&self.sources);
+        let mut hints = vec![];
+        if let Some(module) = a.modules.get(id) {
+            for decl in &module.declarations {
+                let parser::Declaration::Function(f) = decl else {
+                    continue;
+                };
+                let key = (id.to_owned(), f.name.name.clone());
+                for s in &f.body.statements {
+                    let parser::StatementKind::Let {
+                        name,
+                        annotation: None,
+                        value,
+                        ..
+                    } = &s.kind
+                    else {
+                        continue;
+                    };
+                    if name.name.starts_with('$') {
+                        continue;
+                    }
+                    if let Some(ty) = a.expression_types.get(&(key.clone(), value.span.clone())) {
+                        if let Ok(label) = inspect::type_name(&a, *ty, &name.span) {
+                            hints.push((name.span.clone(), label));
+                        }
+                    }
+                }
+            }
+        }
+        hints
+    }
+
     /// Declaration first, followed by explicit imports and resolved use sites.
     pub fn function_references(&self, id: &str, offset: usize) -> Option<Vec<Span>> {
         let analysis = analyzer::analyze(&self.sources);

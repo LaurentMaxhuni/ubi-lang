@@ -95,7 +95,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                     response["result"] = json!({"capabilities":{
                         "positionEncoding":"utf-16","textDocumentSync":1,
                         "signatureHelpProvider":{"triggerCharacters":["(",","]},"completionProvider":{},"hoverProvider":true,"documentSymbolProvider":true,
-                        "renameProvider":true,"referencesProvider":true,"definitionProvider":true,"documentFormattingProvider":true
+                        "inlayHintProvider":true,"renameProvider":true,"referencesProvider":true,"definitionProvider":true,"documentFormattingProvider":true
                     }});
                 }
                 "shutdown" => {
@@ -128,6 +128,16 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                         publish(&mut out, file, graph.diagnostics)?;
                     }
                     continue;
+                }
+                "textDocument/inlayHint" => {
+                    let hints=workspace.project(uri).and_then(|p|{
+                        let source=&p.files.get(&p.entry)?.1;
+                        let lo=offset(source,&params["range"]["start"])?;
+                        let hi=offset(source,&params["range"]["end"])?;
+                        Some(p.compiler()?.binding_hints(&p.entry).into_iter().filter(|(s,_)| (lo..=hi).contains(&s.end))
+                        .map(|(s,t)|json!({"position":position(source,s.end),"label":format!(": {t}"),"kind":1})).collect())
+                    }).unwrap_or_default();
+                    response["result"] = Value::Array(hints);
                 }
                 "textDocument/rename" => {
                     if let Some(edit) = workspace.project(uri).and_then(|p| p.rename(params)) {

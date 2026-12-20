@@ -115,6 +115,16 @@ fn check(source: &str, valid: bool) {
 }
 
 #[test]
+fn inferred_hints() {
+    let mut c = Compiler::new();
+    c.add_source("main.ubi", "fn f() int { let a=1; let b:int=a; b }")
+        .unwrap();
+    let hints = c.binding_hints("main.ubi");
+    assert_eq!(hints.len(), 1);
+    assert_eq!(hints[0].1, "int");
+}
+
+#[test]
 fn interpolation_expressions() {
     check(
         r#"export fn main() bool { let x = 4; f"π {(x * 2)} {(max(x, 6))}" == "π 8 6" }"#,

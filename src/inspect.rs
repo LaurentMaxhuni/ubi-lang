@@ -253,7 +253,11 @@ fn documentation(module: &Module, source: &str, start: usize) -> String {
     lines.join("\n")
 }
 
-fn type_name(analysis: &Analysis, ty: ValueType, span: &Span) -> Result<String, Vec<Diagnostic>> {
+pub(crate) fn type_name(
+    analysis: &Analysis,
+    ty: ValueType,
+    span: &Span,
+) -> Result<String, Vec<Diagnostic>> {
     let mut output = String::new();
     write_type(analysis, ty, &mut output).map_err(|()| {
         vec![Diagnostic::error(

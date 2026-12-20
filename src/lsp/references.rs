@@ -53,7 +53,7 @@ impl Workspace {
 }
 
 impl Project {
-    fn compiler(&self) -> Option<Compiler> {
+    pub(super) fn compiler(&self) -> Option<Compiler> {
         let mut compiler = Compiler::new();
         for (id, (_, source)) in &self.files {
             compiler.add_source(id, source.as_str()).ok()?;
