@@ -32,6 +32,12 @@ code units in the browser. The server stores notes in notes.db beside
 server.mjs. All profiles on this machine can share that database. Use
 sample data only. There is no authentication or secure erasure.
 
+Search matches every word anywhere in the note, even offline. Export JSON
+downloads all live notes as a plain array of strings, regardless of search.
+Import JSON appends copies with fresh IDs. It rejects the whole file for
+invalid entries, insufficient room or files above 350,000 bytes. Repeated
+imports create duplicates. Backups contain plaintext.
+
 For the isolated browser check, make Playwright and Chromium available
 and run `node tests/fixtures/offline-notes.cjs` from the repository root
 after the build. The check uses an ephemeral port and in-memory SQLite.

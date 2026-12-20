@@ -57,6 +57,14 @@ const assert = require("node:assert/strict");
     await other.waitForSelector("#sync:enabled");
     await page.click("#sync");
     await page.getByText("Updated rain").waitFor();
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#export")]);
+    const backup = await download.path();
+    assert.deepEqual(JSON.parse(require("node:fs").readFileSync(backup, "utf8")), ["Updated rain"]);
+    await page.setInputFiles("#import", {
+      name:"invalid.json", mimeType:"application/json", buffer:Buffer.from('["valid",null]')
+    });
+    await page.getByText("Import failed", {exact:false}).waitFor();
+    assert.equal(await page.locator("li").count(), 1);
     page.once("dialog", dialog => dialog.accept());
     await page.getByText("Delete", {exact:true}).click();
     await page.getByText("Deleted here · sync pending").waitFor();
@@ -65,6 +73,9 @@ const assert = require("node:assert/strict");
     await other.click("#sync");
     await other.getByText("Synced · 0 / 100").waitFor({timeout:6000});
     assert.equal(await other.locator("li").count(), 0);
+    await page.setInputFiles("#import", backup);
+    await page.getByText("Imported 1", {exact:false}).waitFor();
+    await page.getByText("Updated rain").waitFor();
     assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
     console.log("Offline reload, reconnect, repeated sync and second profile passed");
   } finally {

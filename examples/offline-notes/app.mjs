@@ -78,6 +78,49 @@ async function start() {
     }
   };
   show(await read());
+  const download = document.querySelector("#export");
+  const upload = document.querySelector("#import");
+  download.disabled = upload.disabled = false;
+  download.onclick = async () => {
+    try {
+      const texts = active(await read()).map(n => n.text);
+      const blob = new Blob([JSON.stringify(texts, null, 2)], {type:"application/json"});
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "field-notes.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch {
+      status.value = "Could not export notes";
+    }
+  };
+  upload.onchange = async () => {
+    const file = upload.files[0];
+    if (!file) return;
+    upload.disabled = true;
+    try {
+      if (file.size > 350000) throw Error();
+      const texts = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer()));
+      if (!Array.isArray(texts) || !texts.length || texts.length > 100 ||
+          !texts.every(t => typeof t === "string" && t.isWellFormed() && t.trim() &&
+            !t.includes("\0") && t.length <= 500)) throw Error();
+      await locked(async () => {
+        const notes = await read();
+        if (active(notes).length + texts.length > 100 || notes.length + texts.length > 1000) {
+          status.value = "Not enough room · nothing imported";
+          return;
+        }
+        const added = texts.map(text => ({id:crypto.randomUUID(), text:text.trim(), rev:0}));
+        await write(notes.concat(added));
+        status.value = "Imported " + added.length + " · sync pending";
+      });
+    } catch {
+      status.value = "Import failed · check JSON and storage";
+    } finally {
+      upload.value = "";
+      upload.disabled = false;
+    }
+  };
   const client = createFetchCapability({origins:[location.origin], timeoutMs:5000});
   async function refresh() {
     if (button.disabled) return;

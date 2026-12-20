@@ -1,4 +1,4 @@
-const cacheName = "field-notes-v4";
+const cacheName = "field-notes-v5";
 const files = ["/", "/app.mjs", "/indexeddb.mjs", "/jobs.mjs",
   "/.ubi-build/main.mjs", "/.ubi-build/.ubi-host.mjs",
   ...["http","storage"].map(name => "/.ubi-build/ubi_modules/%40ubi/" + name + "/lib.mjs")];

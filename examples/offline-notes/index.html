@@ -18,6 +18,8 @@ ol{list-style:none;padding:0;margin:36px 0;border-top:2px solid}
 li{padding:18px 0;border-bottom:1px solid #cecfc3;white-space:pre-wrap;overflow-wrap:anywhere}
 li button{margin:8px 8px 0 0;font-size:14px;padding:5px 12px}
 #search{width:100%;margin-top:6px}
+#import{display:block;width:100%;max-width:100%;padding:8px}
+footer label{min-width:0}
 </style>
 <header><h1>Field notes</h1><button id="sync" disabled>Sync now</button></header>
 <form>
@@ -28,5 +30,9 @@ li button{margin:8px 8px 0 0;font-size:14px;padding:5px 12px}
 <p><label>Search notes <input type="search" id="search"></label></p>
 <div id="matches" role="status"></div>
 <ol aria-label="Saved notes"></ol>
+<footer>
+<button id="export" disabled>Export JSON</button>
+<label>Import JSON <input type="file" id="import" accept=".json,application/json" disabled></label>
+</footer>
 <script type="module" src="/app.mjs"></script>
 </html>
