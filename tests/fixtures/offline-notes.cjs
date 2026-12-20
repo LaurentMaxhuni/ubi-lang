@@ -43,7 +43,15 @@ const assert = require("node:assert/strict");
     const other = await browser.newPage();
     await other.goto(origin);
     await other.getByText(note).waitFor({timeout:6000});
-    assert.deepEqual(await other.locator("li").allTextContents(), [note]);
+    assert.deepEqual(await other.locator("li div").allTextContents(), [note]);
+    await other.click("li button");
+    await other.fill("textarea", "Updated rain");
+    await other.click("form button");
+    await other.getByText("Updated rain").waitFor();
+    await other.click("#sync");
+    await other.waitForSelector("#sync:enabled");
+    await page.click("#sync");
+    await page.getByText("Updated rain").waitFor();
     assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
     console.log("Offline reload, reconnect, repeated sync and second profile passed");
   } finally {

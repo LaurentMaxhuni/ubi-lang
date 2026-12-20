@@ -12,19 +12,24 @@ for (const path of ["main.mjs", ".ubi-host.mjs", "ubi_modules/@ubi/http/lib.mjs"
 
 const db = new DatabaseSync(process.argv.includes("--memory") ? ":memory:" : new URL("notes.db", import.meta.url));
 db.exec("CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, text TEXT NOT NULL)");
-const insert = db.prepare("INSERT INTO notes VALUES (?,?) ON CONFLICT(id) DO NOTHING");
-const all = db.prepare("SELECT id,text FROM notes ORDER BY rowid");
+if (!db.prepare("PRAGMA table_info(notes)").all().some(c => c.name === "rev"))
+  db.exec("ALTER TABLE notes ADD COLUMN rev INTEGER NOT NULL DEFAULT 0");
+const insert = db.prepare(`INSERT INTO notes (id,text,rev) VALUES (?,?,?)
+  ON CONFLICT(id) DO UPDATE SET text=excluded.text, rev=excluded.rev
+  WHERE excluded.rev > notes.rev`);
+const all = db.prepare("SELECT id,text,rev FROM notes ORDER BY rowid");
 
 function merge(notes) {
   if (!Array.isArray(notes) || notes.length > 100 || !notes.every(note =>
     typeof note?.id === "string" && /^[a-f0-9-]{36}$/.test(note.id) &&
+    Number.isSafeInteger(note.rev) && note.rev >= 0 &&
     typeof note.text === "string" && note.text.isWellFormed() && !note.text.includes("\0") &&
     note.text.trim() && note.text.length <= 500)) throw Error("Invalid notes");
   db.exec("BEGIN IMMEDIATE");
   try {
-    for (const {id,text} of notes) insert.run(id,text);
+    for (const {id,text,rev} of notes) insert.run(id,text,rev);
     const rows = all.all();
-    if (rows.length > 100 || !notes.every(n => rows.some(r => r.id === n.id && r.text === n.text)))
+    if (rows.length > 100 || !notes.every(n => rows.some(r => r.id === n.id && (r.rev > n.rev || r.text === n.text))))
       throw Error("Conflict");
     db.exec("COMMIT");
     return rows;

@@ -1,4 +1,4 @@
-import {add, load, save, sync} from "./.ubi-build/main.mjs";
+import {add, edit, load, save, sync} from "./.ubi-build/main.mjs";
 import {createAsyncStorageCapability, createFetchCapability} from "./.ubi-build/.ubi-host.mjs";
 import {openStorageDatabase, createIndexedDBStorage} from "./indexeddb.mjs";
 import {runJob} from "./jobs.mjs";
@@ -8,9 +8,28 @@ const field = form.querySelector("textarea");
 const status = document.querySelector("output");
 const button = document.querySelector("#sync");
 const locked = fn => navigator.locks.request("field-notes", fn);
+const submit = form.querySelector("button");
+const cancel = document.querySelector("#cancel");
+let editing;
+function compose(note) {
+  editing = note;
+  field.value = note?.text ?? "";
+  submit.textContent = note ? "Save changes" : "Save note";
+  cancel.hidden = !note;
+  field.setAttribute("aria-label", note ? "Edit note" : "New note");
+  field.focus();
+}
+cancel.onclick = () => compose();
 const show = notes => document.querySelector("ol").replaceChildren(...notes.slice().reverse().map(note => {
   const row = document.createElement("li");
-  row.textContent = note.text;
+  const body = document.createElement("div");
+  body.textContent = note.text;
+  const change = document.createElement("button");
+  change.textContent = "Edit";
+  change.onclick = () => {
+    if (!submit.disabled && (!field.value || confirm("Replace your draft?"))) compose(note);
+  };
+  row.append(body, change);
   return row;
 }));
 function unwrap(result) {
@@ -54,18 +73,25 @@ async function start() {
   form.onsubmit = async event => {
     event.preventDefault();
     const text = field.value;
-    const submit = form.querySelector("button");
+    const original = editing;
     submit.disabled = true;
     try {
       await locked(async () => {
         const notes = await read();
-        const next = add(JSON.stringify(notes), crypto.randomUUID(), text);
-        if (next.length === notes.length) {
+        if (original && !notes.some(n => n.id === original.id && n.rev === original.rev && n.text === original.text)) {
+          status.value = "Note changed · copy your draft and reopen";
+          show(notes);
+          return;
+        }
+        const next = original ? edit(JSON.stringify(notes), original.id, text)
+          : add(JSON.stringify(notes), crypto.randomUUID(), text);
+        if (original && !text.trim()) { status.value = "Enter a note"; return; }
+        if (!original && next.length === notes.length) {
           status.value = notes.length >= 100 ? "Notebook full" : "Enter a note";
           return;
         }
         await write(next);
-        if (field.value === text) field.value = "";
+        if (editing === original && field.value === text) compose();
         status.value = "Saved here · sync pending";
       });
     } catch {

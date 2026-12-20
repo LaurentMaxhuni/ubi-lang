@@ -16,12 +16,14 @@ textarea{display:block;resize:vertical;width:100%;margin:28px 0 12px;padding:18p
 output{font-size:14px}
 ol{list-style:none;padding:0;margin:36px 0;border-top:2px solid}
 li{padding:18px 0;border-bottom:1px solid #cecfc3;white-space:pre-wrap;overflow-wrap:anywhere}
+li button{margin:8px 8px 0 0;font-size:14px;padding:5px 12px}
 </style>
 <header><h1>Field notes</h1><button id="sync" disabled>Sync now</button></header>
 <form>
 <textarea aria-label="New note" placeholder="What did you notice?" rows="4" maxlength="500" required></textarea>
 <footer><output role="status">Opening notebook…</output><button type="submit" disabled>Save note</button></footer>
 </form>
+<button id="cancel" hidden>Cancel edit</button>
 <ol aria-label="Saved notes"></ol>
 <script type="module" src="/app.mjs"></script>
 </html>

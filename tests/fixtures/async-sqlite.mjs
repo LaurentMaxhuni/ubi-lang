@@ -7,7 +7,7 @@ import {load, save} from "../../examples/offline-notes/.ubi-build/main.mjs";
 const db = new DatabaseSync(":memory:");
 const open = options => createAsyncSqliteStorage(createAsyncStorageCapability, db, "notes", options);
 try {
-  const notes = [{id:"a", text:"Café"}];
+  const notes = [{id:"a", text:"Café", rev:0}];
   assert.equal((await save(open(), JSON.stringify(notes))).tag, "Ok");
   assert.equal((await save(open({readOnly:true}), "[]")).tag, "Err");
   const cancelled = open({signal:AbortSignal.abort()});

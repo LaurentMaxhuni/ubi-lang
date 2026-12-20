@@ -1,9 +1,36 @@
 import { sendJson, HttpError } from "@ubi/http";
 import { loadJson, saveJson } from "@ubi/storage";
 
-export record Note { id: string, text: string }
+export record Note { id: string, text: string, rev: int }
+record Legacy { id: string, text: string }
 
-fn decode(body: string) -> Option<List<Note>> { jsonDecode(body) }
+fn decode(body: string) -> Option<List<Note>> {
+    let current: Option<List<Note>> = jsonDecode(body);
+    match (current) {
+        Option.Some(_) => current,
+        Option.None => {
+            let old: Option<List<Legacy>> = jsonDecode(body);
+            match (old) {
+                Option.Some(items) => Option.Some(map(items, (n: Legacy) => Note { id: n.id, text: n.text, rev: 0 })),
+                Option.None => Option.None
+            }
+        }
+    }
+}
+
+export fn edit(notes: List<Note>, id: string, text: string) -> List<Note> {
+    let clean = trim(text);
+    if (length(clean) == 0 || length(clean) > 500) { return notes; };
+    map(notes, (n: Note) => if (n.id == id && n.text != clean) {
+        Note { id: id, text: clean, rev: n.rev + 1 }
+    } else { n })
+}
+
+export fn test_edit() -> bool {
+    let notes = add([], "one", "First");
+    edit(notes, "one", " ") == notes &&
+    edit(notes, "one", " Updated ") == [Note { id: "one", text: "Updated", rev: 1 }]
+}
 
 export fn add(notes: List<Note>, id: string, text: string) -> List<Note> {
     let clean = trim(text);
@@ -11,7 +38,7 @@ export fn add(notes: List<Note>, id: string, text: string) -> List<Note> {
         anyMatch(notes, (note: Note) => note.id == id)) {
         notes
     } else {
-        append(notes, Note { id: id, text: clean })
+        append(notes, Note { id: id, text: clean, rev: 0 })
     }
 }
 
@@ -27,7 +54,7 @@ export async fn sync(client: Http, url: string, notes: List<Note>) -> Result<Lis
     match (await sendJson(client, "POST", url, notes, decode)) {
         Result.Err(error) => Result.Err(error),
         Result.Ok(remote) => {
-            let retained = allMatch(notes, (note: Note) => anyMatch(remote, (other: Note) => note == other));
+            let retained = allMatch(notes, (note: Note) => anyMatch(remote, (other: Note) => note == other || (note.id == other.id && other.rev > note.rev)));
             if (retained && length(remote) <= 100) {
                 Result.Ok(remote)
             } else {
