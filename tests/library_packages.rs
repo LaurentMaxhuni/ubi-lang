@@ -17,6 +17,13 @@ fn package_info() {
     assert_eq!(pin["path"], "bundled:");
 }
 
+#[test]
+fn package_tree() {
+    let p = Project::new("tree-cli");
+    p.ubi(&["add", "@ubi/slug"]);
+    assert_eq!(p.ubi(&["tree"]), b"@ubi/slug 0.1.0\n");
+}
+
 impl Project {
     fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("ubi-{name}-{}", std::process::id()));

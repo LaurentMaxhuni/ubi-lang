@@ -364,6 +364,10 @@ pub(crate) fn run(
             .map_err(|e| e.to_string())?;
             return Ok(0);
         }
+        ("tree", []) => {
+            dependency_tree(&lock, stdout).map_err(|e| e.to_string())?;
+            return Ok(0);
+        }
         ("list", []) => {
             for (name, package) in lock.dependencies {
                 writeln!(stdout, "{name} {}", package.path).map_err(|e| e.to_string())?;
@@ -526,6 +530,50 @@ fn update(root: &Path, mut lock: Lock, target: Option<&String>) -> Result<u8, St
     Ok(0)
 }
 
+fn dependency_tree(lock: &Lock, out: &mut impl Write) -> std::io::Result<()> {
+    let deps = &lock.dependencies;
+    let children: BTreeSet<_> = deps
+        .values()
+        .filter_map(|p| p.manifest.as_ref())
+        .flat_map(|m| m.dependencies.keys())
+        .collect();
+    let mut seen = BTreeSet::new();
+    for root in deps
+        .keys()
+        .filter(|n| !children.contains(n))
+        .chain(deps.keys())
+    {
+        if seen.contains(root) {
+            continue;
+        }
+        let mut pending = vec![(root, 0usize)];
+        while let Some((name, depth)) = pending.pop() {
+            write!(
+                out,
+                "{}{}",
+                "  ".repeat(depth.min(40)),
+                if depth == 0 { "" } else { "- " }
+            )?;
+            let Some(p) = deps.get(name) else {
+                writeln!(out, "{name} (missing)")?;
+                continue;
+            };
+            let version = p
+                .manifest
+                .as_ref()
+                .map_or(p.path.as_str(), |m| m.version.as_str());
+            if !seen.insert(name) {
+                writeln!(out, "{name} {version} (seen)")?;
+                continue;
+            }
+            writeln!(out, "{name} {version}")?;
+            if let Some(m) = &p.manifest {
+                pending.extend(m.dependencies.keys().rev().map(|n| (n, depth + 1)))
+            }
+        }
+    }
+    Ok(())
+}
 fn encode(lock: &Lock) -> Result<Vec<u8>, String> {
     let mut bytes = serde_json::to_vec_pretty(lock).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
