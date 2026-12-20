@@ -213,6 +213,7 @@ pub(crate) struct Analysis {
     pub(crate) module_symbols: BTreeMap<String, BTreeMap<String, FunctionKey>>,
     pub(crate) signatures: BTreeMap<FunctionKey, Signature>,
     pub(crate) expression_types: BTreeMap<(FunctionKey, Span), ValueType>,
+    pub(crate) locals: BTreeMap<Span, usize>,
     pub(crate) reference_targets: BTreeMap<(FunctionKey, Span), FunctionKey>,
     pub(crate) records: Vec<RecordInfo>,
     pub(crate) record_keys: BTreeMap<FunctionKey, usize>,
@@ -366,6 +367,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
             module_symbols: BTreeMap::new(),
             signatures: BTreeMap::new(),
             expression_types: BTreeMap::new(),
+            locals: BTreeMap::new(),
             reference_targets: BTreeMap::new(),
             records: Vec::new(),
             record_keys: BTreeMap::new(),
@@ -391,6 +393,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
             module_symbols,
             signatures: BTreeMap::new(),
             expression_types: BTreeMap::new(),
+            locals: BTreeMap::new(),
             reference_targets: BTreeMap::new(),
             records: Vec::new(),
             record_keys: BTreeMap::new(),
@@ -415,6 +418,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
     });
     let components = strongly_connected_components(&call_graph);
     let mut expression_types = BTreeMap::new();
+    let mut locals = BTreeMap::new();
     let mut reference_targets = BTreeMap::new();
 
     for component in components.into_iter().rev() {
@@ -437,7 +441,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
                 ));
             }
 
-            let (inferred_return, function_types, references, mut function_diagnostics) =
+            let (inferred_return, function_types, references, bindings, mut function_diagnostics) =
                 check_function(
                     &key,
                     function,
@@ -448,6 +452,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
                     &record_keys,
                     &mut types,
                 );
+            locals.extend(bindings);
             reference_targets.extend(
                 references
                     .into_iter()
@@ -497,6 +502,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
         module_symbols,
         signatures,
         expression_types,
+        locals,
         reference_targets,
         records,
         record_keys,
@@ -2396,11 +2402,13 @@ fn check_function(
     Option<ValueType>,
     BTreeMap<Span, ValueType>,
     BTreeMap<Span, FunctionKey>,
+    BTreeMap<Span, usize>,
     Vec<Diagnostic>,
 ) {
     let mut checker = FunctionChecker {
         module_id: &key.0,
         type_parameters: signature.type_parameters.clone(),
+        locals: BTreeMap::new(),
         reference_targets: BTreeMap::new(),
         propagation_allowed: function.return_type.is_some(),
         signatures,
@@ -2430,7 +2438,14 @@ fn check_function(
                 parameter.name.span.clone(),
             ));
         } else {
-            scope.insert(parameter.name.name.clone(), Binding { ty, mutable: false });
+            scope.insert(
+                parameter.name.name.clone(),
+                Binding {
+                    start: None,
+                    ty,
+                    mutable: false,
+                },
+            );
         }
     }
 
@@ -2448,12 +2463,14 @@ fn check_function(
         checker.inferred_return,
         checker.expression_types,
         checker.reference_targets,
+        checker.locals,
         checker.diagnostics,
     )
 }
 
 #[derive(Clone, Copy)]
 struct Binding {
+    start: Option<usize>,
     ty: ValueType,
     mutable: bool,
 }
@@ -2461,6 +2478,7 @@ struct Binding {
 struct FunctionChecker<'a> {
     propagation_allowed: bool,
     type_parameters: Vec<ValueType>,
+    locals: BTreeMap<Span, usize>,
     reference_targets: BTreeMap<Span, FunctionKey>,
     types: &'a mut Vec<TypeInfo>,
     expected_expr: Option<ValueType>,
@@ -2526,9 +2544,11 @@ impl FunctionChecker<'_> {
                             name.span.clone(),
                         ));
                     } else {
+                        self.locals.insert(name.span.clone(), name.span.start);
                         scope.insert(
                             name.name.clone(),
                             Binding {
+                                start: Some(name.span.start),
                                 ty: bound_type.unwrap_or(value_type),
                                 mutable: *mutable,
                             },
@@ -2639,6 +2659,7 @@ impl FunctionChecker<'_> {
                     self.scopes.push(BTreeMap::from([(
                         name.name.clone(),
                         Binding {
+                            start: None,
                             ty: item,
                             mutable: false,
                         },
@@ -3024,6 +3045,15 @@ impl FunctionChecker<'_> {
 
     fn check_name(&mut self, name: &Identifier, expected: Option<ValueType>) -> ValueType {
         if let Some(ty) = self.lookup_local(&name.name) {
+            if let Some(start) = self
+                .scopes
+                .iter()
+                .rev()
+                .find_map(|scope| scope.get(&name.name))
+                .and_then(|b| b.start)
+            {
+                self.locals.insert(name.span.clone(), start);
+            }
             return ty;
         }
         let target = self
@@ -3649,7 +3679,14 @@ impl FunctionChecker<'_> {
                 .scopes
                 .last_mut()
                 .unwrap()
-                .insert(parameter.name.name.clone(), Binding { ty, mutable: false })
+                .insert(
+                    parameter.name.name.clone(),
+                    Binding {
+                        start: None,
+                        ty,
+                        mutable: false,
+                    },
+                )
                 .is_some()
             {
                 self.error(&parameter.name.span, "Duplicate closure parameter");
@@ -3766,6 +3803,7 @@ impl FunctionChecker<'_> {
                     scope.insert(
                         name.name.clone(),
                         Binding {
+                            start: None,
                             ty: expected,
                             mutable: false,
                         },
@@ -3837,6 +3875,7 @@ impl FunctionChecker<'_> {
                     .insert(
                         name.name.clone(),
                         Binding {
+                            start: None,
                             ty: expected,
                             mutable: false,
                         },
@@ -4276,6 +4315,15 @@ impl FunctionChecker<'_> {
             return Some(ValueType::Error);
         };
         if let Some(ty) = self.lookup_local(&name.name) {
+            if let Some(start) = self
+                .scopes
+                .iter()
+                .rev()
+                .find_map(|scope| scope.get(&name.name))
+                .and_then(|b| b.start)
+            {
+                self.locals.insert(name.span.clone(), start);
+            }
             if !self
                 .scopes
                 .iter()

@@ -152,7 +152,7 @@ fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                     if let Some(edit) = workspace.project(uri).and_then(|p| p.rename(params)) {
                         response["result"] = edit;
                     } else {
-                        response["error"] = json!({"code":-32602,"message":"Select a checked function in a Ubi project and choose an unused identifier"});
+                        response["error"] = json!({"code":-32602,"message":"Select a checked function or let binding in a Ubi project and choose an unused identifier"});
                     }
                 }
                 "textDocument/references" => {

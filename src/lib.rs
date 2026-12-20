@@ -127,6 +127,28 @@ impl Compiler {
         hints
     }
 
+    pub fn local_references(&self, id: &str, offset: usize) -> Option<Vec<Span>> {
+        let locals = analyzer::analyze(&self.sources).locals;
+        let (&start, selected) = locals.iter().find_map(|(s, k)| {
+            (s.source_id == id && s.start <= offset && offset < s.end).then_some((k, s))
+        })?;
+        let bytes = self.source_bytes(id)?;
+        let name = bytes.get(selected.start..selected.end)?;
+        let group: Vec<_> = locals
+            .iter()
+            .filter(|(s, k)| s.source_id == id && **k == start)
+            .map(|(s, _)| s.clone())
+            .collect();
+        if group.first()?.start != start
+            || group
+                .iter()
+                .any(|s| bytes.get(s.start..s.end) != Some(name))
+        {
+            return None;
+        }
+        Some(group)
+    }
+
     /// Declaration first, followed by explicit imports and resolved use sites.
     pub fn function_references(&self, id: &str, offset: usize) -> Option<Vec<Span>> {
         let analysis = analyzer::analyze(&self.sources);

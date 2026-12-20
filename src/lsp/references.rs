@@ -103,7 +103,9 @@ impl Project {
         if !compiler.check().diagnostics.is_empty() {
             return None;
         }
-        let mut spans = compiler.function_references(&self.entry, cursor)?;
+        let local = compiler.local_references(&self.entry, cursor);
+        let is_local = local.is_some();
+        let mut spans = local.or_else(|| compiler.function_references(&self.entry, cursor))?;
         let declaration = spans.first()?.clone();
         if spans
             .iter()
@@ -140,9 +142,12 @@ impl Project {
         }
         let updated = self.compiler()?;
         if !updated.check().diagnostics.is_empty()
-            || updated
-                .function_references(&declaration.source_id, new_start)?
-                .len()
+            || (if is_local {
+                updated.local_references(&declaration.source_id, new_start)
+            } else {
+                updated.function_references(&declaration.source_id, new_start)
+            })?
+            .len()
                 != spans.len()
         {
             return None;

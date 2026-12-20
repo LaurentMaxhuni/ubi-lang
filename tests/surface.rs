@@ -93,6 +93,19 @@ fn pipes() {
     check("fn twice(x:int) int { x*2 } fn inc(x:int) int { x+1 } export fn main() bool { let n=1+2 |> twice |> inc; n==7 }",true);
 }
 
+#[test]
+fn local_uses() {
+    let mut c = Compiler::new();
+    let s = "fn f() int { let mut x=1; x+=1; x } fn g() int { let x=2; x }";
+    c.add_source("main.ubi", s).unwrap();
+    assert_eq!(
+        c.local_references("main.ubi", s.find('x').unwrap())
+            .unwrap()
+            .len(),
+        3
+    );
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();
