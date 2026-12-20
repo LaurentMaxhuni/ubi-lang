@@ -1,0 +1,7 @@
+export fn mapResult<T, U, E>(item: Result<T, E>, transform: fn(T) -> U) -> Result<U, E> {
+    match (item) { Result.Ok(v) => Result.Ok(transform(v)), Result.Err(e) => Result.Err(e) }
+}
+
+export fn mapError<T, E, F>(item: Result<T, E>, transform: fn(E) -> F) -> Result<T, F> {
+    match (item) { Result.Ok(v) => Result.Ok(v), Result.Err(e) => Result.Err(transform(e)) }
+}

@@ -1,0 +1,8 @@
+import { mapResult, mapError } from "./lib.ubi";
+export fn test_convert() -> bool {
+    let bad: Result<int, string> = Result.Err("bad");
+    let good: Result<int, string> = Result.Ok(2);
+    mapError(bad, (s: string) => length(s)) == Result.Err(3) &&
+    mapResult(good, (n: int) => toString(n)) == Result.Ok("2") &&
+    mapResult(bad, (n: int) => n / 0) == Result.Err("bad")
+}
