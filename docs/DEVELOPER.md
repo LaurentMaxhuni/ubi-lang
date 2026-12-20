@@ -34,6 +34,27 @@ fault. Use `--json` for machine-readable outcomes. Compilation errors use the
 compiler diagnostic format. Exit 0 means all tests passed, 1 means test or
 compile failure (including no tests), and 2 means an operational error.
 
+### Narrow a test run
+
+Run the following commands from the repository root with the current CLI.
+
+```sh
+ubi test patterns/tests.ubi --root ubi-ui --list
+ubi test patterns/tests.ubi --root ubi-ui --filter retry --list --json
+ubi test patterns/tests.ubi --root ubi-ui --filter retry --fail-fast
+ubi test patterns/tests.ubi --root ubi-ui --function test_retry
+```
+
+`--list` checks the module and prints exported test names in declaration
+order without running their bodies. The second command returns
+`{"tests":["test_retry"]}`. Discovery can include invalid test signatures,
+which fail when run.
+
+`--filter` matches a case-sensitive substring. Use either a filter or an
+exact function name. An empty selection exits 1, including in list mode.
+`--fail-fast` stops on the first failed case and reports only executed
+tests. Combining it with `--list` exits 2.
+
 ## Packages and generators
 
 Use `ubi new NAME --template KIND` to choose `app` (the default four hosts),
