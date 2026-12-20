@@ -419,6 +419,36 @@ fn registry_round_trip_and_editable_copies() {
     fs::write(&release, original).unwrap();
     run(&["install"], 0);
     assert!(run(&["outdated"], 0).is_empty());
+    fs::create_dir(p.0.join("client")).unwrap();
+    run(&["add", "@local/math@^0.1.0", "--root", "client"], 0);
+    let manifest = p.0.join("math/ubi.package.json");
+    fs::write(
+        &manifest,
+        fs::read_to_string(&manifest)
+            .unwrap()
+            .replace("0.1.0", "0.1.1"),
+    )
+    .unwrap();
+    let source = p.0.join("math/lib.ubi");
+    fs::write(
+        &source,
+        fs::read_to_string(&source)
+            .unwrap()
+            .replace("value * 2", "value * 3"),
+    )
+    .unwrap();
+    run(&publish, 0);
+    assert!(run(&["outdated"], 0).contains("wanted 0.1.0 latest 0.1.1"));
+    assert!(run(&["outdated", "--root", "client"], 0).contains("wanted 0.1.1"));
+    let installed = p.0.join("client/ubi_modules/@local/math/lib.ubi");
+    let old = fs::read(&installed).unwrap();
+    fs::write(&installed, "edited").unwrap();
+    run(&["update", "--root", "client"], 2);
+    assert_eq!(fs::read_to_string(&installed).unwrap(), "edited");
+    fs::write(&installed, old).unwrap();
+    run(&["update", "@local/math", "--root", "client"], 0);
+    assert!(fs::read_to_string(installed).unwrap().contains("value * 3"));
+    run(&["install", "--root", "client"], 0);
     p.ubi(&["generate", "math-test"]);
     p.ubi(&["test", "tests/example.ubi"]);
     assert_eq!(fs::read_to_string(file).unwrap(), "edited");

@@ -713,3 +713,13 @@ app** if you want to change them. Opening a file edits source; compile with the
 commands above.
 
 Registration follows Microsoft's [file association guidance](https://learn.microsoft.com/en-us/windows/win32/shell/fa-file-types).
+
+## Registry updates
+
+With `UBI_REGISTRY` set, `ubi add @local/math@^1.2.3` accepts compatible
+releases up to the next major version. For zero majors the first nonzero
+component stays fixed. Use `~1.2.3` for patch updates only. Installs restore
+the exact lock. Run `ubi outdated` to compare pins with available releases.
+`ubi update [NAME]` advances ranged pins only. It requires unmodified installed
+files and unchanged file layouts. Upgrade dependencies first when a release
+requires a newer dependency.

@@ -288,6 +288,7 @@ pub(crate) fn run(
             }
             return Ok(0);
         }
+        ("update", [] | [_]) => return update(root, lock, args.first()),
         ("outdated", []) => {
             let releases = registry::search()?;
             for (name, p) in &lock.dependencies {
@@ -400,6 +401,83 @@ pub(crate) fn run(
         _ => return Err(format!("invalid arguments for ubi {command}")),
     }
     replace_artifact(&lock_path, &encode(&lock)?)?;
+    Ok(0)
+}
+
+fn update(root: &Path, mut lock: Lock, target: Option<&String>) -> Result<u8, String> {
+    if let Some(name) = target {
+        if !lock.dependencies.contains_key(name) {
+            return Err(format!("package not tracked: {name}"));
+        }
+    }
+    let releases = registry::search()?;
+    let mut writes = Vec::new();
+    let mut pins = Vec::new();
+    for (name, old) in &lock.dependencies {
+        if target.is_some_and(|t| t != name) {
+            continue;
+        }
+        let Some(req) = old.requirement.as_deref() else {
+            continue;
+        };
+        let Some(next) = versions::latest(&releases, name, req) else {
+            continue;
+        };
+        if versions::parts(next) <= old.path.strip_prefix("registry:").and_then(versions::parts) {
+            continue;
+        }
+        let (_, before) = library(root, name, &old.path, &lock, Some(old))?;
+        let (mut new, after) = library(root, name, &format!("registry:{next}"), &lock, None)?;
+        if new.files.keys().ne(old.files.keys()) {
+            return Err(format!("{name} changed file layout, reinstall manually"));
+        }
+        for id in old.files.keys() {
+            let path = inspect_components(root, &Path::new("ubi_modules").join(name).join(id))?;
+            let bytes = before.source_bytes(id).ok_or("missing old source")?;
+            if read_file(&path)?.as_deref() != Some(bytes) {
+                return Err(format!("missing or edited file: {}", path.display()));
+            }
+            let replacement = after.source_bytes(id).ok_or("missing new source")?;
+            if bytes != replacement {
+                writes.push((path, bytes.to_vec(), replacement.to_vec()));
+            }
+        }
+        new.requirement = old.requirement.clone();
+        pins.push((name.clone(), new));
+    }
+    if pins.is_empty() {
+        return Ok(0);
+    }
+    lock.dependencies.extend(pins);
+    for (name, p) in &lock.dependencies {
+        if let Some(m) = &p.manifest {
+            for (dep, req) in &m.dependencies {
+                let selected = lock
+                    .dependencies
+                    .get(dep)
+                    .and_then(|p| p.manifest.as_ref())
+                    .ok_or("missing dependency")?;
+                check_requirement(name, dep, req, &selected.version)?;
+            }
+        }
+    }
+    let encoded = encode(&lock)?;
+    let mut done = 0;
+    let result = (|| {
+        for (path, _, bytes) in &writes {
+            replace_artifact(path, bytes)?;
+            done += 1;
+        }
+        replace_artifact(&root.join("ubi.lock.json"), &encoded)
+    })();
+    if let Err(mut error) = result {
+        for (path, original, _) in writes[..done].iter().rev() {
+            if let Err(e) = replace_artifact(path, original) {
+                error.push_str(&format!("; rollback failed: {e}"))
+            }
+        }
+        return Err(error);
+    }
     Ok(0)
 }
 

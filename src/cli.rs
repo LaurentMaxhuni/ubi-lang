@@ -420,6 +420,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("search") => Command::Dependencies("search"),
             Some("add") => Command::Dependencies("add"),
             Some("outdated") => Command::Dependencies("outdated"),
+            Some("update") => Command::Dependencies("update"),
             Some("list") => Command::Dependencies("list"),
             Some("remove") => Command::Dependencies("remove"),
             Some("install") => Command::Dependencies("install"),
