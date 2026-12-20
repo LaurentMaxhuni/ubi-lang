@@ -3147,10 +3147,12 @@ impl FunctionChecker<'_> {
         let mut values = Vec::new();
         let mut templates = Vec::new();
         for (field, value) in fields {
-            if !seen.insert(field.name.clone()) || !record.fields.contains_key(&field.name) {
+            let duplicate = !seen.insert(field.name.clone());
+            if duplicate || !record.fields.contains_key(&field.name) {
+                let issue = if duplicate { "Duplicate" } else { "Unknown" };
                 self.diagnostics.push(Diagnostic::error(
                     "UBI0030",
-                    "Unknown or duplicate record field",
+                    format!("{issue} field {} in record {}", field.name, name.name),
                     field.span.clone(),
                 ));
             }
