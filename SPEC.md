@@ -1019,6 +1019,7 @@ and arithmetic constraints remain deferred pending separate library evidence.
   remain responses. No ambient network access.
 - ubi test [entry.ubi] [--root dir] [--function name] [--json] defaults to tests/main.ubi.
   An optional exact exported test name selects one test. No match exits 1.
+  Alternatively --filter selects names containing a nonempty case-sensitive fragment.
   With --list, print names in source order without execution. JSON returns a tests array of strings.
   In declaration order run exported test_ functions in that module. Require
   concrete pure synchronous () -> bool. Run each in the native interpreter

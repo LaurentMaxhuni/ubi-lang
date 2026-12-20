@@ -282,6 +282,10 @@ export fn test_a() -> bool { true }
     let list = p.run(&["test", "--root", "app", "--list", "--json"], 0);
     let listed: Value = serde_json::from_slice(&list.stdout).unwrap();
     assert_eq!(listed["tests"], json!(names));
+    let subset = p.run(&["test", "--root", "app", "--list", "--filter", "test_a"], 0);
+    assert_eq!(String::from_utf8(subset.stdout).unwrap(), "test_arg\ntest_async\ntest_a\n");
+    p.run(&["test", "--root", "app", "--filter", "TEST_A"], 1);
+    p.run(&["test", "--filter", "a", "--function", "test_a"], 2);
     for (test, name) in tests.iter().zip(names) {
         assert_eq!(test["name"], name);
         assert_eq!(test["passed"], name == "test_a");

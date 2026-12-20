@@ -57,6 +57,7 @@ struct Arguments {
     json: bool,
     function: Option<String>,
     list_tests: bool,
+    filter: Option<String>,
     call_args: Option<String>,
     interpreter: bool,
     file_grants: BTreeMap<String, cli_files::Grant>,
@@ -400,6 +401,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut json = false;
     let mut function = None;
     let mut list_tests = false;
+    let mut filter = None;
     let mut call_args = None;
     let mut engine = None;
     let mut file_grants = BTreeMap::new();
@@ -520,6 +522,13 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--function" => return Err("`--function` requires `run` or `test`".into()),
             "--args" => return Err("`--args` is valid only for `run`".into()),
             "--list" if command == Command::Test && !list_tests => list_tests = true,
+            "--filter" if command == Command::Test && filter.is_none() => {
+                let value = args.next().ok_or("--filter requires a name fragment")?;
+                if value.is_empty() || value.starts_with('-') {
+                    return Err("--filter requires a nonempty name fragment".into());
+                }
+                filter = Some(value);
+            }
             "--json" if !json => json = true,
             "--json" => return Err("`--json` may be specified only once".to_owned()),
             "--app-name" if command == Command::Package && branding.name.is_none() => {
@@ -641,6 +650,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
     branding.validate(standalone)?;
+    if filter.is_some() && function.is_some() {
+        return Err("Choose either --filter or --function".into());
+    }
     if mobile_config.is_some() && !mobile_ui {
         return Err("--mobile-config requires --ui".into());
     }
@@ -710,6 +722,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         json,
         function,
         list_tests,
+        filter,
         call_args,
         interpreter,
         file_grants,
@@ -807,6 +820,7 @@ fn run_tests(
     tests.retain(|item| {
         item.name.starts_with("test_")
             && selected.is_none_or(|name| name == item.name)
+            && args.filter.as_ref().is_none_or(|part| item.name.contains(part))
             && matches!(item.declaration, DeclarationSummary::Function { .. })
     });
     tests.sort_by_key(|item| item.span.start);
@@ -869,6 +883,7 @@ fn run_tests(
         )
     } else if empty {
         match selected {
+            None if args.filter.is_some() => writeln!(stdout, "No matching tests in {entry}"),
             Some(name) => writeln!(stdout, "No exported test named {name} in {entry}"),
             None => writeln!(stdout, "No exported test_ functions found in {entry}"),
         }
