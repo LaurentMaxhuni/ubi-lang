@@ -70,6 +70,15 @@ fn inferred_items() {
     );
 }
 
+#[test]
+fn expression_defaults() {
+    check(
+        "fn f(a:int=2*3+1,b:bool=!false) bool { a==7 && b } export fn main() bool { f() }",
+        true,
+    );
+    check("fn f(a:int=1+true) int { a }", false);
+}
+
 fn check(source: &str, valid: bool) {
     let mut c = Compiler::new();
     c.add_source("main.ubi", source).unwrap();

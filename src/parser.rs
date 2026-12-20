@@ -471,17 +471,10 @@ impl Parser<'_> {
                 let ty = self.parse_type()?;
                 let default = if self.eat_symbol(Symbol::Equal).is_some() {
                     let value = self.parse_expression(0)?;
-                    let valid = match (&value.kind, ty.name.as_str()) {
-                        (ExprKind::Integer { value, .. }, "int") => value.parse::<i32>().is_ok(),
-                        (ExprKind::Float { value, .. }, "float") => {
-                            value.parse::<f64>().is_ok_and(f64::is_finite)
-                        }
-                        (ExprKind::String(_), "string") | (ExprKind::Bool(_), "bool") => true,
-                        _ => false,
-                    };
+                    let valid = sugar::default_type(&value) == Some(ty.name.as_str());
                     if !valid || value.span.end - value.span.start > 1024 {
                         return Err(self.error_previous(
-                            "Expected a matching scalar literal of at most 1024 bytes",
+                            "Expected a matching scalar expression of at most 1024 bytes",
                         ));
                     }
                     Some(value)

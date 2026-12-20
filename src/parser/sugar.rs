@@ -1,6 +1,40 @@
 //! Surface syntax lowered to ordinary checked expressions.
 use super::*;
 
+pub(super) fn default_type(expr: &Expr) -> Option<&'static str> {
+    use Symbol::*;
+    Some(match &expr.kind {
+        ExprKind::Integer { value, .. } if value.parse::<i32>().is_ok() => "int",
+        ExprKind::Float { value, .. } if value.parse::<f64>().is_ok_and(f64::is_finite) => "float",
+        ExprKind::String(_) => "string",
+        ExprKind::Bool(_) => "bool",
+        ExprKind::Unary { operator, operand } => match (operator, default_type(operand)?) {
+            (Minus, t @ ("int" | "float")) => t,
+            (Bang, "bool") => "bool",
+            _ => return None,
+        },
+        ExprKind::Binary {
+            operator,
+            left,
+            right,
+        } => {
+            let t = default_type(left)?;
+            if t != default_type(right)? {
+                return None;
+            }
+            match (operator, t) {
+                (Plus | Minus | Star | Slash, "int" | "float")
+                | (Plus, "string")
+                | (AndAnd | OrOr, "bool") => t,
+                (EqualEqual | BangEqual, _)
+                | (Less | LessEqual | Greater | GreaterEqual, "int" | "float") => "bool",
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
 fn ident(name: &str, span: &Span) -> Identifier {
     Identifier {
         name: name.into(),

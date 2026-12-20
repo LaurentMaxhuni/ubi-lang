@@ -1370,3 +1370,4 @@ Ubi UI Grid accepts optional `CollapseAt(int)` (1-32768 logical pixels). At or b
 Loop ranges `a..b` and `a..=b` lower to range(a,b) and range(a,b+1). Inclusive upper bounds require a representable successor.
 Mutable names accept +=, -=, *= and /= with the ordinary binary operator rules.
 The item annotation in a list comprehension can be omitted when the input establishes its element type.
+Default expressions can combine scalar literals using arithmetic, comparisons, boolean operations and string concatenation. Names and calls are excluded.
