@@ -1027,6 +1027,15 @@ impl Parser<'_> {
                 };
                 continue;
             }
+            if self.at_symbol(Symbol::Question)
+                && self.tokens[self.position + 1].kind == TokenKind::Symbol(Symbol::Question)
+            {
+                if min_binding_power != 0 {
+                    break;
+                }
+                left = self.coalesce(left)?;
+                continue;
+            }
             if min_binding_power < AWAIT_POWER && self.eat_symbol(Symbol::Question).is_some() {
                 let end = self.previous().span.clone();
                 let span = cover(&left.span, &end);

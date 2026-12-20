@@ -1,6 +1,15 @@
 use ubi_lang::Compiler;
 
 #[test]
+fn lazy_fallback() {
+    check(
+        r#"export fn main() bool { let n = parseInt("x") ?? parseInt("2") ?? 3; n == 2 && (Option.Some(0) ?? 1 / 0) == 0 }"#,
+        true,
+    );
+    check("fn f() int { 1 ?? 2 }", false);
+}
+
+#[test]
 fn comprehension() {
     check(
         "export fn main() bool { let k = 3; [for n: int in [1,2,3] if n > 1 => n*k] == [6,9] }",

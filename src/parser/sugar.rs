@@ -15,6 +15,46 @@ fn name_expr(name: &str, span: &Span) -> Expr {
     }
 }
 impl Parser<'_> {
+    pub(super) fn coalesce(&mut self, subject: Expr) -> Result<Expr, ParseError> {
+        let some = self.advance().span.clone();
+        let none = self.advance().span.clone();
+        let fallback = self.parse_expression(0)?;
+        let span = cover(&subject.span, &fallback.span);
+        let nesting = self.nested_depth([subject.nesting, fallback.nesting].into_iter(), &span)?;
+        let binding = Pattern {
+            span: some.clone(),
+            kind: PatternKind::Binding(ident("$present", &some)),
+        };
+        let arms = vec![
+            MatchArm {
+                span: some.clone(),
+                guard: None,
+                body: name_expr("$present", &some),
+                pattern: Pattern {
+                    span: some,
+                    kind: PatternKind::Some(Box::new(binding)),
+                },
+            },
+            MatchArm {
+                span: cover(&none, &fallback.span),
+                guard: None,
+                body: fallback,
+                pattern: Pattern {
+                    span: none,
+                    kind: PatternKind::None,
+                },
+            },
+        ];
+        Ok(Expr {
+            span,
+            nesting,
+            kind: ExprKind::Match {
+                subject: Box::new(subject),
+                arms,
+            },
+        })
+    }
+
     pub(super) fn comprehension(&mut self, start: Span) -> Result<Expr, ParseError> {
         let at = self.expect_keyword("for")?.span;
         let name = self.parse_identifier()?;
