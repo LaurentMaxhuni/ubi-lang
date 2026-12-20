@@ -1,0 +1,21 @@
+/// Split once, preserving order in both groups.
+export fn partition<T>(items: List<T>, keep: fn(T) -> bool) -> (List<T>, List<T>) {
+    let mut yes: List<T> = [];
+    let mut no: List<T> = [];
+    for (item in items) {
+        if (keep(item)) { yes = append(yes, item); }
+        else { no = append(no, item); };
+    }
+    (yes, no)
+}
+
+export fn compact<T>(items: List<Option<T>>) -> List<T> {
+    let mut values: List<T> = [];
+    for (item in items) {
+        match (item) {
+            Option.Some(v) => { values = append(values, v); },
+            Option.None => {}
+        };
+    }
+    values
+}
