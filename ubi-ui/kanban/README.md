@@ -17,4 +17,5 @@ cannot be read, the app displays a warning and keeps changes in memory.
 
 Create up to eight boards with 100 cards total. Advance and Back move a
 card to the end of an adjacent lane. Move up and Move down swap neighbors
-on the current board.
+among visible cards on the current board. Search titles or use `#label` to
+narrow the view. High priority only combines with the search field.

@@ -1,12 +1,12 @@
 import { View, Event, Space, Prop, Choice } from "../packages/ubi-ui/core.ubi";
-import { window, column, grid, card, heading, textInput, text, button, radioGroup } from "../packages/ubi-ui/components.ubi";
+import { window, column, grid, card, heading, textInput, text, button, radioGroup, checkbox } from "../packages/ubi-ui/components.ubi";
 
-export record Task { id: int, board: string, lane: int, title: string }
-export record Model { boards: List<string>, board: string, name: string, draft: string, tasks: List<Task>, next: int }
-export enum Msg { BoardName, Create, SwitchBoard, Draft, Add, Move(int,int), Reorder(int,bool) }
+export record Task { id: int, board: string, lane: int, title: string, label: string, urgent: bool }
+export record Model { boards: List<string>, board: string, name: string, draft: string, tasks: List<Task>, next: int, query: string, label: string, urgent: bool, onlyUrgent: bool }
+export enum Msg { BoardName, Create, SwitchBoard, Draft, Add, Move(int,int), Reorder(int,bool), Query, Label, Urgent, OnlyUrgent, Priority(int) }
 
 export fn init() -> Model {
-    Model { boards: ["Personal"], board: "Personal", name: "", draft: "", tasks: [], next: 1 }
+    Model { boards: ["Personal"], board: "Personal", name: "", draft: "", tasks: [], next: 1, query: "", label: "", urgent: false, onlyUrgent: false }
 }
 
 fn canCreate(m: Model) -> bool {
@@ -17,7 +17,7 @@ fn canCreate(m: Model) -> bool {
 
 fn canAdd(m: Model) -> bool {
     let title = trim(m.draft);
-    title != "" && length(title) <= 160 && length(m.tasks) < 100
+    title != "" && length(title) <= 160 && length(trim(m.label)) <= 32 && length(m.tasks) < 100
 }
 
 fn moveTask(m: Model, id: int, delta: int) -> Model {
@@ -39,7 +39,7 @@ fn reorder(m: Model, id: int, up: bool) -> Option<Model> {
     let mut i = index + step;
     while (i >= 0 && i < length(m.tasks)) {
         let other = m.tasks[i]?;
-        if (other.board == m.board && other.lane == task.lane) {
+        if (visible(m, other) && other.lane == task.lane) {
             let swapped = set(set(m.tasks, index, other)?, i, task)?;
             return Option.Some(Model { ...m, tasks: swapped });
         };
@@ -55,6 +55,12 @@ export fn update(m: Model, event: Event<Msg>) -> Model {
             Option.Some(next) => next,
             Option.None => m
         },
+        Event.Input(Msg.Query, value) => Model { ...m, query: value },
+        Event.Input(Msg.Label, value) => Model { ...m, label: value },
+        Event.Toggle(Msg.Urgent, value) => Model { ...m, urgent: value },
+        Event.Toggle(Msg.OnlyUrgent, value) => Model { ...m, onlyUrgent: value },
+        Event.Toggle(Msg.Priority(id), value) => Model { ...m, tasks: map(m.tasks, (t: Task) =>
+            if (t.board == m.board && t.id == id) { Task { ...t, urgent: value } } else { t }) },
         Event.Input(Msg.BoardName, value) => Model { ...m, name: value },
         Event.Input(Msg.Draft, value) => Model { ...m, draft: value },
         Event.Select(Msg.SwitchBoard, value) => if (anyMatch(m.boards, (b: string) => b == value)) {
@@ -65,8 +71,8 @@ export fn update(m: Model, event: Event<Msg>) -> Model {
             Model { ...m, board: name, boards: append(m.boards, name), name: "" }
         } else { m },
         Event.Activate(Msg.Add) => if (canAdd(m)) {
-            let task = Task { id: m.next, board: m.board, lane: 0, title: trim(m.draft) };
-            Model { ...m, tasks: append(m.tasks, task), draft: "", next: m.next + 1 }
+            let task = Task { id: m.next, board: m.board, lane: 0, title: trim(m.draft), label: trim(m.label), urgent: m.urgent };
+            Model { ...m, tasks: append(m.tasks, task), draft: "", label: "", urgent: false, next: m.next + 1 }
         } else { m },
         _ => m
     }
@@ -76,6 +82,8 @@ fn taskCard(task: Task) -> View<Msg> {
     let key = "task-" + toString(task.id);
     card(key, [Prop.Padding(12), Prop.Gap(Space.Sm)], [
         text(key+"-title", task.title),
+        text(key+"-label", if (task.label == "") { "Unlabelled" } else { "#" + task.label }),
+        checkbox(key+"-urgent", "High priority", task.urgent, Msg.Priority(task.id), []),
         grid(key+"-moves", [Prop.Columns(2), Prop.Gap(Space.Sm)], [
             button(key+"-left", "Back", Msg.Move(task.id,-1), [Prop.Disabled(task.lane == 0)]),
             button(key+"-right", "Advance", Msg.Move(task.id,1), [Prop.Disabled(task.lane == 2)]),
@@ -85,9 +93,15 @@ fn taskCard(task: Task) -> View<Msg> {
     ])
 }
 
+fn visible(m: Model, task: Task) -> bool {
+    let query = asciiLower(trim(m.query));
+    task.board == m.board && (!m.onlyUrgent || task.urgent) &&
+        (query == "" || contains(asciiLower(task.title + " #" + task.label), query))
+}
+
 fn lane(m: Model, index: int, title: string) -> View<Msg> {
     let key = "lane-" + toString(index);
-    let items = filter(m.tasks, (t: Task) => t.board == m.board && t.lane == index);
+    let items = filter(m.tasks, (t: Task) => visible(m, t) && t.lane == index);
     let label: View<Msg> = heading(key+"-heading", title + " · " + toString(length(items)), 2);
     column(key, [Prop.Gap(Space.Sm)], concatLists([label], map(items, taskCard)))
 }
@@ -103,12 +117,26 @@ export fn view(m: Model) -> View<Msg> {
         ]),
         grid("compose", [Prop.Columns(2), Prop.CollapseAt(560), Prop.Gap(Space.Sm)], [
             textInput("draft", "Task title", m.draft, Msg.Draft, []),
+            textInput("label", "Label", m.label, Msg.Label, []),
+            checkbox("urgent", "Mark high priority", m.urgent, Msg.Urgent, []),
             button("add", "Add task", Msg.Add, [Prop.Disabled(!canAdd(m))])
+        ]),
+        grid("filters", [Prop.Columns(2), Prop.CollapseAt(560), Prop.Gap(Space.Sm)], [
+            textInput("query", "Search by title or label", m.query, Msg.Query, []),
+            checkbox("only-urgent", "High priority only", m.onlyUrgent, Msg.OnlyUrgent, [])
         ]),
         grid("lanes", [Prop.Columns(3), Prop.CollapseAt(800), Prop.Gap(Space.Md)], [
             lane(m, 0, "To do"), lane(m, 1, "In progress"), lane(m, 2, "Done")
         ])
     ])
+}
+
+export fn test_filters() -> bool {
+    let m = init();
+    let t = Task { id: 1, board: "Personal", lane: 0, title: "Ship", label: "Release", urgent: false };
+    visible(Model { ...m, query: "#release" }, t) &&
+        !visible(Model { ...m, onlyUrgent: true }, t) &&
+        visible(Model { ...m, query: "SHIP", onlyUrgent: true }, Task { ...t, urgent: true })
 }
 
 export fn test_moves() -> bool {
