@@ -7,6 +7,19 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use ubi_lang::Compiler;
 
+#[test]
+fn doctor_reports_presence_without_disclosing_paths() {
+    let p = Project::new();
+    let report: Value = serde_json::from_slice(&p.run(&["doctor", "--json"], 0).stdout).unwrap();
+    assert!(report["tools"]["node"].is_boolean());
+    assert!(report["tools"]
+        .as_object()
+        .unwrap()
+        .values()
+        .all(Value::is_boolean));
+    p.run(&["doctor", "extra"], 2);
+}
+
 struct Project(PathBuf);
 impl Project {
     fn new() -> Self {

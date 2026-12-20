@@ -91,6 +91,56 @@ fn run_inner(
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
     let arguments = parse_arguments(arguments)?;
+    if arguments.command == Command::Dependencies("doctor") {
+        if !arguments.operands.is_empty() {
+            return Err("doctor accepts only --json".into());
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let tools: BTreeMap<_, _> = [
+            "node",
+            "npm",
+            "cargo",
+            "rustc",
+            "rustup",
+            "git",
+            "java",
+            "adb",
+            "xcodebuild",
+        ]
+        .into_iter()
+        .map(|tool| {
+            let found = std::env::split_paths(&path)
+                .filter(|p| p.is_absolute())
+                .any(|dir| {
+                    let file = dir.join(tool);
+                    if cfg!(windows) {
+                        ["exe", "cmd", "bat"]
+                            .iter()
+                            .any(|ext| file.with_extension(ext).is_file())
+                    } else {
+                        file.is_file()
+                    }
+                });
+            (tool, found)
+        })
+        .collect();
+        if arguments.json {
+            writeln!(stdout,"{}",serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"tools":tools})).map_err(|e|e.to_string())?;
+        } else {
+            writeln!(
+                stdout,
+                "Ubi {} on {}",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS
+            )
+            .map_err(|e| e.to_string())?;
+            for (tool, ok) in tools {
+                writeln!(stdout, "{tool}: {}", if ok { "found" } else { "not found" })
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        return Ok(0);
+    }
     if arguments.command == Command::Version {
         writeln!(stdout, "ubi {}", env!("CARGO_PKG_VERSION"))
             .map_err(|error| format!("cannot write version: {error}"))?;
@@ -362,6 +412,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         .into_iter();
     let command =
         match args.next().as_deref() {
+            Some("doctor") => Command::Dependencies("doctor"),
             Some("check") => Command::Check,
             Some("test") => Command::Test,
             Some("generate") => Command::Dependencies("generate"),
@@ -382,7 +433,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
+                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };
@@ -430,7 +481,11 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             return Err("expected `new <directory>` or `init <directory>`".to_owned());
         }
         match argument.as_str() {
-            value if matches!(command, Command::Dependencies(_)) && value != "--root" => {
+            value
+                if matches!(command, Command::Dependencies(_))
+                    && value != "--root"
+                    && !(command == Command::Dependencies("doctor") && value == "--json") =>
+            {
                 if value.starts_with('-')
                     && !(command == Command::Dependencies("add") && value == "--source")
                     && !(command == Command::Dependencies("generate") && value == "--dry-run")
@@ -693,6 +748,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if !matches!(
         command,
         Command::Check
+            | Command::Dependencies("doctor")
             | Command::Test
             | Command::Inspect
             | Command::Edit
