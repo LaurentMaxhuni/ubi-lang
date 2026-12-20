@@ -301,6 +301,18 @@ Pass `createIndexedDBStorage(createAsyncStorageCapability, db, "tasks")`
 to Ubi's async storage functions. Writes resolve after commit. The host
 closes the database. Storage is local to the browser origin.
 
+## Scheduled jobs
+
+Import `sleep(ms, signal)` and `runJob` from [jobs.mjs](../std/background/jobs.mjs)
+in a Node or browser host. For example, `await runJob(refresh, {signal,
+intervalMs: 60000, retries: 2, retryIf: r => r.tag === "Err"})` calls
+`refresh(signal)` immediately, then waits a minute after each success.
+Forward the signal into your HTTP capability. Use `delayMs` for a delayed
+start, `retryMs` for retry spacing (default 1000), and omit `intervalMs`
+for a single job. Only retry safe operations. Exhaustion returns the last
+result. Exceptions and cancellation reject the job. Closing the host stops
+all jobs. Browsers can throttle timers in inactive tabs.
+
 ## Node file storage
 
 Use [the file adapter](../std/files/node.mjs) in a Node host. Pass the
