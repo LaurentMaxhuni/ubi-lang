@@ -2,6 +2,22 @@ import {createIndexedDBStorage, openStorageDatabase} from "../../std/storage/ind
 
 export async function checkStorage() {
   const name = "test-" + crypto.randomUUID();
+  const other = name + "-other";
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open(other, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("ubi_storage", {keyPath:"id"});
+    request.onsuccess = () => { request.result.close(); resolve(); };
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    const incompatible = await openStorageDatabase(other);
+    incompatible.close();
+    throw Error("Accepted incompatible schema");
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  } finally {
+    indexedDB.deleteDatabase(other);
+  }
   let db = await openStorageDatabase(name);
   const open = (scope, readOnly) => createIndexedDBStorage(x => x, db, scope, {readOnly});
   const check = (a,b) => { if (a !== b) throw Error(JSON.stringify([a,b])); };

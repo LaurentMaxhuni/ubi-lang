@@ -6,6 +6,15 @@ export function openStorageDatabase(name) {
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
+      try {
+        const store = db.transaction("ubi_storage").objectStore("ubi_storage");
+        if (store.keyPath !== null || store.autoIncrement)
+          throw new TypeError("Incompatible Ubi storage schema");
+      } catch (error) {
+        db.close();
+        reject(error);
+        return;
+      }
       db.onversionchange = () => db.close();
       resolve(db);
     };
