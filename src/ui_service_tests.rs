@@ -207,5 +207,25 @@ export async fn onStart(model: Model, client: Http) -> Model effects(http) {
     settle(&mut both);
     assert_eq!(both.model()["title"], "ab");
     drop(both);
+    let background = source.replace("async fn update(", "async fn background(")
+        + r#"
+export fn update(model: Model, event: Event<Message>) -> Model {
+    Model { title: model.title + "!", status: "Loading" }
+}
+export fn onComplete(model: Model, reply: Model) -> Model {
+    Model { title: model.title, status: reply.status }
+}"#;
+    fs::write(root.join("main.ubi"), background).unwrap();
+    let runtime = load_compiler(&root, "main.ubi").unwrap().runtime().unwrap();
+    let mut live =
+        NativeApplication::with_services(runtime, "main.ubi".into(), None, Some(&db), allowed)
+            .unwrap();
+    click(&mut live, "clear", "Clear");
+    click(&mut live, "clear", "Clear");
+    assert_eq!(live.model()["status"], "Loading");
+    settle(&mut live);
+    assert_eq!(live.model()["title"], "No saved task!!");
+    assert_eq!(live.model()["status"], "Cache cleared");
+    drop(live);
     let _ = fs::remove_dir_all(root);
 }

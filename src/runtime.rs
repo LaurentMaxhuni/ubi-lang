@@ -39,13 +39,30 @@ impl Runtime {
         module: &str,
         http: bool,
         storage: bool,
-    ) -> Result<bool, RuntimeError> {
+    ) -> Result<(bool, bool), RuntimeError> {
         use crate::analyzer::{CapabilityKind, ValueType};
-        let load = self.analysis.modules.get(module).is_some_and(|m| m.declarations.iter().any(|d| {
-            matches!(d, crate::parser::Declaration::Function(f) if f.exported && f.asynchronous && f.name.name == "onStart")
-        }));
-        for (name, count) in [("init", 0), ("update", 2), ("onStart", 1)] {
-            if name == "onStart" && !load {
+        let exported = |name: &str, asynchronous: bool| {
+            self.analysis.modules.get(module).is_some_and(|m| m.declarations.iter().any(|d| {
+            matches!(d, crate::parser::Declaration::Function(f) if f.exported && f.asynchronous == asynchronous && f.name.name == name && (asynchronous || f.effects.is_empty()))
+        }))
+        };
+        let load = exported("onStart", true);
+        let background = exported("background", true);
+        if background && !(exported("update", false) && exported("onComplete", false)) {
+            return Err(RuntimeError(
+                "async background requires pure update and onComplete exports".into(),
+            ));
+        }
+        for (name, count) in [
+            ("init", 0),
+            ("update", 2),
+            ("onStart", 1),
+            ("background", 2),
+            ("onComplete", 2),
+        ] {
+            if (name == "onStart" && !load)
+                || (matches!(name, "background" | "onComplete") && !background)
+            {
                 continue;
             }
             let sig = self
@@ -75,7 +92,7 @@ impl Runtime {
                 return Err(RuntimeError(format!("invalid UI {name} signature")));
             }
         }
-        Ok(load)
+        Ok((load, background))
     }
     /// Browser examples can accept a single Http argument. Echo the request
     /// locally without granting access to a network or a JavaScript callback.

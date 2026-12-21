@@ -44,10 +44,10 @@ impl NativeApplication {
         timeout: std::time::Duration,
     ) -> Result<Self, Error> {
         use std::{cell::RefCell, rc::Rc, sync::Arc};
-        let load = runtime
+        let (load, background) = runtime
             .ui_grants(&module, !origins.is_empty(), database.is_some())
             .map_err(|e| Error(e.to_string()))?;
-        if database.is_none() && origins.is_empty() && !load {
+        if database.is_none() && origins.is_empty() && !load && !background {
             return Self::new_styled(runtime, module, style);
         }
         let runtime = Arc::new(runtime);
@@ -63,6 +63,7 @@ impl NativeApplication {
             module.clone(),
             host,
             load.then(|| model.clone()),
+            background,
         )?;
         let mut app = Self::from_model(
             model,
@@ -185,6 +186,12 @@ impl Application for NativeApplication {
                 Err("UI worker stopped".into())
             }
             Ok(next) => {
+                if worker.background {
+                    worker.outstanding -= 1;
+                    worker.busy = worker.outstanding > 0;
+                    let merged = (self.invoke)("onComplete", &[self.model.clone(), next?])?;
+                    return self.commit(merged);
+                }
                 worker.busy = false;
                 self.commit(next?)
             }
@@ -198,7 +205,7 @@ impl Application for NativeApplication {
     }
     fn dispatch(&mut self, event: &Event) -> Result<Changes, Error> {
         if let Some(worker) = &mut self.worker {
-            if worker.busy || !worker.queue.is_empty() {
+            if !worker.background && (worker.busy || !worker.queue.is_empty()) {
                 if worker.queue.len() >= 128 {
                     return Err("UI event queue full".into());
                 }
@@ -257,6 +264,21 @@ impl NativeApplication {
             return Err("event message does not match binding".into());
         }
         let args = [self.model.clone(), event.value.clone()];
+        if self.worker.as_ref().is_some_and(|w| w.background) {
+            if self.worker.as_ref().unwrap().outstanding >= 32 {
+                return Err("Background task queue full".into());
+            }
+            let next = (self.invoke)("update", &args)?;
+            let changes = self.commit(next)?;
+            let worker = self.worker.as_mut().unwrap();
+            worker
+                .send
+                .send([self.model.clone(), event.value.clone()])
+                .map_err(|_| Error("UI worker stopped".into()))?;
+            worker.outstanding += 1;
+            worker.busy = true;
+            return Ok(changes);
+        }
         if let Some(worker) = &mut self.worker {
             worker
                 .send

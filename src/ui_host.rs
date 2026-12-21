@@ -76,6 +76,8 @@ impl Host {
 }
 
 pub(super) struct Worker {
+    pub background: bool,
+    pub outstanding: usize,
     pub cancel: Option<tokio::sync::watch::Sender<()>>,
     pub send: mpsc::Sender<[Value; 2]>,
     pub results: mpsc::Receiver<Result<Value, Error>>,
@@ -89,6 +91,7 @@ impl Worker {
         module: String,
         host: Host,
         initial: Option<Value>,
+        background: bool,
     ) -> Result<Self, Error> {
         let busy = initial.is_some();
         let cancel = host.http.as_ref().map(|h| h.cancel.clone());
@@ -105,7 +108,13 @@ impl Worker {
                     }
                 }
                 for args in jobs {
-                    let result = Host::invoke(&host, &runtime, &module, "update", &args);
+                    let result = Host::invoke(
+                        &host,
+                        &runtime,
+                        &module,
+                        if background { "background" } else { "update" },
+                        &args,
+                    );
                     if done.send(result).is_err() {
                         break;
                     }
@@ -117,6 +126,8 @@ impl Worker {
             send,
             results,
             busy,
+            background,
+            outstanding: usize::from(busy),
             queue: VecDeque::new(),
         })
     }
