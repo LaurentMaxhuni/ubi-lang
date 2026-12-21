@@ -12,6 +12,10 @@ V1 integration includes async/await, project creation, formatting, and productio
 host packages. Release readiness and unexecuted platform checks are tracked in
 [platform evidence](docs/PLATFORMS.md).
 
+Build a [local HTTP API](examples/api/README.md) with `ubi new my-api --template api`.
+Run `ubi serve` inside it for typed JSON routes and optional SQLite persistence.
+The server preview uses Node.js and listens on loopback only.
+
 Try the [typed application example](examples/typed-app/main.ubi) to fetch
 tasks, decode records, count open items and cache the list in SQLite.
 The [walkthrough](docs/DEVELOPER.md#typed-http-and-storage) runs entirely

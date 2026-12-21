@@ -1,2 +1,3 @@
 /ubi_modules/
+/.ubi-build/
 /*.sqlite*

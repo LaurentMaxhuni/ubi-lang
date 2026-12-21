@@ -161,6 +161,7 @@ fn run_inner(
         let template = arguments.operands.first().map_or("app", String::as_str);
         crate::package::init(&destination, template)?;
         let steps = match template {
+            "api" => "ubi serve --db tasks.sqlite",
             "library" => "ubi check lib.ubi\n  ubi build lib.ubi",
             "cli" => "ubi run src/main.ubi\n  ubi package --target cli",
             "mobile" => "ubi check --target mobile\n  ubi package --target mobile",

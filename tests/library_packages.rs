@@ -379,11 +379,18 @@ fn template_library_installs_into_a_cli_project() {
     let p = Project::new("templates");
     p.refuses(&["new", "bad", "--template", "missing"]);
     assert!(!p.0.join("bad").exists());
-    for (dir, kind) in [("math", "library"), ("app", "cli"), ("phone", "mobile")] {
+    for (dir, kind) in [
+        ("math", "library"),
+        ("app", "cli"),
+        ("phone", "mobile"),
+        ("api", "api"),
+    ] {
         p.ubi(&["new", dir, "--template", kind]);
         p.ubi(&["test", "--root", dir]);
         p.refuses(&["new", dir, "--template", kind]);
     }
+    p.ubi(&["verify", "--root", "api"]);
+    p.ubi(&["check", "main.ubi", "--root", "api"]);
     p.ubi(&["add", "@local/math", "../math", "--root", "app"]);
     p.ubi(&["generate", "math-test", "--root", "app"]);
     p.ubi(&["test", "tests/example.ubi", "--root", "app"]);

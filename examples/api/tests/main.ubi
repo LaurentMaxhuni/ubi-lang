@@ -1,0 +1,14 @@
+import { route } from "@ubi/server";
+
+export fn test_task_path() -> bool {
+    match (route("/tasks/42", "/tasks/:id")) {
+        Option.Some(params) => mapGet(params, "id") == Option.Some("42"),
+        Option.None => false
+    }
+}
+
+export fn test_reject_missing_or_extra_segments() -> bool {
+    route("/tasks/", "/tasks/:id") == Option.None &&
+    route("/tasks/42/edit", "/tasks/:id") == Option.None &&
+    route("/other/42", "/tasks/:id") == Option.None
+}

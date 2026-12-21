@@ -68,6 +68,14 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
     let manifest;
     let files = match template {
         "app" => TEMPLATE.to_vec(),
+        "api" => vec![
+            ("main.ubi", include_str!("../examples/api/main.ubi")),
+            ("tests/main.ubi", include_str!("../examples/api/tests/main.ubi")),
+            (".gitignore", include_str!("../examples/api/.gitignore")),
+            ("ubi.lock.json", include_str!("../examples/api/ubi.lock.json")),
+            ("ubi_modules/@ubi/server/lib.ubi", include_str!("../std/server/lib.ubi")),
+            ("ubi_modules/@ubi/storage/lib.ubi", include_str!("../std/storage/lib.ubi")),
+        ],
         "mobile" => TEMPLATE.iter().copied().filter(|(name,_)| !name.starts_with("desktop/") && !name.starts_with("cli/") && !matches!(*name,"README.md"|"ubi.json")).chain([("ubi.json",r#"{"schemaVersion":1,"name":"ubi-mobile","entry":"src/main.ubi","targets":["mobile","web"]}"#)]).collect(),
         "cli" => vec![
             ("ubi.json",r#"{"schemaVersion":1,"name":"ubi-cli","entry":"src/main.ubi","targets":["cli"]}"#),
@@ -89,7 +97,7 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
                 (".gitignore",".ubi-build/\nubi_modules/\n"),
             ]
         }
-        _ => return Err("expected template app, cli, mobile or library".into()),
+        _ => return Err("expected template app, api, cli, mobile or library".into()),
     };
     let destination = absolute(destination)?;
     reject_links(&destination)?;
