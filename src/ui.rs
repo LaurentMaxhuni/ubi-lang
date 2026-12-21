@@ -5,6 +5,7 @@ pub use ubi_ui_platform as platform;
 use ubi_ui_platform::{Application, Changes, Error, Event, Tree, View};
 #[path = "ui_host.rs"]
 mod services;
+pub type FileAdapter = Box<dyn Fn(&str, &[String]) -> Result<String, ()> + Send>;
 
 /// Owns Ubi state and commits reducer/view results transactionally.
 pub struct NativeApplication {
@@ -43,16 +44,31 @@ impl NativeApplication {
         origins: &[String],
         timeout: std::time::Duration,
     ) -> Result<Self, Error> {
+        Self::with_io(runtime, module, style, database, origins, timeout, None)
+    }
+    pub fn with_io(
+        runtime: Runtime,
+        module: String,
+        style: Option<ubi_ui_platform::PreviewStyle>,
+        database: Option<&std::path::Path>,
+        origins: &[String],
+        timeout: std::time::Duration,
+        files: Option<FileAdapter>,
+    ) -> Result<Self, Error> {
         use std::{cell::RefCell, rc::Rc, sync::Arc};
+        if database.is_some() && files.is_some() {
+            return Err("Use either --db or explicit file grants".into());
+        }
+        let storage = database.is_some() || files.is_some();
         let (load, background) = runtime
-            .ui_grants(&module, !origins.is_empty(), database.is_some())
+            .ui_grants(&module, !origins.is_empty(), storage)
             .map_err(|e| Error(e.to_string()))?;
-        if database.is_none() && origins.is_empty() && !load && !background {
+        if !storage && origins.is_empty() && !load && !background {
             return Self::new_styled(runtime, module, style);
         }
         let runtime = Arc::new(runtime);
         let host = Rc::new(RefCell::new(services::Host::start(
-            database, origins, timeout,
+            database, origins, timeout, files,
         )?));
         let model = services::Host::invoke(&host, &runtime, &module, "init", &[])?;
         let host = Rc::into_inner(host)

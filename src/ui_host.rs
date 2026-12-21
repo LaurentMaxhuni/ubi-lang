@@ -15,6 +15,7 @@ mod store;
 pub(super) struct Host {
     http: Option<http::Http>,
     storage: Option<store::Store>,
+    files: Option<super::FileAdapter>,
 }
 
 impl Host {
@@ -22,6 +23,7 @@ impl Host {
         database: Option<&Path>,
         origins: &[String],
         timeout: std::time::Duration,
+        files: Option<super::FileAdapter>,
     ) -> Result<Self, Error> {
         let http = (!origins.is_empty())
             .then(|| http::Http::new(origins, timeout))
@@ -31,13 +33,20 @@ impl Host {
             .map(store::Store::open)
             .transpose()
             .map_err(|e| Error(format!("Cannot open UI storage: {e}")))?;
-        Ok(Self { http, storage })
+        Ok(Self {
+            http,
+            storage,
+            files,
+        })
     }
 
     fn call(&self, op: &str, args: &[String]) -> Result<String, ()> {
         match op {
             "httpGet" | "httpRequest" => Ok(self.http.as_ref().ok_or(())?.call(op, args)),
-            _ => Ok(self.storage.as_ref().ok_or(())?.call(op, args)),
+            _ => match &self.files {
+                Some(files) => files(op, args),
+                None => Ok(self.storage.as_ref().ok_or(())?.call(op, args)),
+            },
         }
     }
 
@@ -56,7 +65,11 @@ impl Host {
                 Some(&|kind| {
                     match kind {
                         CapabilityKind::Http if host.borrow().http.is_some() => (),
-                        CapabilityKind::Storage if host.borrow().storage.is_some() => (),
+                        CapabilityKind::Storage
+                            if host.borrow().storage.is_some() || host.borrow().files.is_some() =>
+                        {
+                            ()
+                        }
                         _ => return None,
                     }
                     let service = host.clone();

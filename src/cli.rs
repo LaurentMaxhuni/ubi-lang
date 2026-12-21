@@ -265,7 +265,15 @@ fn run_inner(
                     .collect::<Vec<_>>()
                     .join("\n")
             })?;
-            let app = ubi_lang::ui::NativeApplication::with_timeout(
+            let files: Option<ubi_lang::ui::FileAdapter> = if arguments.file_grants.is_empty() {
+                None
+            } else {
+                Some(Box::new(cli_files::adapter(
+                    &working_directory,
+                    arguments.file_grants,
+                )?))
+            };
+            let app = ubi_lang::ui::NativeApplication::with_io(
                 runtime,
                 entry,
                 arguments
@@ -277,6 +285,7 @@ fn run_inner(
                 arguments.database.as_deref(),
                 &arguments.origins,
                 std::time::Duration::from_millis(arguments.timeout_ms),
+                files,
             )
             .map_err(|e| e.to_string())?;
             if let Some(path) = arguments.capture {
@@ -636,7 +645,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     _ => return Err("`--engine` expects node or interpreter".into()),
                 });
             }
-            "--read-file" | "--create-file" if command == Command::Run => {
+            "--read-file" | "--create-file" if matches!(command, Command::Run | Command::Ui) => {
                 let pair = args
                     .next()
                     .ok_or_else(|| format!("`{argument}` needs key=path"))?;
@@ -864,7 +873,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("`dev` supports only the web target".to_owned());
     }
     let interpreter = engine.unwrap_or(false);
-    if !interpreter && !file_grants.is_empty() {
+    if !interpreter && command != Command::Ui && !file_grants.is_empty() {
         return Err("file grants require `run --engine interpreter`".into());
     }
     Ok(Arguments {

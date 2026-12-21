@@ -227,5 +227,25 @@ export fn onComplete(model: Model, reply: Model) -> Model {
     assert_eq!(live.model()["title"], "No saved task!!");
     assert_eq!(live.model()["status"], "Cache cleared");
     drop(live);
+    fs::write(root.join("saved.json"), r#"{"title":"Local","done":true}"#).unwrap();
+    let mut grants = std::collections::BTreeMap::new();
+    super::cli_files::insert_grant(&mut grants, "task", "saved.json", false).unwrap();
+    let files = super::cli_files::adapter(&root, grants).unwrap();
+    let mut mapped = NativeApplication::with_io(
+        compiler.runtime().unwrap(),
+        "main.ubi".into(),
+        None,
+        None,
+        allowed,
+        Duration::from_secs(2),
+        Some(Box::new(files)),
+    )
+    .unwrap();
+    assert_eq!(mapped.model()["title"], "Local");
+    click(&mut mapped, "clear", "Clear");
+    settle(&mut mapped);
+    assert_eq!(mapped.model()["status"], "Clear failed");
+    assert!(root.join("saved.json").is_file());
+    drop(mapped);
     let _ = fs::remove_dir_all(root);
 }
