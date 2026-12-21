@@ -15,7 +15,40 @@ use std::{
 #[path = "native_store.rs"]
 mod store;
 
+#[derive(serde::Deserialize)]
+struct Route {
+    method: String,
+    path: String,
+    handler: String,
+    #[serde(skip)]
+    storage: bool,
+}
+
+impl Route {
+    fn capture<'a>(&'a self, path: &'a str) -> Option<Vec<(&'a str, &'a str)>> {
+        let mut params = Vec::new();
+        if self.path.is_empty() {
+            return Some(params);
+        }
+        let mut actual = path.split('/');
+        for key in self.path.split('/') {
+            let value = actual.next()?;
+            if let Some(name) = key.strip_prefix(':') {
+                if value.is_empty() {
+                    return None;
+                }
+                params.push((name, value));
+            } else if key != value {
+                return None;
+            }
+        }
+        actual.next().is_none().then_some(params)
+    }
+}
+
 struct Api {
+    routes: Vec<Route>,
+    params: bool,
     runtime: Runtime,
     entry: String,
     storage: Option<Arc<Mutex<store::Store>>>,
@@ -30,43 +63,97 @@ pub fn start(
 ) -> Result<u8, String> {
     let expected = "serve expects export fn handle(req: Request) -> Response from @ubi/server, optionally with a second store: Storage parameter and effects(storage)";
     let inspection = compiler.inspect().map_err(|_| "cannot inspect API")?;
-    let handler = inspection
+    let runtime = compiler.runtime().map_err(|_| "invalid API")?;
+    let main = inspection
         .modules
         .iter()
-        .find(|module| module.id == entry)
-        .and_then(|module| module.exports.iter().find(|item| item.name == "handle"))
-        .filter(|item| item.type_parameters.is_empty())
+        .find(|m| m.id == entry)
         .ok_or(expected)?;
-    let DeclarationSummary::Function {
-        parameters,
-        return_type,
-        effects,
-        ..
-    } = &handler.declaration
-    else {
-        return Err(expected.into());
+    let params = inspection.modules.iter().any(|m| m.id=="ubi_modules/@ubi/server/lib.ubi" && m.exports.iter().any(|e| e.name=="Request" && matches!(&e.declaration,DeclarationSummary::Record{fields} if fields.iter().any(|f|f.name=="params"))));
+    let declared = main.exports.iter().any(|e| e.name == "routes");
+    let mut routes: Vec<Route> = if declared {
+        serde_json::from_value(
+            runtime
+                .invoke(entry, "routes", &[])
+                .map_err(|_| "expected pure routes() -> List<Route>")?,
+        )
+        .map_err(|_| "invalid route table")?
+    } else {
+        vec![Route {
+            method: String::new(),
+            path: String::new(),
+            handler: "handle".into(),
+            storage: false,
+        }]
     };
-    let storage = match parameters.as_slice() {
-        [req] if req.ty == "ubi_modules/@ubi/server/lib.ubi::Request" && effects.is_empty() => {
-            false
-        }
-        [req, store]
-            if req.ty == "ubi_modules/@ubi/server/lib.ubi::Request"
-                && store.ty == "Storage"
-                && effects == &["storage"] =>
-        {
-            true
-        }
-        _ => return Err(expected.into()),
-    };
-    if return_type != "ubi_modules/@ubi/server/lib.ubi::Response" {
-        return Err(expected.into());
+    if routes.is_empty() || routes.len() > 1024 {
+        return Err("expected 1 to 1024 routes".into());
     }
+    let mut seen = std::collections::BTreeSet::new();
+    for r in &mut routes {
+        if declared {
+            let mut names = std::collections::BTreeSet::new();
+            let shape = r
+                .path
+                .split('/')
+                .map(|p| if p.starts_with(':') { ":" } else { p })
+                .collect::<Vec<_>>()
+                .join("/");
+            if !r.path.starts_with('/')
+                || !matches!(
+                    r.method.as_str(),
+                    "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS"
+                )
+                || r.path
+                    .split('/')
+                    .filter_map(|p| p.strip_prefix(':'))
+                    .any(|p| p.is_empty() || !names.insert(p))
+                || !seen.insert((r.method.clone(), shape))
+            {
+                return Err(format!(
+                    "invalid or duplicate route {} {}",
+                    r.method, r.path
+                ));
+            }
+        }
+        let handler = main
+            .exports
+            .iter()
+            .find(|item| item.name == r.handler && item.type_parameters.is_empty())
+            .ok_or_else(|| {
+                if declared {
+                    format!("missing route handler {}", r.handler)
+                } else {
+                    expected.into()
+                }
+            })?;
+        let DeclarationSummary::Function {
+            parameters,
+            return_type,
+            effects,
+            ..
+        } = &handler.declaration
+        else {
+            return Err(expected.into());
+        };
+        if return_type != "ubi_modules/@ubi/server/lib.ubi::Response"
+            || parameters
+                .first()
+                .is_none_or(|p| p.ty != "ubi_modules/@ubi/server/lib.ubi::Request")
+        {
+            return Err(expected.into());
+        }
+        r.storage = match parameters.as_slice() {
+            [_] if effects.is_empty() => false,
+            [_, store] if store.ty == "Storage" && effects == &["storage"] => true,
+            _ => return Err(expected.into()),
+        };
+    }
+    let storage = routes.iter().any(|r| r.storage);
     if !storage && database.is_some() {
         return Err("--db requires a handle function with Storage".into());
     }
 
-    let runtime = compiler.runtime().map_err(|_| "invalid API")?;
     let storage = if storage {
         let db = store::Store::open(database.as_deref().unwrap_or(Path::new(":memory:")), "api")
             .map_err(|e| e.to_string())?;
@@ -84,6 +171,8 @@ pub fn start(
                 .map_err(|e| e.to_string())?;
             let port = listener.local_addr().map_err(|e| e.to_string())?.port();
             let api = Arc::new(Api {
+                routes,
+                params,
                 runtime,
                 entry: entry.to_owned(),
                 storage,
@@ -171,14 +260,31 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
         .keys()
         .map(|k| (k.as_str(), headers.get(k).unwrap().to_str().unwrap_or("")))
         .collect();
-    let request = json!({"method":parts.method.as_str(),"path":path,"body":body,"headers":fields,"query":query.into_iter().collect::<Vec<_>>()});
+    let mut matched = false;
+    let Some((route, captures)) = api.routes.iter().find_map(|r| {
+        let captures = r.capture(&path)?;
+        matched = true;
+        (r.method.is_empty() || r.method == parts.method.as_str()).then_some((r, captures))
+    }) else {
+        return if matched {
+            fail(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed")
+        } else {
+            fail(StatusCode::NOT_FOUND, "Not found")
+        };
+    };
+    let mut request = json!({"method":parts.method.as_str(),"path":path,"body":body,"headers":fields,"query":query.into_iter().collect::<Vec<_>>()});
+    if api.params {
+        request["params"] = json!(captures);
+    }
     let storage = api
         .storage
-        .clone()
+        .as_ref()
+        .filter(|_| route.storage)
+        .cloned()
         .map(|db| move |op: &str, args: &[String]| Ok(db.lock().map_err(|_| ())?.call(op, args)));
     match api
         .runtime
-        .invoke_cli(&api.entry, "handle", &[request], storage)
+        .invoke_cli(&api.entry, &route.handler, &[request], storage)
     {
         Ok(value) => respond(value),
         Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "Handler failed"),

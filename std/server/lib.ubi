@@ -1,6 +1,12 @@
 export record Request {
     method: string, path: string, query: Map<string, string>,
-    headers: Map<string, string>, body: string
+    headers: Map<string, string>, body: string, params: Map<string, string>
+}
+
+export record Route { method: string, path: string, handler: string }
+
+export fn endpoint(method: string, path: string, handler: string) -> Route {
+    Route { method: method, path: path, handler: handler }
 }
 
 export record Response { status: int, contentType: string, body: string }

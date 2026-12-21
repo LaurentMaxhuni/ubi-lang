@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {once} from "node:events";
-import {writeFileSync} from "node:fs";
+import {mkdirSync, writeFileSync} from "node:fs";
 import {createInterface} from "node:readline";
 
 const ubi = process.argv[2];
@@ -66,3 +66,25 @@ writeFileSync("bad.ubi", "export fn handle() -> int { 0 }");
 const invalid = spawnSync(ubi, ["serve", "bad.ubi"], {encoding: "utf8", timeout: 5000});
 assert.equal(invalid.status, 2);
 assert.match(invalid.stderr, /serve expects export fn handle/);
+
+function cli(...args) {
+  const result = spawnSync(ubi, args, {encoding:"utf8", timeout:10000});
+  assert.equal(result.status, 0, result.stderr);
+}
+mkdirSync("current");
+process.chdir("current");
+cli("add", "@ubi/server");
+writeFileSync("routes.ubi", `
+import { Request, Response, Route, endpoint, text } from "@ubi/server";
+export fn routes() -> List<Route> {
+    [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user")]
+}
+export fn user(req: Request) -> Response {
+    text(200, mapGet(req.params, "id") ?? "new")
+}`);
+await serve(["routes.ubi"], async request => {
+  assert.equal(await request("users/Sam%20Lee", 200), "Sam Lee");
+  assert.equal(await request("users", 200, {method:"POST"}), "new");
+  await request("users/1", 405, {method:"DELETE"});
+  await request("other", 404);
+});

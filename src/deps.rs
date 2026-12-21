@@ -690,6 +690,14 @@ fn library(
             m.version = "0.1.0".into();
             src = include_str!("../std/net/legacy/0.1.0.ubi");
         }
+        if name == "@ubi/server"
+            && pin
+                .and_then(|p| p.manifest.as_ref())
+                .is_some_and(|m| m.version == "0.1.0")
+        {
+            m.version = "0.1.0".into();
+            src = include_str!("../std/server/legacy/0.1.0.ubi");
+        }
         (Some(m), None, Some(src))
     } else {
         let dir = source_dir(root, path)?;
