@@ -69,6 +69,13 @@ fn unsupported(span: &Span, feature: &str) -> Diagnostic {
     )
 }
 
+#[derive(Clone, Copy)]
+enum LastUse<'a> {
+    None,
+    Replaced(&'a str),
+    FunctionTail,
+}
+
 struct Emitter<'a> {
     program: &'a Program,
     boxed: std::collections::BTreeSet<(&'a FunctionKey, &'a str, usize)>,
@@ -130,7 +137,7 @@ pub(crate) fn emit(
     let bodies = program
         .functions
         .values()
-        .map(|f| emitter.block(&f.body))
+        .map(|f| emitter.emit_block(&f.body, true))
         .collect::<Result<Vec<_>, _>>()?;
     if emitter.writes_json.get() {
         out.push_str(include_str!("rust_backend/encode.rs.in"));
@@ -151,7 +158,16 @@ pub(crate) fn emit(
             write!(params, "v_{}: {}, ", p.name, emitter.ty(p.ty)).unwrap();
             write!(args, "v_{}, ", p.name).unwrap();
         }
+        let forwards_builtin = function.body.statements.is_empty()
+            && function
+                .body
+                .tail
+                .as_ref()
+                .is_some_and(|e| matches!(e.kind, E::Builtin { .. }));
         if key.0 == entry && function.exported {
+            if forwards_builtin {
+                out.push_str("#[inline]\n");
+            }
             writeln!(
                 out,
                 "pub {prefix}fn ubi_{}{generics}({params}) -> Result<{ty}, Fault> {{",
@@ -170,6 +186,8 @@ pub(crate) fn emit(
         // Inlining exposes a discarded step counter on terminal reductions.
         if reduction::can_inline(&function.body) {
             out.push_str("#[inline(always)]\n");
+        } else if forwards_builtin {
+            out.push_str("#[inline]\n");
         }
         writeln!(
             out,
@@ -351,6 +369,13 @@ pub extern "C" fn byte(index: u32) -> u8 {
 
 impl Emitter<'_> {
     fn block(&self, block: &BlockIr) -> Result<String, Diagnostic> {
+        self.emit_block(block, false)
+    }
+
+    fn emit_block(&self, block: &BlockIr, function_body: bool) -> Result<String, Diagnostic> {
+        if let Some(index) = reduction::local_index(block) {
+            return Ok(index);
+        }
         let mut out = String::from("{\n");
         for stmt in &block.statements {
             out.push_str("tick(steps)?; ");
@@ -367,7 +392,10 @@ impl Emitter<'_> {
                         self.expr(value)?
                     )
                 }
-                S::Assign { name, value } => format!("v_{name} = {}", self.expr(value)?),
+                S::Assign { name, value } => format!(
+                    "v_{name} = {}",
+                    self.emit_expr(value, LastUse::Replaced(name))?
+                ),
                 S::Return(Some(value)) => format!("return Ok({})", self.expr(value)?),
                 S::Return(None) => "return Ok(())".into(),
                 S::Expression(value) => self.expr(value)?,
@@ -396,7 +424,14 @@ impl Emitter<'_> {
             writeln!(out, "{line};").unwrap();
         }
         if let Some(tail) = &block.tail {
-            out.push_str(&self.expr(tail)?);
+            out.push_str(&self.emit_expr(
+                tail,
+                if function_body {
+                    LastUse::FunctionTail
+                } else {
+                    LastUse::None
+                },
+            )?);
         }
         out.push('}');
         Ok(reduction::optimize(block, out))
@@ -459,6 +494,10 @@ impl Emitter<'_> {
     }
 
     fn expr(&self, expr: &ExprIr) -> Result<String, Diagnostic> {
+        self.emit_expr(expr, LastUse::None)
+    }
+
+    fn emit_expr(&self, expr: &ExprIr, last_use: LastUse<'_>) -> Result<String, Diagnostic> {
         use Symbol::*;
         let value = match &expr.kind {
             E::Integer(i32::MIN) => "tick(steps)?; i32::MIN".into(),
@@ -542,7 +581,7 @@ impl Emitter<'_> {
                     }
                 }
             }
-            E::Builtin { name, arguments } => self.builtin(expr, name, arguments)?,
+            E::Builtin { name, arguments } => self.builtin(expr, name, arguments, last_use)?,
             E::List(items) => format!("vec![{}]", self.args(items)?),
             E::Tuple(items) => format!("({})", self.args(items)?),
             E::Some(v) => format!("Some({})", self.expr(v)?),

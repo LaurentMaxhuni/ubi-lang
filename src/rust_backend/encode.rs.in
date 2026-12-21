@@ -4,6 +4,64 @@ pub trait JsonWrite {
     fn write_json(&self, w: &mut Writer) -> Option<()>;
 }
 impl Writer {
+    // A signed i32 takes at most eleven bytes plus a separator. With the
+    // 100k node budget the entire array is below the 4 MiB wire limit.
+    pub fn integers(xs: &[i32]) -> Option<String> {
+        if xs.len() >= 100_000 {
+            return None;
+        }
+        let mut out = Vec::with_capacity(2 + 12 * xs.len());
+        out.push(b'[');
+        for (i, &x) in xs.iter().enumerate() {
+            if i > 0 {
+                out.push(b',');
+            }
+            Self::decimal(&mut out, x);
+        }
+        out.push(b']');
+        String::from_utf8(out).ok()
+    }
+
+    fn decimal(out: &mut Vec<u8>, x: i32) {
+        const PAIRS: &[u8] = b"00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
+        if x < 0 {
+            out.push(b'-');
+        }
+        fn pair(out: &mut Vec<u8>, n: u32) {
+            let p = n as usize * 2;
+            out.extend_from_slice(&PAIRS[p..p + 2]);
+        }
+        fn leading(out: &mut Vec<u8>, n: u32) {
+            if n < 10 {
+                out.push(b'0' + n as u8);
+            } else {
+                pair(out, n);
+            }
+        }
+        // Emit most significant pairs first, avoiding a temporary digit buffer.
+        let n = x.unsigned_abs();
+        if n >= 100_000_000 {
+            leading(out, n / 100_000_000);
+            pair(out, n / 1_000_000 % 100);
+        } else if n >= 1_000_000 {
+            leading(out, n / 1_000_000);
+        }
+        if n >= 1_000_000 {
+            pair(out, n / 10_000 % 100);
+        } else if n >= 10_000 {
+            leading(out, n / 10_000);
+        }
+        if n >= 10_000 {
+            pair(out, n / 100 % 100);
+        } else if n >= 100 {
+            leading(out, n / 100);
+        }
+        if n >= 100 {
+            pair(out, n % 100);
+        } else {
+            leading(out, n);
+        }
+    }
     fn variant(&mut self, tag: &str) -> Option<()> {
         self.add(3)?;
         self.s.push_str("{\"tag\":");
@@ -29,7 +87,12 @@ macro_rules! scalar_json {
         }
     }
 }
-scalar_json!(i32, self, w, w.s.push_str(&self.to_string()));
+scalar_json!(
+    i32,
+    self,
+    w,
+    std::fmt::Write::write_fmt(&mut w.s, format_args!("{}", self)).unwrap()
+);
 scalar_json!(
     bool,
     self,

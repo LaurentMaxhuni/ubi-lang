@@ -111,6 +111,78 @@ fn single_statement(block: &BlockIr) -> Option<&S> {
     block.tail.is_none().then_some(&stmt.kind)
 }
 
+// A private map built in one loop and observed only through a point query
+// has no observable insertion order. Keep the public ordered ABI unchanged.
+pub(super) fn local_index(block: &BlockIr) -> Option<String> {
+    let [init, iteration] = block.statements.as_slice() else {
+        return None;
+    };
+    let S::Let {
+        name: map,
+        value,
+        mutable: true,
+    } = &init.kind
+    else {
+        return None;
+    };
+    builtin(value, "mapEmpty")?;
+    let S::For {
+        name,
+        iterable,
+        body,
+    } = &iteration.kind
+    else {
+        return None;
+    };
+    let S::Assign { name: dest, value } = single_statement(body)? else {
+        return None;
+    };
+    let [base, k, v] = builtin(value, "mapSet")? else {
+        return None;
+    };
+    let E::Builtin {
+        name: op,
+        arguments,
+    } = &block.tail.as_deref()?.kind
+    else {
+        return None;
+    };
+    let [target, query] = arguments.as_slice() else {
+        return None;
+    };
+    if dest != map
+        || local(base)? != map
+        || local(target)? != map
+        || (local(k)? != name && local(v)? != name)
+        || !matches!(iterable.ty, ValueType::List(_))
+        || k.ty != ValueType::Int
+        || v.ty != ValueType::Int
+    {
+        return None;
+    }
+    let key = local_name(local(k)?);
+    let val = local_name(local(v)?);
+    let xs = local_name(local(iterable)?);
+    let item = local_name(name);
+    let needle = local_name(local(query)?);
+    let result = match op.as_str() {
+        "mapGet" => format!("index.get(&{needle}).copied()"),
+        "mapHas" => format!("index.contains_key(&{needle})"),
+        _ => return None,
+    };
+    // Only local reads and scalar writes. Nothing else can fault before LIMIT.
+    // Init and loop setup cost two each, the query three, each write six.
+    Some(format!(
+        r#"{{
+        if steps.get() < 7 || {xs}.len() > ((steps.get()-7)/6) as usize {{return Err(LIMIT);}}
+        steps.set(steps.get()-7-6*{xs}.len() as u32);
+        let mut index=std::collections::HashMap::with_capacity({xs}.len());
+        for &{item} in &{xs} {{index.insert({key},{val});}}
+        {result}
+    }}"#
+    ))
+}
+
 fn conditional_loop<'a>(block: &'a BlockIr, tail: &ExprIr) -> Option<Sum<'a>> {
     let [init, iteration] = block.statements.as_slice() else {
         return None;

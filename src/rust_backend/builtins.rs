@@ -7,6 +7,7 @@ impl Emitter<'_> {
         expr: &ExprIr,
         name: &str,
         args: &[ExprIr],
+        last_use: LastUse<'_>,
     ) -> Result<String, Diagnostic> {
         // Evaluate all arguments once, in source order, before the operation.
         let mut out = String::new();
@@ -22,6 +23,25 @@ impl Emitter<'_> {
                 | "findIndex"
         );
         for (i, arg) in args.iter().enumerate() {
+            // A returned or overwritten local can move after its last use.
+            // A later computed argument could still read it, including by capture.
+            if let E::Local(local) = &arg.kind {
+                let consumed = match last_use {
+                    LastUse::None => false,
+                    LastUse::Replaced(name) => local == name,
+                    LastUse::FunctionTail => true,
+                };
+                if consumed
+                    && args[i + 1..].iter().all(|other| match &other.kind {
+                        E::Local(name) => name != local,
+                        E::Integer(_) | E::String(_) | E::Bool(_) | E::Float(_) => true,
+                        _ => false,
+                    })
+                {
+                    write!(out, "tick(steps)?;let a{i}={};", local_name(local)).unwrap();
+                    continue;
+                }
+            }
             if collection && i + 1 == args.len() && matches!(arg.kind, E::Arrow { .. }) {
                 write!(
                     out,
@@ -54,12 +74,18 @@ impl Emitter<'_> {
         let body = match name {
             "jsonEncode" => {
                 self.writes_json.set(true);
+                if matches!(first,Some(V::List(id)) if matches!(self.program.types[id], TypeInfo::List(V::Int))) {
+                    return Ok(format!("{out}Writer::integers(&a0)"));
+                }
                 "let mut w=Writer::default();a0.write_json(&mut w).and_then(|_|w.finish())"
             }
             "jsonDecode" => {
                 let V::Option(id)=expr.ty else{unreachable!()};
                 let TypeInfo::Option(t)=self.program.types[id] else{unreachable!()};
                 let f=self.codec(t,&expr.span);
+                if matches!(t,V::List(id) if matches!(self.program.types[id], TypeInfo::List(V::Int))) {
+                    return Ok(format!("{out}J::integers(&a0).or_else(||J::parse(&a0).and_then(|j|{f}_read(&j,1)))"))
+                }
                 return Ok(format!("{out}J::parse(&a0).and_then(|j|{f}_read(&j,1))"))
             }
             "httpRequest" => {
@@ -77,7 +103,7 @@ impl Emitter<'_> {
             "mapSet" => "let mut m=a0.0;if let Some(e)=m.iter_mut().find(|e|e.0==a1){e.1=a2}else{m.push((a1,a2))}UbiMap(m)",
             "mapRemove" => "UbiMap(a0.0.into_iter().filter(|e|e.0!=a1).collect::<Vec<_>>())",
             "mapHas" => "a0.0.iter().any(|e|e.0==a1)",
-            "mapGet" => "a0.0.into_iter().find(|e|e.0==a1).map(|e|e.1)",
+            "mapGet" => "a0.0.iter().find(|e|e.0==a1).map(|e|e.1.clone())",
             "mapKeys" => "a0.0.into_iter().map(|e|e.0).collect::<Vec<_>>()",
             "mapValues" => "a0.0.into_iter().map(|e|e.1).collect::<Vec<_>>()",
             "append" => "let mut list=a0;list.push(a1);list",
@@ -93,7 +119,7 @@ impl Emitter<'_> {
             "allMatch" => "let mut all=true;for x in a0{tick(steps)?;if !a1(x,depth+1,steps)?{all=false;break}}all",
             "countWhere" => "let mut count=0;for x in a0{tick(steps)?;if a1(x,depth+1,steps)?{count+=1}}count",
             "findIndex" => "let mut found=-1;for (i,x) in a0.into_iter().enumerate(){tick(steps)?;if a1(x,depth+1,steps)?{found=i as i32;break}}found",
-            "sortedInts" => "let mut list=a0;list.sort();list",
+            "sortedInts" => "let mut list=a0;list.sort_unstable();list",
             "join" => "a0.join(&a1)",
             "trim" => r"a0.trim_matches([' ','\t','\r','\n']).to_owned()",
             "split" => "if a1.is_empty(){a0.chars().map(|c|c.to_string()).collect::<Vec<_>>()}else{a0.split(&a1).map(String::from).collect::<Vec<_>>()}",
@@ -104,8 +130,8 @@ impl Emitter<'_> {
             "contains" if first == Some(V::String) => "a0.contains(&a1)",
             "startsWith" => "a0.starts_with(&a1)",
             "endsWith" => "a0.ends_with(&a1)",
-            "asciiLower" => "a0.to_ascii_lowercase()",
-            "asciiUpper" => "a0.to_ascii_uppercase()",
+            "asciiLower" => "let mut s=a0;s.make_ascii_lowercase();s",
+            "asciiUpper" => "let mut s=a0;s.make_ascii_uppercase();s",
             "reverseString" => "a0.chars().rev().collect::<String>()",
             "replace" => "a0.replace(&a1,&a2)",
             "slice" => "let start=a1.max(0) as usize;a0.chars().skip(start).take((a2.max(0) as usize).saturating_sub(start)).collect::<String>()",

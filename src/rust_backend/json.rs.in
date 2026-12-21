@@ -12,6 +12,50 @@ mod wire {
         Object(BTreeMap<String, J>),
     }
     impl J {
+        // Compact integer arrays need no intermediate tree. Leave whitespace,
+        // exponent notation and noncanonical inputs to the full parser.
+        pub fn integers(text: &str) -> Option<Vec<i32>> {
+            if text.len() > LIMIT {
+                return None;
+            }
+            let mut bytes = text.strip_prefix('[')?.strip_suffix(']')?.as_bytes();
+            if bytes.is_empty() {
+                return Some(Vec::new());
+            }
+            let mut values = Vec::with_capacity((bytes.len() / 4).min(99_999));
+            loop {
+                if values.len() == 99_999 {
+                    return None;
+                }
+                let minus = bytes.first() == Some(&b'-');
+                bytes = &bytes[usize::from(minus)..];
+                let first = bytes.first()?.wrapping_sub(b'0');
+                if first > 9 {
+                    return None;
+                }
+                let mut n = i64::from(first);
+                bytes = &bytes[1..];
+                if first != 0 {
+                    while let Some(&b) = bytes.first() {
+                        let d = b.wrapping_sub(b'0');
+                        if d > 9 {
+                            break;
+                        }
+                        n = n * 10 + i64::from(d);
+                        if n > 2_147_483_648 {
+                            return None;
+                        }
+                        bytes = &bytes[1..];
+                    }
+                }
+                values.push(i32::try_from(if minus { -n } else { n }).ok()?);
+                if bytes.is_empty() {
+                    return Some(values);
+                }
+                bytes = bytes.strip_prefix(b",")?;
+            }
+        }
+
         pub fn parse(text: &str) -> Option<Self> {
             if text.len() > LIMIT {
                 return None;

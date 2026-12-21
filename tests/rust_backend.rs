@@ -377,6 +377,63 @@ fn main() {
     success(Command::new(p.0.join(exe)).output().unwrap());
 }
 
+#[test]
+fn owned_operations_preserve_aliases_map_order_and_json_limits() {
+    let p = Project::new("data");
+    fs::write(
+        p.0.join("main.ubi"),
+        [
+            include_str!("../examples/shared-core/data.ubi"),
+            r#"
+export fn replaceTwice(s: string) -> string { replace(s, s, s) }
+export fn ordered(keys: List<int>) -> List<int> {
+    let mut index: Map<int,int> = mapEmpty();
+    for (k in keys) { index = mapSet(index, k, k); }
+    mapKeys(index)
+}
+export fn main() -> bool {
+    let xs = [3, 1, 3, 2];
+    let s = "café λ";
+    let lower = asciiUpper(s);
+    sortNumbers(xs) == [1,2,3,3] && xs == [3,1,3,2] &&
+    ordered(xs) == [3,1,2] && indexKeys(xs,1) == Option.Some(1) &&
+    lower == "CAFé λ" && replaceTwice(s) == s &&
+    decodeNumbers("[0,-42,99]") == Option.Some([0,-42,99]) &&
+    encodeNumbers([0,-42,99]) == Option.Some("[0,-42,99]")
+}
+"#,
+        ]
+        .concat(),
+    )
+    .unwrap();
+    check_boolean_program(&p);
+    p.verify_rust(
+        r##"#[path=".ubi-build/ubi.rs"] mod api;
+fn main() {
+    use api::{ubi_decodeNumbers as decode, ubi_encodeNumbers as encode, ubi_indexKeys as index};
+    let mut xs = vec![i32::MIN, i32::MAX, 0];
+    for p in 0..=9 {
+        let n = 10i32.pow(p);
+        xs.extend([n-1,n,n+1,1-n,-n,-n-1]);
+    }
+    let expected = format!("[{}]", xs.iter().map(i32::to_string).collect::<Vec<_>>().join(","));
+    assert_eq!(encode(xs.clone()).unwrap().unwrap(), expected);
+    assert_eq!(decode(expected).unwrap().unwrap(), xs);
+    for bad in ["[01]", "[+1]", "[1,]", "[-]", "[1.5]", "[2147483648]", "[-2147483649]", "[1]x"] {
+        assert_eq!(decode(bad.into()).unwrap(), None, "{bad}");
+    }
+    assert_eq!(decode(" [ -0, 1e2, 3.0 ] ".into()).unwrap(), Some(vec![0,100,3]));
+    assert_eq!(decode("[]".into()).unwrap(), Some(vec![]));
+    let max = encode(vec![1;99999]).unwrap().unwrap();
+    assert_eq!(decode(max).unwrap().unwrap().len(),99999);
+    assert!(encode(vec![1;100000]).unwrap().is_none());
+    assert!(decode(format!("[{}0]", "0,".repeat(99999))).unwrap().is_none());
+    assert_eq!(index(vec![2;166665], 3).unwrap(),None);
+    assert_eq!(index(vec![2;166666], 3).unwrap_err().code,"UBI-R0005");
+}"##,
+    );
+}
+
 fn check_boolean_program(p: &Project) {
     success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
     p.verify_rust(
