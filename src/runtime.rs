@@ -39,9 +39,15 @@ impl Runtime {
         module: &str,
         http: bool,
         storage: bool,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<bool, RuntimeError> {
         use crate::analyzer::{CapabilityKind, ValueType};
-        for (name, count) in [("init", 0), ("update", 2)] {
+        let load = self.analysis.modules.get(module).is_some_and(|m| m.declarations.iter().any(|d| {
+            matches!(d, crate::parser::Declaration::Function(f) if f.exported && f.asynchronous && f.name.name == "onStart")
+        }));
+        for (name, count) in [("init", 0), ("update", 2), ("onStart", 1)] {
+            if name == "onStart" && !load {
+                continue;
+            }
             let sig = self
                 .analysis
                 .signatures
@@ -69,7 +75,7 @@ impl Runtime {
                 return Err(RuntimeError(format!("invalid UI {name} signature")));
             }
         }
-        Ok(())
+        Ok(load)
     }
     /// Browser examples can accept a single Http argument. Echo the request
     /// locally without granting access to a network or a JavaScript callback.

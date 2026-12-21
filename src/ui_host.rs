@@ -74,13 +74,25 @@ pub(super) struct Worker {
 }
 
 impl Worker {
-    pub fn start(runtime: Arc<Runtime>, module: String, host: Host) -> Result<Self, Error> {
+    pub fn start(
+        runtime: Arc<Runtime>,
+        module: String,
+        host: Host,
+        initial: Option<Value>,
+    ) -> Result<Self, Error> {
+        let busy = initial.is_some();
         let (send, jobs) = mpsc::channel::<[Value; 2]>();
         let (done, results) = mpsc::channel();
         std::thread::Builder::new()
             .name("ubi-ui-update".into())
             .spawn(move || {
                 let host = Rc::new(RefCell::new(host));
+                if let Some(model) = initial {
+                    let result = Host::invoke(&host, &runtime, &module, "onStart", &[model]);
+                    if done.send(result).is_err() {
+                        return;
+                    }
+                }
                 for args in jobs {
                     let result = Host::invoke(&host, &runtime, &module, "update", &args);
                     if done.send(result).is_err() {
@@ -92,7 +104,7 @@ impl Worker {
         Ok(Self {
             send,
             results,
-            busy: false,
+            busy,
             queue: VecDeque::new(),
         })
     }

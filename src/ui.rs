@@ -27,10 +27,10 @@ impl NativeApplication {
         origins: &[String],
     ) -> Result<Self, Error> {
         use std::{cell::RefCell, rc::Rc, sync::Arc};
-        runtime
+        let load = runtime
             .ui_grants(&module, !origins.is_empty(), database.is_some())
             .map_err(|e| Error(e.to_string()))?;
-        if database.is_none() && origins.is_empty() {
+        if database.is_none() && origins.is_empty() && !load {
             return Self::new_styled(runtime, module, style);
         }
         let runtime = Arc::new(runtime);
@@ -39,7 +39,12 @@ impl NativeApplication {
         let host = Rc::into_inner(host)
             .ok_or("UI host escaped initialization")?
             .into_inner();
-        let worker = services::Worker::start(runtime.clone(), module.clone(), host)?;
+        let worker = services::Worker::start(
+            runtime.clone(),
+            module.clone(),
+            host,
+            load.then(|| model.clone()),
+        )?;
         let mut app = Self::from_model(
             model,
             Box::new(move |name, args| {

@@ -41,7 +41,7 @@ fn native_tasks_fetch_cache_restore_and_clear() {
     let origin = format!("http://{}", server.local_addr().unwrap());
     let source =
         include_str!("../examples/native-data/main.ubi").replace("http://127.0.0.1:3000", &origin);
-    fs::write(root.join("main.ubi"), source).unwrap();
+    fs::write(root.join("main.ubi"), &source).unwrap();
     let compiler = load_compiler(&root, "main.ubi").unwrap();
     let open = |path, origins: &[String]| {
         NativeApplication::with_services(
@@ -118,5 +118,25 @@ fn native_tasks_fetch_cache_restore_and_clear() {
     let empty = open(Some(&db), allowed).unwrap();
     assert_eq!(empty.model()["title"], "No saved task");
     drop(empty);
+    let startup = format!(
+        "{source}\n{}",
+        r#"
+export async fn onStart(model: Model, store: Storage) -> Model effects(storage) {
+    match (await storageSetAsync(store, "started", "yes")) {
+        Result.Ok(_) => Model { title: model.title, status: "Ready" },
+        Result.Err(_) => model
+    }
+}"#
+    );
+    fs::write(root.join("main.ubi"), startup).unwrap();
+    let runtime = load_compiler(&root, "main.ubi").unwrap().runtime().unwrap();
+    let mut starting =
+        NativeApplication::with_services(runtime, "main.ubi".into(), None, Some(&db), allowed)
+            .unwrap();
+    assert_eq!(starting.model()["status"], "Press Refresh");
+    assert!(starting.pending());
+    settle(&mut starting);
+    assert_eq!(starting.view().nodes["status"].content, "Ready");
+    drop(starting);
     let _ = fs::remove_dir_all(root);
 }
