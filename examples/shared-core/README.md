@@ -7,7 +7,7 @@ set -e
 ubi test priority.ubi --root examples/shared-core
 ubi test bench.ubi --root examples/shared-core
 ubi build bench.ubi --root examples/shared-core --backend rust --out-dir target/ubi-perf
-cp examples/shared-core/bench.rs target/ubi-perf/
+cp examples/shared-core/bench.rs examples/shared-core/measure.rs target/ubi-perf/
 rustc --edition=2021 -O -Cpanic=abort target/ubi-perf/bench.rs -o target/ubi-perf/bench
 target/ubi-perf/bench
 rustc --edition=2021 -O -Cpanic=abort -Ctarget-cpu=native target/ubi-perf/bench.rs -o target/ubi-perf/bench-native
@@ -24,6 +24,35 @@ Both list implementations receive the same freshly copied 4,096 integers.
 The first Rust baseline uses an iterator sum on inputs known to fit i32.
 The last checks every addition, closer to Ubi's required overflow behavior.
 Ubi also enforces execution limits. Keep both checks when optimizing.
+
+## Data operations and allocations
+
+Run on Linux from the checkout. The separate allocation build counts calls
+to allocate or grow memory and total requested bytes across 128 inputs.
+This includes input preparation on both sides. It does not measure peak RSS.
+
+```sh
+set -e
+out=target/ubi-perf/data
+ubi build data.ubi --root examples/shared-core --backend rust --out-dir "$out"
+cp examples/shared-core/data.rs examples/shared-core/measure.rs "$out/"
+host=$(rustc -vV | sed -n 's/^host: //p')
+cargo build --locked --release -p serde_json --target "$host"
+deps=target/$host/release
+build_data() {
+    rustc --edition=2021 -O -Cpanic=abort -L "dependency=$deps/deps" \
+        --extern "serde_json=$deps/libserde_json.rlib" "$out/data.rs" "$@"
+}
+build_data -o "$out/time"
+build_data --cfg allocations -o "$out/alloc"
+"$out/time"
+"$out/alloc"
+```
+
+Ordered map operations use the same vector of pairs specified by the Rust
+export ABI. The separate index benchmark builds a Rust HashMap from 1,024
+keys with duplicates and queries it. Sorting uses sort_unstable on integers.
+JSON compares typed integer arrays against the repository's locked serde_json.
 
 ## Compiled collection results
 

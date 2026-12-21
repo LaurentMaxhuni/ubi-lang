@@ -1,0 +1,35 @@
+export fn lookup(entries: Map<int, int>, key: int) -> Option<int> {
+    mapGet(entries, key)
+}
+
+export fn update(entries: Map<int, int>, key: int, value: int) -> Map<int, int> {
+    mapSet(entries, key, value)
+}
+
+export fn indexKeys(keys: List<int>, key: int) -> Option<int> {
+    let mut index: Map<int, int> = mapEmpty();
+    for (k in keys) {
+        index = mapSet(index, k, k);
+    }
+    mapGet(index, key)
+}
+
+export fn uppercase(text: string) -> string {
+    asciiUpper(text)
+}
+
+export fn substitute(text: string, before: string, after: string) -> string {
+    replace(text, before, after)
+}
+
+export fn sortNumbers(xs: List<int>) -> List<int> {
+    sortedInts(xs)
+}
+
+export fn encodeNumbers(xs: List<int>) -> Option<string> {
+    jsonEncode(xs)
+}
+
+export fn decodeNumbers(text: string) -> Option<List<int>> {
+    jsonDecode(text)
+}
