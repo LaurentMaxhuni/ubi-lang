@@ -21,8 +21,6 @@ mod ui_service_tests;
 mod api_docs;
 #[path = "deps.rs"]
 mod deps;
-#[path = "serve.rs"]
-mod serve;
 
 #[path = "cli_files.rs"]
 mod cli_files;
@@ -356,7 +354,14 @@ fn run_inner(
         Command::Dev | Command::Ui => unreachable!(),
         Command::Init | Command::Version | Command::Dependencies(_) => unreachable!(),
         Command::Format => format_project(&root, &compiler, arguments.format_check, stdout, stderr),
-        Command::Build | Command::Run | Command::Package | Command::Serve => {
+        Command::Serve => {
+            let check = compiler.check();
+            if has_errors(&check.diagnostics) {
+                return report_check(&compiler, &check, false, stdout, stderr);
+            }
+            ubi_lang::serve::start(&compiler, &entry, arguments.port, arguments.database)
+        }
+        Command::Build | Command::Run | Command::Package => {
             let out_dir = match arguments.out_dir.as_deref() {
                 Some(out_dir) if out_dir.is_absolute() => out_dir.to_path_buf(),
                 Some(out_dir) => working_directory.join(out_dir),
@@ -442,15 +447,6 @@ fn run_inner(
                 )?;
             } else {
                 write_artifacts(&out_dir, files)?;
-            }
-            if arguments.command == Command::Serve {
-                return serve::start(
-                    &compiler,
-                    &entry,
-                    &out_dir,
-                    arguments.port,
-                    arguments.database.map(|path| working_directory.join(path)),
-                );
             }
             if arguments.command == Command::Run {
                 report_build(&compiler, &build, false, stdout, stderr)?;
@@ -776,7 +772,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             }
             "--target" => {
                 if command == Command::Serve {
-                    return Err("`serve` uses Node.js; omit --target".into());
+                    return Err("`serve` uses native HTTP; omit --target".into());
                 }
                 if command == Command::Test {
                     return Err("`test` uses the native interpreter; omit --target".into());

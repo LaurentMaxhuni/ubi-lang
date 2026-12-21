@@ -30,7 +30,7 @@ impl Host {
             .transpose()
             .map_err(Error)?;
         let storage = database
-            .map(store::Store::open)
+            .map(|p| store::Store::open(p, "ui"))
             .transpose()
             .map_err(|e| Error(format!("Cannot open UI storage: {e}")))?;
         Ok(Self {

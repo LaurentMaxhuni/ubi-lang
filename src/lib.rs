@@ -13,6 +13,8 @@ mod lexer;
 mod parser;
 mod runtime;
 mod rust_backend;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod serve;
 mod source;
 mod span;
 #[cfg(feature = "native-ui")]
