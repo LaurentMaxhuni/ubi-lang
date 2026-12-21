@@ -77,7 +77,11 @@ cli("add", "@ubi/server");
 writeFileSync("routes.ubi", `
 import { Request, Response, Route, endpoint, text } from "@ubi/server";
 export fn routes() -> List<Route> {
-    [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user")]
+    [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user"),
+     endpoint("GET", "/items/:id", "item")]
+}
+export fn item(req: Request, id: int, active: Option<bool>) -> Response {
+    text(200, toString(id) + ":" + toString(active ?? false))
 }
 export fn user(req: Request) -> Response {
     text(200, mapGet(req.params, "id") ?? "new")
@@ -87,4 +91,8 @@ await serve(["routes.ubi"], async request => {
   assert.equal(await request("users", 200, {method:"POST"}), "new");
   await request("users/1", 405, {method:"DELETE"});
   await request("other", 404);
+  assert.equal(await request("items/42?id=2&active=true", 200), "42:true");
+  assert.equal(await request("items/0", 200), "0:false");
+  await request("items/2147483648", 400);
+  await request("items/1?active=no", 400);
 });

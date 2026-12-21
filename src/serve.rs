@@ -22,6 +22,8 @@ struct Route {
     handler: String,
     #[serde(skip)]
     storage: bool,
+    #[serde(skip)]
+    inputs: Vec<(String, String)>,
 }
 
 impl Route {
@@ -84,6 +86,7 @@ pub fn start(
             path: String::new(),
             handler: "handle".into(),
             storage: false,
+            inputs: vec![],
         }]
     };
     if routes.is_empty() || routes.len() > 1024 {
@@ -143,11 +146,18 @@ pub fn start(
         {
             return Err(expected.into());
         }
-        r.storage = match parameters.as_slice() {
-            [_] if effects.is_empty() => false,
-            [_, store] if store.ty == "Storage" && effects == &["storage"] => true,
+        let extra = &parameters[1..];
+        r.storage = match extra.last() {
+            Some(store) if store.ty == "Storage" && effects == &["storage"] => true,
+            _ if effects.is_empty() => false,
             _ => return Err(expected.into()),
         };
+        for p in &extra[..extra.len() - usize::from(r.storage)] {
+            if !matches!(scalar(&p.ty), "int" | "bool" | "string") {
+                return Err(format!("unsupported HTTP parameter {}: {}", p.name, p.ty));
+            }
+            r.inputs.push((p.name.clone(), p.ty.clone()));
+        }
     }
     let storage = routes.iter().any(|r| r.storage);
     if !storage && database.is_some() {
@@ -185,6 +195,30 @@ pub fn start(
                 .map_err(|e| e.to_string())?;
             Ok(0)
         })
+}
+
+fn scalar(ty: &str) -> &str {
+    ty.strip_prefix("Option<")
+        .and_then(|s| s.strip_suffix('>'))
+        .unwrap_or(ty)
+}
+
+fn bind(ty: &str, raw: Option<&str>) -> Option<Value> {
+    let optional = ty != scalar(ty);
+    let Some(raw) = raw else {
+        return optional.then(|| json!({"tag":"None"}));
+    };
+    let value = match scalar(ty) {
+        "int" => json!(raw.parse::<i32>().ok()?),
+        "bool" => json!(raw.parse::<bool>().ok()?),
+        "string" => json!(raw),
+        _ => return None,
+    };
+    Some(if optional {
+        json!({"tag":"Some","value":value})
+    } else {
+        value
+    })
 }
 
 fn fail(code: StatusCode, message: &str) -> Response {
@@ -272,6 +306,21 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
             fail(StatusCode::NOT_FOUND, "Not found")
         };
     };
+    let mut args = vec![Value::Null];
+    for (name, ty) in &route.inputs {
+        let raw = captures
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| *v)
+            .or_else(|| query.get(name.as_str()).map(|v| v.as_ref()));
+        let Some(value) = bind(ty, raw) else {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                &format!("Invalid parameter: {name}"),
+            );
+        };
+        args.push(value);
+    }
     let mut request = json!({"method":parts.method.as_str(),"path":path,"body":body,"headers":fields,"query":query.into_iter().collect::<Vec<_>>()});
     if api.params {
         request["params"] = json!(captures);
@@ -282,9 +331,10 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
         .filter(|_| route.storage)
         .cloned()
         .map(|db| move |op: &str, args: &[String]| Ok(db.lock().map_err(|_| ())?.call(op, args)));
+    args[0] = request;
     match api
         .runtime
-        .invoke_cli(&api.entry, &route.handler, &[request], storage)
+        .invoke_cli(&api.entry, &route.handler, &args, storage)
     {
         Ok(value) => respond(value),
         Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "Handler failed"),
