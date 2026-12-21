@@ -5,7 +5,7 @@ This guide targets the pre-1.0 Windows checkout at `C:\github-projects\ubi-lang`
 | Goal | Start here | What runs it |
 | --- | --- | --- |
 | Desktop app with UI and logic written in Ubi | Sections 1–4 | Ubi's native UI runtime |
-| Local JSON API with SQLite | Sections 1 and 5 | Ubi CLI and Node.js |
+| Local JSON API with SQLite | Sections 1 and 5 | Native Ubi CLI |
 | Web or mobile app | Section 6 | Platform host files are still required |
 
 ## 1. Select the current compiler
@@ -133,7 +133,8 @@ export fn decodeTask(body: string) -> Option<Task> {
 
 ## 5. Optional local backend
 
-Use a separate `api/` directory inside your app repo. This example uses Node.js 22.23.4 with built-in SQLite. You write the handlers in Ubi. The starter already includes its dependencies.
+Use a separate `api/` directory inside your app repo. The Rust host includes SQLite and runs your Ubi handlers directly. The starter includes its dependencies.
+See `examples/api/README.md` in the compiler checkout for typed routes, middleware, WebSockets and release builds.
 
 ```powershell
 & $ubi new api --template api

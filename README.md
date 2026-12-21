@@ -19,7 +19,8 @@ host packages. Release readiness and unexecuted platform checks are tracked in
 
 Build a [local HTTP API](examples/api/README.md) with `ubi new my-api --template api`.
 Run `ubi serve` inside it for typed JSON routes and optional SQLite persistence.
-The server preview uses Node.js and listens on loopback only.
+The native Rust server listens on loopback. HTTP, WebSocket and SQLite support
+run without Node.js. See [building a release server](examples/api/README.md#release-build).
 
 Try the [typed application example](examples/typed-app/main.ubi) to fetch
 tasks, decode records, count open items and cache the list in SQLite.

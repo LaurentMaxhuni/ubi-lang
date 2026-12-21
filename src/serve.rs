@@ -49,6 +49,7 @@ impl Route {
 }
 
 struct Api {
+    draining: tokio::sync::watch::Sender<bool>,
     origins: Vec<String>,
     max_body: usize,
     before: Vec<String>,
@@ -68,6 +69,7 @@ pub fn start(
     database: Option<PathBuf>,
     origins: Vec<String>,
     max_body: usize,
+    shutdown_stdin: bool,
 ) -> Result<u8, String> {
     if max_body > 4194304 {
         return Err("Body limit exceeds 4 MiB".into());
@@ -255,7 +257,9 @@ pub fn start(
                 .await
                 .map_err(|e| e.to_string())?;
             let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+            let draining = tokio::sync::watch::channel(false).0;
             let api = Arc::new(Api {
+                draining: draining.clone(),
                 origins,
                 max_body,
                 before,
@@ -270,10 +274,45 @@ pub fn start(
             let app = Router::new().fallback(move |req| handle(api.clone(), req));
             println!("Ubi listening on http://127.0.0.1:{port}/");
             axum::serve(listener, app)
+                .with_graceful_shutdown({
+                    let signal = draining.clone();
+                    async move {
+                        shutdown(shutdown_stdin).await;
+                        signal.send_replace(true);
+                    }
+                })
                 .await
                 .map_err(|e| e.to_string())?;
+            let _ = tokio::time::timeout(Duration::from_secs(2), draining.closed()).await;
             Ok(0)
         })
+}
+
+async fn shutdown(stdin: bool) {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if stdin {
+        std::thread::spawn(move || {
+            let _ = std::io::stdin().read_line(&mut String::new());
+            let _ = tx.send(());
+        });
+    }
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut signal) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            signal.recv().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _=tokio::signal::ctrl_c()=>(),
+        _=terminate=>(),
+        _=rx, if stdin=>(),
+    }
 }
 
 fn scalar(ty: &str) -> &str {
@@ -507,13 +546,25 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
         };
         let handler = route.handler.clone();
         let service = api.clone();
+        let mut stop = api.draining.subscribe();
+        if *stop.borrow() {
+            return fail(StatusCode::SERVICE_UNAVAILABLE, "Shutting down");
+        }
         return ws
             .max_message_size(api.max_body)
             .max_frame_size(api.max_body)
             .on_upgrade(move |mut socket| async move {
-                while let Ok(Some(Ok(frame))) =
-                    tokio::time::timeout(Duration::from_secs(60), socket.recv()).await
-                {
+                loop {
+                    let frame=tokio::select! {
+                        _=stop.changed()=>{
+                            let _=socket.send(Message::Close(Some(axum::extract::ws::CloseFrame{code:1001,reason:"Server shutdown".into()}))).await;
+                            break;
+                        },
+                        frame=tokio::time::timeout(Duration::from_secs(60),socket.recv())=>{
+                            let Ok(Some(Ok(frame)))=frame else {break};
+                            frame
+                        }
+                    };
                     let text = match frame {
                         Message::Text(text) => text,
                         Message::Ping(_) | Message::Pong(_) => continue,

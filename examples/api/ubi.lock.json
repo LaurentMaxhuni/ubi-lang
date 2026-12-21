@@ -4,11 +4,11 @@
       "path": "bundled:",
       "manifest": {
         "name": "@ubi/server",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "exports": "lib.ubi"
       },
       "files": {
-        "lib.ubi": "sha256:d0f0942319a1b8ac3f44ae5309636aaffadfc00547ea6994938752e550d78d98"
+        "lib.ubi": "sha256:53fe3b326bb1a871bb5bc2295ff194206e078215171220d222d3edc0dc789ef8"
       }
     },
     "@ubi/storage": {

@@ -288,6 +288,43 @@ fn serve_ubi_api() {
 }
 
 #[test]
+fn original_server_lock_still_installs() {
+    let p = Project::new("legacy-server");
+    let lock = json!({"dependencies":{"@ubi/server":{
+        "path":"bundled:","manifest":{"name":"@ubi/server","version":"0.1.0","exports":"lib.ubi"},
+        "files":{"lib.ubi":"sha256:d0f0942319a1b8ac3f44ae5309636aaffadfc00547ea6994938752e550d78d98"}
+    }}});
+    fs::write(p.0.join("ubi.lock.json"), lock.to_string()).unwrap();
+    p.ubi(&["install"]);
+    assert_eq!(
+        fs::read_to_string(p.0.join("ubi_modules/@ubi/server/lib.ubi")).unwrap(),
+        include_str!("../std/server/legacy/0.1.0.ubi")
+    );
+}
+
+#[test]
+fn server_drains_pending_requests_without_node() {
+    let p = Project::new("server-drain");
+    fs::copy("examples/api/ubi.lock.json", p.0.join("ubi.lock.json")).unwrap();
+    fs::copy("examples/api/main.ubi", p.0.join("main.ubi")).unwrap();
+    p.ubi(&["install"]);
+    p.ubi(&["build", "main.ubi", "--backend", "server"]);
+    assert!(p.0.join(".ubi-build/server/src/main.rs").exists());
+    let run = Command::new("node")
+        .arg(
+            std::env::current_dir()
+                .unwrap()
+                .join("tests/fixtures/server_shutdown.mjs"),
+        )
+        .arg(env!("CARGO_BIN_EXE_ubi"))
+        .arg("serve")
+        .current_dir(&p.0)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+}
+
+#[test]
 fn sqlite_tasks_preserve_cached_data_on_failed_refresh() {
     let p = Project::new("sqlite-cache");
     fs::write(

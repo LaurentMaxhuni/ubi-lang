@@ -4,8 +4,8 @@
 decodes the JSON and writes a valid response to the local cache. Clear cache
 removes that copy. A failed refresh leaves the previous title intact.
 
-The native screen uses Rust HTTP and bundled SQLite. Only the example API
-server currently needs Node.js 22.23.4. In PowerShell at the compiler repo root,
+Both the native screen and API use Rust HTTP and bundled SQLite.
+In PowerShell at the compiler repo root,
 start the [Ubi API](../api/main.ubi) in the first terminal.
 
 ```powershell

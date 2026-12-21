@@ -140,6 +140,21 @@ await serve(["routes.ubi"], async (request,url) => {
   await request("items",415,{method:"POST",body:"{}"});
 });
 const site = "https://app.example";
+const draining=spawn(ubi,["serve","routes.ubi","--port","0","--shutdown-stdin"],{stdio:["pipe","pipe","inherit"]});
+const exited=once(draining,"close");
+const timeout=setTimeout(()=>draining.kill(),10000);
+try {
+  const [line]=await Promise.race([once(createInterface({input:draining.stdout}),"line"),exited]);
+  const ws=new WebSocket(line.split(" ").at(-1).replace("http:","ws:")+"chat");
+  await once(ws,"open");
+  const closed=once(ws,"close");
+  draining.stdin.end();
+  assert.equal((await closed)[0].code,1001);
+  assert.equal((await exited)[0],0);
+} finally {
+  clearTimeout(timeout);
+  draining.kill();
+}
 await serve(["routes.ubi","--allow-origin",site,"--max-body","4"],async request=>{
   const allowed = h => assert.equal(h.get("access-control-allow-origin"),site);
   await request("users",204,{method:"OPTIONS",headers:{Origin:site,"Access-Control-Request-Method":"POST"}},allowed);

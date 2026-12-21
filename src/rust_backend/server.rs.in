@@ -1,0 +1,33 @@
+fn main() -> Result<(), String> {
+    let mut compiler = ubi_lang::Compiler::new();
+    for &(id, text) in SOURCES {
+        compiler
+            .add_source(id, text.as_bytes().to_vec())
+            .map_err(|e| format!("{e:?}"))?;
+    }
+    let mut args = std::env::args().skip(1);
+    let (mut port, mut db, mut origins, mut limit, mut shutdown) =
+        (3000, None, Vec::new(), 1048576, false);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--port" => {
+                port = args
+                    .next()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or("invalid port")?
+            }
+            "--max-body" => {
+                limit = args
+                    .next()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or("invalid byte limit")?
+            }
+            "--allow-origin" => origins.push(args.next().ok_or("missing origin")?),
+            "--db" if db.is_none() => db = Some(args.next().ok_or("missing database")?.into()),
+            "--shutdown-stdin" => shutdown = true,
+            _ => return Err(format!("unexpected argument {arg}")),
+        }
+    }
+    ubi_lang::serve::start(&compiler, ENTRY, port, db, origins, limit, shutdown)?;
+    Ok(())
+}

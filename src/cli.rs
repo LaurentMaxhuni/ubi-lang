@@ -75,6 +75,8 @@ struct Arguments {
     database: Option<PathBuf>,
     origins: Vec<String>,
     max_body: usize,
+    server_build: bool,
+    shutdown_stdin: bool,
     #[cfg(feature = "native-ui")]
     timeout_ms: u64,
     format_check: bool,
@@ -366,6 +368,7 @@ fn run_inner(
                 arguments.database,
                 arguments.origins,
                 arguments.max_body,
+                arguments.shutdown_stdin,
             )
         }
         Command::Build | Command::Run | Command::Package => {
@@ -385,6 +388,14 @@ fn run_inner(
                     None => root.join(".ubi-build"),
                 },
             };
+            if arguments.server_build {
+                let check = compiler.check();
+                if has_errors(&check.diagnostics) {
+                    return report_check(&compiler, &check, arguments.json, stdout, stderr);
+                }
+                server_project(&compiler, &entry, &out_dir)?;
+                return report_check(&compiler, &check, arguments.json, stdout, stderr);
+            }
             if let Some(backend) = arguments.rust_backend {
                 if target.as_deref().is_some_and(|t| match backend {
                     RustTarget::Desktop => t != "desktop",
@@ -559,6 +570,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut database = None;
     let mut origins = Vec::new();
     let mut max_body = None;
+    let mut server_build = false;
+    let mut shutdown_stdin = false;
     let mut timeout_ms = None;
     let mut format_check = false;
     let mut smoke = false;
@@ -767,11 +780,15 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 }
                 state_key = Some(key);
             }
+            "--shutdown-stdin" if command == Command::Serve && !shutdown_stdin => {
+                shutdown_stdin = true
+            }
             "--backend" if command == Command::Build => {
                 if backend.is_some() {
                     return Err("`--backend` may be specified only once".into());
                 }
                 backend = Some(match args.next().as_deref() {
+                    Some("server") => {server_build=true;None},
                     Some("rust") => Some(RustTarget::Library),
                     Some("native") => Some(RustTarget::Native),
                     Some("desktop") => Some(RustTarget::Desktop),
@@ -781,7 +798,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     Some("javascript") => None,
                     _ => {
                         return Err(
-                            "`--backend` expects javascript, rust, native, desktop, android, ios or wasm".into(),
+                            "`--backend` expects javascript, rust, native, desktop, android, ios, server or wasm".into(),
                         )
                     }
                 });
@@ -913,6 +930,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         return Err("file grants require `run --engine interpreter`".into());
     }
     Ok(Arguments {
+        server_build,
+        shutdown_stdin,
         command,
         operands,
         entry,
@@ -1882,6 +1901,35 @@ fn json_string(output: &mut String, value: &str) {
     output.push('"');
 }
 
+fn server_project(compiler: &Compiler, entry: &str, output: &Path) -> Result<(), String> {
+    let checkout = env!("CARGO_MANIFEST_DIR");
+    let manifest = format!(
+        r#"[package]
+name = "ubi-server"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[dependencies]
+ubi-lang = {{ path = {checkout:?} }}
+"#
+    );
+    let mut source = embedded_sources(compiler, entry)?;
+    source.push_str(include_str!("rust_backend/server.rs.in"));
+    let lock =
+        fs::read_to_string(Path::new(checkout).join("Cargo.lock")).map_err(|e| e.to_string())?;
+    let project = output.join("server");
+    fs::create_dir_all(output).map_err(|e| e.to_string())?;
+    fs::create_dir(&project).map_err(|e| format!("expected fresh server output: {e}"))?;
+    write_artifacts(
+        &project,
+        &BTreeMap::from([
+            ("Cargo.toml".into(), manifest),
+            ("Cargo.lock".into(), lock),
+            ("src/main.rs".into(), source),
+        ]),
+    )
+}
+
 fn desktop_services(compiler: &Compiler, entry: &str) -> Result<String, String> {
     let info = compiler.inspect().map_err(|_| "cannot inspect UI")?;
     let main = info
@@ -1896,6 +1944,10 @@ fn desktop_services(compiler: &Compiler, entry: &str) -> Result<String, String> 
             return Err(format!("desktop requires an exported {name} function"));
         }
     }
+    embedded_sources(compiler, entry)
+}
+
+fn embedded_sources(compiler: &Compiler, entry: &str) -> Result<String, String> {
     let mut source =
         format!("pub const ENTRY: &str = {entry:?};\npub const SOURCES: &[(&str,&str)] = &[\n");
     for module in compiler.source_revisions() {
