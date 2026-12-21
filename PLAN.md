@@ -2,6 +2,12 @@
 
 ## Pre-1.0 language and API coverage
 
+The [shared core example](examples/shared-core/README.md) compares compiled
+Ubi against handwritten Rust and exposes one scoring rule to Kotlin and
+Swift. Next, profile list copies and callback costs, retain overflow and
+execution limits, and repeat the benchmarks on ARM64 hardware. Mobile
+bindings are manual and still need device integration tests.
+
 List predicates, counting, list slicing, concatenation and generic JSON
 encoding have interpreter, JavaScript, Rust and Wasm conformance cases.
 The typed HTTP and storage packages exercise generic callbacks, host errors

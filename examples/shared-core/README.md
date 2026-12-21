@@ -37,3 +37,29 @@ emitting optimized Rust. Repeat on a fresh compiler before release decisions.
 The generated pipeline clones both vectors, materializes the filtered list
 and uses reference-counted callbacks. Profile these costs separately before
 attributing the gap. The direct loop avoids the intermediate list.
+
+## One Ubi rule, two native apps
+
+Keep your existing screens. Edit priority.ubi and rebuild the library.
+This example uses a hand-written scalar bridge. Zero signals a runtime fault.
+The Kotlin wrapper throws on failure and the Swift wrapper returns nil.
+
+```sh
+rustup target add aarch64-linux-android aarch64-apple-ios
+# Set ANDROID_NDK_HOME to the NDK installation before building Android.
+node examples/shared-core/mobile.mjs android
+node examples/shared-core/mobile.mjs ios
+```
+
+- Android ARM64, API 24+. Copy target/shared-core/android/libpriority.so to
+  app/src/main/jniLibs/arm64-v8a/ and include Priority.kt in the app sources.
+  Keep the package and class name for JNI. If shrinking, keep the class with
+  `-keep class dev.ubi.shared.Priority { *; }`. Call
+  `dev.ubi.shared.Priority.score(-1, true)` and expect 6.
+- iOS ARM64 device. Link target/shared-core/ios/libpriority.a, import
+  Priority.h in the bridging header and add Priority.swift to the app target.
+  Call `Priority.score(days: -1, important: true)` and expect 6.
+  Simulator slices and Xcode verification remain open.
+
+The benchmark times the Ubi rule inside Rust. Measure Kotlin/JNI and Swift
+call costs separately on devices before making mobile performance claims.
