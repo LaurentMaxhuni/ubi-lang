@@ -2247,6 +2247,31 @@ fn collect_expression_calls(
             arguments,
             labels,
         } => {
+            // Normalize before arranging named/default arguments so all backends
+            // and the call graph see the same direct call. Grouped fields stay
+            // indirect calls, even if their name also resolves to a function.
+            if let ExprKind::Member { object, name } = &callee.kind {
+                let local = |s: &str| scopes.iter().rev().any(|scope| scope.contains(s));
+                let symbol = |s: &str| symbols.and_then(|map| map.get(s));
+                let namespace = matches!(&object.kind, ExprKind::Name(id)
+                    if !local(&id.name) && (matches!(id.name.as_str(), "Option" | "Result" | "HostError")
+                        || symbol(&id.name).is_some_and(|key| !calls.layouts.contains_key(key))));
+                if !namespace
+                    && callee.span.end == name.span.end
+                    && !local(&name.name)
+                    && (builtin_name(&name.name)
+                        || symbol(&name.name).is_some_and(|key| calls.layouts.contains_key(key)))
+                {
+                    callee.span = name.span.clone();
+                    let direct = ExprKind::Name(name.clone());
+                    let ExprKind::Member { object, .. } =
+                        std::mem::replace(&mut callee.kind, direct)
+                    else {
+                        unreachable!()
+                    };
+                    arguments.insert(0, *object);
+                }
+            }
             if let ExprKind::Name(name) = &callee.kind {
                 let is_local = scopes.iter().rev().any(|scope| scope.contains(&name.name));
                 if !is_local {

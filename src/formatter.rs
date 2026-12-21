@@ -159,6 +159,14 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                             newline(&mut output);
                         }
                     }
+                    Some(Symbol::Dot)
+                        if index > 0
+                            && source[items[index - 1].span.end..item.span.start]
+                                .contains(['\r', '\n']) =>
+                    {
+                        newline(&mut output);
+                        append(&mut output, spelling, indent + 1, false);
+                    }
                     Some(Symbol::Colon | Symbol::Dot | Symbol::Question) => {
                         append(&mut output, spelling, indent, false)
                     }

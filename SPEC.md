@@ -1375,6 +1375,12 @@ Mutable names accept +=, -=, *= and /= with the ordinary binary operator rules.
 The item annotation in a list comprehension can be omitted when the input establishes its element type.
 Default expressions can combine scalar literals using arithmetic, comparisons, boolean operations and string concatenation. Names and calls are excluded.
 Record bindings such as `let {x, y: height} = point;` evaluate the initializer once and bind immutable fields.
+Dot calls pass the receiver as the first argument. `x.f(a).g()` means
+`g(f(x, a))`. A builtin or declared/imported function in scope takes
+precedence over a same-named field in this syntax. Use `(x.f)(a)` to
+explicitly call a function-valued field. Plain field access and enum
+constructors keep their existing meaning. Evaluate the receiver once.
+
 The pipeline `x |> f |> g` evaluates as `g(f(x))`. A stage may supply
 additional arguments. `x |> f(a, b)` means `f(x, a, b)`, with the input
 evaluated once as the first positional argument. Ordinary call rules for

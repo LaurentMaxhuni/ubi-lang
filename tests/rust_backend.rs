@@ -235,7 +235,11 @@ export fn main() bool {
         |> filter((x: int) => x > b)
         |> map((x: int) => x |> scale(by: 3))
         |> fold(0, (total: int, x: int) => total + x);
-    f"{(first + b)}" == "7" && scale(by: 3, n: 2) == 6 && sum == 15
+    let chained = [a, b, 2]
+        .filter((x: int) => x > b)
+        .map((x: int) => x.scale(by: 3))
+        .fold(0, (total: int, x: int) => total + x);
+    f"{(first + b)}" == "7" && scale(by: 3, n: 2) == 6 && sum == 15 && chained == sum
 }"#,
     )
     .unwrap();

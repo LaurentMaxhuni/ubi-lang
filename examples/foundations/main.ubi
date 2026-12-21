@@ -1,9 +1,9 @@
 // Lists are immutable; collection helpers return new values.
 fn scaledTotal(values: List<int>, scale: int) -> int {
     values
-        |> filter((value: int) => value > 0)
-        |> map((value: int) => value * scale)
-        |> fold(0, (total: int, value: int) => total + value)
+        .filter((value: int) => value > 0)
+        .map((value: int) => value * scale)
+        .fold(0, (total: int, value: int) => total + value)
 }
 
 // Indexing and parsing return Option: handle both outcomes with match.
@@ -35,9 +35,9 @@ export fn main() -> string {
         countdown = countdown - 1;
     }
 
-    let letters = join(split("a😀b", ""), "|");
-    let label = trim("  foundations\n");
-    label + ": total=" + toString(scaledTotal(extended, 2))
+    let letters = "a😀b".split("").join("|");
+    let label = "  foundations\n".trim();
+    label + ": total=" + extended.scaledTotal(scale: 2).toString()
         + ", range=" + toString(rangeTotal)
         + ", captured=" + toString(savedScale(first))
         + ", parsed=" + toString(numberOr("42", 0))

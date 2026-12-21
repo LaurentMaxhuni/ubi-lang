@@ -94,10 +94,36 @@ fn pipes() {
 }
 
 #[test]
+fn chained_calls() {
+    let source = r#"
+        enum Choice { adjust(int) }
+        record Ops { map: fn(int) -> int, run: fn(int) -> int }
+        fn adjust(n: int, by: int = 2, offset: int = 1) int { n * by + offset }
+        export fn main() bool {
+            let ops = Ops { map: (n: int) => n + 1, run: (n: int) => n * 3 };
+            let result = [1, 2, 3]
+                .filter((n: int) => n > 1)
+                .map((n: int) => n.adjust(offset: 0))
+                .fold(0, (sum: int, n: int) => sum + n);
+            let choice = Choice.adjust(3);
+            choice == Choice.adjust(3) && result == 10 && ops.run(4) == 12 && (ops.map)(3) == 4 &&
+            "  hi  ".trim().asciiUpper() == "HI" && result.adjust() == 21
+        }"#;
+    check(source, true);
+    let formatted = ubi_lang::format_source(source).unwrap();
+    check(&formatted, true);
+    assert!(formatted.contains("\n        .filter("));
+    assert_eq!(formatted, ubi_lang::format_source(&formatted).unwrap());
+    check("fn bad(xs: List<int>) int { xs.length(3) }", false);
+    check("fn bad(x: string) int { x.unknown() }", false);
+    check("fn bad(x: int) int { x.trim() }", false);
+}
+
+#[test]
 fn pipeline_arguments() {
     let formatted =
         ubi_lang::format_source(include_str!("../examples/foundations/main.ubi")).unwrap();
-    assert!(formatted.contains("|> filter("));
+    assert!(formatted.contains(".filter("));
     assert_eq!(ubi_lang::format_source(&formatted).unwrap(), formatted);
     check(
         r#"
