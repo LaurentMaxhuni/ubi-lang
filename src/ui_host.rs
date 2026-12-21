@@ -23,7 +23,6 @@ pub(super) struct Host {
     child: Child,
     output: BufReader<ChildStdout>,
     http: Option<http::Http>,
-    legacy_https: bool,
     storage: bool,
 }
 
@@ -36,12 +35,13 @@ impl Drop for Host {
 
 impl Host {
     pub fn start(database: Option<&Path>, origins: &[String]) -> Result<Self, Error> {
-        let legacy_https = origins.iter().any(|o| o.starts_with("https://"));
-        let http = (!origins.is_empty() && !legacy_https).then(|| http::Http::new(origins)).transpose().map_err(Error)?;
+        let http = (!origins.is_empty())
+            .then(|| http::Http::new(origins))
+            .transpose()
+            .map_err(Error)?;
         let mut child = Command::new("node")
             .args(["--input-type=module", "--eval", SCRIPT, "--"])
             .arg(database.unwrap_or(Path::new("")))
-            .args(origins)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -50,7 +50,6 @@ impl Host {
             output: BufReader::new(child.stdout.take().unwrap()),
             child,
             http,
-            legacy_https,
             storage: database.is_some(),
         };
         if host.line().as_deref() != Ok("ready\n") {
@@ -99,7 +98,7 @@ impl Host {
                 args,
                 Some(&|kind| {
                     match kind {
-                        CapabilityKind::Http if host.borrow().http.is_some() || host.borrow().legacy_https => (),
+                        CapabilityKind::Http if host.borrow().http.is_some() => (),
                         CapabilityKind::Storage if host.borrow().storage => (),
                         _ => return None,
                     }

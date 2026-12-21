@@ -55,6 +55,13 @@ fn native_tasks_fetch_cache_restore_and_clear() {
     let allowed = std::slice::from_ref(&origin);
     assert!(open(None, allowed).is_err());
     assert!(open(Some(&db), &[]).is_err());
+    for invalid in [
+        "https://user:pass@example.org",
+        "https://example.org/path",
+        "file:///",
+    ] {
+        assert!(open(Some(&db), &[invalid.into()]).is_err());
+    }
     assert!(!db.exists());
     let mut app = open(Some(&db), allowed).unwrap();
     assert!(app

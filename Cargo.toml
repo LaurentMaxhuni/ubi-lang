@@ -22,7 +22,7 @@ ubi-ui-platform = { path = "ubi-ui/crates/ubi-ui-platform" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 ubi-ui-platform = { workspace = true, optional = true }
-reqwest = { version = "0.12", default-features = false, optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"], optional = true }
 tokio = { version = "1", features = ["rt", "time", "sync", "macros"], optional = true }
 
 [features]

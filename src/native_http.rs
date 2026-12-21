@@ -16,8 +16,8 @@ impl Http {
         for raw in origins {
             let url = Url::parse(raw).map_err(|_| "Invalid HTTP origin")?;
             let origin = url.origin().ascii_serialization();
-            if url.scheme() != "http" || url.as_str() != format!("{origin}/") {
-                return Err("Expected an HTTP origin without path or credentials".into());
+            if !matches!(url.scheme(), "http" | "https") || url.as_str() != format!("{origin}/") {
+                return Err("Expected an HTTP(S) origin without path or credentials".into());
             }
             allowed.push(origin);
         }
@@ -55,7 +55,8 @@ impl Http {
             _ => return Err("Invalid HTTP arguments"),
         };
         let url = Url::parse(address).map_err(|_| "Invalid URL")?;
-        if !self.origins.contains(&url.origin().ascii_serialization())
+        if !matches!(url.scheme(), "http" | "https")
+            || !self.origins.contains(&url.origin().ascii_serialization())
             || !url.username().is_empty()
             || url.password().is_some()
             || !matches!(
