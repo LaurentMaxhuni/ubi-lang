@@ -49,6 +49,8 @@ impl Route {
 }
 
 struct Api {
+    before: Vec<String>,
+    after: Vec<String>,
     routes: Vec<Route>,
     params: bool,
     runtime: Runtime,
@@ -73,6 +75,49 @@ pub fn start(
         .ok_or(expected)?;
     let params = inspection.modules.iter().any(|m| m.id=="ubi_modules/@ubi/server/lib.ubi" && m.exports.iter().any(|e| e.name=="Request" && matches!(&e.declaration,DeclarationSummary::Record{fields} if fields.iter().any(|f|f.name=="params"))));
     let declared = main.exports.iter().any(|e| e.name == "routes");
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    if main.exports.iter().any(|e| e.name == "middleware") {
+        let names: Vec<String> = serde_json::from_value(
+            runtime
+                .invoke(entry, "middleware", &[])
+                .map_err(|_| "expected pure middleware() -> List<string>")?,
+        )
+        .map_err(|_| "invalid middleware list")?;
+        if names.len() > 32 {
+            return Err("too many middleware functions".into());
+        }
+        for name in names {
+            let error = format!("invalid middleware function {name}");
+            let item = main
+                .exports
+                .iter()
+                .find(|e| e.name == name && e.type_parameters.is_empty())
+                .ok_or(error.clone())?;
+            let DeclarationSummary::Function {
+                parameters,
+                return_type,
+                effects,
+                asynchronous: false,
+            } = &item.declaration
+            else {
+                return Err(error);
+            };
+            if !effects.is_empty() || parameters.len() != 1 {
+                return Err(error);
+            }
+            match (parameters[0].ty.as_str(), return_type.as_str()) {
+                (
+                    "ubi_modules/@ubi/server/lib.ubi::Request",
+                    "Option<ubi_modules/@ubi/server/lib.ubi::Response>",
+                ) => before.push(name),
+                (
+                    "ubi_modules/@ubi/server/lib.ubi::Response",
+                    "ubi_modules/@ubi/server/lib.ubi::Response",
+                ) => after.push(name),
+                _ => return Err(error),
+            }
+        }
+    }
     let mut routes: Vec<Route> = if declared {
         serde_json::from_value(
             runtime
@@ -184,6 +229,8 @@ pub fn start(
                 .map_err(|e| e.to_string())?;
             let port = listener.local_addr().map_err(|e| e.to_string())?.port();
             let api = Arc::new(Api {
+                before,
+                after,
                 routes,
                 params,
                 runtime,
@@ -356,11 +403,27 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
         .cloned()
         .map(|db| move |op: &str, args: &[String]| Ok(db.lock().map_err(|_| ())?.call(op, args)));
     args[0] = request;
+    let finish = |mut value: Value| {
+        for hook in api.after.iter().rev() {
+            let Ok(next) = api.runtime.invoke(&api.entry, hook, &[value]) else {
+                return fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed");
+            };
+            value = next;
+        }
+        respond(value)
+    };
+    for hook in &api.before {
+        match api.runtime.invoke(&api.entry, hook, &args[..1]) {
+            Ok(v) if v["tag"] == "None" => (),
+            Ok(mut v) if v["tag"] == "Some" => return finish(v["value"].take()),
+            _ => return fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed"),
+        }
+    }
     match api
         .runtime
         .invoke_cli(&api.entry, &route.handler, &args, storage)
     {
-        Ok(value) => respond(value),
+        Ok(value) => finish(value),
         Err(crate::CliInvocationError::Invalid(_))
             if route.inputs.iter().any(|(name, _)| name == "body") =>
         {

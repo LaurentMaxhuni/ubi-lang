@@ -81,6 +81,11 @@ export fn routes() -> List<Route> {
     [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user"),
      endpoint("GET", "/items/:id", "item"), endpoint("POST", "/items", "create")]
 }
+export fn middleware() -> List<string> { ["guard", "decorate"] }
+export fn guard(req: Request) -> Option<Response> {
+    if (req.path == "/users/private") { Option.Some(text(403, "Denied")) } else { Option.None }
+}
+export fn decorate(reply: Response) -> Response { reply.header("X-App", "Ubi") }
 export record Input { name: string, count: int }
 export fn create(req: Request, body: Input) -> Response {
     let empty: List<Issue> = [];
@@ -105,6 +110,8 @@ await serve(["routes.ubi"], async request => {
     assert.match(h.get("set-cookie"),/^pref=dark; .*HttpOnly; SameSite=Lax; Secure$/);
   });
   await request("users/bad",500);
+  assert.equal(await request("users/private",403,{},h=>assert.equal(h.get("x-app"),"Ubi")),"Denied");
+  await request("users/public",200,{},h=>assert.equal(h.get("x-app"),"Ubi"));
   assert.equal(await request("users", 200, {method:"POST"}), "new");
   await request("users/1", 405, {method:"DELETE"});
   await request("other", 404);
