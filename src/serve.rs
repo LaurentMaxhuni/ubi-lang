@@ -341,10 +341,7 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
             .map(|(_, v)| *v)
             .or_else(|| query.get(name.as_str()).map(|v| v.as_ref()));
         let Some(value) = bind(ty, raw) else {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                &format!("Invalid parameter: {name}"),
-            );
+            return (StatusCode::BAD_REQUEST,[(header::CONTENT_TYPE,"application/json"),(header::X_CONTENT_TYPE_OPTIONS,"nosniff")],json!({"error":"parameter","issues":[{"field":name,"message":format!("Expected {ty}")}]}).to_string()).into_response();
         };
         args.push(value);
     }

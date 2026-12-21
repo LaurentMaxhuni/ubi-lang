@@ -5,6 +5,17 @@ export record Request {
 
 export record Route { method: string, path: string, handler: string }
 
+export record Issue { field: string, message: string }
+export record ValidationError { error: string, issues: List<Issue> }
+
+export fn requireField(issues: List<Issue>, valid: bool, field: string, message: string) -> List<Issue> {
+    if (valid) { issues } else { append(issues, Issue { field: field, message: message }) }
+}
+
+export fn invalid(issues: List<Issue>) -> Response {
+    json(422, ValidationError { error: "validation", issues: issues })
+}
+
 export fn endpoint(method: string, path: string, handler: string) -> Route {
     Route { method: method, path: path, handler: handler }
 }

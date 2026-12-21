@@ -75,13 +75,17 @@ mkdirSync("current");
 process.chdir("current");
 cli("add", "@ubi/server");
 writeFileSync("routes.ubi", `
-import { Request, Response, Route, endpoint, text } from "@ubi/server";
+import { Request, Response, Route, endpoint, text, Issue, requireField, invalid } from "@ubi/server";
 export fn routes() -> List<Route> {
     [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user"),
      endpoint("GET", "/items/:id", "item"), endpoint("POST", "/items", "create")]
 }
 export record Input { name: string, count: int }
 export fn create(req: Request, body: Input) -> Response {
+    let empty: List<Issue> = [];
+    let issues = empty.requireField(trim(body.name) != "", "name", "Required")
+        .requireField(body.count > 0, "count", "Must be positive");
+    if (length(issues) > 0) { return invalid(issues); };
     text(201, body.name + ":" + toString(body.count))
 }
 export fn item(req: Request, id: int, active: Option<bool>) -> Response {
@@ -98,10 +102,12 @@ await serve(["routes.ubi"], async request => {
   assert.equal(await request("items/42?id=2&active=true", 200), "42:true");
   assert.equal(await request("items/0", 200), "0:false");
   await request("items/2147483648", 400);
-  await request("items/1?active=no", 400);
+  assert.equal((await request("items/1?active=no", 400)).issues[0].field, "active");
   const post = body => ({method:"POST", headers:{"content-type":"application/json; charset=utf-8"},body});
   assert.equal(await request("items",201,post('{"name":"λ","count":2}')), "λ:2");
   await request("items",400,post("{"));
+  assert.deepEqual((await request("items",422,post('{"name":"","count":0}'))).issues,
+    [{field:"name",message:"Required"},{field:"count",message:"Must be positive"}]);
   await request("items",400,post('{"name":"λ","count":false}'));
   await request("items",415,{method:"POST",body:"{}"});
 });
