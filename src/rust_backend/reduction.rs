@@ -111,6 +111,81 @@ fn single_statement(block: &BlockIr) -> Option<&S> {
     block.tail.is_none().then_some(&stmt.kind)
 }
 
+// Prove every intermediate fits i32 using conservative absolute bounds.
+// Count the expression ticks while walking the same pure subtree.
+fn bounded_int(e: &ExprIr, bounds: &[(&str, i32)], ticks: &mut u32) -> Option<(i32, String)> {
+    *ticks += 1;
+    match &e.kind {
+        E::Integer(n) => Some((n.checked_abs()?, format!("{n}i32"))),
+        E::Local(n) => Some((bounds.iter().find(|(s, _)| s == n)?.1, local_name(n))),
+        E::Binary {
+            left,
+            operator,
+            right,
+        } => {
+            let (a, x) = bounded_int(left, bounds, ticks)?;
+            let (b, y) = bounded_int(right, bounds, ticks)?;
+            let (bound, op) = match operator {
+                Symbol::Plus => (a.checked_add(b)?, "+"),
+                Symbol::Minus => (a.checked_add(b)?, "-"),
+                Symbol::Star => (a.checked_mul(b)?, "*"),
+                _ => return None,
+            };
+            Some((bound, format!("({x} {op} {y})")))
+        }
+        _ => None,
+    }
+}
+
+// A positive constant remainder re-establishes the accumulator bound on
+// every iteration. Keep ordered checks for large seeds and low budgets.
+pub(super) fn bounded_loop(
+    item: &str,
+    range: &ExprIr,
+    body: &BlockIr,
+    fallback: &str,
+) -> Option<String> {
+    let [lo, hi] = builtin(range, "range")? else {
+        return None;
+    };
+    let (E::Integer(start), E::Integer(end)) = (&lo.kind, &hi.kind) else {
+        return None;
+    };
+    let S::Assign { name, value } = single_statement(body)? else {
+        return None;
+    };
+    let E::Binary {
+        left,
+        operator: Symbol::Percent,
+        right,
+    } = &value.kind
+    else {
+        return None;
+    };
+    let E::Integer(m) = right.kind else {
+        return None;
+    };
+    if m <= 0 || start >= end || item == name {
+        return None;
+    }
+    let bounds = [
+        (item, start.checked_abs()?.max((end - 1).checked_abs()?)),
+        (name.as_str(), m - 1),
+    ];
+    // Loop iteration, assignment, remainder, divisor, then the dividend.
+    let mut ticks = 4;
+    let (_, dividend) = bounded_int(left, &bounds, &mut ticks)?;
+    let cost = start.abs_diff(*end).checked_mul(ticks)?.checked_add(3)?;
+    let acc = local_name(name);
+    let i = local_name(item);
+    Some(format!(
+        r#"if {acc}.unsigned_abs() < {m} && steps.get() >= {cost} {{
+        steps.set(steps.get()-{cost});
+        for {i} in {start}i32..{end}i32 {{ {acc} = {dividend} % {m}i32; }}
+    }} else {{ {fallback} }}"#
+    ))
+}
+
 // A private map built in one loop and observed only through a point query
 // has no observable insertion order. Keep the public ordered ABI unchanged.
 pub(super) fn local_index(block: &BlockIr) -> Option<String> {

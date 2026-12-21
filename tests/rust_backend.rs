@@ -378,6 +378,47 @@ fn main() {
 }
 
 #[test]
+fn bounded_loops_preserve_faults_and_signed_remainders() {
+    let p = Project::new("bounded-loop");
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+export fn roll(seed: int) -> int {
+    let mut a = seed;
+    for (i in range(1, 100)) { a = (a * 17 - i) % 257; }
+    a
+}
+export fn tooLarge() -> int {
+    let mut a = 2;
+    for (i in range(0, 4)) { a = (a * 2147483647) % 5; }
+    a
+}
+export fn overBudget() -> int {
+    let mut a = 1;
+    for (i in range(0, 120000)) { a = (a * 2 + i) % 13; }
+    a
+}
+export fn main() -> bool { roll(-3) == -153 }
+"#,
+    )
+    .unwrap();
+    check_boolean_program(&p);
+    p.verify_rust(
+        r#"#[path=".ubi-build/ubi.rs"] mod api;
+fn main() {
+    for seed in [-257, -256, -1, 0, 1, 256, 257] {
+        assert_eq!(api::ubi_roll(seed).unwrap(), (1..100).fold(seed, |a,i| (a*17-i)%257));
+    }
+    for seed in [i32::MIN,i32::MAX] {
+        assert_eq!(api::ubi_roll(seed).unwrap_err().code,"UBI-R0001");
+    }
+    assert_eq!(api::ubi_tooLarge().unwrap_err().code,"UBI-R0001");
+    assert_eq!(api::ubi_overBudget().unwrap_err().code,"UBI-R0005");
+}"#,
+    );
+}
+
+#[test]
 fn owned_operations_preserve_aliases_map_order_and_json_limits() {
     let p = Project::new("data");
     fs::write(

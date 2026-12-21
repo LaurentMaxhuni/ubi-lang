@@ -410,11 +410,14 @@ impl Emitter<'_> {
                     name,
                     iterable,
                     body,
-                } => format!(
-                    "for v_{name} in {} {{tick(steps)?; {};}}",
-                    self.expr(iterable)?,
-                    self.block(body)?
-                ),
+                } => {
+                    let checked = format!(
+                        "for v_{name} in {} {{tick(steps)?; {};}}",
+                        self.expr(iterable)?,
+                        self.block(body)?
+                    );
+                    reduction::bounded_loop(name, iterable, body, &checked).unwrap_or(checked)
+                }
                 S::LetPattern { pattern, value } => format!(
                     "let {} = {}",
                     self.pattern(pattern, value.ty, &mut vec![], &mut vec![])?,
