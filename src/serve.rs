@@ -49,6 +49,8 @@ impl Route {
 }
 
 struct Api {
+    origins: Vec<String>,
+    max_body: usize,
     before: Vec<String>,
     after: Vec<String>,
     routes: Vec<Route>,
@@ -64,7 +66,29 @@ pub fn start(
     entry: &str,
     port: u16,
     database: Option<PathBuf>,
+    origins: Vec<String>,
+    max_body: usize,
 ) -> Result<u8, String> {
+    if max_body > 4194304 {
+        return Err("Body limit exceeds 4 MiB".into());
+    }
+    for origin in &origins {
+        let uri = origin
+            .parse::<axum::http::Uri>()
+            .map_err(|_| "invalid origin")?;
+        if !matches!(uri.scheme_str(), Some("https" | "http"))
+            || uri.authority().is_none()
+            || origin.contains(['*', '@'])
+            || origin
+                != &format!(
+                    "{}://{}",
+                    uri.scheme_str().unwrap(),
+                    uri.authority().unwrap()
+                )
+        {
+            return Err("Expected exact HTTP(S) origin without path".into());
+        }
+    }
     let expected = "serve expects export fn handle(req: Request) -> Response from @ubi/server, optionally with a second store: Storage parameter and effects(storage)";
     let inspection = compiler.inspect().map_err(|_| "cannot inspect API")?;
     let runtime = compiler.runtime().map_err(|_| "invalid API")?;
@@ -229,6 +253,8 @@ pub fn start(
                 .map_err(|e| e.to_string())?;
             let port = listener.local_addr().map_err(|e| e.to_string())?.port();
             let api = Arc::new(Api {
+                origins,
+                max_body,
                 before,
                 after,
                 routes,
@@ -319,18 +345,58 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
     };
     if headers.get_all(header::HOST).iter().count() != 1
         || (host != format!("localhost{suffix}") && host != format!("127.0.0.1{suffix}"))
-        || headers
-            .get_all(header::ORIGIN)
-            .iter()
-            .any(|v| v.as_bytes() != format!("http://{host}").as_bytes())
+        || headers.get_all(header::ORIGIN).iter().count() > 1
     {
         return fail(StatusCode::FORBIDDEN, "Forbidden");
     }
+    let origin = headers.get(header::ORIGIN).cloned();
+    if let Some(ref value) = origin {
+        if value.as_bytes() != format!("http://{host}").as_bytes()
+            && !api
+                .origins
+                .iter()
+                .any(|allowed| allowed.as_bytes() == value.as_bytes())
+        {
+            return fail(StatusCode::FORBIDDEN, "Forbidden");
+        }
+    }
+    let preflight = origin.is_some()
+        && parts.method == "OPTIONS"
+        && headers.contains_key(header::ACCESS_CONTROL_REQUEST_METHOD);
+    let mut response = if preflight {
+        let mut reply = StatusCode::NO_CONTENT.into_response();
+        reply.headers_mut().insert(
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            header::HeaderValue::from_static("GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS"),
+        );
+        reply.headers_mut().insert(
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            header::HeaderValue::from_static("Content-Type, Authorization"),
+        );
+        reply
+    } else {
+        dispatch(api.clone(), parts, body).await
+    };
+    if !api.origins.is_empty() {
+        response
+            .headers_mut()
+            .append(header::VARY, header::HeaderValue::from_static("Origin"));
+        if let Some(origin) = origin {
+            response
+                .headers_mut()
+                .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        }
+    }
+    response
+}
+
+async fn dispatch(api: Arc<Api>, parts: axum::http::request::Parts, body: Body) -> Response {
+    let headers = &parts.headers;
     let Some(path) = path(parts.uri.path()).filter(|_| parts.uri.authority().is_none()) else {
         return fail(StatusCode::BAD_REQUEST, "Invalid path");
     };
     let bytes =
-        match tokio::time::timeout(Duration::from_secs(30), to_bytes(body, 1024 * 1024)).await {
+        match tokio::time::timeout(Duration::from_secs(30), to_bytes(body, api.max_body)).await {
             Ok(Ok(bytes)) => bytes,
             Ok(Err(_)) => return fail(StatusCode::PAYLOAD_TOO_LARGE, "Body too large"),
             Err(_) => return fail(StatusCode::REQUEST_TIMEOUT, "Request timed out"),

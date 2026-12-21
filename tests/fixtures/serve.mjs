@@ -127,3 +127,11 @@ await serve(["routes.ubi"], async request => {
   await request("items",400,post('{"name":"λ","count":false}'));
   await request("items",415,{method:"POST",body:"{}"});
 });
+const site = "https://app.example";
+await serve(["routes.ubi","--allow-origin",site,"--max-body","4"],async request=>{
+  const allowed = h => assert.equal(h.get("access-control-allow-origin"),site);
+  await request("users",204,{method:"OPTIONS",headers:{Origin:site,"Access-Control-Request-Method":"POST"}},allowed);
+  await request("users",200,{method:"POST",headers:{Origin:site},body:"1234"},allowed);
+  await request("users",413,{method:"POST",headers:{Origin:site},body:"12345"},allowed);
+  await request("users",403,{method:"POST",headers:{Origin:site+".invalid"}});
+});

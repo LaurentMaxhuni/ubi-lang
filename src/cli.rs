@@ -73,8 +73,8 @@ struct Arguments {
     file_grants: BTreeMap<String, cli_files::Grant>,
     port: u16,
     database: Option<PathBuf>,
-    #[cfg(feature = "native-ui")]
     origins: Vec<String>,
+    max_body: usize,
     #[cfg(feature = "native-ui")]
     timeout_ms: u64,
     format_check: bool,
@@ -359,7 +359,14 @@ fn run_inner(
             if has_errors(&check.diagnostics) {
                 return report_check(&compiler, &check, false, stdout, stderr);
             }
-            ubi_lang::serve::start(&compiler, &entry, arguments.port, arguments.database)
+            ubi_lang::serve::start(
+                &compiler,
+                &entry,
+                arguments.port,
+                arguments.database,
+                arguments.origins,
+                arguments.max_body,
+            )
         }
         Command::Build | Command::Run | Command::Package => {
             let out_dir = match arguments.out_dir.as_deref() {
@@ -551,6 +558,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut port = None;
     let mut database = None;
     let mut origins = Vec::new();
+    let mut max_body = None;
     let mut timeout_ms = None;
     let mut format_check = false;
     let mut smoke = false;
@@ -621,7 +629,15 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                         .ok_or("--timeout-ms expects 1 to 600000")?,
                 );
             }
-            "--allow-origin" if command == Command::Ui => {
+            "--max-body" if command == Command::Serve && max_body.is_none() => {
+                max_body = Some(
+                    args.next()
+                        .and_then(|v| v.parse::<usize>().ok())
+                        .filter(|n| *n <= 4194304)
+                        .ok_or("--max-body expects 0 to 4194304 bytes")?,
+                );
+            }
+            "--allow-origin" if matches!(command, Command::Ui | Command::Serve) => {
                 let origin = args
                     .next()
                     .ok_or("--allow-origin needs an HTTP(S) origin")?;
@@ -921,8 +937,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         file_grants,
         port: port.unwrap_or(3000),
         database,
-        #[cfg(feature = "native-ui")]
         origins,
+        max_body: max_body.unwrap_or(1024 * 1024),
         #[cfg(feature = "native-ui")]
         timeout_ms: timeout_ms.unwrap_or(10000),
         format_check,
