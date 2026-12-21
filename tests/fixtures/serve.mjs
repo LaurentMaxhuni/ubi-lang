@@ -21,7 +21,7 @@ async function serve(args, test) {
       inspect?.(response.headers);
       return body && response.headers.get("content-type").startsWith("application/json")
         ? JSON.parse(body) : body;
-    });
+    }, url);
   } finally {
     clearTimeout(timer);
     child.kill();
@@ -79,7 +79,11 @@ writeFileSync("routes.ubi", `
 import { Request, Response, Route, endpoint, text, Issue, requireField, invalid, header, cookie, redirect } from "@ubi/server";
 export fn routes() -> List<Route> {
     [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user"),
-     endpoint("GET", "/items/:id", "item"), endpoint("POST", "/items", "create")]
+     endpoint("GET", "/items/:id", "item"), endpoint("POST", "/items", "create"),
+     endpoint("WS", "/chat", "echo")]
+}
+export fn echo(req: Request) -> Response {
+    text(200, "Hello " + req.body)
 }
 export fn middleware() -> List<string> { ["guard", "decorate"] }
 export fn guard(req: Request) -> Option<Response> {
@@ -102,7 +106,15 @@ export fn user(req: Request) -> Response {
     if (req.path == "/users/bad") { return text(200,"").header("X-Test","abc\\r\\nInjected: no"); };
     text(200, mapGet(req.params, "id") ?? "new")
 }`);
-await serve(["routes.ubi"], async request => {
+await serve(["routes.ubi"], async (request,url) => {
+  const ws = new WebSocket(url.replace("http:", "ws:") + "chat");
+  await once(ws,"open");
+  for(const name of ["Sam","λ"]) {
+    const message = once(ws,"message");
+    ws.send(name);
+    assert.equal((await message)[0].data, "Hello " + name);
+  }
+  ws.close();
   assert.equal(await request("users/Sam%20Lee", 200), "Sam Lee");
   await request("users/me",303,{redirect:"manual"},h=>{
     assert.equal(h.get("location"),"/users/1");

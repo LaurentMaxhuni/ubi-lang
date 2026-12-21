@@ -24,14 +24,16 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 ubi-ui-platform = { workspace = true, optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"], optional = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1","tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1","tokio","ws"] }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"], optional = true }
+futures-util = { version = "0.3", features = ["sink"], optional = true }
 form_urlencoded = "1"
 percent-encoding = "2"
 rusqlite = { version = "0.37", features = ["bundled"] }
 tokio = { version = "1", features = ["rt", "time", "sync", "macros","net","signal"] }
 
 [features]
-native-ui = ["dep:ubi-ui-platform", "dep:reqwest"]
+native-ui = ["dep:ubi-ui-platform", "dep:reqwest", "dep:tokio-tungstenite", "dep:futures-util"]
 
 [[bin]]
 name = "ubi"

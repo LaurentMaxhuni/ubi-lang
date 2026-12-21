@@ -5,6 +5,14 @@ export record Request {
 
 export record Route { method: string, path: string, handler: string }
 
+/// Exchange one text message using a granted HTTP(S) origin on native hosts.
+export async fn socketText(client: Http, url: string, message: string) -> Result<string, HostError> effects(http) {
+    match (await httpRequest(client, "WS", url, "{}", message)) {
+        Result.Ok((_, _, body)) => Result.Ok(body),
+        Result.Err(error) => Result.Err(error)
+    }
+}
+
 export record Issue { field: string, message: string }
 export record ValidationError { error: string, issues: List<Issue> }
 

@@ -8,6 +8,7 @@ pub(super) struct Http {
     runtime: tokio::runtime::Runtime,
     client: Client,
     origins: Vec<String>,
+    timeout: Duration,
     pub cancel: tokio::sync::watch::Sender<()>,
 }
 
@@ -36,6 +37,7 @@ impl Http {
             runtime,
             client,
             origins: allowed,
+            timeout,
             cancel: tokio::sync::watch::channel(()).0,
         })
     }
@@ -82,7 +84,7 @@ impl Http {
             || url.password().is_some()
             || !matches!(
                 method,
-                "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
+                "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "WS"
             )
         {
             return Err("HTTP destination or method denied");
@@ -92,6 +94,14 @@ impl Http {
             || (!body.is_empty() && matches!(method, "GET" | "HEAD"))
         {
             return Err("Invalid HTTP body or header size");
+        }
+        if method == "WS" {
+            if fields != "{}" {
+                return Err("Unexpected WebSocket headers");
+            }
+            return tokio::time::timeout(self.timeout, exchange(url, body))
+                .await
+                .map_err(|_| "WebSocket timeout")?;
         }
         let headers: BTreeMap<String, String> =
             serde_json::from_str(fields).map_err(|_| "Invalid HTTP headers")?;
@@ -153,4 +163,64 @@ impl Http {
             .collect();
         Ok(json!([status, json!(headers).to_string(), text]))
     }
+}
+
+async fn exchange(mut url: Url, body: &str) -> Result<Value, &'static str> {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::{
+        client_async_tls_with_config,
+        tungstenite::{protocol::WebSocketConfig, Message},
+    };
+    let address = (
+        url.host_str().ok_or("Missing host")?,
+        url.port_or_known_default().ok_or("Missing port")?,
+    );
+    let tcp = tokio::net::TcpStream::connect(address)
+        .await
+        .map_err(|_| "WebSocket connection failed")?;
+    url.set_scheme(if url.scheme() == "https" { "wss" } else { "ws" })
+        .map_err(|_| "Invalid scheme")?;
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(LIMIT))
+        .max_frame_size(Some(LIMIT));
+    let (mut socket, _) = client_async_tls_with_config(url.as_str(), tcp, Some(config), None)
+        .await
+        .map_err(|_| "WebSocket upgrade failed")?;
+    socket
+        .send(Message::Text(body.to_owned().into()))
+        .await
+        .map_err(|_| "WebSocket send failed")?;
+    while let Some(Ok(frame)) = socket.next().await {
+        match frame {
+            Message::Text(reply) => {
+                let _ = socket.close(None).await;
+                return Ok(json!([101, "{}", reply.as_str()]));
+            }
+            Message::Ping(_) | Message::Pong(_) => continue,
+            _ => break,
+        }
+    }
+    Err("Expected a WebSocket text response")
+}
+
+#[test]
+fn socket_exchange_obeys_the_origin_grant() {
+    use tokio_tungstenite::tungstenite::accept;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let client = Http::new(std::slice::from_ref(&origin), Duration::from_secs(3)).unwrap();
+    let server = std::thread::spawn(move || {
+        let mut socket = accept(listener.accept().unwrap().0).unwrap();
+        let value = socket.read().unwrap();
+        socket.send(value).unwrap();
+    });
+    let call = |url| {
+        serde_json::from_str::<Value>(
+            &client.call("httpRequest", &["WS".into(), url, "{}".into(), "λ".into()]),
+        )
+        .unwrap()
+    };
+    assert_eq!(call("http://example.invalid".into())["tag"], "Err");
+    assert_eq!(call(origin)["values"][0][2], "λ");
+    server.join().unwrap();
 }

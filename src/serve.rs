@@ -174,7 +174,7 @@ pub fn start(
             if !r.path.starts_with('/')
                 || !matches!(
                     r.method.as_str(),
-                    "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS"
+                    "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "WS"
                 )
                 || r.path
                     .split('/')
@@ -222,6 +222,9 @@ pub fn start(
             _ => return Err(expected.into()),
         };
         for p in &extra[..extra.len() - usize::from(r.storage)] {
+            if r.method == "WS" && p.name == "body" {
+                return Err("WebSocket frames use req.body".into());
+            }
             if p.name == "body" && p.ty == "Storage" {
                 return Err("body must be JSON data".into());
             }
@@ -390,7 +393,8 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
     response
 }
 
-async fn dispatch(api: Arc<Api>, parts: axum::http::request::Parts, body: Body) -> Response {
+async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Body) -> Response {
+    use axum::extract::{ws::Message, FromRequestParts, WebSocketUpgrade};
     let headers = &parts.headers;
     let Some(path) = path(parts.uri.path()).filter(|_| parts.uri.authority().is_none()) else {
         return fail(StatusCode::BAD_REQUEST, "Invalid path");
@@ -411,10 +415,19 @@ async fn dispatch(api: Arc<Api>, parts: axum::http::request::Parts, body: Body) 
         .map(|k| (k.as_str(), headers.get(k).unwrap().to_str().unwrap_or("")))
         .collect();
     let mut matched = false;
+    let upgrading = parts.method == "GET"
+        && headers
+            .get(header::UPGRADE)
+            .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"));
     let Some((route, captures)) = api.routes.iter().find_map(|r| {
         let captures = r.capture(&path)?;
         matched = true;
-        (r.method.is_empty() || r.method == parts.method.as_str()).then_some((r, captures))
+        (if upgrading {
+            r.method == "WS"
+        } else {
+            r.method != "WS" && (r.method.is_empty() || r.method == parts.method.as_str())
+        })
+        .then_some((r, captures))
     }) else {
         return if matched {
             fail(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed")
@@ -469,6 +482,9 @@ async fn dispatch(api: Arc<Api>, parts: axum::http::request::Parts, body: Body) 
         .cloned()
         .map(|db| move |op: &str, args: &[String]| Ok(db.lock().map_err(|_| ())?.call(op, args)));
     args[0] = request;
+    if upgrading {
+        args[0]["method"] = json!("WS");
+    }
     let finish = |mut value: Value| {
         for hook in api.after.iter().rev() {
             let Ok(next) = api.runtime.invoke(&api.entry, hook, &[value]) else {
@@ -484,6 +500,56 @@ async fn dispatch(api: Arc<Api>, parts: axum::http::request::Parts, body: Body) 
             Ok(mut v) if v["tag"] == "Some" => return finish(v["value"].take()),
             _ => return fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed"),
         }
+    }
+    if upgrading {
+        let Ok(ws) = WebSocketUpgrade::from_request_parts(&mut parts, &()).await else {
+            return fail(StatusCode::BAD_REQUEST, "Invalid WebSocket upgrade");
+        };
+        let handler = route.handler.clone();
+        let service = api.clone();
+        return ws
+            .max_message_size(api.max_body)
+            .max_frame_size(api.max_body)
+            .on_upgrade(move |mut socket| async move {
+                while let Ok(Some(Ok(frame))) =
+                    tokio::time::timeout(Duration::from_secs(60), socket.recv()).await
+                {
+                    let text = match frame {
+                        Message::Text(text) => text,
+                        Message::Ping(_) | Message::Pong(_) => continue,
+                        _ => break,
+                    };
+                    args[0]["body"] = Value::String(text.to_string());
+                    let Ok(mut result) = service.runtime.invoke_cli(
+                        &service.entry,
+                        &handler,
+                        &args,
+                        storage.clone(),
+                    ) else {
+                        break;
+                    };
+                    for hook in service.after.iter().rev() {
+                        let Ok(next) = service.runtime.invoke(&service.entry, hook, &[result])
+                        else {
+                            return;
+                        };
+                        result = next;
+                    }
+                    let Value::String(reply) = result["body"].take() else {
+                        break;
+                    };
+                    if !matches!(
+                        tokio::time::timeout(
+                            Duration::from_secs(10),
+                            socket.send(Message::Text(reply.into()))
+                        )
+                        .await,
+                        Ok(Ok(()))
+                    ) {
+                        break;
+                    }
+                }
+            });
     }
     match api
         .runtime
