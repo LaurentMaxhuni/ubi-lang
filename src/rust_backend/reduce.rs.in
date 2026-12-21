@@ -1,0 +1,59 @@
+// Keep a portable path for ARM, Wasm and older x86 CPUs.
+#[inline(always)]
+fn dispatch(xs: &[i32]) -> (i64, u32) {
+    // When wide vectors are available at compile time LLVM can remove unused
+    // counters. Keep 16 parallel lanes, checking an upper bound on their sum.
+    #[cfg(target_feature = "avx512f")]
+    {
+        let mut sums = [0u32; 16];
+        let mut counts = [0u32; 16];
+        let mut bits = [0u32; 16];
+        let mut chunks = xs.chunks_exact(32);
+        for chunk in &mut chunks {
+            for i in 0..16 {
+                let x = chunk[i];
+                let y = chunk[i + 16];
+                let a = if accepts(x) { x as u32 } else { 0 };
+                let b = if accepts(y) { y as u32 } else { 0 };
+                sums[i] = sums[i].wrapping_add(a).wrapping_add(b);
+                bits[i] |= a | b;
+                counts[i] += u32::from(accepts(x)) + u32::from(accepts(y));
+            }
+        }
+        let mut sum = sums.into_iter().fold(0u32, u32::wrapping_add);
+        let mut count = counts.into_iter().sum::<u32>();
+        let mut bound = bits.into_iter().fold(0u32, |a, b| a | b);
+        for &x in chunks.remainder() {
+            if accepts(x) {
+                sum = sum.wrapping_add(x as u32);
+                bound |= x as u32;
+                count += 1;
+            }
+        }
+        // OR dominates every unsigned term. Negative terms set the high bit.
+        // If the bound fails, recompute with the exact widened reduction.
+        if i64::from(bound) * xs.len() as i64 <= i64::from(i32::MAX) {
+            return (i64::from(sum), count);
+        }
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[target_feature(enable = "avx512f")]
+        #[inline]
+        unsafe fn wide(xs: &[i32]) -> (i64, u32) {
+            reduce(xs)
+        }
+        #[target_feature(enable = "avx2")]
+        unsafe fn medium(xs: &[i32]) -> (i64, u32) {
+            reduce(xs)
+        }
+        // SAFETY: each call is gated by its exact CPU and OS feature check.
+        if is_x86_feature_detected!("avx512f") {
+            return unsafe { wide(xs) };
+        }
+        if is_x86_feature_detected!("avx2") {
+            return unsafe { medium(xs) };
+        }
+    }
+    reduce(xs)
+}

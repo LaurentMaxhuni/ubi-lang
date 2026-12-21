@@ -1,6 +1,7 @@
 //! Experimental source backend. Generated code has no Ubi or Cargo dependencies.
 mod builtins;
 mod json;
+mod reduction;
 mod types;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -165,6 +166,10 @@ pub(crate) fn emit(
                 "f{id}({args}0, &std::cell::Cell::new(1_000_000)){wait} }}"
             )
             .unwrap();
+        }
+        // Inlining exposes a discarded step counter on terminal reductions.
+        if reduction::can_inline(&function.body) {
+            out.push_str("#[inline(always)]\n");
         }
         writeln!(
             out,
@@ -394,7 +399,7 @@ impl Emitter<'_> {
             out.push_str(&self.expr(tail)?);
         }
         out.push('}');
-        Ok(out)
+        Ok(reduction::optimize(block, out))
     }
 
     // Futures share a per-invocation step counter. Retain each completed

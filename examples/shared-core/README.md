@@ -10,6 +10,8 @@ ubi build bench.ubi --root examples/shared-core --backend rust --out-dir target/
 cp examples/shared-core/bench.rs target/ubi-perf/
 rustc --edition=2021 -O -Cpanic=abort target/ubi-perf/bench.rs -o target/ubi-perf/bench
 target/ubi-perf/bench
+rustc --edition=2021 -O -Cpanic=abort -Ctarget-cpu=native target/ubi-perf/bench.rs -o target/ubi-perf/bench-native
+target/ubi-perf/bench-native
 ```
 
 Each case compares 128 inputs against handwritten Rust before timing. Both
@@ -23,8 +25,31 @@ The first Rust baseline uses an iterator sum on inputs known to fit i32.
 The last checks every addition, closer to Ubi's required overflow behavior.
 Ubi also enforces execution limits. Keep both checks when optimizing.
 
-Initial Linux x86-64 WSL run, rustc 1.97.1, existing Dec 19 debug Ubi compiler
-emitting optimized Rust. Repeat on a fresh compiler before release decisions.
+## Compiled collection results
+
+Linux x86-64 WSL, rustc 1.97.1, AVX-512 available. Rebuilt the Ubi compiler
+from source. Alternated the two binaries five times. Each entry is the median
+of the five reported ratios, with the range in parentheses. The target is
+at most 1.10 times handwritten Rust's elapsed time.
+
+| Workload | Default CPU | Native CPU |
+| --- | ---: | ---: |
+| Filter and fold | 1.02 (0.98–1.03) | 1.07 (1.06–1.10) |
+| Direct loop | 1.01 (0.99–1.02) | 1.07 (1.06–1.09) |
+
+The default binary detects AVX2 and AVX-512 at runtime for these reductions.
+The native build lets both implementations use host instructions throughout.
+Run the native binary on the build machine.
+
+Immediate list callbacks avoid dynamic dispatch. Eligible local inputs are
+borrowed. A separate optimization combines a simple integer comparison and
+sum when all selected terms have one sign. Other predicates, escaping closures,
+large values, near-limit calls and other CPUs can have different costs.
+These timings cover this input distribution only.
+
+### Historical baseline
+
+Initial run using the Dec 19 debug Ubi compiler emitting optimized Rust.
 
 | Workload | Rust ns | Ubi ns | Ubi/Rust |
 | --- | ---: | ---: | ---: |
@@ -33,10 +58,6 @@ emitting optimized Rust. Repeat on a fresh compiler before release decisions.
 | Filter and fold | 609 | 23,484 | 39.10 |
 | Direct loop | 666 | 4,023 | 6.21 |
 | Direct loop vs checked Rust | 1,814 | 3,967 | 2.17 |
-
-The generated pipeline clones both vectors, materializes the filtered list
-and uses reference-counted callbacks. Profile these costs separately before
-attributing the gap. The direct loop avoids the intermediate list.
 
 ## One Ubi rule, two native apps
 

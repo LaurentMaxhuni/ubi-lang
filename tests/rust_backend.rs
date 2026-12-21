@@ -300,6 +300,83 @@ export fn main() -> bool {
     }
 }
 
+#[test]
+fn filtered_sums_keep_overflow_and_step_limits() {
+    let p = Project::new("reductions");
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+export fn pipeline(xs: List<int>) -> int {
+    let kept = filter(xs, (i: int) => i > 0);
+    fold(kept, 0, (a: int, b: int) => a + b)
+}
+export fn negative(xs: List<int>) -> int {
+    fold(filter(xs, (x: int) => x <= 0), 7, (a: int, b: int) => a + b)
+}
+export fn mixed(xs: List<int>) -> int {
+    fold(filter(xs, (x: int) => x < 10), 0, (a: int, b: int) => a + b)
+}
+export fn twice(xs: List<int>) -> int {
+    pipeline(xs) + pipeline(xs)
+}
+export fn direct(xs: List<int>) -> int {
+    let mut n = 0;
+    for (x in xs) {
+        if (x > 0) { n = n + x; }
+    }
+    n
+}
+export fn main() -> bool {
+    pipeline([]) == 0 && pipeline([1, 0, -3, 4]) == 5 &&
+    negative([1, -3, -4, 0]) == 0 && direct([3, -4, 5]) == 8
+}
+"#,
+    )
+    .unwrap();
+    check_boolean_program(&p);
+    let source = fs::read_to_string(p.0.join(".ubi-build/ubi.rs")).unwrap();
+    assert_eq!(source.matches("fn dispatch(").count(), 3);
+    p.verify_rust(
+        r#"#[path=".ubi-build/ubi.rs"] mod api;
+fn main() {
+    for f in [api::ubi_pipeline, api::ubi_direct] {
+        for len in 0..=129 {
+            let xs: Vec<i32> = (0..len).map(|i| i % 11 - 5).collect();
+            assert_eq!(f(xs.clone()).unwrap(), xs.into_iter().filter(|x| *x > 0).sum::<i32>());
+        }
+        assert_eq!(f(vec![i32::MIN, 0, i32::MAX]).unwrap(), i32::MAX);
+        assert_eq!(f(vec![i32::MAX, 1]).unwrap_err().code, "UBI-R0001");
+        assert_eq!(f(vec![1 << 30; 64]).unwrap_err().code, "UBI-R0001");
+        let mut large = vec![0; 97];
+        large[31] = i32::MAX;
+        assert_eq!(f(large).unwrap(), i32::MAX);
+    }
+    assert_eq!(api::ubi_twice(vec![1; 49998]).unwrap(), 99996);
+    assert_eq!(api::ubi_twice(vec![1; 49999]).unwrap_err().code, "UBI-R0005");
+    assert_eq!(api::ubi_negative(vec![i32::MIN, -8]).unwrap_err().code, "UBI-R0001");
+    assert_eq!(api::ubi_mixed(vec![i32::MIN, -1, 1]).unwrap_err().code, "UBI-R0001");
+    assert_eq!(api::ubi_pipeline(vec![1; 99999]).unwrap(), 99999);
+    assert_eq!(api::ubi_pipeline(vec![1; 100000]).unwrap_err().code, "UBI-R0005");
+    assert_eq!(api::ubi_pipeline(vec![i32::MAX; 100000]).unwrap_err().code, "UBI-R0001");
+    assert_eq!(api::ubi_pipeline(vec![i32::MAX; 200000]).unwrap_err().code, "UBI-R0005");
+}"#,
+    );
+    // Exercise compile-time SIMD as well as the default runtime dispatch.
+    let exe = format!("verify-cpu{}", std::env::consts::EXE_SUFFIX);
+    p.run(
+        "rustc",
+        &[
+            "--edition=2021",
+            "-O",
+            "-Ctarget-cpu=native",
+            "verify.rs",
+            "-o",
+            &exe,
+        ],
+    );
+    success(Command::new(p.0.join(exe)).output().unwrap());
+}
+
 fn check_boolean_program(p: &Project) {
     success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
     p.verify_rust(

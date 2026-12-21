@@ -4,8 +4,9 @@
 
 The [shared core example](examples/shared-core/README.md) compares compiled
 Ubi against handwritten Rust and exposes one scoring rule to Kotlin and
-Swift. Next, profile list copies and callback costs, retain overflow and
-execution limits, and repeat the benchmarks on ARM64 hardware. Mobile
+Swift. Compiled single-sign filtered sums met the 10% target on x86-64
+with default and native CPU flags. Next, measure other collection pipelines
+and repeat the benchmarks on ARM64 hardware. Mobile
 bindings are manual and still need device integration tests.
 
 List predicates, counting, list slicing, concatenation and generic JSON
