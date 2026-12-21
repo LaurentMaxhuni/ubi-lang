@@ -74,12 +74,18 @@ impl ValueType {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Constraint {
+    Equatable,
+    Comparable,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TypeInfo {
     Parameter {
         key: FunctionKey,
         name: String,
-        equatable: bool,
+        bound: Option<Constraint>,
     },
     List(ValueType),
     Tuple(Vec<ValueType>),
@@ -272,6 +278,20 @@ pub(crate) fn contains_function(ty: ValueType, records: &[RecordInfo], types: &[
     false
 }
 
+fn is_comparable(ty: ValueType, types: &[TypeInfo]) -> bool {
+    match ty {
+        ValueType::Int | ValueType::Float => true,
+        ValueType::Parameter(id) => matches!(
+            types[id],
+            TypeInfo::Parameter {
+                bound: Some(Constraint::Comparable),
+                ..
+            }
+        ),
+        _ => false,
+    }
+}
+
 fn is_equatable(ty: ValueType, records: &[RecordInfo], types: &[TypeInfo]) -> bool {
     let mut pending = vec![ty];
     let mut visited = BTreeSet::new();
@@ -281,13 +301,7 @@ fn is_equatable(ty: ValueType, records: &[RecordInfo], types: &[TypeInfo]) -> bo
         }
         match ty {
             ValueType::Parameter(id) => {
-                if !matches!(
-                    types[id],
-                    TypeInfo::Parameter {
-                        equatable: true,
-                        ..
-                    }
-                ) {
+                if !matches!(types[id], TypeInfo::Parameter { bound: Some(_), .. }) {
                     return false;
                 }
             }
@@ -744,24 +758,25 @@ fn generic_parameters(
                     parameter.span.clone(),
                 ));
             }
-            let equatable = match &parameter.bound {
-                Some(bound) if bound.name == "Equatable" => true,
+            let bound = match &parameter.bound {
+                Some(bound) if bound.name == "Equatable" => Some(Constraint::Equatable),
+                Some(bound) if bound.name == "Comparable" => Some(Constraint::Comparable),
                 Some(bound) => {
                     diagnostics.push(Diagnostic::error(
                         "UBI0020",
                         format!("Unknown type parameter constraint: {}", bound.name),
                         bound.span.clone(),
                     ));
-                    false
+                    None
                 }
-                None => false,
+                None => None,
             };
             intern_type(
                 types,
                 TypeInfo::Parameter {
                     key: key.clone(),
                     name: parameter.name.clone(),
-                    equatable,
+                    bound,
                 },
             )
         })
@@ -782,7 +797,7 @@ fn collect_records(
         TypeInfo::Parameter {
             key: result_key.clone(),
             name: "T".to_owned(),
-            equatable: false,
+            bound: None,
         },
     );
     let result_e = intern_type(
@@ -790,7 +805,7 @@ fn collect_records(
         TypeInfo::Parameter {
             key: result_key.clone(),
             name: "E".to_owned(),
-            equatable: false,
+            bound: None,
         },
     );
     types.push(TypeInfo::Enum {
@@ -1541,7 +1556,7 @@ pub(crate) fn infer_type_arguments(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SubstitutionError {
     Limit,
-    Constraint,
+    Constraint(Constraint),
 }
 
 fn substitution_diagnostic(error: SubstitutionError, span: &Span) -> Diagnostic {
@@ -1551,12 +1566,31 @@ fn substitution_diagnostic(error: SubstitutionError, span: &Span) -> Diagnostic 
             "Generic type expansion limit exceeded",
             span.clone(),
         ),
-        SubstitutionError::Constraint => Diagnostic::error(
+        SubstitutionError::Constraint(bound) => Diagnostic::error(
             "UBI0020",
-            "Type argument does not satisfy Equatable constraint",
+            format!("Type argument does not satisfy {bound:?} constraint"),
             span.clone(),
         ),
     }
+}
+
+fn violated_bound(
+    id: usize,
+    actual: ValueType,
+    records: &[RecordInfo],
+    types: &[TypeInfo],
+) -> Option<Constraint> {
+    let TypeInfo::Parameter {
+        bound: Some(bound), ..
+    } = types.get(id)?
+    else {
+        return None;
+    };
+    let valid = match bound {
+        Constraint::Equatable => is_equatable(actual, records, types),
+        Constraint::Comparable => is_comparable(actual, types),
+    };
+    (!valid).then_some(*bound)
 }
 
 fn substitute_type(
@@ -1566,15 +1600,8 @@ fn substitute_type(
     types: &mut Vec<TypeInfo>,
 ) -> Result<ValueType, SubstitutionError> {
     for (id, actual) in mapping {
-        if matches!(
-            types.get(*id),
-            Some(TypeInfo::Parameter {
-                equatable: true,
-                ..
-            })
-        ) && !is_equatable(*actual, records, types)
-        {
-            return Err(SubstitutionError::Constraint);
+        if let Some(bound) = violated_bound(*id, *actual, records, types) {
+            return Err(SubstitutionError::Constraint(bound));
         }
     }
     substitute_type_unchecked(ty, mapping, records, types)
@@ -1873,11 +1900,11 @@ fn substitute_nominal_type(
     mapping: &BTreeMap<usize, ValueType>,
     records: &mut Vec<RecordInfo>,
     types: &mut Vec<TypeInfo>,
-    constraint_failed: &mut bool,
+    constraint_failed: &mut Option<Constraint>,
 ) -> Result<ValueType, SubstitutionError> {
     match substitute_type(ty, mapping, records, types) {
-        Err(SubstitutionError::Constraint) => {
-            *constraint_failed = true;
+        Err(SubstitutionError::Constraint(bound)) => {
+            constraint_failed.get_or_insert(bound);
             substitute_type_unchecked(ty, mapping, records, types)
         }
         result => result,
@@ -1891,7 +1918,7 @@ fn refresh_nominals(
 ) -> Result<(), SubstitutionError> {
     let mut record_id = 0;
     let mut enum_id = 0;
-    let mut constraint_failed = false;
+    let mut constraint_failed = None;
     while record_id < records.len() || enum_id < types.len() {
         if records.len() + types.len() > 4096 {
             return Err(SubstitutionError::Limit);
@@ -1967,8 +1994,8 @@ fn refresh_nominals(
             enum_id += 1;
         }
     }
-    if constraint_failed {
-        Err(SubstitutionError::Constraint)
+    if let Some(bound) = constraint_failed {
+        Err(SubstitutionError::Constraint(bound))
     } else {
         Ok(())
     }
@@ -4472,7 +4499,7 @@ impl FunctionChecker<'_> {
                         "Ordering operands must have the same numeric type",
                     );
                     Error
-                } else if matches!(left_type, Int | Float) {
+                } else if is_comparable(left_type, self.types) {
                     Bool
                 } else {
                     self.mismatch(
@@ -4565,7 +4592,7 @@ impl FunctionChecker<'_> {
             TypeInfo::Parameter {
                 key: (String::new(), "$map".to_owned()),
                 name: "K".to_owned(),
-                equatable: false,
+                bound: None,
             },
         );
         let value = intern_type(
@@ -4573,7 +4600,7 @@ impl FunctionChecker<'_> {
             TypeInfo::Parameter {
                 key: (String::new(), "$map".to_owned()),
                 name: "V".to_owned(),
-                equatable: false,
+                bound: None,
             },
         );
         let parameters = [key, value];
@@ -4912,36 +4939,27 @@ pub(crate) fn validate_instantiated_aggregates(
     diagnostics: &mut Vec<Diagnostic>,
     span: &Span,
 ) {
-    let invalid_record_arguments = records.iter().any(|record| {
-        let Some(template_id) = record_keys.get(&record.key) else {
-            return false;
+    let check = |(parameter, actual): (&ValueType, &ValueType)| {
+        let ValueType::Parameter(id) = parameter else {
+            return None;
         };
-        records[*template_id]
+        violated_bound(*id, *actual, records, types)
+    };
+    let invalid_record = records.iter().find_map(|record| {
+        let template = &records[*record_keys.get(&record.key)?];
+        template
             .arguments
             .iter()
             .zip(&record.arguments)
-            .any(|(parameter, actual)| {
-                matches!(
-                    types.get(match parameter {
-                        ValueType::Parameter(id) => *id,
-                        _ => return false,
-                    }),
-                    Some(TypeInfo::Parameter {
-                        equatable: true,
-                        ..
-                    })
-                ) && !is_equatable(*actual, records, types)
-            })
+            .find_map(check)
     });
-    let invalid_enum_arguments = types.iter().enumerate().any(|(id, info)| {
+    let invalid_enum = types.iter().enumerate().find_map(|(id, info)| {
         let TypeInfo::Enum { key, arguments, .. } = info else {
-            return false;
+            return None;
         };
-        let Some(template_id) = enum_type(types, key) else {
-            return false;
-        };
+        let template_id = enum_type(types, key)?;
         if id == template_id {
-            return false;
+            return None;
         }
         let TypeInfo::Enum {
             arguments: parameters,
@@ -4950,24 +4968,12 @@ pub(crate) fn validate_instantiated_aggregates(
         else {
             unreachable!()
         };
-        parameters.iter().zip(arguments).any(|(parameter, actual)| {
-            matches!(
-                types.get(match parameter {
-                    ValueType::Parameter(id) => *id,
-                    _ => return false,
-                }),
-                Some(TypeInfo::Parameter {
-                    equatable: true,
-                    ..
-                })
-            ) && !is_equatable(*actual, records, types)
-        })
+        parameters.iter().zip(arguments).find_map(check)
     });
-    if invalid_record_arguments || invalid_enum_arguments {
-        diagnostics.push(Diagnostic::error(
-            "UBI0020",
-            "Type argument does not satisfy Equatable constraint",
-            span.clone(),
+    if let Some(bound) = invalid_record.or(invalid_enum) {
+        diagnostics.push(substitution_diagnostic(
+            SubstitutionError::Constraint(bound),
+            span,
         ));
     }
 

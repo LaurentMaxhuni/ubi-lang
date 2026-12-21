@@ -214,6 +214,43 @@ export fn main() -> bool {
 }
 
 #[test]
+fn comparable_constraints_across_backends() {
+    let p = Project::new("comparable");
+    fs::write(
+        p.0.join("ordering.ubi"),
+        r#"
+export fn larger<T: Comparable>(a: T, b: T) -> T {
+    if (a > b) { a } else { b }
+}
+export fn below<T: Comparable>(a: T, b: T) -> bool { a < b }
+"#,
+    )
+    .unwrap();
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+import { larger, below } from "./ordering.ubi";
+record Bounds<T: Comparable> { low: T, high: T }
+enum Edge<T: Comparable> { At(T) }
+fn same<T: Equatable>(a: T, b: T) -> bool { a == b }
+fn inside<T: Comparable>(x: T, bounds: Bounds<T>) -> bool {
+    x >= bounds.low && (x <= bounds.high || same(x, bounds.high))
+}
+export fn main() -> bool {
+    let bounds = Bounds { low: 2, high: 6 };
+    let cmp: fn(float, float) -> bool = below;
+    let upper = [2, 6, 3].fold(0, (a, b) => larger(a, b));
+    let edge = Edge.At(larger(1.5, 2.5));
+    inside(upper, bounds) && upper == 6 && cmp(1.5, 2.5) &&
+    !cmp(0.0 / 0.0, 1.0) && !cmp(-0.0, 0.0) && edge == Edge.At(2.5)
+}
+"#,
+    )
+    .unwrap();
+    check_boolean_program(&p);
+}
+
+#[test]
 fn surface_syntax_runs_across_backends() {
     let p = Project::new("surface");
     fs::write(

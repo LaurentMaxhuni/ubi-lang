@@ -972,13 +972,13 @@ aggregates; it does not guarantee reflexivity (NaN remains unequal to itself).
 Primitive int, float, bool, string and unit qualify. Lists, Options, maps, tuples,
 records and enums qualify only when all component types and all nominal type
 arguments qualify, including phantom arguments and unused variants. A parameter
-qualifies only when it declares Equatable. Functions, capabilities and ranges
+qualifies when it declares Equatable or Comparable. Functions, capabilities and ranges
 never qualify, even in empty containers. Recursive nominal types are checked
 with finite visited-type traversal and existing compiler bounds.
 
 Bodies are checked universally under their declared constraints. Passing an
 unconstrained parameter where Equatable is required is an error even if currently
-observed callers use int. Constraints do not permit arithmetic, ordering, map
+observed callers use int. Equatable alone does not permit arithmetic, ordering, map
 keys of arbitrary type, effectful callbacks, or host authority. Constraint
 failure uses `UBI0020` before execution; capability violations retain `UBI0040`.
 
@@ -993,8 +993,15 @@ type-pool limits; constraint failures must not be mislabeled resource exhaustion
 Constraints have no runtime representation or dynamic dispatch. Both execution
 paths retain existing structural equality, evaluation order, immutable captures
 and budgets. Generic public host calls remain forbidden; concrete wrappers use
-the existing validated host ABI. User-defined traits, multiple bounds, ordering
-and arithmetic constraints remain deferred pending separate library evidence.
+the existing validated host ABI.
+
+`T: Comparable` permits equality and the existing numeric comparison operators
+`<`, `<=`, `>`, `>=` between operands of the same type. Only int, float and
+other Comparable parameters qualify. Float comparisons retain ordinary NaN
+and signed-zero behavior. A Comparable parameter satisfies Equatable, but
+the reverse is invalid. The same checks apply to functions, records, enums
+and specialized function values. User-defined traits, multiple bounds and
+arithmetic constraints remain deferred.
 
 ## 26. Developer tools and portable library (2026-12-11)
 

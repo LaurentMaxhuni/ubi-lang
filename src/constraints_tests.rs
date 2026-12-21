@@ -1,4 +1,4 @@
-//! Independent conformance for SPEC section 25.
+//! Independent conformance for generic constraints.
 use crate::formatter::format_source;
 use crate::generics_tests::{analysis, checked, node, rejected, run};
 use crate::interpreter::{InvocationError, Value};
@@ -21,6 +21,24 @@ fn rejected_constraint(items: &[(&str, &str)], code: &str) {
         a.diagnostics
     );
     assert!(crate::ir::lower(&a).is_err(), "invalid program lowered");
+}
+
+#[test]
+fn comparable_rejects_non_numeric_and_weaker_bounds() {
+    for usage in [
+        "fn bad() bool { below(true, false) }",
+        "fn bad() bool { below([1], [2]) }",
+        "fn bad() bool { below(1, 2.0) }",
+        "fn bad<T: Equatable>(x: T) bool { below(x, x) }",
+        "fn bad<T>(x: T) bool { below(x, x) }",
+        "fn bad() bool { let f: fn(string, string) -> bool = below; f(\"a\", \"b\") }",
+        "record Bounds<T: Comparable> { v: T } fn bad(x: Bounds<string>) bool { true }",
+        "enum Edge<T: Comparable> { Empty } fn bad(x: Edge<bool>) bool { true }",
+        "fn bad<T: Comparable>(x: T) T { x + x }",
+    ] {
+        let source = format!("fn below<T: Comparable>(a:T, b:T) bool {{ a < b }} {usage}");
+        rejected_constraint(&[("main.ubi", &source)], "UBI0020");
+    }
 }
 
 #[test]

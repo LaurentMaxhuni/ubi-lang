@@ -477,6 +477,16 @@ fn equal<T: Equatable>(left: T, right: T) -> bool {
 }
 ```
 
+`T: Comparable` adds numeric comparisons to equality. This works for both
+`[3, 1, 2].atLeast(2)` and `[0.5, 1.5].atLeast(1.0)`. Each call uses one
+numeric type throughout.
+
+```ubi
+fn atLeast<T: Comparable>(values: List<T>, minimum: T) -> List<T> {
+    values.filter(value => value >= minimum)
+}
+```
+
 The [constrained collection example](examples/constraints/README.md) shares list
 membership, deduplication and frequency counting across element types. Run it
 with `cargo run -- run main.ubi --root examples/constraints`.

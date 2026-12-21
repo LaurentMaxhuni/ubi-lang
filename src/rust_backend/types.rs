@@ -1,5 +1,5 @@
 use super::*;
-use crate::analyzer::{contains_function, TypeInfo as T, ValueType as V};
+use crate::analyzer::{contains_function, Constraint, TypeInfo as T, ValueType as V};
 use crate::parser::{Pattern, PatternKind as P};
 use std::collections::BTreeSet;
 
@@ -58,12 +58,14 @@ impl Emitter<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, t)| match t {
-                T::Parameter {
-                    key: k, equatable, ..
-                } if k == key => Some(format!(
+                T::Parameter { key: k, bound, .. } if k == key => Some(format!(
                     "T{i}: Aggregate + Clone + 'static{}{}",
-                    if *equatable { " + PartialEq" } else { "" },
-                    if encoder || (*equatable && self.writes_json.get()) {
+                    match bound {
+                        Some(Constraint::Comparable) => " + PartialOrd",
+                        Some(Constraint::Equatable) => " + PartialEq",
+                        None => "",
+                    },
+                    if encoder || (bound.is_some() && self.writes_json.get()) {
                         " + JsonWrite"
                     } else {
                         ""
