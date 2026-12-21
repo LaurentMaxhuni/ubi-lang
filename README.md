@@ -1,5 +1,8 @@
 # Ubi
 
+**Building an app in a separate repo?** Follow the [Ubi app guide](docs/APP-GUIDE.md)
+for a native screen, UI tests and an optional local API.
+
 Native Rust-powered UI is available through the optional `native-ui` feature:
 `cargo run --locked --features native-ui -- ui examples/gallery.ubi --root ubi-ui`.
 See [Ubi UI native core](ubi-ui/README.md) for the source package, component gallery,
