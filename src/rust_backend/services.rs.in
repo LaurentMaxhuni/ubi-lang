@@ -1,0 +1,54 @@
+mod ubi;
+use ubi_lang::{
+    ui::{
+        platform::{self, Error},
+        NativeApplication,
+    },
+    Compiler,
+};
+
+fn main() -> Result<(), Error> {
+    let mut origins = Vec::new();
+    let mut database = None;
+    let mut args = std::env::args().skip(1);
+    let mut smoke = false;
+    let mut check = false;
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--allow-origin" => origins.push(args.next().ok_or("Missing origin")?),
+            "--db" if database.is_none() => {
+                database = Some(std::path::PathBuf::from(
+                    args.next().ok_or("Missing database path")?,
+                ))
+            }
+            "--smoke" => smoke = true,
+            "--check" => check = true,
+            _ => return Err("Expected --allow-origin, --db, --check or --smoke".into()),
+        }
+    }
+    let mut compiler = Compiler::new();
+    for &(id, text) in ubi::SOURCES {
+        compiler
+            .add_source(id, text.as_bytes().to_vec())
+            .map_err(|e| Error(format!("{e:?}")))?;
+    }
+    let runtime = compiler.runtime().map_err(|e| Error(format!("{e:?}")))?;
+    let app = NativeApplication::with_services(
+        runtime,
+        ubi::ENTRY.into(),
+        None,
+        database.as_deref(),
+        &origins,
+    )?;
+    if check {
+        return Ok(());
+    }
+    platform::run(
+        app,
+        platform::Options {
+            title: UBI_APP_TITLE.into(),
+            smoke,
+            ..Default::default()
+        },
+    )
+}

@@ -61,6 +61,7 @@ struct Arguments {
     app: bool,
     mobile_ui: bool,
     state_key: Option<String>,
+    services: bool,
     mobile_config: Option<mobile_profile::Profile>,
     branding: crate::standalone::Branding,
     json: bool,
@@ -386,13 +387,29 @@ fn run_inner(
                 } else {
                     backend
                 };
-                let (checked, source) = compiler.rust_source(&entry, emission);
+                let (checked, source) = if arguments.services {
+                    let checked = compiler.check();
+                    let source = if has_errors(&checked.diagnostics) {
+                        None
+                    } else {
+                        Some(desktop_services(&compiler, &entry)?)
+                    };
+                    (checked, source)
+                } else {
+                    compiler.rust_source(&entry, emission)
+                };
                 if let Some(source) = source {
                     if arguments.command == Command::Package {
                         let dir = crate::package::output_directory(&out_dir)?;
                         compile_platform(&dir, backend, &source, &arguments)?;
                     } else if backend == RustTarget::Desktop {
-                        desktop_project(&out_dir, &source, None, arguments.state_key.as_deref())?;
+                        desktop_project(
+                            &out_dir,
+                            &source,
+                            None,
+                            arguments.state_key.as_deref(),
+                            arguments.services,
+                        )?;
                     } else if backend == RustTarget::Library {
                         write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
                     } else {
@@ -520,6 +537,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut out_dir = None;
     let mut backend = None;
     let mut standalone = false;
+    let mut services = false;
     let mut app = false;
     let mut mobile_ui = false;
     let mut state_key = None;
@@ -709,6 +727,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 ))
             }
             "--msi" if command == Command::Package && !branding.msi => branding.msi = true,
+            "--services" if matches!(command, Command::Package | Command::Build) && !services => {
+                services = true
+            }
             "--standalone" if command == Command::Package => {
                 if standalone {
                     return Err("`--standalone` may be specified only once".into());
@@ -844,6 +865,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             _ => return Err("--standalone requires --target cli or --target desktop".into()),
         }));
     }
+    if services && (backend != Some(Some(RustTarget::Desktop)) || state_key.is_some()) {
+        return Err("--services requires a desktop build without --state-key".into());
+    }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
         return Err(
             "expected `ui <entry.ubi> [--root <directory>] [--style <snapshot>] [--allow-origin <origin>] [--db <file>] [--smoke | --capture <new.png>]`".into(),
@@ -887,6 +911,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         app,
         mobile_ui,
         state_key,
+        services,
         mobile_config,
         branding,
         json,
@@ -1845,11 +1870,39 @@ fn json_string(output: &mut String, value: &str) {
     output.push('"');
 }
 
+fn desktop_services(compiler: &Compiler, entry: &str) -> Result<String, String> {
+    let info = compiler.inspect().map_err(|_| "cannot inspect UI")?;
+    let main = info
+        .modules
+        .iter()
+        .find(|m| m.id == entry)
+        .ok_or("missing desktop entry")?;
+    for name in ["init", "update", "view"] {
+        if !main.exports.iter().any(|e| {
+            e.name == name && matches!(e.declaration, ubi_lang::DeclarationSummary::Function { .. })
+        }) {
+            return Err(format!("desktop requires an exported {name} function"));
+        }
+    }
+    let mut source =
+        format!("pub const ENTRY: &str = {entry:?};\npub const SOURCES: &[(&str,&str)] = &[\n");
+    for module in compiler.source_revisions() {
+        let bytes = compiler
+            .source_bytes(&module.id)
+            .ok_or("missing Ubi source")?;
+        let text = std::str::from_utf8(bytes).map_err(|_| "invalid UTF-8")?;
+        source.push_str(&format!("({:?},{text:?}),\n", module.id));
+    }
+    source.push_str("];\n");
+    Ok(source)
+}
+
 fn desktop_project(
     out_dir: &Path,
     source: &str,
     title: Option<&str>,
     state_key: Option<&str>,
+    services: bool,
 ) -> Result<(), String> {
     let checkout = env!("CARGO_MANIFEST_DIR");
     if !Path::new(checkout)
@@ -1885,9 +1938,13 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
             ("Cargo.lock".into(), lock),
             (
                 "src/main.rs".into(),
-                include_str!("rust_backend/desktop.rs.in")
-                    .replace("__UBI_STATE_KEY__", state_key.unwrap_or(""))
-                    .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
+                (if services {
+                    include_str!("rust_backend/services.rs.in")
+                } else {
+                    include_str!("rust_backend/desktop.rs.in")
+                })
+                .replace("__UBI_STATE_KEY__", state_key.unwrap_or(""))
+                .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
             ),
             ("src/ubi.rs".into(), source.to_owned()),
             (
@@ -2128,6 +2185,7 @@ fn compile_platform(
                 source,
                 branding.name.as_deref(),
                 arguments.state_key.as_deref(),
+                arguments.services,
             )?;
             let mut cmd = std::process::Command::new("cargo");
             cmd.current_dir(dir.join("desktop")).args([
