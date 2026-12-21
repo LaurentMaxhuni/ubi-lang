@@ -159,5 +159,53 @@ export async fn onStart(model: Model, store: Storage) -> Model effects(storage) 
     settle(&mut starting);
     assert_eq!(starting.view().nodes["status"].content, "Ready");
     drop(starting);
+    let pair = format!(
+        "{source}\n{}",
+        r#"
+export async fn onStart(model: Model, client: Http) -> Model effects(http) {
+    let results = await (httpGet(client, "BASE/a"), httpGet(client, "BASE/b"));
+    match (results) {
+        (Result.Ok(a), Result.Ok(b)) => Model { title: a + b, status: "Done" },
+        _ => model
+    }
+}"#
+        .replace("BASE", &origin)
+    );
+    fs::write(root.join("main.ubi"), pair).unwrap();
+    let runtime = load_compiler(&root, "main.ubi").unwrap().runtime().unwrap();
+    let mut both =
+        NativeApplication::with_services(runtime, "main.ubi".into(), None, Some(&db), allowed)
+            .unwrap();
+    // Neither response is released until both connections arrive.
+    let mut connections = Vec::new();
+    let start = Instant::now();
+    while connections.len() < 2 {
+        if let Ok((stream, _)) = denied.accept() {
+            connections.push(stream);
+        }
+        assert!(start.elapsed() < Duration::from_secs(4));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for mut stream in connections.into_iter().rev() {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut lines = BufReader::new(&stream).lines();
+        let path = lines.next().unwrap().unwrap();
+        while !lines.next().unwrap().unwrap().is_empty() {}
+        let body = if path.starts_with("GET /a ") {
+            "a"
+        } else {
+            "b"
+        };
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n{body}"
+        )
+        .unwrap();
+    }
+    settle(&mut both);
+    assert_eq!(both.model()["title"], "ab");
+    drop(both);
     let _ = fs::remove_dir_all(root);
 }

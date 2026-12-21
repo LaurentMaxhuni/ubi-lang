@@ -41,13 +41,22 @@ impl Http {
     }
 
     pub fn call(&self, op: &str, args: &[String]) -> String {
+        self.runtime.block_on(self.execute(op, args))
+    }
+    pub fn pair(&self, [(a, x), (b, y)]: [(&str, &[String]); 2]) -> [String; 2] {
+        self.runtime.block_on(async {
+            let (first, second) = tokio::join!(self.execute(a, x), self.execute(b, y));
+            [first, second]
+        })
+    }
+    async fn execute(&self, op: &str, args: &[String]) -> String {
         let mut cancel = self.cancel.subscribe();
-        let result = self.runtime.block_on(async {
+        let result = {
             tokio::select! {
                 _ = cancel.changed() => Err("cancelled"),
                 result = self.request(op,args) => result,
             }
-        });
+        };
         match result {
             Ok(value) => json!({"tag":"Ok","values":[value]}),
             Err("cancelled") => {

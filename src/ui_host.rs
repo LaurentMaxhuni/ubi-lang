@@ -59,11 +59,16 @@ impl Host {
                         CapabilityKind::Storage if host.borrow().storage.is_some() => (),
                         _ => return None,
                     }
-                    let host = host.clone();
-                    Some(Argument::Capability(Rc::new(HostCapability::new(
-                        kind,
-                        move |op, args| host.borrow_mut().call(op, args),
-                    ))))
+                    let service = host.clone();
+                    let mut capability =
+                        HostCapability::new(kind, move |op, args| service.borrow().call(op, args));
+                    if kind == CapabilityKind::Http {
+                        let service = host.clone();
+                        capability.pair = Some(Box::new(move |calls| {
+                            service.borrow().http.as_ref().unwrap().pair(calls)
+                        }));
+                    }
+                    Some(Argument::Capability(Rc::new(capability)))
                 }),
             )
             .map_err(|e| Error(e.to_string()))

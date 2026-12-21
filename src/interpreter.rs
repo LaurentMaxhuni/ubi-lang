@@ -59,10 +59,12 @@ pub(crate) enum Value {
 }
 
 type HostCallback = dyn Fn(&str, &[String]) -> Result<String, ()>;
+type HttpPair = dyn Fn([(&str, &[String]); 2]) -> [String; 2];
 
 pub(crate) struct HostCapability {
     kind: CapabilityKind,
     callback: Box<HostCallback>,
+    pub(crate) pair: Option<Box<HttpPair>>,
 }
 
 impl HostCapability {
@@ -73,6 +75,7 @@ impl HostCapability {
         Self {
             kind,
             callback: Box::new(callback),
+            pair: None,
         }
     }
 }
@@ -1068,6 +1071,11 @@ impl Interpreter<'_> {
         while let ExprKind::Await(operand) = &expression.kind {
             self.step()?;
             expression = operand;
+            if let ExprKind::Tuple(items) = &operand.kind {
+                if let Some(pair) = self.http_pair(operand, items)? {
+                    return Ok(Completion::Value(pair));
+                }
+            }
         }
         // Keep recursively entered control expressions off the larger aggregate frame.
         match &expression.kind {
@@ -1476,6 +1484,73 @@ impl Interpreter<'_> {
         Ok(())
     }
 
+    // Only overlap independent calls with already evaluated values. Other
+    // expressions retain normal evaluation order and fault propagation.
+    fn http_pair(&mut self, tuple: &Expr, items: &[Expr]) -> Result<Option<Value>, EvalError> {
+        let [a, b] = items else { return Ok(None) };
+        let direct = |expr: &Expr| {
+            let ExprKind::Call {
+                callee, arguments, ..
+            } = &expr.kind
+            else {
+                return None;
+            };
+            let ExprKind::Name(op) = &callee.kind else {
+                return None;
+            };
+            if !matches!(op.name.as_str(), "httpGet" | "httpRequest")
+                || self.local(&op.name).is_some()
+            {
+                return None;
+            }
+            let (first, rest) = arguments.split_first()?;
+            let ExprKind::Name(key) = &first.kind else {
+                return None;
+            };
+            let Value::Capability(cap) = self.local(&key.name)? else {
+                return None;
+            };
+            cap.pair.as_ref()?;
+            let args = rest
+                .iter()
+                .map(|arg| match &arg.kind {
+                    ExprKind::String(s) => Some(s.clone()),
+                    ExprKind::Name(id) => match self.local(&id.name)? {
+                        Value::String(s) => Some(s),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((cap, op.name.clone(), args))
+        };
+        let Some((client, left, x)) = direct(a) else {
+            return Ok(None);
+        };
+        let Some((other, right, y)) = direct(b) else {
+            return Ok(None);
+        };
+        if !Rc::ptr_eq(&client, &other) {
+            return Ok(None);
+        }
+        for _ in 0..(4 + x.len() + y.len()) {
+            self.step()?;
+        }
+        let ValueType::Tuple(type_id) = self.expression_type(tuple)? else {
+            return Err(invariant_error());
+        };
+        let [one, two] = client.pair.as_ref().unwrap()([(&left, &x), (&right, &y)]);
+        let values = vec![
+            self.decode_reply(&one, self.expression_type(a)?)?,
+            self.decode_reply(&two, self.expression_type(b)?)?,
+        ];
+        bounded(Value::Tuple {
+            type_id,
+            elements: Rc::new(values),
+        })
+        .map(Some)
+    }
+
     fn host_operation(
         &self,
         name: &str,
@@ -1512,7 +1587,11 @@ impl Interpreter<'_> {
                 span: None,
             })
         })?;
-        if let Some(value) = serde_json::from_str(&response)
+        self.decode_reply(&response, ty)
+    }
+
+    fn decode_reply(&self, response: &str, ty: ValueType) -> Result<Value, EvalError> {
+        if let Some(value) = serde_json::from_str(response)
             .ok()
             .and_then(|json| decode_host_value(&json, ty, self.analysis, 0))
         {
