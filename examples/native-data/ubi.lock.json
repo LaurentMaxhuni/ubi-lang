@@ -1,0 +1,128 @@
+{
+  "dependencies": {
+    "@ubi/http": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/http",
+        "version": "0.2.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:1580a08d3d771d647ea18e210ac4a6f1b2437d6ce68d856cb814fcdddca169a7"
+      }
+    },
+    "@ubi/storage": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/storage",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:39e94d38102a38770c0dbb6bf02412f26e3b16862c2f1db08e83599b97b854f7"
+      }
+    },
+    "@ubi/ui": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/ui",
+        "version": "0.1.0",
+        "exports": "lib.ubi",
+        "generators": {
+          "counter": {
+            "src/counter.ubi": "import { View, Event, Prop } from \"../ubi_modules/@ubi/ui/core.ubi\";\nimport { window, button } from \"@ubi/ui\";\nexport enum Message { Increment }\nexport fn init() -> int { 0 }\nexport fn update(model: int, event: Event<Message>) -> int {\n    match (event) {\n        Event.Activate(Message.Increment) => model + 1,\n        _ => model\n    }\n}\nexport fn view(model: int) -> View<Message> {\n    window(\"app\", [], [\n        button(\"counter\", \"Count: \" + toString(model), Message.Increment, [Prop.Width(180)])\n    ])\n}\n",
+            "tests/counter.ubi": "import { init, update, Message } from \"../src/counter.ubi\";\nimport { Event } from \"../ubi_modules/@ubi/ui/core.ubi\";\n\nexport fn test_increment() bool = update(init(), Event.Activate(Message.Increment)) == 1\n"
+          }
+        }
+      },
+      "files": {
+        "components/accordion.ubi": "sha256:0e8f497c885bac83119d7628bdb930be6cfab19c2a85d9abf0f7c06c5fa364bf",
+        "components/alert-dialog.ubi": "sha256:91f5e853bb18f3811c048f53615728cb3c023f61d68670911dca8998af77b6be",
+        "components/alert.ubi": "sha256:884cc8316be938a4518cd55199fe615d38b41a655283aefaadc2c1940ec9202c",
+        "components/animated-list.ubi": "sha256:a712827eb60bc57dc78427d0cbef87b198c4f2c938ff5b083b4bfd9b90282428",
+        "components/aurora-background.ubi": "sha256:3f592d61ec370cda78def7e178523a007a77286df620a4b775f289b803ffa3af",
+        "components/aurora-quote.ubi": "sha256:2e9c8dfb78ebe696b09bf27d4b2df7186a4280e339662b7096aee653ba8a0586",
+        "components/avatar.ubi": "sha256:0ab93e8819d82a1703f6ceb92b1ddf8e04bc2563284d3d0e776492aa1b7a80e9",
+        "components/badge.ubi": "sha256:07bea846eacd866315261a64c7e5d41df3740ffebd86cef21c779a762a2a3327",
+        "components/border-beam.ubi": "sha256:8b0d26fd4d71f94df162c348103a3cd56e5dbfe3d5466d45f741bdb0c154a928",
+        "components/breadcrumb.ubi": "sha256:46570d2878ad04c880404deaa042c1541dc554613d0012934bba0c3b97324de6",
+        "components/button-group.ubi": "sha256:8a1aab0fb508a8a0836f1161ec8ac33991df905b9ebda22e8ee3a71ef86c7b0b",
+        "components/button.ubi": "sha256:da39e0327008a983a860671c3cdabc80e3d2ae4c7734f4181bcb7ebd09e0bbef",
+        "components/calendar.ubi": "sha256:6aec9c90d947851dbda27f8074c57dd737933399a7c5d914aec0073320fc5ef6",
+        "components/card-stack.ubi": "sha256:28cb05afd450367a1b496c6d6a98c542383691685f91ebe93d19868cfb92e0c2",
+        "components/card.ubi": "sha256:2e4b6a094e7a602b7b94e776ee2f1f2a1b0baba4d380650a30c8bb05da337da9",
+        "components/carousel.ubi": "sha256:e146af935aaa4faa34c2c3ca034c37edb51d4e4dca87b054cdcfa79de04d8828",
+        "components/checkbox.ubi": "sha256:211be50e693c38e244204bea9c02daea17e5425c1f4ee22682f5e48742abd38a",
+        "components/collapsible.ubi": "sha256:eacdff39dedb45c266fbb9e7aed00165bb80eceb3e53b5d30f4580c25f64b445",
+        "components/column.ubi": "sha256:1c2e1e7b5f77f19cd104fc7db62b9447b4ab5c5bc4db22867944f07653cdb79e",
+        "components/combobox.ubi": "sha256:7f124e63146176424ebab47083cd18eb425f064c60b420d3ad68e1347ef9a81d",
+        "components/command-palette.ubi": "sha256:ca2f2d08b9ebdf2028124f88f95e8e9f1d1b9db2cd4c63aed6c820a9c8ace52e",
+        "components/context-menu.ubi": "sha256:cd5d592a0aeb361df20fb2dfb1be78b14ec2ba397a0059754f14ba7fe5b16c02",
+        "components/dialog.ubi": "sha256:ca2537d479aa5d0c9aa56af73f5475b548cb6ad6d77ce3bd5d3b2eb0d7608edc",
+        "components/dock.ubi": "sha256:31c1bd5cd70adb7bb855cd99c4822e5b290a29974df655b819fb9bd588de34f9",
+        "components/drawer.ubi": "sha256:5916e9df4fed41fc37a5f1621baed34bff381b2cf75055307c5765e36baec620",
+        "components/dropdown-menu.ubi": "sha256:4cb723f333a647d2533445b0b32d2f5bffd805cd530cdb1b5551b145b147e8a3",
+        "components/empty.ubi": "sha256:217b9b61cbf8e7c0fafa2579b8c7997c6aed8412abcf4a692955065277c4db09",
+        "components/field.ubi": "sha256:a12418c3a8f5c03d1f551af8f4a201d2193564eb0bff267b95d1ec0f806c565e",
+        "components/flex.ubi": "sha256:381984eae8baec1cc87daaf07d6ce9a4b9bafb83a6dcf733f1f6df6421319ae4",
+        "components/goal-meter.ubi": "sha256:0180d0ef7e11a94f1609b3e2db8c2e025f7617d03c9f4c5584705c9396b859e2",
+        "components/gradient-text.ubi": "sha256:9a1468729fe73d1d1744d25a2dafe57455cd98da5b105d1b3ec8ed906f7fa37c",
+        "components/grid-background.ubi": "sha256:1fa16876b7de5102e7421c87b9feabdcc30df34db1b6cdde0018327b6f454761",
+        "components/grid.ubi": "sha256:0164399fbd2a7bee925c31363da9c8167cabbb6b03807929f02cdcebce865992",
+        "components/heading.ubi": "sha256:7bb4cb5d414ba7053f7b450d3069e7e9dcf9f165537c027b1168452553d050e7",
+        "components/icon-button.ubi": "sha256:8649fae7cc3dd30d0ec928d1b9e5a4301c10f1a569df54111a08136f6e1f2cb3",
+        "components/input.ubi": "sha256:c492f031f487ac93ec2aada7b595aba93c45b28e33f7b73d751ce3a5bb3417d1",
+        "components/kbd.ubi": "sha256:231695d37ae44572908455686ba8ad0ca8ed23d196463cbdac43cc5842a16e6b",
+        "components/kinetic-title.ubi": "sha256:ef9de262a3d40b1234454b84d2c086cf8a0820b23164fc989ca88a211ec0eefd",
+        "components/label.ubi": "sha256:78f12b8984cdecd3d973e3c84c11067c37e1ecb3ae79037b53070052f3933692",
+        "components/link.ubi": "sha256:d930913a0737323f73c31364c4b6b2b9451e4ee20c9b8b0c49fc3faa3f4033e7",
+        "components/marquee.ubi": "sha256:b3466b347b3d7fcba28dc5f851e675f7ed87c0bc9ac4a0f6d5c31cf8b9ee5937",
+        "components/metric-tile.ubi": "sha256:2b3fcc2ee1e73355d39520565c8be1ebeb12bc9a33b6ef576e79d6740db7022c",
+        "components/number-input.ubi": "sha256:e7b1292c9bbbd845d24d07b20d530bd8beddb1e3a77779162f71b14d13b8b4cc",
+        "components/number-ticker.ubi": "sha256:4baf8cf1f79291f5be59ec308c9f3a965455d5191c2ea2d5cadff95f2d5bdda6",
+        "components/overlay.ubi": "sha256:b9b23d1c564855f1038b056a05172811707bec2e3cc93493b8deb3265e655ce4",
+        "components/pagination.ubi": "sha256:95061b68bdc646adb31ad2b5bc8a88d4c50e4f1923d9d876a51e7caecb33ca2d",
+        "components/password-input.ubi": "sha256:073d6e5cb9d504cec12a4dc341a6888ecd381fb8d2ceb0740fc382c83027d7ea",
+        "components/popover.ubi": "sha256:7d5198d5b46ad0fda0b36ca37974ddf4a73be76c2b6f2ac2d1c40b15014f8129",
+        "components/profile-pass.ubi": "sha256:07c12a668c70a8be2dcbabaa14e44285f0dffcad20fbc91f20140dc688086dd1",
+        "components/progress.ubi": "sha256:8317f3dd4f9ef3c2bfdc7ea2ab7be6d92b478e09638fad170fd92c8605cb11a3",
+        "components/radio-group.ubi": "sha256:25a627a3779f5d5d6e4ab019397e9d6a3eabc4a59e97d3fee94826c356b03985",
+        "components/rank-swap.ubi": "sha256:c8868b6607eff8dd0d28180509f72fda031bf0ad610abf1ce15ee539a13b7dea",
+        "components/reaction-counter.ubi": "sha256:dd6b4546ce99a59ba92937b2d4fc9de85068ab963b7072b621e9cbcf5c9f8581",
+        "components/release-banner.ubi": "sha256:81b8d3ad6bf46fc5c62afdd2fb480e9626e7ffc63a65bb6a07785d35c2f0b7c9",
+        "components/rotating-text.ubi": "sha256:af6cb459c388f22b4a1ad70786906c135279f6e3808bb8510dded9fc160f10ae",
+        "components/row.ubi": "sha256:a2875f53b21f34d441ba4cebc8ca8366f3a519754175aa2268a06c8bee05ea90",
+        "components/save-button.ubi": "sha256:f289dfb11d7609ad15a4ea665238403718861b6ed4e92fb83177ab2213d15359",
+        "components/scroll-reveal.ubi": "sha256:25ecf835e9b0f1e956def494936428b43dffda3228ac22ce5519ff757f0f0773",
+        "components/scroll-view.ubi": "sha256:312ea2106a5ecce0549a54d0b082919ebebaed449c2727fcb211c38ad5332af3",
+        "components/sculpture.ubi": "sha256:5f6d7524ae0bf83bfc629ac6b3e20e223433ad5fbcbb21a67255de25515d02e1",
+        "components/search-input.ubi": "sha256:b567b8e151756a0c4b87f21dce8b0a6a7e5f1f7992466475c2ee2958af6a9a13",
+        "components/segmented-control.ubi": "sha256:16b75802de8458ad40b1959e113f4c6c6acd20277ac69c0a2d2c9d82367d22d0",
+        "components/select.ubi": "sha256:8a1156c808ee098963fecd569edd41d4ab0e9bf53b024e516e3bbf45371018a6",
+        "components/separator.ubi": "sha256:c3c93fc733249636ea42efd22436959ce6288d59687949e5414bf3bbaa629f88",
+        "components/shimmer-button.ubi": "sha256:691f884bbef5a978aa583244b10e31685f5fce7d71357fadd01807465f40b92c",
+        "components/signal-bars.ubi": "sha256:3962d69d4ffd04671843ad6516a4762c13830f3c96288f66ea8947c4561872ca",
+        "components/skeleton.ubi": "sha256:8eacd0afd82ea1e684b900759076b2dfc52eaa7077806e70cb7537a5e29263cf",
+        "components/slider.ubi": "sha256:20cf4dbeb4e51bb8c45dd02454282c03d55f89dd951e0ed394e0e8ec0e7186e4",
+        "components/spotlight-card.ubi": "sha256:2a241c911cc2352e70cea5654c7c95bd1ce242e986fe74e8a91c053b7336d1a1",
+        "components/stepper.ubi": "sha256:66ff784b50573ac08ef1427fa4277d52257b26877f038ae2d2fa6bb4c5a61a0a",
+        "components/switch.ubi": "sha256:6417e6f5c3e3adad357b2ae39fa045e9b25d1ff96c69148582b8793db372cc83",
+        "components/table.ubi": "sha256:d749f4a84fc4e5a7e66d56728566b2b8fdde9c397c023693511145b34635ff13",
+        "components/tabs.ubi": "sha256:9cf7131245213ad44981e960b33d2bebef02df71efe6b47673a1fea9f0b7023f",
+        "components/text-reveal.ubi": "sha256:1171b1b056e849b0d3823f520817e1e44d9d85d9de5239d1e5ea8ac1fc19d5bc",
+        "components/text.ubi": "sha256:d7fc7f909d8d9d336a6de4a826561e3b4794d47467437bef7ba271a0153f4e81",
+        "components/textarea.ubi": "sha256:127c139d1dbc3307b8be29293c694289c90eebd106bf0ae6ccb4499b6f507260",
+        "components/tilt-card.ubi": "sha256:896af8d35ada259f1d51d6af4e9cd050c31366c10f692f96ff53d5957f3d0aab",
+        "components/timeline.ubi": "sha256:147e318b1d842a0b180fd37b5a8f9254750e494dfec73f778fbcda1e415fe86d",
+        "components/toast.ubi": "sha256:4afcd07587374934d8bc9df5ea8aa7922dbfbe30052da35fa9866b11d35cc16d",
+        "components/toggle-group.ubi": "sha256:36613db71d1e77aef61af4a5c1106aec82a159c952200b838ae9d7fad327290d",
+        "components/toggle.ubi": "sha256:dc6a205473ada292e8fef7b277829b8d6498db408735de67debfe21ae08b10a1",
+        "components/tooltip.ubi": "sha256:cb7f2271859c45cbda18bc357d320835b782b7d0ff5a286a9d94e182cdeea0ff",
+        "components/view.ubi": "sha256:465abab3010d0f577a92cd3fa6893368675aa3ce035d356f69f109505a1399db",
+        "components/window.ubi": "sha256:d4d059099d297a9de9e90956961877e63d366006b987b4b706ebc5d1a3c9df4b",
+        "core.ubi": "sha256:bfad774d74f5c65e8ae30b3c851cf746e748dcf1cd05e9ea2583c938faa5e71c",
+        "lib.ubi": "sha256:ef6afeabef02e2e180e180ddc09fcd4fe62b448f0c8a93de5405c3aaa84390fb"
+      }
+    }
+  }
+}

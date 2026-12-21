@@ -5,6 +5,8 @@ for a native screen, UI tests and an optional local API.
 
 Native Rust-powered UI is available through the optional `native-ui` feature:
 `cargo run --locked --features native-ui -- ui examples/gallery.ubi --root ubi-ui`.
+Try the [native task screen](examples/native-data/README.md) to fetch a task
+from a Ubi API and save it for offline use in SQLite.
 See [Ubi UI native core](ubi-ui/README.md) for the source package, component gallery,
 architecture, documentation portal and current limitations.
 

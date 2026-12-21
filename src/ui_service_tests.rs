@@ -1,0 +1,115 @@
+use super::{deps, load_compiler};
+use serde_json::json;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::time::{Duration, Instant};
+use ubi_lang::ui::NativeApplication;
+use ubi_ui_platform::{Application, Event};
+
+fn click(app: &mut NativeApplication, key: &str, message: &str) {
+    app.dispatch(&Event {
+        key: key.into(),
+        value: json!({"tag":"Activate","values":[{"tag":message,"values":[]}]}),
+    })
+    .unwrap();
+}
+
+fn settle(app: &mut NativeApplication) {
+    let start = Instant::now();
+    while app.pending() {
+        assert!(start.elapsed() < Duration::from_secs(6));
+        app.poll().unwrap();
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
+#[test]
+fn native_tasks_fetch_cache_restore_and_clear() {
+    let root = std::env::temp_dir().join(format!("ubi-ui-services-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    let db = root.join("cache.sqlite");
+    fs::write(
+        root.join("ubi.lock.json"),
+        include_bytes!("../examples/native-data/ubi.lock.json"),
+    )
+    .unwrap();
+    deps::run(&root, "install", &[], &mut Vec::new()).unwrap();
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let denied = server.try_clone().unwrap();
+    let origin = format!("http://{}", server.local_addr().unwrap());
+    let source =
+        include_str!("../examples/native-data/main.ubi").replace("http://127.0.0.1:3000", &origin);
+    fs::write(root.join("main.ubi"), source).unwrap();
+    let compiler = load_compiler(&root, "main.ubi").unwrap();
+    let open = |path, origins: &[String]| {
+        NativeApplication::with_services(
+            compiler.runtime().unwrap(),
+            "main.ubi".into(),
+            None,
+            path,
+            origins,
+        )
+    };
+    let allowed = std::slice::from_ref(&origin);
+    assert!(open(None, allowed).is_err());
+    assert!(open(Some(&db), &[]).is_err());
+    assert!(!db.exists());
+    let mut app = open(Some(&db), allowed).unwrap();
+    assert!(app
+        .dispatch(&Event {
+            key: "clear".into(),
+            value: json!({"tag":"Activate","values":[{"tag":"Refresh","values":[]}]}),
+        })
+        .is_err());
+    assert!(!app.pending());
+    let (release, wait) = std::sync::mpsc::channel();
+    let api = std::thread::spawn(move || {
+        let (mut stream, _) = server.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut lines = BufReader::new(&stream).lines();
+        assert_eq!(lines.next().unwrap().unwrap(), "GET /tasks/42 HTTP/1.1");
+        while !lines.next().unwrap().unwrap().is_empty() {}
+        wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        let body = r#"{"title":"Ship λ","done":false}"#;
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+    click(&mut app, "refresh", "Refresh");
+    assert!(app.pending());
+    assert_eq!(app.view().nodes["title"].content, "No saved task");
+    release.send(()).unwrap();
+    settle(&mut app);
+    assert_eq!(app.view().nodes["title"].content, "Ship λ");
+    assert_eq!(app.model()["status"], "Updated and saved");
+    api.join().unwrap();
+    drop(app);
+
+    let mut restored = open(Some(&db), &["https://example.invalid".into()]).unwrap();
+    assert_eq!(restored.model()["title"], "Ship λ");
+    click(&mut restored, "refresh", "Refresh");
+    settle(&mut restored);
+    assert_eq!(restored.model()["status"], "Refresh failed");
+    assert_eq!(restored.model()["title"], "Ship λ");
+    click(&mut restored, "refresh", "Refresh");
+    click(&mut restored, "clear", "Clear");
+    settle(&mut restored);
+    assert_eq!(restored.model()["status"], "Cache cleared");
+    denied.set_nonblocking(true).unwrap();
+    assert_eq!(
+        denied.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    drop(restored);
+    let empty = open(Some(&db), allowed).unwrap();
+    assert_eq!(empty.model()["title"], "No saved task");
+    drop(empty);
+    let _ = fs::remove_dir_all(root);
+}

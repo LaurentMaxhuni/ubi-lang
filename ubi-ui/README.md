@@ -77,13 +77,17 @@ falls back to an ancestor at a scroll boundary.
 ## Write Ubi
 
 Import ordinary source files from `packages/ubi-ui/`. No registry or special UI
-syntax is assumed. Export three concrete, pure synchronous functions:
+syntax is assumed. For a local-only screen, export three pure synchronous functions:
 
 ```ubi
 export fn init() -> Model { /* initial model */ }
 export fn update(model: Model, event: Event<Message>) -> Model { /* new model */ }
 export fn view(model: Model) -> View<Message> { /* keyed component tree */ }
 ```
+
+With `ubi ui`, `init` and `update` can also take `Http` or `Storage` parameters
+with declared effects and explicit CLI grants. Keep `view` pure. See the
+[HTTP and SQLite screen](../examples/native-data/README.md) for a runnable example.
 
 See the complete [counter](examples/counter.ubi), [gallery](examples/gallery.ubi),
 and [individual examples](examples/components/).

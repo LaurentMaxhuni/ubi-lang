@@ -1,0 +1,48 @@
+import { View, Event, Prop, Space } from "./ubi_modules/@ubi/ui/core.ubi";
+import { window, column, text, button } from "@ubi/ui";
+import { getJson } from "@ubi/http";
+import { readJson, writeJson } from "@ubi/storage";
+
+record Task { title: string, done: bool }
+export record Model { title: string, status: string }
+export enum Message { Refresh, Clear }
+
+fn decodeTask(body: string) -> Option<Task> { jsonDecode(body) }
+
+export fn init(store: Storage) -> Model effects(storage) {
+    match (readJson(store, "task", decodeTask)) {
+        Result.Ok(saved) => match (saved) {
+            Option.Some(task) => Model { title: task.title, status: "Saved locally" },
+            Option.None => Model { title: "No saved task", status: "Press Refresh" }
+        },
+        Result.Err(_) => Model { title: "Cache unavailable", status: "Read failed" }
+    }
+}
+
+export async fn update(model: Model, event: Event<Message>, client: Http, store: Storage) -> Model effects(http, storage) {
+    match (event) {
+        Event.Activate(Message.Refresh) => match (await getJson(client, "http://127.0.0.1:3000/tasks/42", decodeTask)) {
+            Result.Ok(task) => match (writeJson(store, "task", task)) {
+                Result.Ok(_) => Model { title: task.title, status: "Updated and saved" },
+                Result.Err(_) => Model { title: task.title, status: "Could not save" }
+            },
+            Result.Err(_) => Model { title: model.title, status: "Refresh failed" }
+        },
+        Event.Activate(Message.Clear) => match (await storageRemoveAsync(store, "task")) {
+            Result.Ok(_) => Model { title: "No saved task", status: "Cache cleared" },
+            Result.Err(_) => Model { title: model.title, status: "Clear failed" }
+        },
+        _ => model
+    }
+}
+
+export fn view(model: Model) -> View<Message> {
+    window("app", [], [
+        column("task", [Prop.Gap(Space.Md)], [
+            text("title", model.title),
+            text("status", model.status),
+            button("refresh", "Refresh", Message.Refresh, [Prop.Width(160)]),
+            button("clear", "Clear cache", Message.Clear, [Prop.Width(160)])
+        ])
+    ])
+}

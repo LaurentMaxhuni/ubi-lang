@@ -103,7 +103,7 @@ export fn test_greeting() -> bool {
 1. **Model** holds state. Replace the single string with a record when you need multiple fields. Return its initial value from `init`.
 2. **Message** names actions. Add one case per action, then pass it to a control. Keep each control's string key unique and stable across renders.
 3. **update** receives the old state and an event. Return the next state. Handle text with `Event.Input`, buttons with `Event.Activate` and checkboxes with `Event.Toggle`. Keep the fallback for unrelated events.
-4. **view** turns state into controls. Keep `init`, `update` and `view` pure and synchronous. The native UI host does not supply HTTP or storage to these functions. Starting a server separately does not connect the screen to it.
+4. **view** turns state into controls. Keep it pure and synchronous. For HTTP and local storage, grant capabilities to `init` or `update` as shown in section 5.
 
 For exact signatures, inspect `ubi_modules/@ubi/ui/core.ubi` and `ubi_modules/@ubi/ui/components/`. The compiler checkout has more examples in `ubi-ui/examples/gallery.ubi`. Adapt its relative imports to your installed package.
 
@@ -153,6 +153,29 @@ Invoke-RestMethod -Method Delete -Uri $url
 Edit `api/main.ubi`. Its exported `handle` function dispatches by method and path. `route(req.path, "/tasks/:id")` captures path parameters. Use `mapGet(req.query, "q")` for query values and `mapGet(req.headers, "content-type")` for headers. Return `json(status, value)` or `text(status, body)`.
 
 The server binds to loopback only. It accepts UTF-8 bodies up to 1 MiB and rejects foreign origins. It has no authentication or TLS. Use Ctrl+C to stop and restart after edits. Without `--db`, data disappears on exit. Commit the API lockfile. Restore it with `& $ubi install --root api`.
+
+### Connect the native screen to your API
+
+Keep the API running and create task 42 with the PUT command above. Leave the task in place. From the desktop repo root, copy this screen into a new file. Skip packages already installed. The screen also uses `@ubi/ui` from section 2.
+
+```powershell
+& $ubi add @ubi/http
+& $ubi add @ubi/storage
+if (!(Test-Path tasks-screen.ubi)) {
+    Copy-Item "$source\examples\native-data\main.ubi" tasks-screen.ubi
+}
+& $ubi ui tasks-screen.ubi --allow-origin http://127.0.0.1:3000 --db cache.sqlite
+```
+
+Click **Refresh**, close the window, stop the API and start the screen again.
+The saved title should appear. **Clear cache** deletes the local copy only.
+
+- Add `store: Storage` to `init` and declare `effects(storage)` to load saved data. Initialization finishes before the first frame. Keep slow requests in `update`.
+- Use `export async fn update(model: Model, event: Event<Message>, client: Http, store: Storage) -> Model effects(http, storage)`. Call `await getJson(client, url, decodeTask)` for typed GET or `await httpRequest(client, "PUT", url, headersJson, body)` for a raw request. Handle transport errors and HTTP status before saving.
+- Use `readJson` and `writeJson` from `@ubi/storage` or the builtins `storageGet`, `storageSet`, `storageRemove`. SQLite paths resolve from the shell working directory. Give each app its own file.
+- Pass one `--allow-origin` per exact HTTP(S) origin, without paths. Redirects are disabled. The fetch adapter uses a 10-second timeout and a 4 MiB response limit. Omit any capability and flag you don't need.
+- The native window renders while updates run serially on a worker. A slow call delays later events. A failed update preserves the displayed model but cannot roll back an HTTP request or database write.
+- These grants work in `ubi ui` with Node.js 22.23.4 (SQLite may print an experimental warning). Pure apps can still run without Node.js. Standalone native builds and mobile hosts do not inherit these flags.
 
 ## 6. Web, mobile and further reading
 

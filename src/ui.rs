@@ -3,10 +3,13 @@ use crate::Runtime;
 use serde_json::Value;
 pub use ubi_ui_platform as platform;
 use ubi_ui_platform::{Application, Changes, Error, Event, Tree, View};
+#[path = "ui_host.rs"]
+mod services;
 
 /// Owns Ubi state and commits reducer/view results transactionally.
 pub struct NativeApplication {
     invoke: Box<Invoke>,
+    worker: Option<services::Worker>,
     model: Value,
     tree: Tree,
     state_file: Option<std::path::PathBuf>,
@@ -15,6 +18,40 @@ pub struct NativeApplication {
 }
 type Invoke = dyn Fn(&str, &[Value]) -> Result<Value, Error>;
 impl NativeApplication {
+    /// Grant only the selected services to init and update. View stays pure.
+    pub fn with_services(
+        runtime: Runtime,
+        module: String,
+        style: Option<ubi_ui_platform::PreviewStyle>,
+        database: Option<&std::path::Path>,
+        origins: &[String],
+    ) -> Result<Self, Error> {
+        use std::{cell::RefCell, rc::Rc, sync::Arc};
+        runtime
+            .ui_grants(&module, !origins.is_empty(), database.is_some())
+            .map_err(|e| Error(e.to_string()))?;
+        if database.is_none() && origins.is_empty() {
+            return Self::new_styled(runtime, module, style);
+        }
+        let runtime = Arc::new(runtime);
+        let host = Rc::new(RefCell::new(services::Host::start(database, origins)?));
+        let model = services::Host::invoke(&host, &runtime, &module, "init", &[])?;
+        let host = Rc::into_inner(host)
+            .ok_or("UI host escaped initialization")?
+            .into_inner();
+        let worker = services::Worker::start(runtime.clone(), module.clone(), host)?;
+        let mut app = Self::from_model(
+            model,
+            Box::new(move |name, args| {
+                runtime
+                    .invoke(&module, name, args)
+                    .map_err(|e| Error(e.to_string()))
+            }),
+            style,
+        )?;
+        app.worker = Some(worker);
+        Ok(app)
+    }
     pub fn new(runtime: Runtime, module: impl Into<String>) -> Result<Self, Error> {
         Self::new_styled(runtime, module, None)
     }
@@ -40,6 +77,13 @@ impl NativeApplication {
         style: Option<ubi_ui_platform::PreviewStyle>,
     ) -> Result<Self, Error> {
         let model = invoke("init", &[])?;
+        Self::from_model(model, Box::new(invoke), style)
+    }
+    fn from_model(
+        model: Value,
+        invoke: Box<Invoke>,
+        style: Option<ubi_ui_platform::PreviewStyle>,
+    ) -> Result<Self, Error> {
         let view = invoke("view", std::slice::from_ref(&model))?;
         let mut view = View::decode(view)?;
         if let Some(style) = &style {
@@ -48,7 +92,8 @@ impl NativeApplication {
         Ok(Self {
             state_file: None,
             style,
-            invoke: Box::new(invoke),
+            invoke,
+            worker: None,
             model,
             tree: Tree::new(view),
             view_evaluations: 1,
@@ -88,6 +133,34 @@ impl NativeApplication {
     }
 }
 impl Application for NativeApplication {
+    fn pending(&self) -> bool {
+        self.worker
+            .as_ref()
+            .is_some_and(|w| w.busy || !w.queue.is_empty())
+    }
+    fn poll(&mut self) -> Result<Changes, Error> {
+        let Some(worker) = self.worker.as_mut() else {
+            return Ok(Changes::default());
+        };
+        if !worker.busy {
+            return match worker.queue.pop_front() {
+                Some(event) => self.start_event(&event),
+                None => Ok(Changes::default()),
+            };
+        }
+        match worker.results.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => Ok(Changes::default()),
+            Err(_) => {
+                worker.busy = false;
+                worker.queue.clear();
+                Err("UI worker stopped".into())
+            }
+            Ok(next) => {
+                worker.busy = false;
+                self.commit(next?)
+            }
+        }
+    }
     fn preview_style(&self) -> Option<&ubi_ui_platform::PreviewStyle> {
         self.style.as_ref()
     }
@@ -95,6 +168,20 @@ impl Application for NativeApplication {
         self.tree.view()
     }
     fn dispatch(&mut self, event: &Event) -> Result<Changes, Error> {
+        if let Some(worker) = &mut self.worker {
+            if worker.busy || !worker.queue.is_empty() {
+                if worker.queue.len() >= 128 {
+                    return Err("UI event queue full".into());
+                }
+                worker.queue.push_back(event.clone());
+                return Ok(Changes::default());
+            }
+        }
+        self.start_event(event)
+    }
+}
+impl NativeApplication {
+    fn start_event(&mut self, event: &Event) -> Result<Changes, Error> {
         // Events must correspond to an enabled node's registered message. The
         // runtime independently validates every payload against the Ubi type.
         let node = self
@@ -140,7 +227,19 @@ impl Application for NativeApplication {
         if !registered {
             return Err("event message does not match binding".into());
         }
-        let next = (self.invoke)("update", &[self.model.clone(), event.value.clone()])?;
+        let args = [self.model.clone(), event.value.clone()];
+        if let Some(worker) = &mut self.worker {
+            worker
+                .send
+                .send(args)
+                .map_err(|_| Error("UI worker stopped".into()))?;
+            worker.busy = true;
+            return Ok(Changes::default());
+        }
+        let next = (self.invoke)("update", &args)?;
+        self.commit(next)
+    }
+    fn commit(&mut self, next: Value) -> Result<Changes, Error> {
         if next == self.model {
             return Ok(Changes::default());
         }

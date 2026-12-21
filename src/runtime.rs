@@ -33,6 +33,44 @@ pub enum CliInvocationError {
 }
 
 impl Runtime {
+    #[cfg(feature = "native-ui")]
+    pub(crate) fn ui_grants(
+        &self,
+        module: &str,
+        http: bool,
+        storage: bool,
+    ) -> Result<(), RuntimeError> {
+        use crate::analyzer::{CapabilityKind, ValueType};
+        for (name, count) in [("init", 0), ("update", 2)] {
+            let sig = self
+                .analysis
+                .signatures
+                .get(&(module.to_owned(), name.into()))
+                .ok_or_else(|| RuntimeError(format!("missing UI function {name}")))?;
+            let mut inputs = 0;
+            for ty in &sig.parameters {
+                match ty {
+                    ValueType::Capability(CapabilityKind::Http) if !http => {
+                        return Err(RuntimeError(format!(
+                            "{name} requires --allow-origin <origin>"
+                        )))
+                    }
+                    ValueType::Capability(CapabilityKind::Storage) if !storage => {
+                        return Err(RuntimeError(format!("{name} requires --db <file>")))
+                    }
+                    ValueType::Capability(CapabilityKind::Console) => {
+                        return Err(RuntimeError("UI does not grant Console".into()))
+                    }
+                    ValueType::Capability(_) => (),
+                    _ => inputs += 1,
+                }
+            }
+            if inputs != count || !sig.type_parameters.is_empty() {
+                return Err(RuntimeError(format!("invalid UI {name} signature")));
+            }
+        }
+        Ok(())
+    }
     /// Browser examples can accept a single Http argument. Echo the request
     /// locally without granting access to a network or a JavaScript callback.
     #[cfg(target_arch = "wasm32")]
@@ -185,6 +223,17 @@ impl Runtime {
         export: &str,
         arguments: &[Json],
     ) -> Result<Json, RuntimeError> {
+        self.invoke_bound(module, export, arguments, None)
+    }
+
+    pub(crate) fn invoke_bound(
+        &self,
+        module: &str,
+        export: &str,
+        arguments: &[Json],
+        host: Option<&dyn Fn(crate::analyzer::CapabilityKind) -> Option<Value>>,
+    ) -> Result<Json, RuntimeError> {
+        use crate::analyzer::ValueType;
         let key = (module.to_owned(), export.to_owned());
         let signature = self
             .analysis
@@ -203,10 +252,14 @@ impl Runtime {
             })
             .ok_or_else(|| RuntimeError("unknown export".into()))?;
         if !function.exported
-            || signature.asynchronous
-            || !function.effects.is_empty()
+            || (host.is_none() && (signature.asynchronous || !function.effects.is_empty()))
             || !signature.type_parameters.is_empty()
-            || arguments.len() != signature.parameters.len()
+            || arguments.len()
+                != signature
+                    .parameters
+                    .iter()
+                    .filter(|ty| host.is_none() || !matches!(ty, ValueType::Capability(_)))
+                    .count()
         {
             return Err(RuntimeError("native calls require a concrete exported pure synchronous function and exact argument count".into()));
         }
@@ -214,10 +267,16 @@ impl Runtime {
         for argument in arguments {
             budget.check(argument, 0)?;
         }
-        let arguments = arguments
+        let mut inputs = arguments.iter();
+        let arguments = signature
+            .parameters
             .iter()
-            .zip(&signature.parameters)
-            .map(|(json, ty)| {
+            .map(|ty| {
+                if let (Some(bind), ValueType::Capability(kind)) = (host, ty) {
+                    return bind(*kind)
+                        .ok_or_else(|| RuntimeError(format!("missing {kind:?} capability")));
+                }
+                let json = inputs.next().unwrap();
                 decode_host_value(json, *ty, &self.analysis, 0)
                     .ok_or_else(|| RuntimeError("invalid native argument type or shape".into()))
             })

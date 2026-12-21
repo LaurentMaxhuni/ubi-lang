@@ -13,6 +13,9 @@ use ubi_lang::{
 #[cfg(test)]
 #[path = "edit_transaction_tests.rs"]
 mod edit_transaction_tests;
+#[cfg(all(test, feature = "native-ui"))]
+#[path = "ui_service_tests.rs"]
+mod ui_service_tests;
 
 #[path = "api_docs.rs"]
 mod api_docs;
@@ -71,6 +74,8 @@ struct Arguments {
     file_grants: BTreeMap<String, cli_files::Grant>,
     port: u16,
     database: Option<PathBuf>,
+    #[cfg(feature = "native-ui")]
+    origins: Vec<String>,
     format_check: bool,
     smoke: bool,
     style: Option<String>,
@@ -258,15 +263,17 @@ fn run_inner(
                     .collect::<Vec<_>>()
                     .join("\n")
             })?;
-            let app = ubi_lang::ui::NativeApplication::new_styled(
+            let app = ubi_lang::ui::NativeApplication::with_services(
                 runtime,
-                &entry,
+                entry,
                 arguments
                     .style
                     .as_deref()
                     .map(str::parse::<ubi_ui_platform::PreviewStyle>)
                     .transpose()
                     .map_err(|e| e.to_string())?,
+                arguments.database.as_deref(),
+                &arguments.origins,
             )
             .map_err(|e| e.to_string())?;
             if let Some(path) = arguments.capture {
@@ -517,6 +524,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut file_grants = BTreeMap::new();
     let mut port = None;
     let mut database = None;
+    let mut origins = Vec::new();
     let mut format_check = false;
     let mut smoke = false;
     let mut style = None;
@@ -578,7 +586,16 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--check" if command == Command::Format => {
                 return Err("`--check` may be specified only once".to_owned())
             }
-            "--db" if command == Command::Serve && database.is_none() => {
+            "--allow-origin" if command == Command::Ui => {
+                let origin = args
+                    .next()
+                    .ok_or("--allow-origin needs an HTTP(S) origin")?;
+                if !origin.starts_with("https://") && !origin.starts_with("http://") {
+                    return Err("--allow-origin needs an HTTP(S) origin".into());
+                }
+                origins.push(origin);
+            }
+            "--db" if matches!(command, Command::Serve | Command::Ui) && database.is_none() => {
                 let path = args.next().ok_or("`--db` needs a SQLite file path")?;
                 if path.is_empty() || path.starts_with('-') {
                     return Err("`--db` needs a SQLite file path".into());
@@ -808,7 +825,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
         return Err(
-            "expected `ui <entry.ubi> [--root <directory>] [--style <snapshot>] [--smoke | --capture <new.png>]`".into(),
+            "expected `ui <entry.ubi> [--root <directory>] [--style <snapshot>] [--allow-origin <origin>] [--db <file>] [--smoke | --capture <new.png>]`".into(),
         );
     }
 
@@ -862,6 +879,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         file_grants,
         port: port.unwrap_or(3000),
         database,
+        #[cfg(feature = "native-ui")]
+        origins,
         format_check,
         smoke,
         style,

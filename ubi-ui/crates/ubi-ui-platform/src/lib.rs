@@ -35,6 +35,12 @@ pub trait Application {
     }
     fn view(&self) -> &View;
     fn dispatch(&mut self, event: &Event) -> Result<Changes, Error>;
+    fn pending(&self) -> bool {
+        false
+    }
+    fn poll(&mut self) -> Result<Changes, Error> {
+        Ok(Changes::default())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -432,28 +438,32 @@ impl<A: Application> Host<A> {
     }
     fn dispatch(&mut self, event: Option<Event>) {
         if let Some(event) = event {
-            match self.app.dispatch(&event) {
-                Ok(changes) => {
-                    let changed = !changes.is_empty();
-                    for key in changes.unmounted {
-                        if self.input.focused.as_ref() == Some(&key) {
-                            self.input.focused = None;
-                        }
-                        if self.input.captured.as_ref() == Some(&key) {
-                            self.input.captured = None;
-                        }
+            let result = self.app.dispatch(&event);
+            self.apply_changes(result);
+        }
+    }
+    fn apply_changes(&mut self, result: Result<Changes, Error>) {
+        match result {
+            Ok(changes) => {
+                let changed = !changes.is_empty();
+                for key in changes.unmounted {
+                    if self.input.focused.as_ref() == Some(&key) {
+                        self.input.focused = None;
                     }
-                    self.input.sync(self.app.view());
-                    // OS input events may already be queued before redraw.
-                    // Refresh hit geometry as part of committing a changed view.
-                    if changed {
-                        if let Err(e) = self.refresh_scene() {
-                            self.error = Some(e);
-                        }
+                    if self.input.captured.as_ref() == Some(&key) {
+                        self.input.captured = None;
                     }
                 }
-                Err(e) => eprintln!("Ubi UI event rejected (state preserved): {e}"),
+                self.input.sync(self.app.view());
+                // OS input events may already be queued before redraw.
+                // Refresh hit geometry as part of committing a changed view.
+                if changed {
+                    if let Err(e) = self.refresh_scene() {
+                        self.error = Some(e);
+                    }
+                }
             }
+            Err(e) => eprintln!("Ubi UI event rejected (state preserved): {e}"),
         }
     }
     fn text_input(&mut self, text: &str) {
@@ -668,6 +678,15 @@ impl<A: Application> ApplicationHandler for Host<A> {
         self.sync_timers();
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.app.pending() {
+            let result = self.app.poll();
+            if !matches!(&result, Ok(changes) if changes.is_empty()) {
+                self.apply_changes(result);
+                if let Some(state) = &self.state {
+                    state.window.request_redraw();
+                }
+            }
+        }
         let reduced = self.preference.is_reduced();
         if reduced != self.reduced {
             self.reduced = reduced;
@@ -689,10 +708,16 @@ impl<A: Application> ApplicationHandler for Host<A> {
             .ambient_motion_visible()
             .then_some(now.saturating_add(32));
         let timer_wake = self.active().then(|| self.timers.next_wake_ms()).flatten();
-        let deadline_ms = [self.motion_frame.next_wake_ms, timer_wake, ambient_wake]
-            .into_iter()
-            .flatten()
-            .min();
+        let worker_wake = self.app.pending().then_some(now.saturating_add(8));
+        let deadline_ms = [
+            self.motion_frame.next_wake_ms,
+            timer_wake,
+            ambient_wake,
+            worker_wake,
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         if let Some(deadline_ms) = deadline_ms {
             let deadline = self.started + Duration::from_millis(deadline_ms);
             if deadline <= Instant::now() {
