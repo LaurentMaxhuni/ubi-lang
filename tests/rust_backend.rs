@@ -225,6 +225,8 @@ fn surface_syntax_runs_across_backends() {
         p.0.join("main.ubi"),
         r#"
 import { scale } from "./math.ubi";
+record User { name: string, active: bool }
+fn transform<T, U>(value: T, callback: fn(T) -> U) -> U { callback(value) }
 export fn main() bool {
     let mut a = 1;
     let mut b = 3;
@@ -236,10 +238,17 @@ export fn main() bool {
         |> map((x: int) => x |> scale(by: 3))
         |> fold(0, (total: int, x: int) => total + x);
     let chained = [a, b, 2]
-        .filter((x: int) => x > b)
-        .map((x: int) => x.scale(by: 3))
-        .fold(0, (total: int, x: int) => total + x);
-    f"{(first + b)}" == "7" && scale(by: 3, n: 2) == 6 && sum == 15 && chained == sum
+        .filter(x => x > b)
+        .map(x => x.scale(by: 3))
+        .fold(0, (total, x) => total + x);
+    let text = xs.fold("", (s, n) => s + n.toString());
+    let plus: fn(int) -> int = n => { return n + b; };
+    b = 5;
+    let users = [User { name: "Jo", active: true }, User { name: "Li", active: false }];
+    let names = users.filter(user => user.active).map(user => user.name).join(", ");
+    let label = transform(42, n => n.toString());
+    f"{(first + plus(0))}" == "7" && text == "6" && scale(by: 3, n: 2) == 6 &&
+    sum == 15 && chained == sum && names == "Jo" && label == "42"
 }"#,
     )
     .unwrap();

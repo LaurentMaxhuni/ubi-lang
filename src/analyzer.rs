@@ -1382,6 +1382,7 @@ fn contains_parameters(
 
 fn needs_context(expression: &Expr) -> bool {
     match &expression.kind {
+        ExprKind::Arrow { parameters, .. } => parameters.iter().any(|p| p.ty.name == "$item"),
         ExprKind::Await(operand) => needs_context(operand),
         ExprKind::List(values) => values.is_empty() || values.iter().any(needs_context),
         ExprKind::Tuple(values) => values.iter().any(needs_context),
@@ -3168,9 +3169,9 @@ impl FunctionChecker<'_> {
         ty: ValueType,
         parameters: &[ValueType],
         mapping: &BTreeMap<usize, ValueType>,
-        span: &Span,
+        expr: &Expr,
     ) -> Option<ValueType> {
-        let value = self.substitute_for_hint(ty, mapping, span);
+        let value = self.substitute_for_hint(ty, mapping, &expr.span);
         let unresolved: BTreeSet<_> = parameters
             .iter()
             .filter_map(|p| {
@@ -3181,7 +3182,29 @@ impl FunctionChecker<'_> {
                 }
             })
             .collect();
-        (!contains_parameters(value, &unresolved, self.records, self.types)).then_some(value)
+        if !contains_parameters(value, &unresolved, self.records, self.types) {
+            return Some(value);
+        }
+        // In fn(T) -> U the input may already be known. Let the arrow body
+        // establish U, just as map does when its output has no constraint.
+        if let (ExprKind::Arrow { .. }, ValueType::Function(id)) = (&expr.kind, value) {
+            if let TypeInfo::Function { parameters, .. } = &self.types[id] {
+                if parameters
+                    .iter()
+                    .all(|&p| !contains_parameters(p, &unresolved, self.records, self.types))
+                {
+                    let parameters = parameters.clone();
+                    return Some(intern_type(
+                        self.types,
+                        TypeInfo::Function {
+                            parameters,
+                            return_type: ValueType::Error,
+                        },
+                    ));
+                }
+            }
+        }
+        None
     }
 
     fn generic_values(
@@ -3199,7 +3222,7 @@ impl FunctionChecker<'_> {
                 let value = values[*index];
                 let hint = templates
                     .get(*index)
-                    .and_then(|ty| self.hint(*ty, parameters, mapping, &value.span));
+                    .and_then(|ty| self.hint(*ty, parameters, mapping, value));
                 let speculative = hint.is_none() && needs_context(value);
                 let diagnostic_count = self.diagnostics.len();
                 let old_types = speculative.then(|| self.expression_types.clone());
@@ -3227,7 +3250,7 @@ impl FunctionChecker<'_> {
                     let value = values[index];
                     let hint = templates
                         .get(index)
-                        .and_then(|ty| self.hint(*ty, parameters, mapping, &value.span));
+                        .and_then(|ty| self.hint(*ty, parameters, mapping, value));
                     let actual = self.check_expr_expected(value, hint);
                     if let (Some(template), Some(actual)) = (templates.get(index), actual) {
                         if !infer_type_arguments(
@@ -3289,12 +3312,7 @@ impl FunctionChecker<'_> {
         }
         let mut completes = true;
         if let Some(base) = base {
-            let hint = self.hint(
-                ValueType::Record(id),
-                &record.arguments,
-                &mapping,
-                &base.span,
-            );
+            let hint = self.hint(ValueType::Record(id), &record.arguments, &mapping, base);
             let actual = self.check_expr_expected(base, hint);
             if let Some(actual) = actual {
                 if !infer_type_arguments(
@@ -3676,17 +3694,23 @@ impl FunctionChecker<'_> {
         }
         self.scopes.push(BTreeMap::new());
         let mut parameter_types = Vec::new();
-        for parameter in parameters {
+        for (index, parameter) in parameters.iter().enumerate() {
             let ty = if parameter.ty.name == "$item" {
                 expected
                     .and_then(|t| match t {
                         ValueType::Function(i) => match &self.types[i] {
-                            TypeInfo::Function { parameters, .. } => parameters.first().copied(),
+                            TypeInfo::Function { parameters, .. } => parameters.get(index).copied(),
                             _ => None,
                         },
                         _ => None,
                     })
-                    .unwrap_or(ValueType::Error)
+                    .unwrap_or_else(|| {
+                        self.error(&parameter.name.span, &format!(
+                            "Cannot infer type of closure parameter {}. Add a type annotation, for example ({}: int) => ...",
+                            parameter.name.name, parameter.name.name
+                        ));
+                        ValueType::Error
+                    })
             } else {
                 type_from_syntax(
                     &parameter.ty,

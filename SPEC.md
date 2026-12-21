@@ -880,7 +880,13 @@ payloads. Functions can be stored in immutable lists, Options, Results, maps
 (values only), records and enums, and passed/returned across Ubi modules.
 Signatures are invariant: parameter count, parameter types and return type must
 match exactly, including nominal identities. There is no subtyping or coercion.
-Arrows keep explicit parameter types, inferred results and snapshot captures;
+Arrows accept `x => expression`, `(x) => expression` and
+`(a, b) => { ... }`. Each omitted parameter type comes from the corresponding
+position of the expected function type. For example, `values.map(x => x * 2)`
+uses the list element type, and `values.fold("", (s, n) => s + n.toString())`
+uses the seed type for `s` and the element type for `n`. Parenthesized
+parameters may mix explicit and inferred types. Without context, annotate
+the parameters or the binding. Arrows keep inferred results and snapshot captures;
 expected types may establish generic named-function instantiations using existing
 inference. Unresolved generic function values remain errors. Function-containing
 types participate in ordinary generic substitution and existing resource limits.

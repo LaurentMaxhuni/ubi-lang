@@ -401,9 +401,9 @@ The value before the dot becomes the first argument of the call.
 ```ubi
 fn scaledTotal(values: List<int>, scale: int) -> int {
     values
-        .filter((value: int) => value > 0)
-        .map((value: int) => value * scale)
-        .fold(0, (total: int, value: int) => total + value)
+        .filter(value => value > 0)
+        .map(value => value * scale)
+        .fold(0, (total, value) => total + value)
 }
 ```
 
@@ -414,6 +414,29 @@ If a function shares a name with a callback field, use `(record.callback)(x)`
 to call the field. Existing `|>` expressions remain valid.
 
 ## Typed function values
+
+Use JavaScript-style arrows when Ubi knows the input types. One parameter
+can omit parentheses. Multiple parameters use parentheses, and a block
+body can use `return`.
+
+```ubi
+record User { name: string, active: bool }
+
+fn activeNames(users: List<User>) -> string {
+    users
+        .filter(user => user.active)
+        .map(user => user.name)
+        .join(", ")
+}
+
+fn total(values: List<int>) -> int {
+    let double: fn(int) -> int = n => { return n * 2; };
+    values.map(double).fold(0, (sum, n) => sum + n)
+}
+```
+
+For a standalone arrow without an expected signature, annotate the parameter
+as in `let double = (n: int) => n * 2;`. Ubi checks arrows at compile time.
 
 Use `fn(int) -> int` to annotate pure callbacks, return captured functions, or
 store functions in records, lists, Options, Results and map values:

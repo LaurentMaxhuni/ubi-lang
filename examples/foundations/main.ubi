@@ -1,9 +1,9 @@
 // Lists are immutable; collection helpers return new values.
 fn scaledTotal(values: List<int>, scale: int) -> int {
     values
-        .filter((value: int) => value > 0)
-        .map((value: int) => value * scale)
-        .fold(0, (total: int, value: int) => total + value)
+        .filter(value => value > 0)
+        .map(value => value * scale)
+        .fold(0, (total, value) => total + value)
 }
 
 // Indexing and parsing return Option: handle both outcomes with match.

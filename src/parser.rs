@@ -1007,19 +1007,24 @@ impl Parser<'_> {
 
     fn parse_expression(&mut self, min_binding_power: u8) -> Result<Expr, ParseError> {
         let mut comparison_seen = false;
-        self.parse_expression_with_comparison(min_binding_power, &mut comparison_seen)
+        self.parse_expression_with_comparison(
+            min_binding_power,
+            &mut comparison_seen,
+            min_binding_power == 0,
+        )
     }
 
     fn parse_expression_with_comparison(
         &mut self,
         min_binding_power: u8,
         comparison_seen: &mut bool,
+        allow_arrow: bool,
     ) -> Result<Expr, ParseError> {
         if self.depth >= MAX_NESTING {
             return Err(resource_error(self.current().span.clone()));
         }
         self.depth += 1;
-        let result = self.parse_expression_inner(min_binding_power, comparison_seen);
+        let result = self.parse_expression_inner(min_binding_power, comparison_seen, allow_arrow);
         self.depth -= 1;
         result
     }
@@ -1028,6 +1033,7 @@ impl Parser<'_> {
         &mut self,
         min_binding_power: u8,
         comparison_seen: &mut bool,
+        allow_arrow: bool,
     ) -> Result<Expr, ParseError> {
         // Finish recursive primaries before allocating the larger postfix and
         // binary parsing frame. Deeply nested blocks otherwise retain both.
@@ -1036,7 +1042,7 @@ impl Parser<'_> {
         } else if let Some(token) = self.eat_keyword("match") {
             self.parse_match_expression(token.span)?
         } else {
-            self.parse_prefix_or_primary(comparison_seen)?
+            self.parse_prefix_or_primary(comparison_seen, allow_arrow)?
         };
         self.parse_expression_tail(left, min_binding_power, comparison_seen)
     }
@@ -1200,7 +1206,7 @@ impl Parser<'_> {
             let right = if matches!(operator, Symbol::AndAnd | Symbol::OrOr) {
                 self.parse_expression(right_power)?
             } else {
-                self.parse_expression_with_comparison(right_power, comparison_seen)?
+                self.parse_expression_with_comparison(right_power, comparison_seen, false)?
             };
             let span = cover(&left.span, &right.span);
             let nesting =
@@ -1218,9 +1224,14 @@ impl Parser<'_> {
         Ok(left)
     }
 
-    fn parse_prefix_or_primary(&mut self, comparison_seen: &mut bool) -> Result<Expr, ParseError> {
+    fn parse_prefix_or_primary(
+        &mut self,
+        comparison_seen: &mut bool,
+        allow_arrow: bool,
+    ) -> Result<Expr, ParseError> {
         if let Some(token) = self.eat_keyword("await") {
-            let operand = self.parse_expression_with_comparison(AWAIT_POWER, comparison_seen)?;
+            let operand =
+                self.parse_expression_with_comparison(AWAIT_POWER, comparison_seen, false)?;
             let span = cover(&token.span, &operand.span);
             let nesting = self.nested_depth(std::iter::once(operand.nesting), &span)?;
             return Ok(Expr {
@@ -1242,7 +1253,7 @@ impl Parser<'_> {
         };
         if let Some(operator) = unary {
             let start = self.advance().span.clone();
-            let operand = self.parse_expression_with_comparison(13, comparison_seen)?;
+            let operand = self.parse_expression_with_comparison(13, comparison_seen, false)?;
             let span = cover(&start, &operand.span);
             let nesting = self.nested_depth(std::iter::once(operand.nesting), &span)?;
             return Ok(Expr {
@@ -1255,6 +1266,13 @@ impl Parser<'_> {
             });
         }
 
+        if allow_arrow
+            && matches!(self.current().kind, TokenKind::Identifier(_))
+            && self.tokens[self.position + 1].kind == TokenKind::Symbol(Symbol::FatArrow)
+        {
+            let name = self.parse_identifier()?;
+            return self.arrow_body(name.span.clone(), vec![Self::inferred_parameter(name)]);
+        }
         let token = self.advance().clone();
         match token.kind {
             TokenKind::Eof => Err(self.error("Expected an expression")),
@@ -1302,7 +1320,9 @@ impl Parser<'_> {
             TokenKind::Keyword(_) if is_unsupported_keyword(&token) => {
                 Err(self.unsupported(token.span, "This language feature"))
             }
-            TokenKind::Symbol(Symbol::LParen) if self.after_parentheses(Symbol::FatArrow) => {
+            TokenKind::Symbol(Symbol::LParen)
+                if allow_arrow && self.after_parentheses(Symbol::FatArrow) =>
+            {
                 self.parse_arrow_expression(token.span)
             }
             TokenKind::Symbol(Symbol::LParen) => {
@@ -1416,22 +1436,44 @@ impl Parser<'_> {
         })
     }
 
+    fn inferred_parameter(name: Identifier) -> Parameter {
+        Parameter {
+            span: name.span.clone(),
+            ty: Type {
+                name: "$item".into(),
+                arguments: vec![],
+                span: name.span.clone(),
+            },
+            name,
+        }
+    }
+
+    fn arrow_parameter(&mut self) -> Result<Parameter, ParseError> {
+        let name = self.parse_identifier()?;
+        if self.eat_symbol(Symbol::Colon).is_none() {
+            return Ok(Self::inferred_parameter(name));
+        }
+        let ty = self.parse_type()?;
+        Ok(Parameter {
+            span: cover(&name.span, &ty.span),
+            name,
+            ty,
+        })
+    }
+
     fn parse_arrow_expression(&mut self, start: Span) -> Result<Expr, ParseError> {
         let mut parameters = Vec::new();
         while !self.at_symbol(Symbol::RParen) {
-            let name = self.parse_identifier()?;
-            self.expect_symbol(Symbol::Colon)?;
-            let ty = self.parse_type()?;
-            parameters.push(Parameter {
-                span: cover(&name.span, &ty.span),
-                name,
-                ty,
-            });
+            parameters.push(self.arrow_parameter()?);
             if self.eat_symbol(Symbol::Comma).is_none() {
                 break;
             }
         }
         self.expect_symbol(Symbol::RParen)?;
+        self.arrow_body(start, parameters)
+    }
+
+    fn arrow_body(&mut self, start: Span, parameters: Vec<Parameter>) -> Result<Expr, ParseError> {
         self.expect_symbol(Symbol::FatArrow)?;
         let body = self.parse_expression(0)?;
         let span = cover(&start, &body.span);

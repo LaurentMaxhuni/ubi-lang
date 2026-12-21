@@ -94,6 +94,42 @@ fn pipes() {
 }
 
 #[test]
+fn inferred_arrow_parameters() {
+    let source = r#"
+        record User { name: string, active: bool }
+        fn apply<T>(callback: fn(T) -> T, value: T) -> T { callback(value) }
+        fn transform<T, U>(value: T, callback: fn(T) -> U) -> U { callback(value) }
+        fn add(n: int) -> fn(int) -> int { x => n + x }
+        export fn main() bool {
+            let users = [User { name: "Jo", active: true }, User { name: "Li", active: false }];
+            let names = users.filter(user => user.active).map(user => user.name).join(", ");
+            let twice: fn(int) -> int = (x) => { return x * 2; };
+            let xs = [1, 2];
+            let flag = true;
+            let ys = [for i in xs if flag => i];
+            let text = ys.fold("", (s, n: int) => s + n.toString());
+            let label = transform(42, n => n.toString());
+            names == "Jo" && text == "12" && twice(3) == 6 && label == "42" &&
+            apply(x => x + 1, 3) == 4 && add(2)(3) == 5 &&
+            [for i in xs => i] == xs && [for i in xs if i > 1 => i] == [2]
+        }"#;
+    check(source, true);
+    let formatted = ubi_lang::format_source(source).unwrap();
+    check(&formatted, true);
+    assert_eq!(formatted, ubi_lang::format_source(&formatted).unwrap());
+    check("fn bad() int { [1].filter(x => x + 1).length() }", false);
+    check("fn bad() int { [1].fold(0, (a, a) => a) }", false);
+    check("fn bad() int { [1].fold(0, a => a) }", false);
+    check("fn bad() int { [1].map((x, y) => x).length() }", false);
+    let mut c = Compiler::new();
+    c.add_source("main.ubi", "fn bad() int { let f = x => x; f(1) }")
+        .unwrap();
+    assert!(c.check().diagnostics.iter().any(|d| d
+        .message
+        .contains("Cannot infer type of closure parameter x")));
+}
+
+#[test]
 fn chained_calls() {
     let source = r#"
         enum Choice { adjust(int) }

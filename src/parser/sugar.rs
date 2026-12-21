@@ -188,25 +188,15 @@ impl Parser<'_> {
 
     pub(super) fn comprehension(&mut self, start: Span) -> Result<Expr, ParseError> {
         let at = self.expect_keyword("for")?.span;
-        let name = self.parse_identifier()?;
-        let ty = if self.eat_symbol(Symbol::Colon).is_some() {
-            self.parse_type()?
-        } else {
-            Type {
-                name: "$item".into(),
-                arguments: vec![],
-                span: name.span.clone(),
-            }
-        };
-        let param = Parameter {
-            span: cover(&name.span, &ty.span),
-            name,
-            ty,
-        };
+        let param = self.arrow_parameter()?;
         self.expect_keyword("in")?;
-        let mut items = self.parse_expression(0)?;
+        // The next top-level => separates the comprehension body.
+        let mut items = self.parse_expression_with_comparison(0, &mut false, false)?;
         let predicate = if let Some(token) = self.eat_keyword("if") {
-            Some((token.span, self.parse_expression(0)?))
+            Some((
+                token.span,
+                self.parse_expression_with_comparison(0, &mut false, false)?,
+            ))
         } else {
             None
         };
