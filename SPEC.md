@@ -1375,4 +1375,8 @@ Mutable names accept +=, -=, *= and /= with the ordinary binary operator rules.
 The item annotation in a list comprehension can be omitted when the input establishes its element type.
 Default expressions can combine scalar literals using arithmetic, comparisons, boolean operations and string concatenation. Names and calls are excluded.
 Record bindings such as `let {x, y: height} = point;` evaluate the initializer once and bind immutable fields.
-The pipeline `x |> f |> g` evaluates as `g(f(x))`. Each stage is a bare function name.
+The pipeline `x |> f |> g` evaluates as `g(f(x))`. A stage may supply
+additional arguments. `x |> f(a, b)` means `f(x, a, b)`, with the input
+evaluated once as the first positional argument. Ordinary call rules for
+types, labels, defaults and evaluation order apply. `x |> f()` means
+`f(x)`. Use `(x |> f)(a)` to invoke a function returned by a stage.

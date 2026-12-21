@@ -1,8 +1,9 @@
 // Lists are immutable; collection helpers return new values.
 fn scaledTotal(values: List<int>, scale: int) -> int {
-    let positive = filter(values, (value: int) => value > 0);
-    let scaled = map(positive, (value: int) => value * scale);
-    fold(scaled, 0, (total: int, value: int) => total + value)
+    values
+        |> filter((value: int) => value > 0)
+        |> map((value: int) => value * scale)
+        |> fold(0, (total: int, value: int) => total + value)
 }
 
 // Indexing and parsing return Option: handle both outcomes with match.

@@ -393,6 +393,25 @@ named functions declare `effects(console, storage)`. Trusted adapters return
 typed Result JSON. Missing effects, effectful callbacks, and capability escapes
 are compile errors. CLI JSON never grants authority. See [contracts](SPEC.md#17-basic-generics-2026-10-05).
 
+## Pipelines
+
+Use `|>` to pass a value into the first argument of the next call.
+Each stage receives the previous result once.
+
+```ubi
+fn scaledTotal(values: List<int>, scale: int) -> int {
+    values
+        |> filter((value: int) => value > 0)
+        |> map((value: int) => value * scale)
+        |> fold(0, (total: int, value: int) => total + value)
+}
+```
+
+`[3, -2, 5] |> scaledTotal(scale: 2)` gives `16`. A single-argument
+stage can omit parentheses, as in `"  Ubi  " |> trim |> asciiUpper`.
+To call a function returned by a stage, write `(x |> f)(y)`.
+Without the grouping, `x |> f(y)` calls `f(x, y)`.
+
 ## Typed function values
 
 Use `fn(int) -> int` to annotate pure callbacks, return captured functions, or

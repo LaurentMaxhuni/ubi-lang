@@ -808,22 +808,26 @@ impl Parser<'_> {
 
     fn pipe_stage(&mut self, left: Expr) -> Result<Expr, ParseError> {
         let name = self.parse_identifier()?;
-        let span = cover(&left.span, &name.span);
+        let mut labels = Vec::new();
+        let mut arguments = vec![left];
+        if self.at_symbol(Symbol::LParen) {
+            self.parse_arguments(&mut labels, &mut arguments)?;
+        }
+        let span = cover(&arguments[0].span, &self.previous().span);
         let callee = Expr {
             span: name.span.clone(),
             nesting: 1,
             kind: ExprKind::Name(name),
         };
-        let result = Expr {
-            nesting: self.nested_depth([left.nesting].into_iter(), &span)?,
+        Ok(Expr {
+            nesting: self.nested_depth(arguments.iter().map(|arg| arg.nesting), &span)?,
             span,
             kind: ExprKind::Call {
                 callee: Box::new(callee),
-                arguments: vec![left],
-                labels: vec![],
+                arguments,
+                labels,
             },
-        };
-        Ok(result)
+        })
     }
     fn range_expr(&mut self, left: Expr) -> Result<Expr, ParseError> {
         let at = self.advance().span.clone();
@@ -1094,7 +1098,8 @@ impl Parser<'_> {
             }
             if self.at_symbol(Symbol::LParen) {
                 let mut labels = Vec::new();
-                let arguments = self.parse_arguments(&mut labels)?;
+                let mut arguments = Vec::new();
+                self.parse_arguments(&mut labels, &mut arguments)?;
                 let end = self.previous().span.clone();
                 let span = cover(&left.span, &end);
                 let nesting = self.nested_depth(
@@ -1608,9 +1613,12 @@ impl Parser<'_> {
         })
     }
 
-    fn parse_arguments(&mut self, labels: &mut Vec<Identifier>) -> Result<Vec<Expr>, ParseError> {
+    fn parse_arguments(
+        &mut self,
+        labels: &mut Vec<Identifier>,
+        arguments: &mut Vec<Expr>,
+    ) -> Result<(), ParseError> {
         self.expect_symbol(Symbol::LParen)?;
-        let mut arguments = Vec::new();
         if !self.at_symbol(Symbol::RParen) {
             loop {
                 if matches!(self.current().kind, TokenKind::Identifier(_))
@@ -1631,7 +1639,7 @@ impl Parser<'_> {
             }
         }
         self.expect_symbol(Symbol::RParen)?;
-        Ok(arguments)
+        Ok(())
     }
 
     fn grouped_header(&mut self) -> bool {

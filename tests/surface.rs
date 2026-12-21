@@ -94,6 +94,36 @@ fn pipes() {
 }
 
 #[test]
+fn pipeline_arguments() {
+    let formatted =
+        ubi_lang::format_source(include_str!("../examples/foundations/main.ubi")).unwrap();
+    assert!(formatted.contains("|> filter("));
+    assert_eq!(ubi_lang::format_source(&formatted).unwrap(), formatted);
+    check(
+        r#"
+        fn add(n: int) -> fn(int) -> int { (x: int) => x + n }
+        fn adjust(n: int, by: int = 2, offset: int = 1) int { n * by + offset }
+        export fn main() bool {
+            let n = 1 + 2 |> adjust(offset: 4) |> adjust(3, 0,);
+            let sub = (x: int, y: int) => x - y;
+            n == 30 && (5 |> sub(2)) == 3 && (2 |> adjust()) == 5 &&
+            (3 |> add)(4) == 7 && (8 |> sub(1 |> adjust)) == 5
+        }"#,
+        true,
+    );
+    check(
+        "fn f(x:int, y:int) int { x+y } fn bad() int { 1 |> f(x:2,y:3) }",
+        false,
+    );
+    check("fn bad() int { 1 |> length(2) }", false);
+    check("fn bad() int { 1 |> f(by: 2, 3) }", false);
+    check(
+        "fn bad() int { [1] |> map((s:string) => s) |> length }",
+        false,
+    );
+}
+
+#[test]
 fn local_uses() {
     let mut c = Compiler::new();
     let s = "fn f() int { let mut x=1; x+=1; x } fn g() int { let x=2; x }";
