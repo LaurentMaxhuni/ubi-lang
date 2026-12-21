@@ -1,0 +1,8 @@
+export fn priorityScore(daysLeft: int, important: bool) -> int {
+    let urgency = if (daysLeft < 0) { 3 } else if (daysLeft == 0) { 2 } else { 1 };
+    if (important) { urgency + 3 } else { urgency }
+}
+
+export fn test_score() -> bool {
+    priorityScore(-1, true) == 6 && priorityScore(0, false) == 2 && priorityScore(10, true) == 4
+}

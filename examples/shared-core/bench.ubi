@@ -1,0 +1,33 @@
+import { priorityScore } from "./priority.ubi";
+
+export fn rank(days: int, important: bool) -> int {
+    priorityScore(days, important)
+}
+
+export fn mix(seed: int) -> int {
+    let mut state = seed;
+    for (i in range(0, 4096)) {
+        state = (state * 31 + i) % 65521;
+    }
+    state
+}
+
+export fn positiveTotal(values: List<int>) -> int {
+    let positive = filter(values, (value: int) => value > 0);
+    fold(positive, 0, (total: int, value: int) => total + value)
+}
+
+export fn positiveLoop(values: List<int>) -> int {
+    let mut total = 0;
+    for (value in values) {
+        if (value > 0) {
+            total = total + value;
+        }
+    }
+    total
+}
+
+export fn test_totals() -> bool {
+    let values = [-3, 0, 7, 4];
+    positiveTotal(values) == 11 && positiveLoop(values) == 11 && positiveLoop([]) == 0
+}
