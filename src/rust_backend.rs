@@ -425,6 +425,34 @@ impl Emitter<'_> {
         Ok(out)
     }
 
+    // Collection callbacks used only by the current invocation need no Rc or vtable.
+    fn arrow(&self, expr: &ExprIr, boxed: bool) -> Result<String, Diagnostic> {
+        let E::Arrow {
+            parameters,
+            body,
+            captures,
+        } = &expr.kind
+        else {
+            unreachable!()
+        };
+        let mut result = String::new();
+        for name in captures {
+            write!(result, "let v_{name}=v_{name}.clone();").unwrap();
+        }
+        if boxed {
+            result.push_str("std::rc::Rc::new(");
+        }
+        result.push_str("move |");
+        for p in parameters {
+            write!(result, "v_{}:{},", p.name, self.ty(p.ty)).unwrap();
+        }
+        write!(result,"depth:u32,steps:&std::cell::Cell<u32>| -> Result<{},Fault> {{if depth>=32{{return Err(LIMIT);}}tick(steps)?;Ok({})}}",self.ty(body.ty),self.expr(body)?).unwrap();
+        if boxed {
+            write!(result, ") as {}", self.ty(expr.ty)).unwrap();
+        }
+        Ok(result)
+    }
+
     fn expr(&self, expr: &ExprIr) -> Result<String, Diagnostic> {
         use Symbol::*;
         let value = match &expr.kind {
@@ -600,22 +628,7 @@ impl Emitter<'_> {
                 self.expr(callee)?,
                 self.args(arguments)?
             ),
-            E::Arrow {
-                parameters,
-                body,
-                captures,
-            } => {
-                let mut result = String::new();
-                for name in captures {
-                    write!(result, "let v_{name}=v_{name}.clone();").unwrap();
-                }
-                result.push_str("std::rc::Rc::new(move |");
-                for p in parameters {
-                    write!(result, "v_{}:{},", p.name, self.ty(p.ty)).unwrap();
-                }
-                write!(result,"depth:u32,steps:&std::cell::Cell<u32>| {{if depth>=32{{return Err(LIMIT);}}tick(steps)?;Ok({})}}) as {}",self.expr(body)?,self.ty(expr.ty)).unwrap();
-                result
-            }
+            E::Arrow { .. } => self.arrow(expr, true)?,
         };
         let constructs = matches!(
             expr.kind,

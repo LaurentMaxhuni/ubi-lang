@@ -264,6 +264,11 @@ export fn main() -> bool {
     let pivot = 2;
     let part = sliceList(input, -1, 2);
     let words: List<string> = concatLists([], ["λ", "😀"]);
+    let suffix = "!";
+    let labels = map(words, (s: string) => s + suffix);
+    let saved = (n: int) => n > pivot;
+    labels == ["λ!", "😀!"] && suffix == "!" &&
+    fold(filter(input, saved), 1, (a: int, b: int) => a * b) == 12 &&
     anyMatch([1, 0], risky) && !allMatch([-1, 0], risky) &&
     allMatch(empty, positive) && !anyMatch(empty, positive) &&
     countWhere(input, (n: int) => n > pivot) == 2 &&

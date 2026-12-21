@@ -10,7 +10,44 @@ impl Emitter<'_> {
     ) -> Result<String, Diagnostic> {
         // Evaluate all arguments once, in source order, before the operation.
         let mut out = String::new();
+        let collection = matches!(
+            name,
+            "map"
+                | "filter"
+                | "find"
+                | "fold"
+                | "anyMatch"
+                | "allMatch"
+                | "countWhere"
+                | "findIndex"
+        );
         for (i, arg) in args.iter().enumerate() {
+            if collection && i + 1 == args.len() && matches!(arg.kind, E::Arrow { .. }) {
+                write!(
+                    out,
+                    "let a{i}={{tick(steps)?;{}}};",
+                    self.arrow(arg, false)?
+                )
+                .unwrap();
+                continue;
+            }
+            // A computed seed may reassign the input before iteration starts.
+            if collection
+                && i == 0
+                && args[1..]
+                    .iter()
+                    .all(|a| matches!(a.kind, E::Local(_) | E::Integer(_) | E::Arrow { .. }))
+            {
+                if let E::Local(local) = &arg.kind {
+                    write!(
+                        out,
+                        "tick(steps)?;let a0={}.iter().cloned();",
+                        local_name(local)
+                    )
+                    .unwrap();
+                    continue;
+                }
+            }
             write!(out, "let a{i}: {} = {};", self.ty(arg.ty), self.expr(arg)?).unwrap();
         }
         let first = args.first().map(|a| a.ty);
