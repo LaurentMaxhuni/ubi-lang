@@ -76,6 +76,8 @@ struct Arguments {
     database: Option<PathBuf>,
     #[cfg(feature = "native-ui")]
     origins: Vec<String>,
+    #[cfg(feature = "native-ui")]
+    timeout_ms: u64,
     format_check: bool,
     smoke: bool,
     style: Option<String>,
@@ -263,7 +265,7 @@ fn run_inner(
                     .collect::<Vec<_>>()
                     .join("\n")
             })?;
-            let app = ubi_lang::ui::NativeApplication::with_services(
+            let app = ubi_lang::ui::NativeApplication::with_timeout(
                 runtime,
                 entry,
                 arguments
@@ -274,6 +276,7 @@ fn run_inner(
                     .map_err(|e| e.to_string())?,
                 arguments.database.as_deref(),
                 &arguments.origins,
+                std::time::Duration::from_millis(arguments.timeout_ms),
             )
             .map_err(|e| e.to_string())?;
             if let Some(path) = arguments.capture {
@@ -525,6 +528,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut port = None;
     let mut database = None;
     let mut origins = Vec::new();
+    let mut timeout_ms = None;
     let mut format_check = false;
     let mut smoke = false;
     let mut style = None;
@@ -585,6 +589,14 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--check" if command == Command::Format && !format_check => format_check = true,
             "--check" if command == Command::Format => {
                 return Err("`--check` may be specified only once".to_owned())
+            }
+            "--timeout-ms" if command == Command::Ui && timeout_ms.is_none() => {
+                timeout_ms = Some(
+                    args.next()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .filter(|ms| (1..=600000).contains(ms))
+                        .ok_or("--timeout-ms expects 1 to 600000")?,
+                );
             }
             "--allow-origin" if command == Command::Ui => {
                 let origin = args
@@ -881,6 +893,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         database,
         #[cfg(feature = "native-ui")]
         origins,
+        #[cfg(feature = "native-ui")]
+        timeout_ms: timeout_ms.unwrap_or(10000),
         format_check,
         smoke,
         style,

@@ -30,6 +30,7 @@ use winit::{
 /// Application-owned state. Dispatch validates before committing; returned
 /// unmounts let the host release keyed focus/capture resources immediately.
 pub trait Application {
+    fn cancel_requests(&self) {}
     fn preview_style(&self) -> Option<&PreviewStyle> {
         None
     }
@@ -862,6 +863,9 @@ impl<A: Application> ApplicationHandler for Host<A> {
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
                 let command = self.modifiers.control_key() || self.modifiers.super_key();
+                if down && !event.repeat && event.logical_key == Key::Named(NamedKey::Escape) {
+                    self.app.cancel_requests();
+                }
                 if down
                     && self.modifiers.shift_key()
                     && event.logical_key == Key::Named(NamedKey::F10)

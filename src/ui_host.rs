@@ -18,9 +18,13 @@ pub(super) struct Host {
 }
 
 impl Host {
-    pub fn start(database: Option<&Path>, origins: &[String]) -> Result<Self, Error> {
+    pub fn start(
+        database: Option<&Path>,
+        origins: &[String],
+        timeout: std::time::Duration,
+    ) -> Result<Self, Error> {
         let http = (!origins.is_empty())
-            .then(|| http::Http::new(origins))
+            .then(|| http::Http::new(origins, timeout))
             .transpose()
             .map_err(Error)?;
         let storage = database
@@ -67,6 +71,7 @@ impl Host {
 }
 
 pub(super) struct Worker {
+    pub cancel: Option<tokio::sync::watch::Sender<()>>,
     pub send: mpsc::Sender<[Value; 2]>,
     pub results: mpsc::Receiver<Result<Value, Error>>,
     pub busy: bool,
@@ -81,6 +86,7 @@ impl Worker {
         initial: Option<Value>,
     ) -> Result<Self, Error> {
         let busy = initial.is_some();
+        let cancel = host.http.as_ref().map(|h| h.cancel.clone());
         let (send, jobs) = mpsc::channel::<[Value; 2]>();
         let (done, results) = mpsc::channel();
         std::thread::Builder::new()
@@ -102,10 +108,19 @@ impl Worker {
             })
             .map_err(|e| Error(e.to_string()))?;
         Ok(Self {
+            cancel,
             send,
             results,
             busy,
             queue: VecDeque::new(),
         })
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        if let Some(cancel) = &self.cancel {
+            let _ = cancel.send(());
+        }
     }
 }

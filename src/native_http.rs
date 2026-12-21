@@ -8,10 +8,11 @@ pub(super) struct Http {
     runtime: tokio::runtime::Runtime,
     client: Client,
     origins: Vec<String>,
+    pub cancel: tokio::sync::watch::Sender<()>,
 }
 
 impl Http {
-    pub fn new(origins: &[String]) -> Result<Self, String> {
+    pub fn new(origins: &[String], timeout: Duration) -> Result<Self, String> {
         let mut allowed = Vec::new();
         for raw in origins {
             let url = Url::parse(raw).map_err(|_| "Invalid HTTP origin")?;
@@ -28,19 +29,30 @@ impl Http {
         let client = Client::builder()
             .redirect(Policy::none())
             .no_proxy()
-            .timeout(Duration::from_secs(10))
+            .timeout(timeout)
             .build()
             .map_err(|e| e.to_string())?;
         Ok(Self {
             runtime,
             client,
             origins: allowed,
+            cancel: tokio::sync::watch::channel(()).0,
         })
     }
 
     pub fn call(&self, op: &str, args: &[String]) -> String {
-        match self.runtime.block_on(self.request(op, args)) {
+        let mut cancel = self.cancel.subscribe();
+        let result = self.runtime.block_on(async {
+            tokio::select! {
+                _ = cancel.changed() => Err("cancelled"),
+                result = self.request(op,args) => result,
+            }
+        });
+        match result {
             Ok(value) => json!({"tag":"Ok","values":[value]}),
+            Err("cancelled") => {
+                json!({"tag":"Err","values":[{"tag":"Cancelled","values":["Request cancelled"]}]})
+            }
             Err(message) => json!({"tag":"Err","values":[{"tag":"Failure","values":[message]}]}),
         }
         .to_string()

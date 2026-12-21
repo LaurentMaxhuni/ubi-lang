@@ -97,6 +97,27 @@ fn native_tasks_fetch_cache_restore_and_clear() {
     assert_eq!(app.view().nodes["title"].content, "Ship λ");
     assert_eq!(app.model()["status"], "Updated and saved");
     api.join().unwrap();
+    click(&mut app, "refresh", "Refresh");
+    let (held, _) = denied.accept().unwrap();
+    app.cancel_requests();
+    settle(&mut app);
+    assert_eq!(app.model()["status"], "Refresh failed");
+    drop(held);
+    let mut timed = NativeApplication::with_timeout(
+        compiler.runtime().unwrap(),
+        "main.ubi".into(),
+        None,
+        Some(&db),
+        allowed,
+        Duration::from_millis(200),
+    )
+    .unwrap();
+    click(&mut timed, "refresh", "Refresh");
+    settle(&mut timed);
+    assert_eq!(timed.model()["status"], "Refresh failed");
+    denied.set_nonblocking(true).unwrap();
+    drop(denied.accept().unwrap());
+    drop(timed);
     drop(app);
 
     let mut restored = open(Some(&db), &["https://example.invalid".into()]).unwrap();

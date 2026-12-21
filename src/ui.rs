@@ -26,6 +26,23 @@ impl NativeApplication {
         database: Option<&std::path::Path>,
         origins: &[String],
     ) -> Result<Self, Error> {
+        Self::with_timeout(
+            runtime,
+            module,
+            style,
+            database,
+            origins,
+            std::time::Duration::from_secs(10),
+        )
+    }
+    pub fn with_timeout(
+        runtime: Runtime,
+        module: String,
+        style: Option<ubi_ui_platform::PreviewStyle>,
+        database: Option<&std::path::Path>,
+        origins: &[String],
+        timeout: std::time::Duration,
+    ) -> Result<Self, Error> {
         use std::{cell::RefCell, rc::Rc, sync::Arc};
         let load = runtime
             .ui_grants(&module, !origins.is_empty(), database.is_some())
@@ -34,7 +51,9 @@ impl NativeApplication {
             return Self::new_styled(runtime, module, style);
         }
         let runtime = Arc::new(runtime);
-        let host = Rc::new(RefCell::new(services::Host::start(database, origins)?));
+        let host = Rc::new(RefCell::new(services::Host::start(
+            database, origins, timeout,
+        )?));
         let model = services::Host::invoke(&host, &runtime, &module, "init", &[])?;
         let host = Rc::into_inner(host)
             .ok_or("UI host escaped initialization")?
@@ -138,6 +157,11 @@ impl NativeApplication {
     }
 }
 impl Application for NativeApplication {
+    fn cancel_requests(&self) {
+        if let Some(cancel) = self.worker.as_ref().and_then(|w| w.cancel.as_ref()) {
+            let _ = cancel.send(());
+        }
+    }
     fn pending(&self) -> bool {
         self.worker
             .as_ref()
