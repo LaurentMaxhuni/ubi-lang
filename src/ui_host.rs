@@ -8,6 +8,8 @@ use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
+#[path = "native_http.rs"]
+mod http;
 
 const SCRIPT: &str = concat!(
     include_str!("host_runtime.js"),
@@ -20,7 +22,8 @@ const SCRIPT: &str = concat!(
 pub(super) struct Host {
     child: Child,
     output: BufReader<ChildStdout>,
-    http: bool,
+    http: Option<http::Http>,
+    legacy_https: bool,
     storage: bool,
 }
 
@@ -33,6 +36,8 @@ impl Drop for Host {
 
 impl Host {
     pub fn start(database: Option<&Path>, origins: &[String]) -> Result<Self, Error> {
+        let legacy_https = origins.iter().any(|o| o.starts_with("https://"));
+        let http = (!origins.is_empty() && !legacy_https).then(|| http::Http::new(origins)).transpose().map_err(Error)?;
         let mut child = Command::new("node")
             .args(["--input-type=module", "--eval", SCRIPT, "--"])
             .arg(database.unwrap_or(Path::new("")))
@@ -44,7 +49,8 @@ impl Host {
         let mut host = Self {
             output: BufReader::new(child.stdout.take().unwrap()),
             child,
-            http: !origins.is_empty(),
+            http,
+            legacy_https,
             storage: database.is_some(),
         };
         if host.line().as_deref() != Ok("ready\n") {
@@ -67,6 +73,11 @@ impl Host {
     }
 
     fn call(&mut self, op: &str, args: &[String]) -> Result<String, ()> {
+        if let Some(client) = &self.http {
+            if matches!(op, "httpGet" | "httpRequest") {
+                return Ok(client.call(op, args));
+            }
+        }
         let input = self.child.stdin.as_mut().ok_or(())?;
         let request = serde_json::to_string(&(op, args)).map_err(|_| ())?;
         writeln!(input, "{request}").map_err(|_| ())?;
@@ -88,7 +99,7 @@ impl Host {
                 args,
                 Some(&|kind| {
                     match kind {
-                        CapabilityKind::Http if host.borrow().http => (),
+                        CapabilityKind::Http if host.borrow().http.is_some() || host.borrow().legacy_https => (),
                         CapabilityKind::Storage if host.borrow().storage => (),
                         _ => return None,
                     }
