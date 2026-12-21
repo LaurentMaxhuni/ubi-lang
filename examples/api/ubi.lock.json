@@ -1,0 +1,26 @@
+{
+  "dependencies": {
+    "@ubi/server": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/server",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:d0f0942319a1b8ac3f44ae5309636aaffadfc00547ea6994938752e550d78d98"
+      }
+    },
+    "@ubi/storage": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/storage",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:39e94d38102a38770c0dbb6bf02412f26e3b16862c2f1db08e83599b97b854f7"
+      }
+    }
+  }
+}

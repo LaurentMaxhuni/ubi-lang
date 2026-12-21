@@ -18,6 +18,8 @@ mod edit_transaction_tests;
 mod api_docs;
 #[path = "deps.rs"]
 mod deps;
+#[path = "serve.rs"]
+mod serve;
 
 #[path = "cli_files.rs"]
 mod cli_files;
@@ -36,6 +38,7 @@ enum Command {
     Build,
     Run,
     Dev,
+    Serve,
     Init,
     Package,
     Format,
@@ -67,6 +70,7 @@ struct Arguments {
     interpreter: bool,
     file_grants: BTreeMap<String, cli_files::Grant>,
     port: u16,
+    database: Option<PathBuf>,
     format_check: bool,
     smoke: bool,
     style: Option<String>,
@@ -187,6 +191,7 @@ fn run_inner(
         return deps::run(&root, command, &arguments.operands, stdout);
     }
     let (entry, target) = match &arguments.entry {
+        None if arguments.command == Command::Serve => ("main.ubi".to_owned(), None),
         None if arguments.command == Command::Test => ("tests/main.ubi".to_owned(), None),
         Some(entry) => (
             entry.clone(),
@@ -330,7 +335,7 @@ fn run_inner(
         Command::Dev | Command::Ui => unreachable!(),
         Command::Init | Command::Version | Command::Dependencies(_) => unreachable!(),
         Command::Format => format_project(&root, &compiler, arguments.format_check, stdout, stderr),
-        Command::Build | Command::Run | Command::Package => {
+        Command::Build | Command::Run | Command::Package | Command::Serve => {
             let out_dir = match arguments.out_dir.as_deref() {
                 Some(out_dir) if out_dir.is_absolute() => out_dir.to_path_buf(),
                 Some(out_dir) => working_directory.join(out_dir),
@@ -401,6 +406,15 @@ fn run_inner(
             } else {
                 write_artifacts(&out_dir, files)?;
             }
+            if arguments.command == Command::Serve {
+                return serve::start(
+                    &compiler,
+                    &entry,
+                    &out_dir,
+                    arguments.port,
+                    arguments.database.map(|path| working_directory.join(path)),
+                );
+            }
             if arguments.command == Command::Run {
                 report_build(&compiler, &build, false, stdout, stderr)?;
                 let module = fs::canonicalize(
@@ -467,13 +481,14 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("inspect") => Command::Inspect,
             Some("edit") => Command::Edit,
             Some("dev") => Command::Dev,
+            Some("serve") => Command::Serve,
             Some("new") | Some("init") => Command::Init,
             Some("package") => Command::Package,
             Some("fmt") => Command::Format,
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
+                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };
@@ -500,6 +515,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut engine = None;
     let mut file_grants = BTreeMap::new();
     let mut port = None;
+    let mut database = None;
     let mut format_check = false;
     let mut smoke = false;
     let mut style = None;
@@ -561,7 +577,14 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--check" if command == Command::Format => {
                 return Err("`--check` may be specified only once".to_owned())
             }
-            "--port" if command == Command::Dev => {
+            "--db" if command == Command::Serve && database.is_none() => {
+                let path = args.next().ok_or("`--db` needs a SQLite file path")?;
+                if path.is_empty() || path.starts_with('-') {
+                    return Err("`--db` needs a SQLite file path".into());
+                }
+                database = Some(PathBuf::from(path));
+            }
+            "--port" if matches!(command, Command::Dev | Command::Serve) => {
                 if port.is_some() {
                     return Err("`--port` may be specified only once".to_owned());
                 }
@@ -692,6 +715,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 });
             }
             "--target" => {
+                if command == Command::Serve {
+                    return Err("`serve` uses Node.js; omit --target".into());
+                }
                 if command == Command::Test {
                     return Err("`test` uses the native interpreter; omit --target".into());
                 }
@@ -834,6 +860,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         interpreter,
         file_grants,
         port: port.unwrap_or(3000),
+        database,
         format_check,
         smoke,
         style,

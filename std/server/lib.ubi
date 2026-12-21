@@ -1,0 +1,35 @@
+export record Request {
+    method: string, path: string, query: Map<string, string>,
+    headers: Map<string, string>, body: string
+}
+
+export record Response { status: int, contentType: string, body: string }
+
+export fn text(status: int, body: string) -> Response {
+    Response { status: status, contentType: "text/plain", body: body }
+}
+
+export fn json<T: Equatable>(status: int, value: T) -> Response {
+    match (jsonEncode(value)) {
+        Option.Some(body) => Response { status: status, contentType: "application/json", body: body },
+        Option.None => text(500, "JSON encoding failed")
+    }
+}
+
+/// Match an entire path and capture nonempty segments such as :id.
+export fn route(path: string, pattern: string) -> Option<Map<string, string>> {
+    let parts = split(path, "/");
+    let keys = split(pattern, "/");
+    if (length(parts) != length(keys)) { return Option.None; };
+    let mut params: Map<string, string> = mapEmpty();
+    let mut i = 0;
+    for (key in keys) {
+        let part = parts[i]?;
+        if (startsWith(key, ":")) {
+            if (part == "" || length(key) == 1) { return Option.None; };
+            params = mapSet(params, slice(key, 1, length(key)), part);
+        } else if (part != key) { return Option.None; };
+        i = i + 1;
+    }
+    Option.Some(params)
+}

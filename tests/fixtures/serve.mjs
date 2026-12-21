@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import {spawn, spawnSync} from "node:child_process";
+import {once} from "node:events";
+import {writeFileSync} from "node:fs";
+import {createInterface} from "node:readline";
+
+const ubi = process.argv[2];
+async function serve(args, test) {
+  const child = spawn(ubi, ["serve", "--port", "0", ...args], {stdio: ["ignore", "pipe", "inherit"]});
+  const closed = once(child, "close");
+  const timer = setTimeout(() => child.kill(), 15000);
+  try {
+    const output = createInterface({input: child.stdout});
+    const [line] = await Promise.race([once(output, "line"), closed]);
+    assert.match(line, /^Ubi listening on http:\/\/127\.0\.0\.1:\d+\/$/);
+    const url = line.split(" ").at(-1);
+    await test(async (path, status, init) => {
+      const response = await fetch(url + path, {...init, signal: AbortSignal.timeout(5000)});
+      const body = await response.text();
+      assert.equal(response.status, status, path + " " + body.slice(0, 100));
+      return body && response.headers.get("content-type").startsWith("application/json")
+        ? JSON.parse(body) : body;
+    });
+  } finally {
+    clearTimeout(timer);
+    child.kill();
+    await closed;
+  }
+}
+
+const db = ["--db", "tasks.sqlite"];
+const task = {title: "Publish λ", done: false};
+await serve(db, async request => {
+  assert.equal(await request("health", 200), "ok");
+  await request("tasks/", 404);
+  await request("tasks/a", 405, {method: "POST"});
+  await request("tasks/a", 400, {method: "PUT", body: '{"title":1}'});
+  await request("tasks/a", 413, {method: "PUT", body: "x".repeat(1048577)});
+  await request("tasks/a", 413, {method: "PUT", duplex: "half", body: (async function* () {
+    yield Buffer.alloc(1048576);
+    yield Buffer.from("a");
+  })()});
+  await request("tasks/a", 403, {method: "DELETE", headers: {Origin: "https://example.org"}});
+  assert.deepEqual(await request("tasks/a", 200, {method: "PUT", body: JSON.stringify(task)}), task);
+});
+await serve(db, async request => {
+  assert.deepEqual(await request("tasks/a", 200), task);
+  assert.equal(await request("tasks/a", 204, {method: "DELETE"}), "");
+  await request("tasks/a", 404);
+});
+writeFileSync("echo.ubi", `
+import { Request, Response, text } from "@ubi/server";
+export fn handle(req: Request) -> Response {
+    if (req.path == "/bad") { return text(999, "internal"); };
+    text(200, (mapGet(req.query, "q") ?? "") + (mapGet(req.headers, "x-test") ?? "") + req.body)
+}`);
+await serve(["echo.ubi"], async request => {
+  await request("bad", 500);
+  await request("%zz", 400);
+  await request("", 400, {method: "POST", body: Buffer.from([255])});
+  assert.equal(await request("?q=a&q=hi+there", 200, {
+    method: "POST", headers: {"X-Test": "!"}, body: "λ"
+  }), "hi there!λ");
+});
+writeFileSync("bad.ubi", "export fn handle() -> int { 0 }");
+const invalid = spawnSync(ubi, ["serve", "bad.ubi"], {encoding: "utf8", timeout: 5000});
+assert.equal(invalid.status, 2);
+assert.match(invalid.stderr, /serve expects export fn handle/);

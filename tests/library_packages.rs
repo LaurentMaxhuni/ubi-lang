@@ -269,6 +269,25 @@ fn previous_bundled_http_lock_restores_exact_source() {
 }
 
 #[test]
+fn serve_ubi_api() {
+    let p = Project::new("serve-api");
+    fs::copy("examples/api/ubi.lock.json", p.0.join("ubi.lock.json")).unwrap();
+    fs::copy("examples/api/main.ubi", p.0.join("main.ubi")).unwrap();
+    p.ubi(&["install"]);
+    let output = Command::new("node")
+        .arg(
+            std::env::current_dir()
+                .unwrap()
+                .join("tests/fixtures/serve.mjs"),
+        )
+        .arg(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&p.0)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
 fn sqlite_tasks_preserve_cached_data_on_failed_refresh() {
     let p = Project::new("sqlite-cache");
     fs::write(

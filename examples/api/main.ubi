@@ -1,0 +1,43 @@
+import { Request, Response, json, route, text } from "@ubi/server";
+import { readJson, writeJson } from "@ubi/storage";
+
+record Task { title: string, done: bool }
+
+fn decodeTask(body: string) -> Option<Task> { jsonDecode(body) }
+
+fn taskId(path: string) -> Option<string> {
+    let params = route(path, "/tasks/:id")?;
+    mapGet(params, "id")
+}
+
+export fn handle(req: Request, store: Storage) -> Response effects(storage) {
+    if (req.path == "/health" && req.method == "GET") {
+        return text(200, "ok");
+    };
+    let id = taskId(req.path) ?? "";
+    if (id == "") { return json(404, "Route not found"); };
+    let key = "task:" + id;
+    if (req.method == "PUT") {
+        return match (decodeTask(req.body)) {
+            Option.None => json(400, "Expected title and done"),
+            Option.Some(task) => match (writeJson(store, key, task)) {
+                Result.Ok(_) => json(200, task),
+                Result.Err(_) => json(500, "Write failed")
+            }
+        };
+    };
+    if (req.method == "DELETE") {
+        return match (storageRemove(store, key)) {
+            Result.Ok(_) => text(204, ""),
+            Result.Err(_) => json(500, "Delete failed")
+        };
+    };
+    if (req.method != "GET") { return json(405, "Use GET, PUT or DELETE"); };
+    match (readJson(store, key, decodeTask)) {
+        Result.Err(_) => json(500, "Read failed"),
+        Result.Ok(saved) => match (saved) {
+            Option.None => json(404, "Task not found"),
+            Option.Some(task) => json(200, task)
+        }
+    }
+}
