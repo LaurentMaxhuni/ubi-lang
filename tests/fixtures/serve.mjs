@@ -14,10 +14,11 @@ async function serve(args, test) {
     const [line] = await Promise.race([once(output, "line"), closed]);
     assert.match(line, /^Ubi listening on http:\/\/127\.0\.0\.1:\d+\/$/);
     const url = line.split(" ").at(-1);
-    await test(async (path, status, init) => {
+    await test(async (path, status, init, inspect) => {
       const response = await fetch(url + path, {...init, signal: AbortSignal.timeout(5000)});
       const body = await response.text();
       assert.equal(response.status, status, path + " " + body.slice(0, 100));
+      inspect?.(response.headers);
       return body && response.headers.get("content-type").startsWith("application/json")
         ? JSON.parse(body) : body;
     });
@@ -75,7 +76,7 @@ mkdirSync("current");
 process.chdir("current");
 cli("add", "@ubi/server");
 writeFileSync("routes.ubi", `
-import { Request, Response, Route, endpoint, text, Issue, requireField, invalid } from "@ubi/server";
+import { Request, Response, Route, endpoint, text, Issue, requireField, invalid, header, cookie, redirect } from "@ubi/server";
 export fn routes() -> List<Route> {
     [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user"),
      endpoint("GET", "/items/:id", "item"), endpoint("POST", "/items", "create")]
@@ -92,10 +93,18 @@ export fn item(req: Request, id: int, active: Option<bool>) -> Response {
     text(200, toString(id) + ":" + toString(active ?? false))
 }
 export fn user(req: Request) -> Response {
+    if (req.path == "/users/me") { return redirect("/users/1").cookie("pref","dark").header("X-Page","1"); };
+    if (req.path == "/users/bad") { return text(200,"").header("X-Test","abc\\r\\nInjected: no"); };
     text(200, mapGet(req.params, "id") ?? "new")
 }`);
 await serve(["routes.ubi"], async request => {
   assert.equal(await request("users/Sam%20Lee", 200), "Sam Lee");
+  await request("users/me",303,{redirect:"manual"},h=>{
+    assert.equal(h.get("location"),"/users/1");
+    assert.equal(h.get("x-page"),"1");
+    assert.match(h.get("set-cookie"),/^pref=dark; .*HttpOnly; SameSite=Lax; Secure$/);
+  });
+  await request("users/bad",500);
   assert.equal(await request("users", 200, {method:"POST"}), "new");
   await request("users/1", 405, {method:"DELETE"});
   await request("other", 404);

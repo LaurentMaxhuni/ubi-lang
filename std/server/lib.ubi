@@ -20,15 +20,35 @@ export fn endpoint(method: string, path: string, handler: string) -> Route {
     Route { method: method, path: path, handler: handler }
 }
 
-export record Response { status: int, contentType: string, body: string }
+export record Header { name: string, value: string }
+export record Response { status: int, contentType: string, body: string, headers: List<Header> }
+
+export fn header(reply: Response, name: string, value: string) -> Response {
+    Response { status: reply.status, contentType: reply.contentType, body: reply.body,
+        headers: append(reply.headers, Header { name: name, value: value }) }
+}
+
+export fn cookie(reply: Response, name: string, value: string) -> Response {
+    if (name == "" || contains(name, "=") || contains(name, ";") || contains(value, ";")) {
+        return text(500, "Invalid cookie");
+    };
+    reply.header("Set-Cookie", name + "=" + value + "; Path=/; HttpOnly; SameSite=Lax; Secure")
+}
+
+export fn redirect(path: string) -> Response {
+    if (!startsWith(path, "/") || startsWith(path, "//") || contains(path, "\\")) {
+        return text(400, "Expected local path");
+    };
+    text(303, "").header("Location", path)
+}
 
 export fn text(status: int, body: string) -> Response {
-    Response { status: status, contentType: "text/plain", body: body }
+    Response { status: status, contentType: "text/plain", body: body, headers: [] }
 }
 
 export fn json<T: Equatable>(status: int, value: T) -> Response {
     match (jsonEncode(value)) {
-        Option.Some(body) => Response { status: status, contentType: "application/json", body: body },
+        Option.Some(body) => Response { status: status, contentType: "application/json", body: body, headers: [] },
         Option.None => text(500, "JSON encoding failed")
     }
 }

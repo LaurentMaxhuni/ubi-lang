@@ -386,7 +386,7 @@ fn respond(mut value: Value) -> Response {
     if matches!(code, 204 | 205 | 304) {
         body.clear();
     }
-    (
+    let mut response = (
         StatusCode::from_u16(code as u16).unwrap(),
         [
             (header::CONTENT_TYPE, mime),
@@ -394,5 +394,37 @@ fn respond(mut value: Value) -> Response {
         ],
         body,
     )
-        .into_response()
+        .into_response();
+    if let Some(headers) = value["headers"].as_array() {
+        let mut size = 0;
+        for field in headers {
+            let (Some(key), Some(val)) = (field["name"].as_str(), field["value"].as_str()) else {
+                return invalid();
+            };
+            size += key.len() + val.len() + 4;
+            let Ok(name) = header::HeaderName::from_bytes(key.as_bytes()) else {
+                return invalid();
+            };
+            let Ok(value) = header::HeaderValue::from_str(val) else {
+                return invalid();
+            };
+            if size > 16384
+                || matches!(
+                    name.as_str(),
+                    "content-length"
+                        | "content-type"
+                        | "transfer-encoding"
+                        | "connection"
+                        | "upgrade"
+                        | "trailer"
+                        | "x-content-type-options"
+                )
+                || name.as_str().starts_with("access-control-")
+            {
+                return invalid();
+            }
+            response.headers_mut().append(name, value);
+        }
+    }
+    response
 }
