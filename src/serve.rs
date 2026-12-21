@@ -153,7 +153,10 @@ pub fn start(
             _ => return Err(expected.into()),
         };
         for p in &extra[..extra.len() - usize::from(r.storage)] {
-            if !matches!(scalar(&p.ty), "int" | "bool" | "string") {
+            if p.name == "body" && p.ty == "Storage" {
+                return Err("body must be JSON data".into());
+            }
+            if p.name != "body" && !matches!(scalar(&p.ty), "int" | "bool" | "string") {
                 return Err(format!("unsupported HTTP parameter {}: {}", p.name, p.ty));
             }
             r.inputs.push((p.name.clone(), p.ty.clone()));
@@ -308,6 +311,30 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
     };
     let mut args = vec![Value::Null];
     for (name, ty) in &route.inputs {
+        if name == "body" {
+            let mime = headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if mime != "application/json"
+                && !(mime.starts_with("application/") && mime.ends_with("+json"))
+            {
+                return fail(
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    "Expected application/json",
+                );
+            }
+            let Ok(value) = serde_json::from_str::<Value>(body) else {
+                return fail(StatusCode::BAD_REQUEST, "Malformed JSON");
+            };
+            args.push(value);
+            continue;
+        }
         let raw = captures
             .iter()
             .find(|(k, _)| *k == name)
@@ -337,6 +364,11 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
         .invoke_cli(&api.entry, &route.handler, &args, storage)
     {
         Ok(value) => respond(value),
+        Err(crate::CliInvocationError::Invalid(_))
+            if route.inputs.iter().any(|(name, _)| name == "body") =>
+        {
+            fail(StatusCode::BAD_REQUEST, "Invalid JSON shape")
+        }
         Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "Handler failed"),
     }
 }

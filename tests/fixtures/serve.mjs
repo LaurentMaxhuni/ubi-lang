@@ -78,7 +78,11 @@ writeFileSync("routes.ubi", `
 import { Request, Response, Route, endpoint, text } from "@ubi/server";
 export fn routes() -> List<Route> {
     [endpoint("GET", "/users/:id", "user"), endpoint("POST", "/users", "user"),
-     endpoint("GET", "/items/:id", "item")]
+     endpoint("GET", "/items/:id", "item"), endpoint("POST", "/items", "create")]
+}
+export record Input { name: string, count: int }
+export fn create(req: Request, body: Input) -> Response {
+    text(201, body.name + ":" + toString(body.count))
 }
 export fn item(req: Request, id: int, active: Option<bool>) -> Response {
     text(200, toString(id) + ":" + toString(active ?? false))
@@ -95,4 +99,9 @@ await serve(["routes.ubi"], async request => {
   assert.equal(await request("items/0", 200), "0:false");
   await request("items/2147483648", 400);
   await request("items/1?active=no", 400);
+  const post = body => ({method:"POST", headers:{"content-type":"application/json; charset=utf-8"},body});
+  assert.equal(await request("items",201,post('{"name":"λ","count":2}')), "λ:2");
+  await request("items",400,post("{"));
+  await request("items",400,post('{"name":"λ","count":false}'));
+  await request("items",415,{method:"POST",body:"{}"});
 });
