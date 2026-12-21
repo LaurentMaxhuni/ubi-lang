@@ -54,6 +54,61 @@ export ABI. The separate index benchmark builds a Rust HashMap from 1,024
 keys with duplicates and queries it. Sorting uses sort_unstable on integers.
 JSON compares typed integer arrays against the repository's locked serde_json.
 
+### Results at 636711c
+
+Median Ubi/Rust elapsed time across three runs of 15 paired samples each.
+The x86-64 host was a Ryzen 7 7800X3D running Linux under WSL with rustc
+1.97.1 and serde_json 1.0.157. Native CPU flags applied to the comparator
+dependencies too. The last column is Android ARM64 under QEMU 8.2.2 on
+the same machine. Physical ARM64 performance remains unmeasured.
+
+| Workload | x86-64 | x86-64 native | ARM64 emulated |
+| --- | ---: | ---: | ---: |
+| Ordered lookup | 0.94 | 1.01 | 0.99 |
+| Ordered update | 0.64 | 1.00 | 1.00 |
+| Build and query a private index | 1.00 | 1.03 | 0.99 |
+| ASCII uppercase | 0.97 | 1.01 | 1.00 |
+| UTF-8 replacement | 1.00 | 1.00 | 0.99 |
+| Sort 4,096 integers | 1.00 | 1.00 | 1.00 |
+| Encode 4,096 integers | 0.56 | 0.56 | 0.38 |
+| Decode 4,096 integers | 0.49 | 0.58 | 0.34 |
+
+The first six cases matched Rust's allocation counts and requested bytes
+on each target. The following totals include all 128 calls per case.
+
+| JSON operation | Rust allocations | Ubi allocations | Rust bytes | Ubi bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Encode | 1,280 | 256 | 10,469,376 | 8,388,864 |
+| Decode | 1,536 | 256 | 7,542,656 | 6,700,416 |
+
+Private integer indexes can use hashing when only a final lookup or membership
+test observes the result. Exported maps retain insertion order and linear search.
+Compact integer arrays decode directly. Whitespace and decimal notation use the
+general parser. These results do not cover arbitrary object graphs or key types.
+
+### Repeat with native CPU flags or Android ARM64
+
+After the Linux setup above, rebuild the comparison library with matching flags.
+For Android, set ANDROID_NDK_HOME, install the aarch64-linux-android Rust target
+and put qemu-aarch64-static on PATH. Commands below assume a Linux x86-64 host.
+
+```sh
+RUSTFLAGS=-Ctarget-cpu=native cargo build --locked --release -p serde_json --target "$host"
+build_data -Ctarget-cpu=native -o "$out/native"
+"$out/native"
+triple=aarch64-linux-android
+cargo build --locked --release -p serde_json --target "$triple"
+deps=target/$triple/release
+clang="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+for mode in time alloc; do
+    set --
+    if [ "$mode" = alloc ]; then set -- --cfg allocations; fi
+    build_data --target "$triple" -Clinker="$clang" -Clink-arg=--target=aarch64-linux-android24 \
+        -Ctarget-feature=+crt-static -Clink-arg=-static "$@" -o "$out/arm-$mode"
+    qemu-aarch64-static "$out/arm-$mode"
+done
+```
+
 ## Compiled collection results
 
 Linux x86-64 WSL, rustc 1.97.1, AVX-512 available. Rebuilt the Ubi compiler
