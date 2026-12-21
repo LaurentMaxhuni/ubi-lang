@@ -7,6 +7,31 @@ use ubi_ui_platform::{Application, Changes, Error, Event, Tree, View};
 mod services;
 pub type FileAdapter = Box<dyn Fn(&str, &[String]) -> Result<String, ()> + Send>;
 
+/// Run an effectful Ubi export synchronously without a window. Useful for
+/// testing and measuring the same service calls as a native screen.
+pub struct NativeSession {
+    runtime: Runtime,
+    host: std::rc::Rc<std::cell::RefCell<services::Host>>,
+}
+
+impl NativeSession {
+    pub fn new(
+        runtime: Runtime,
+        database: Option<&std::path::Path>,
+        origins: &[String],
+    ) -> Result<Self, Error> {
+        let host =
+            services::Host::start(database, origins, std::time::Duration::from_secs(10), None)?;
+        Ok(Self {
+            runtime,
+            host: std::rc::Rc::new(std::cell::RefCell::new(host)),
+        })
+    }
+    pub fn invoke(&self, module: &str, name: &str, args: &[Value]) -> Result<Value, Error> {
+        services::Host::invoke(&self.host, &self.runtime, module, name, args)
+    }
+}
+
 /// Owns Ubi state and commits reducer/view results transactionally.
 pub struct NativeApplication {
     invoke: Box<Invoke>,
@@ -166,6 +191,47 @@ impl NativeApplication {
         self.state_file = Some(path);
         Ok(self)
     }
+    /// Wait for one worker result in a headless host. Window event loops use poll.
+    pub fn wait_for_update(&mut self) -> Result<Changes, Error> {
+        self.receive(true)
+    }
+    fn receive(&mut self, wait: bool) -> Result<Changes, Error> {
+        let Some(worker) = self.worker.as_mut() else {
+            return Ok(Changes::default());
+        };
+        if !worker.busy {
+            return match worker.queue.pop_front() {
+                Some(event) => self.start_event(&event),
+                None => Ok(Changes::default()),
+            };
+        }
+        let result = if wait {
+            worker
+                .results
+                .recv()
+                .map_err(|_| std::sync::mpsc::TryRecvError::Disconnected)
+        } else {
+            worker.results.try_recv()
+        };
+        match result {
+            Err(std::sync::mpsc::TryRecvError::Empty) => Ok(Changes::default()),
+            Err(_) => {
+                worker.busy = false;
+                worker.queue.clear();
+                Err("UI worker stopped".into())
+            }
+            Ok(next) => {
+                if worker.background {
+                    worker.outstanding -= 1;
+                    worker.busy = worker.outstanding > 0;
+                    let merged = (self.invoke)("onComplete", &[self.model.clone(), next?])?;
+                    return self.commit(merged);
+                }
+                worker.busy = false;
+                self.commit(next?)
+            }
+        }
+    }
     pub fn model(&self) -> &Value {
         &self.model
     }
@@ -185,33 +251,7 @@ impl Application for NativeApplication {
             .is_some_and(|w| w.busy || !w.queue.is_empty())
     }
     fn poll(&mut self) -> Result<Changes, Error> {
-        let Some(worker) = self.worker.as_mut() else {
-            return Ok(Changes::default());
-        };
-        if !worker.busy {
-            return match worker.queue.pop_front() {
-                Some(event) => self.start_event(&event),
-                None => Ok(Changes::default()),
-            };
-        }
-        match worker.results.try_recv() {
-            Err(std::sync::mpsc::TryRecvError::Empty) => Ok(Changes::default()),
-            Err(_) => {
-                worker.busy = false;
-                worker.queue.clear();
-                Err("UI worker stopped".into())
-            }
-            Ok(next) => {
-                if worker.background {
-                    worker.outstanding -= 1;
-                    worker.busy = worker.outstanding > 0;
-                    let merged = (self.invoke)("onComplete", &[self.model.clone(), next?])?;
-                    return self.commit(merged);
-                }
-                worker.busy = false;
-                self.commit(next?)
-            }
-        }
+        self.receive(false)
     }
     fn preview_style(&self) -> Option<&ubi_ui_platform::PreviewStyle> {
         self.style.as_ref()

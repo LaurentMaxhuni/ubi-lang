@@ -731,9 +731,10 @@ impl Interpreter<'_> {
         callable_type: Option<usize>,
     ) -> Result<Value, EvalError> {
         self.enter_call()?;
-        let function = find_function(&self.analysis.modules, key)
-            .cloned()
-            .ok_or_else(invariant_error)?;
+        // The immutable program outlives this frame. Borrow its syntax tree
+        // instead of copying every nested expression on each function call.
+        let analysis = self.analysis;
+        let function = find_function(&analysis.modules, key).ok_or_else(invariant_error)?;
         let mut signature = self
             .analysis
             .signatures
@@ -776,28 +777,9 @@ impl Interpreter<'_> {
             {
                 return Err(invariant_error());
             }
-            signature.parameters = signature
-                .parameters
-                .iter()
-                .map(|ty| {
-                    substitute_type_existing(
-                        *ty,
-                        &type_arguments,
-                        &self.analysis.records,
-                        &self.analysis.types,
-                    )
-                    .ok_or_else(invariant_error)
-                })
-                .collect::<Result<_, _>>()?;
-            signature.return_type = Some(
-                substitute_type_existing(
-                    signature.return_type.ok_or_else(invariant_error)?,
-                    &type_arguments,
-                    &self.analysis.records,
-                    &self.analysis.types,
-                )
-                .ok_or_else(invariant_error)?,
-            );
+            // Inference above already checked this concrete call signature.
+            signature.parameters.clone_from(parameters);
+            signature.return_type = Some(*return_type);
         }
         if !valid_arguments(&arguments, &signature, self.analysis, false) {
             return Err(invariant_error());
@@ -1037,6 +1019,9 @@ impl Interpreter<'_> {
             .get(&(self.key.clone(), expression.span.clone()))
             .copied()
             .ok_or_else(invariant_error)?;
+        if self.type_arguments.is_empty() {
+            return Ok(ty);
+        }
         substitute_type_existing(
             ty,
             &self.type_arguments,

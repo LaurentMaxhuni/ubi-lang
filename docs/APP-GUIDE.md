@@ -175,7 +175,21 @@ The saved title should appear. **Clear cache** deletes the local copy only.
 - Use `readJson` and `writeJson` from `@ubi/storage` or the builtins `storageGet`, `storageSet`, `storageRemove`. SQLite paths resolve from the shell working directory. Give each app its own file.
 - Pass one `--allow-origin` per exact HTTP(S) origin, without paths. Redirects are disabled. The fetch adapter uses a 10-second timeout and a 4 MiB response limit. Omit any capability and flag you don't need.
 - The native window renders while updates run serially on a worker. A slow call delays later events. A failed update preserves the displayed model but cannot roll back an HTTP request or database write.
-- These grants work in `ubi ui` with Node.js 22.23.4 (SQLite may print an experimental warning). Pure apps can still run without Node.js. Standalone native builds and mobile hosts do not inherit these flags.
+- Native UI uses Rust HTTP, rustls and bundled SQLite. Node.js is unnecessary for the desktop app. Mobile hosts do not inherit these flags.
+- For a fast first screen, return a placeholder from `init` and export `async fn onStart(model: Model, store: Storage) -> Model effects(storage)` to restore state on the worker. Escape cancels active HTTP requests. Set `--timeout-ms 5000` to change the default.
+- Two direct requests using the same client can overlap with `await (httpGet(client, firstUrl), httpGet(client, secondUrl))`. Use local variables or literal strings as inputs. Results follow call order.
+- For immediate input while work runs, keep `update` pure. Export `async fn background(model: Model, event: Event<Message>, client: Http) -> Reply effects(http)` and a pure `fn onComplete(model: Model, reply: Reply) -> Model`. Each accepted event first updates the screen then schedules a job with the new model. The worker runs jobs in order and merges results into the latest model. In this mode `onStart` must also return a Reply.
+- To read a user-selected text file instead of SQLite, replace `--db cache.sqlite` with `--read-file task=task.json`. Use the key `"task"` with `storageGet`. Use `--create-file output=report.txt` with `storageSet` to create a new file. Existing files cannot be overwritten or deleted.
+
+### Standalone desktop services
+
+```powershell
+& $ubi build tasks-screen.ubi --backend desktop --services --out-dir build
+cargo build --release --manifest-path build/desktop/Cargo.toml
+& .\build\desktop\target\release\ubi-desktop-app.exe --db cache.sqlite --allow-origin http://127.0.0.1:3000
+```
+
+Use a fresh output directory. This mode embeds application source and runs it through the Rust interpreter inside the executable. Keep secrets out of source. The desktop package command also accepts `--standalone --services` with `--target desktop`. Grant HTTP origins and a database at launch. `--check` validates initialization without opening a window.
 
 ## 6. Web, mobile and further reading
 

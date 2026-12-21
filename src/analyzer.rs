@@ -1857,12 +1857,11 @@ fn substitute_existing_inner(
                 .collect::<Option<_>>()?;
             let return_type =
                 substitute_existing_inner(*return_type, mapping, records, types, cache)?;
-            ValueType::Function(types.iter().position(|t| {
-                t == &TypeInfo::Function {
-                    parameters: parameters.clone(),
-                    return_type,
-                }
-            })?)
+            let concrete = TypeInfo::Function {
+                parameters,
+                return_type,
+            };
+            ValueType::Function(types.iter().position(|t| t == &concrete)?)
         }
         ValueType::Record(id) => {
             let record = &records[id];
