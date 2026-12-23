@@ -168,7 +168,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '[{"os": "ubuntu-latest", "target": "android"}, {"os": "macos-latest", "target": "ios"}]' || '[{"os": "ubuntu-latest", "target": "android"}]') }}
+        include: >-
+          ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '[{"os": "ubuntu-latest", "target": "android"}, {"os": "macos-latest", "target": "ios"}]' || '[{"os": "ubuntu-latest", "target": "android"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
