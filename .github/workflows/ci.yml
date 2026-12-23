@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # macOS runners are scarce, so macOS jobs run nightly and on demand only.
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,8 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         node: ['22', '24']
+        exclude:
+          # Node 22 also covers the iOS shell and packaged app.
+          - os: macos-latest
+            node: '24'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -124,7 +131,7 @@ jobs:
       matrix:
         # Ubuntu 24 restricts Chromium user namespaces; preserve the sandbox.
         # Migrate before ubuntu-22.04 retires on 2027-04-17.
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '["ubuntu-22.04", "windows-latest", "macos-latest"]' || '["ubuntu-22.04", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -161,11 +168,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            target: android
-          - os: macos-latest
-            target: ios
+        include: >-
+          ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '[{"os": "ubuntu-latest", "target": "android"}, {"os": "macos-latest", "target": "ios"}]' || '[{"os": "ubuntu-latest", "target": "android"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
