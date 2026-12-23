@@ -59,6 +59,11 @@ jobs:
           target/debug/ubi test kanban/main.ubi --root ubi-ui
           target/debug/ubi build kanban/main.ubi --root ubi-ui --out-dir ubi-ui/.ubi-build
           node tests/fixtures/web-patterns.cjs
+      - name: Test the website and its shipped playground
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        run: |
+          node --test examples/landing-page/playground.test.mjs examples/landing-page/theme.test.mjs
+          target/debug/ubi test --root examples/landing-page
       - name: Run compiler and integration tests
         run: >-
           cargo test --all-targets --locked --
