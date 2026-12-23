@@ -21,7 +21,11 @@ const tar = windows ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar
 const dir = mkdtempSync(join(tmpdir(), 'ubi-release-'));
 try {
   const archive = join(dir, name);
-  execFileSync(tar, [windows ? '-acf' : '-czf', archive, '-C', 'target/release', binary]);
+  execFileSync(tar, [
+    windows ? '-acf' : '-czf', archive,
+    '-C', 'target/release', binary,
+    '-C', resolve('.'), 'LICENSE-MIT', 'LICENSE-APACHE',
+  ]);
   execFileSync(tar, ['-xf', archive, '-C', dir]);
   const ubi = join(dir, binary);
   const options = { cwd: dir, env: { ...process.env, PATH: '' }, encoding: 'utf8', timeout: 30000 };
@@ -39,6 +43,24 @@ try {
     readFileSync(join(dir, 'report.txt'), 'utf8'),
     'Daily report\n\n' + readFileSync(join(dir, 'notes.txt'), 'utf8'),
   );
+  // Package apps with no tools on PATH, then run each from its single file.
+  const suffix = windows ? '.exe' : '';
+  execFileSync(ubi, ['add', '@ubi/ui'], options);
+  execFileSync(ubi, ['generate', 'counter'], options);
+  execFileSync(ubi, ['package', 'src/counter.ubi', '--target', 'desktop', '--standalone', '--services', '--out-dir', 'apps'], options);
+  execFileSync(join(dir, 'apps', 'ubi-app' + suffix), ['--check'], options);
+  execFileSync(ubi, ['new', 'api', '--template', 'api'], options);
+  execFileSync(ubi, ['package', '--root', 'api', '--target', 'server', '--standalone', '--out-dir', 'apps'], options);
+  const api = spawn(join(dir, 'apps', 'ubi-server' + suffix), ['--port', '0', '--shutdown-stdin'], { ...options, stdio: ['pipe', 'pipe', 'inherit'] });
+  const stopped = once(api, 'close');
+  try {
+    const [line] = await once(createInterface({ input: api.stdout }), 'line', { signal: AbortSignal.timeout(10000) });
+    const response = await fetch(line.match(/http:\S+/)[0] + 'health', { signal: AbortSignal.timeout(5000) });
+    assert.equal(response.status, 200);
+  } finally {
+    api.stdin.end();
+    await stopped;
+  }
   execFileSync(ubi, ['new', 'starter'], options);
   options.cwd = join(dir, 'starter');
   for (const args of [['check', '--target', 'web'], ['test'], ['build', '--target', 'web']]) {
