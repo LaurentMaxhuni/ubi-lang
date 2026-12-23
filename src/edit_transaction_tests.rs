@@ -1,16 +1,15 @@
 //! Independently authored contracts for edit pre-install guards and cleanup.
 
 use super::*;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 struct TempDir(PathBuf);
 
 impl TempDir {
     fn new() -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        // Clock readings can repeat between parallel tests.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let nonce = NEXT.fetch_add(1, Ordering::Relaxed);
         let path =
             std::env::temp_dir().join(format!("ubi-edit-guard-{}-{nonce}", std::process::id()));
         fs::create_dir_all(&path).unwrap();

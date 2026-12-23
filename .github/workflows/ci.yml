@@ -2,6 +2,7 @@ name: Compiler and portable packages
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
