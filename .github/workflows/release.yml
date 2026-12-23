@@ -24,6 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node scripts/third-party-licenses.mjs --check
       - run: cargo build --locked --release --features native-ui --bin ubi
       - name: Package and test extracted CLI
         shell: bash

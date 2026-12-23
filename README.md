@@ -101,5 +101,5 @@ and questions are welcome in [Issues](https://github.com/LaurentMaxhuni/ubi-lang
 ## License
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at
-your option. Bundled fonts and icons keep their own licenses.
+your option. Bundled fonts, icons and Rust libraries keep their own licenses.
 Run `ubi --licenses`, or a packaged app with `--licenses`, to print the notices.

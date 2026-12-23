@@ -105,6 +105,8 @@ pub(crate) fn licenses() -> String {
     for (name, notice) in FONT_NOTICES {
         text.push_str(&format!("\n==== Bundled font: {name} ====\n\n{notice}\n"));
     }
+    text.push('\n');
+    text.push_str(include_str!("../THIRD-PARTY-LICENSES.txt"));
     text
 }
 
