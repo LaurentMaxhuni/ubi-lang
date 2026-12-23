@@ -1,3 +1,4 @@
+mod bundle;
 mod cli;
 mod dev;
 mod lsp;
@@ -9,6 +10,18 @@ use std::io;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    match bundle::embedded() {
+        Ok(None) => {}
+        app => {
+            return match app.and_then(|app| app.map_or(Ok(()), bundle::run)) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lsp")) {
         if std::env::args_os().len() != 2 {
             eprintln!("ubi: lsp accepts no arguments");

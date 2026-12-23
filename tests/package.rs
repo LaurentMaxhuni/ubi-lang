@@ -393,3 +393,111 @@ fn standalone_package_rejects_bad_options_and_non_ui_desktop_entries() {
         assert!(!project.0.join(".ubi-dist").exists());
     }
 }
+
+/// Copy one packaged file away from its project and run it without any tools.
+fn relocated(project: &Project, target: &str, name: &str) -> (Project, PathBuf) {
+    let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let dist = project
+        .0
+        .join(format!(".ubi-dist/{target}/standalone/{name}"));
+    let destination = Project::new();
+    let app = destination.0.join(name);
+    fs::copy(dist, &app).unwrap();
+    (destination, app)
+}
+
+fn request(port: &str, method: &str, body: &str) -> String {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+    write!(
+        stream,
+        "{method} /tasks/42 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    response
+}
+
+#[test]
+fn standalone_server_runs_from_one_file_and_keeps_its_database() {
+    use std::io::{BufRead, BufReader};
+    let project = Project::new();
+    let made = project.run(&["new", "api", "--template", "api"]);
+    assert!(made.status.success(), "{made:?}");
+    let api = Project(project.0.join("api"));
+    let built = api.run(&["package", "--target", "server", "--standalone"]);
+    assert!(built.status.success(), "{built:?}");
+    let (home, app) = relocated(&api, "server", "ubi-server");
+    for (method, body, status, text) in [
+        ("PUT", r#"{"title":"Ship","done":false}"#, "200", ""),
+        ("GET", "", "200", "Ship"),
+    ] {
+        let mut server = Command::new(&app)
+            .current_dir(&home.0)
+            .env("PATH", "")
+            .args(["--port", "0", "--db", "tasks.sqlite", "--shutdown-stdin"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(server.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let port = line
+            .trim()
+            .trim_end_matches('/')
+            .rsplit(':')
+            .next()
+            .unwrap();
+        let response = request(port, method, body);
+        drop(server.stdin.take());
+        assert!(server.wait().unwrap().success());
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status}")),
+            "{response}"
+        );
+        assert!(response.contains(text), "{response}");
+    }
+    fs::write(api.0.join("main.ubi"), "export fn main() int = 42").unwrap();
+    let rejected = api.run(&["package", "--target", "server", "--standalone"]);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("serve expects"));
+    let flagless = api.run(&["package", "--target", "server"]);
+    assert!(String::from_utf8_lossy(&flagless.stderr).contains("requires --standalone"));
+}
+
+#[cfg(feature = "native-ui")]
+#[test]
+fn standalone_desktop_services_run_from_one_file() {
+    let project = Project::new();
+    for args in [
+        &["add", "@ubi/ui"][..],
+        &["generate", "counter"],
+        &[
+            "package",
+            "src/counter.ubi",
+            "--target",
+            "desktop",
+            "--standalone",
+            "--services",
+        ],
+    ] {
+        let output = project.run(args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+    }
+    let (home, app) = relocated(&project, "desktop", "ubi-app");
+    let run = |args: &[&str]| {
+        Command::new(&app)
+            .current_dir(&home.0)
+            .env("PATH", "")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let checked = run(&["--check"]);
+    assert!(checked.status.success(), "{checked:?}");
+    assert!(!run(&["--unknown"]).status.success());
+}

@@ -201,6 +201,11 @@ fn run_inner(
     }
     let (entry, target) = match &arguments.entry {
         None if arguments.command == Command::Serve => ("main.ubi".to_owned(), None),
+        None if arguments.command == Command::Package
+            && arguments.target.as_deref() == Some("server") =>
+        {
+            ("main.ubi".to_owned(), arguments.target.clone())
+        }
         None if arguments.command == Command::Test => ("tests/main.ubi".to_owned(), None),
         Some(entry) => (
             entry.clone(),
@@ -378,7 +383,7 @@ fn run_inner(
                 None => match &target {
                     Some(target) if arguments.command == Command::Package => {
                         let dist = root.join(".ubi-dist").join(target);
-                        if arguments.rust_backend.is_some() {
+                        if arguments.rust_backend.is_some() || target == "server" {
                             dist.join("standalone")
                         } else {
                             dist
@@ -395,6 +400,15 @@ fn run_inner(
                 }
                 server_project(&compiler, &entry, &out_dir)?;
                 return report_check(&compiler, &check, arguments.json, stdout, stderr);
+            }
+            if arguments.command == Command::Package {
+                if let Some(kind) = bundle_kind(target.as_deref(), &arguments)? {
+                    let check = compiler.check();
+                    if !has_errors(&check.diagnostics) {
+                        package_bundle(&compiler, &entry, kind, &out_dir, &arguments)?;
+                    }
+                    return report_check(&compiler, &check, arguments.json, stdout, stderr);
+                }
             }
             if let Some(backend) = arguments.rust_backend {
                 if target.as_deref().is_some_and(|t| match backend {
@@ -822,7 +836,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 let platform = args
                     .next()
                     .ok_or_else(|| "`--target` needs a target".to_owned())?;
-                if !crate::project::valid_target(&platform) {
+                if !crate::project::valid_target(&platform)
+                    && !(command == Command::Package && platform == "server")
+                {
                     return Err(format!(
                         "unknown target: {platform}; expected web, mobile, desktop, or cli"
                     ));
@@ -887,11 +903,19 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if app && !matches!(backend, Some(Some(RustTarget::Android | RustTarget::Ios))) {
         return Err("--app requires --backend android or ios".into());
     }
-    if standalone {
+    let server_package = command == Command::Package && target.as_deref() == Some("server");
+    if server_package {
+        if !standalone {
+            return Err("--target server requires --standalone".into());
+        }
+        if branding.icon.is_some() || branding.msi || services {
+            return Err("--target server does not support --icon, --msi or --services".into());
+        }
+    } else if standalone {
         backend = Some(Some(match target.as_deref() {
             Some("cli") => RustTarget::Native,
             Some("desktop") => RustTarget::Desktop,
-            _ => return Err("--standalone requires --target cli or --target desktop".into()),
+            _ => return Err("--standalone requires --target cli, desktop or server".into()),
         }));
     }
     if services && (backend != Some(Some(RustTarget::Desktop)) || state_key.is_some()) {
@@ -1899,6 +1923,78 @@ fn json_string(output: &mut String, value: &str) {
         }
     }
     output.push('"');
+}
+
+/// Decide whether a package embeds sources in a copy of this CLI. Other desktop
+/// packages compile through Cargo, which needs the checkout this CLI came from.
+fn bundle_kind(
+    target: Option<&str>,
+    arguments: &Arguments,
+) -> Result<Option<crate::bundle::Kind>, String> {
+    if target == Some("server") {
+        return Ok(Some(crate::bundle::Kind::Server));
+    }
+    if arguments.rust_backend != Some(RustTarget::Desktop) {
+        return Ok(None);
+    }
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("Cargo.toml")
+        .is_file();
+    if arguments.branding.icon.is_none()
+        && crate::bundle::DESKTOP
+        && (arguments.services || !checkout)
+    {
+        return Ok(Some(crate::bundle::Kind::Desktop));
+    }
+    if checkout {
+        return Ok(None);
+    }
+    Err(if arguments.branding.icon.is_some() {
+        "--icon requires a CLI built from a local Ubi checkout"
+    } else {
+        "desktop packages require a Ubi build with native UI"
+    }
+    .into())
+}
+
+fn package_bundle(
+    compiler: &Compiler,
+    entry: &str,
+    kind: crate::bundle::Kind,
+    out_dir: &Path,
+    arguments: &Arguments,
+) -> Result<(), String> {
+    let name = arguments.branding.name.as_deref();
+    match kind {
+        crate::bundle::Kind::Desktop => {
+            desktop_services(compiler, entry)?;
+        }
+        crate::bundle::Kind::Server => ubi_lang::serve::validate(compiler, entry)?,
+    }
+    let bytes = crate::bundle::executable(compiler, entry, kind, name.unwrap_or("Ubi UI"))?;
+    let out_dir = crate::package::output_directory(out_dir)?;
+    fs::create_dir_all(&out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+    let default = match kind {
+        crate::bundle::Kind::Desktop => "ubi-app",
+        crate::bundle::Kind::Server => "ubi-server",
+    };
+    let output = out_dir.join(format!(
+        "{}{}",
+        name.unwrap_or(default),
+        std::env::consts::EXE_SUFFIX
+    ));
+    replace_output(&output, &bytes, true)?;
+    if arguments.branding.msi {
+        let dir = std::env::temp_dir().join(format!("ubi-msi-{}", std::process::id()));
+        fs::create_dir(&dir).map_err(|e| format!("cannot stage installer: {e}"))?;
+        let msi = arguments.branding.installer(&dir, &output);
+        let cleanup = fs::remove_dir_all(&dir);
+        if let Some(msi) = msi? {
+            replace_artifact(&out_dir.join(format!("{}.msi", name.unwrap())), &msi)?;
+        }
+        cleanup.map_err(|e| format!("cannot clean installer staging directory: {e}"))?;
+    }
+    Ok(())
 }
 
 fn server_project(compiler: &Compiler, entry: &str, output: &Path) -> Result<(), String> {

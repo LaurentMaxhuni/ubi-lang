@@ -62,35 +62,20 @@ struct Api {
     port: u16,
 }
 
-pub fn start(
-    compiler: &Compiler,
-    entry: &str,
-    port: u16,
-    database: Option<PathBuf>,
-    origins: Vec<String>,
-    max_body: usize,
-    shutdown_stdin: bool,
-) -> Result<u8, String> {
-    if max_body > 4194304 {
-        return Err("Body limit exceeds 4 MiB".into());
-    }
-    for origin in &origins {
-        let uri = origin
-            .parse::<axum::http::Uri>()
-            .map_err(|_| "invalid origin")?;
-        if !matches!(uri.scheme_str(), Some("https" | "http"))
-            || uri.authority().is_none()
-            || origin.contains(['*', '@'])
-            || origin
-                != &format!(
-                    "{}://{}",
-                    uri.scheme_str().unwrap(),
-                    uri.authority().unwrap()
-                )
-        {
-            return Err("Expected exact HTTP(S) origin without path".into());
-        }
-    }
+struct Prepared {
+    runtime: crate::Runtime,
+    params: bool,
+    before: Vec<String>,
+    after: Vec<String>,
+    routes: Vec<Route>,
+}
+
+/// Check the handler, routes and middleware without starting a server.
+pub fn validate(compiler: &Compiler, entry: &str) -> Result<(), String> {
+    prepare(compiler, entry).map(|_| ())
+}
+
+fn prepare(compiler: &Compiler, entry: &str) -> Result<Prepared, String> {
     let expected = "serve expects export fn handle(req: Request) -> Response from @ubi/server, optionally with a second store: Storage parameter and effects(storage)";
     let inspection = compiler.inspect().map_err(|_| "cannot inspect API")?;
     let runtime = compiler.runtime().map_err(|_| "invalid API")?;
@@ -236,6 +221,51 @@ pub fn start(
             r.inputs.push((p.name.clone(), p.ty.clone()));
         }
     }
+    Ok(Prepared {
+        runtime,
+        params,
+        before,
+        after,
+        routes,
+    })
+}
+
+pub fn start(
+    compiler: &Compiler,
+    entry: &str,
+    port: u16,
+    database: Option<PathBuf>,
+    origins: Vec<String>,
+    max_body: usize,
+    shutdown_stdin: bool,
+) -> Result<u8, String> {
+    if max_body > 4194304 {
+        return Err("Body limit exceeds 4 MiB".into());
+    }
+    for origin in &origins {
+        let uri = origin
+            .parse::<axum::http::Uri>()
+            .map_err(|_| "invalid origin")?;
+        if !matches!(uri.scheme_str(), Some("https" | "http"))
+            || uri.authority().is_none()
+            || origin.contains(['*', '@'])
+            || origin
+                != &format!(
+                    "{}://{}",
+                    uri.scheme_str().unwrap(),
+                    uri.authority().unwrap()
+                )
+        {
+            return Err("Expected exact HTTP(S) origin without path".into());
+        }
+    }
+    let Prepared {
+        runtime,
+        params,
+        before,
+        after,
+        routes,
+    } = prepare(compiler, entry)?;
     let storage = routes.iter().any(|r| r.storage);
     if !storage && database.is_some() {
         return Err("--db requires a handle function with Storage".into());
