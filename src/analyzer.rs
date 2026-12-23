@@ -353,7 +353,33 @@ pub(crate) fn check(sources: &SourceSet) -> Vec<Diagnostic> {
     analyze(sources).diagnostics
 }
 
+/// Dot calls resolve to functions before types are known. The checker reports
+/// receivers whose own callback field has that name, then analysis repeats with
+/// those calls left as field calls. Each pass must find a new one to continue.
 pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
+    let mut field_calls = BTreeSet::new();
+    for _ in 0..MAX_FIELD_CALL_PASSES {
+        let known = field_calls.len();
+        let analysis = analyze_with(sources, &mut field_calls);
+        if field_calls.len() == known {
+            return analysis;
+        }
+    }
+    let mut analysis = analyze_with(sources, &mut field_calls);
+    if let Some(span) = field_calls.into_iter().next() {
+        analysis.diagnostics.push(Diagnostic::error(
+            "UBI0090",
+            "Too many nested callback field calls",
+            span,
+        ));
+        sort_diagnostics(&mut analysis.diagnostics);
+    }
+    analysis
+}
+
+const MAX_FIELD_CALL_PASSES: usize = 16;
+
+fn analyze_with(sources: &SourceSet, field_calls: &mut BTreeSet<Span>) -> Analysis {
     let mut diagnostics = Vec::new();
     let mut modules = BTreeMap::<String, Module>::new();
 
@@ -417,7 +443,14 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
     let mut types = Vec::new();
     let (mut records, record_keys) =
         collect_records(&modules, &mut module_symbols, &mut types, &mut diagnostics);
-    let mut call_graph = build_call_graph(&mut modules, &module_symbols, &mut diagnostics);
+    let mut dot_calls = BTreeSet::new();
+    let mut call_graph = build_call_graph(
+        &mut modules,
+        &module_symbols,
+        field_calls,
+        &mut dot_calls,
+        &mut diagnostics,
+    );
     let (functions, mut signatures) = collect_signatures(
         &modules,
         &module_symbols,
@@ -465,6 +498,8 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
                     &mut records,
                     &record_keys,
                     &mut types,
+                    &dot_calls,
+                    field_calls,
                 );
             locals.extend(bindings);
             reference_targets.extend(
@@ -2109,6 +2144,8 @@ impl Layout {
 struct Calls<'a> {
     edges: Vec<FunctionKey>,
     layouts: &'a BTreeMap<FunctionKey, Layout>,
+    field_calls: &'a BTreeSet<Span>,
+    dot_calls: &'a mut BTreeSet<Span>,
     diagnostics: &'a mut Vec<Diagnostic>,
     remaining: &'a mut usize,
 }
@@ -2116,6 +2153,8 @@ struct Calls<'a> {
 fn build_call_graph(
     modules: &mut BTreeMap<String, Module>,
     module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
+    field_calls: &BTreeSet<Span>,
+    dot_calls: &mut BTreeSet<Span>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> BTreeMap<FunctionKey, Vec<FunctionKey>> {
     let mut layouts = BTreeMap::new();
@@ -2148,6 +2187,8 @@ fn build_call_graph(
             let mut calls = Calls {
                 edges: vec![],
                 layouts: &layouts,
+                field_calls,
+                dot_calls,
                 diagnostics,
                 remaining: &mut remaining,
             };
@@ -2285,10 +2326,12 @@ fn collect_expression_calls(
                         || symbol(&id.name).is_some_and(|key| !calls.layouts.contains_key(key))));
                 if !namespace
                     && callee.span.end == name.span.end
+                    && !calls.field_calls.contains(&name.span)
                     && !local(&name.name)
                     && (builtin_name(&name.name)
                         || symbol(&name.name).is_some_and(|key| calls.layouts.contains_key(key)))
                 {
+                    calls.dot_calls.insert(name.span.clone());
                     callee.span = name.span.clone();
                     let direct = ExprKind::Name(name.clone());
                     let ExprKind::Member { object, .. } =
@@ -2450,6 +2493,8 @@ fn check_function(
     records: &mut Vec<RecordInfo>,
     record_keys: &BTreeMap<FunctionKey, usize>,
     types: &mut Vec<TypeInfo>,
+    dot_calls: &BTreeSet<Span>,
+    field_calls: &mut BTreeSet<Span>,
 ) -> (
     Option<ValueType>,
     BTreeMap<Span, ValueType>,
@@ -2458,6 +2503,8 @@ fn check_function(
     Vec<Diagnostic>,
 ) {
     let mut checker = FunctionChecker {
+        dot_calls,
+        field_calls,
         module_id: &key.0,
         type_parameters: signature.type_parameters.clone(),
         locals: BTreeMap::new(),
@@ -2528,6 +2575,8 @@ struct Binding {
 }
 
 struct FunctionChecker<'a> {
+    dot_calls: &'a BTreeSet<Span>,
+    field_calls: &'a mut BTreeSet<Span>,
     propagation_allowed: bool,
     type_parameters: Vec<ValueType>,
     locals: BTreeMap<Span, usize>,
@@ -3399,6 +3448,41 @@ impl FunctionChecker<'_> {
     }
 
     fn check_call(
+        &mut self,
+        call: &Expr,
+        callee: &Expr,
+        arguments: &[Expr],
+        expected: Option<ValueType>,
+    ) -> Option<ValueType> {
+        let result = self.check_direct_call(call, callee, arguments, expected);
+        let (ExprKind::Name(name), Some(receiver)) = (&callee.kind, arguments.first()) else {
+            return result;
+        };
+        if !self.dot_calls.contains(&name.span) {
+            return result;
+        }
+        // Reuse the receiver type found above. Checking it again would make
+        // long chains exponential.
+        let ty = match self.expression_types.get(&receiver.span) {
+            Some(ty) => *ty,
+            None => return result,
+        };
+        let ValueType::Record(id) = ty else {
+            return result;
+        };
+        let Some(ValueType::Function(field)) = self.records[id].fields.get(&name.name) else {
+            return result;
+        };
+        let TypeInfo::Function { return_type, .. } = self.types[*field] else {
+            unreachable!()
+        };
+        // This pass is discarded. Continue with the field's result so later
+        // calls in the chain resolve now.
+        self.field_calls.insert(name.span.clone());
+        Some(return_type)
+    }
+
+    fn check_direct_call(
         &mut self,
         call: &Expr,
         callee: &Expr,
