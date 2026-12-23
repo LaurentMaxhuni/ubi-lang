@@ -34,13 +34,35 @@ IndexedDB and syncs them with a loopback SQLite server.
 
 ## Install the CLI
 
-Check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex
+```
+
+macOS or Linux x64:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
+```
+
+The scripts install the newest release to `%LOCALAPPDATA%\Programs\ubi` on
+Windows or `~/.local/bin` elsewhere. Set `UBI_INSTALL_DIR` to change the folder
+or `UBI_VERSION` to pick a release tag such as `v0.1.0`. Windows adds the folder
+to your user PATH unless `UBI_NO_MODIFY_PATH=1` is set. On macOS and Linux the
+script prints the line to add if one is needed. To uninstall, delete `ubi` from
+that folder.
+
+To install by hand, check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 for a prebuilt CLI. Choose Windows x64 (.zip), Linux x64 (.tar.gz), or
 macOS arm64 (Apple silicon) or x64 (Intel) (.tar.gz). Download the matching
 `.sha256` file and compare it with `Get-FileHash` on Windows or run
 `shasum -a 256 -c <archive>.sha256` on macOS or Linux. Extract the archive
 and put the directory containing `ubi` or `ubi.exe` on your PATH.
-Preview builds are unsigned and include native UI.
+Preview builds are unsigned and include native UI. If you downloaded with a
+browser, Windows may show a SmartScreen warning: choose **More info > Run
+anyway**. On macOS run `xattr -d com.apple.quarantine ubi` in the extracted
+folder.
 
 If no matching release is available, build from this checkout with
 `cargo install --locked --path .`.

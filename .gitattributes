@@ -1,3 +1,4 @@
 *.md text eol=lf
 *.json text eol=lf
 *.ubi text eol=lf
+scripts/install.sh text eol=lf

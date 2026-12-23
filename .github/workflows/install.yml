@@ -1,0 +1,56 @@
+name: Installers
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['scripts/install.*', '.github/workflows/install.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install twice, then use the CLI
+        run: |
+          sh < scripts/install.sh
+          sh < scripts/install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$(mktemp -d)"
+          ubi new my-api --template api
+          ubi test --root my-api
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install twice, then use the CLI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = Get-Item HKCU:\Environment
+          $before = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          Get-Content scripts/install.ps1 -Raw | Invoke-Expression
+          Get-Content scripts/install.ps1 -Raw | Invoke-Expression
+          $after = [string](Get-Item HKCU:\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          $dir = "$env:LOCALAPPDATA\Programs\ubi"
+          $want = (@($before.TrimEnd(';'), $dir) | Where-Object { $_ }) -join ';'
+          if ($after -ne $want) { throw "Unexpected user PATH: $after" }
+          Set-Location (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP ubi-check))
+          ubi new my-api --template api
+          if ($LASTEXITCODE) { exit 1 }
+          ubi test --root my-api
+          if ($LASTEXITCODE) { exit 1 }
