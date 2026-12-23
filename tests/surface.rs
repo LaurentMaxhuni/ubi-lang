@@ -142,7 +142,7 @@ fn chained_calls() {
                 .map((n: int) => n.adjust(offset: 0))
                 .fold(0, (sum: int, n: int) => sum + n);
             let choice = Choice.adjust(3);
-            choice == Choice.adjust(3) && result == 10 && ops.run(4) == 12 && (ops.map)(3) == 4 &&
+            choice == Choice.adjust(3) && result == 10 && ops.run(4) == 12 && ops.map(3) == 4 && (ops.map)(3) == 4 &&
             "  hi  ".trim().asciiUpper() == "HI" && result.adjust() == 21
         }"#;
     check(source, true);
@@ -153,6 +153,48 @@ fn chained_calls() {
     check("fn bad(xs: List<int>) int { xs.length(3) }", false);
     check("fn bad(x: string) int { x.unknown() }", false);
     check("fn bad(x: int) int { x.trim() }", false);
+}
+
+#[test]
+fn callback_fields_win_over_functions_in_dot_calls() {
+    check(
+        r#"
+        record Ops { map: fn(int) -> int, trim: fn(string) -> string, twice: fn(int) -> int, size: int }
+        record Outer { filter: fn(int) -> Ops }
+        record Plain { map: int }
+        fn twice(n: int, by: int = 2) int { n * by }
+        fn length2(p: Plain) int { p.map }
+        fn ops() Ops {
+            Ops { map: (n: int) => n + 1, trim: (s: string) => s + "!", twice: (n: int) => n * 100, size: 7 }
+        }
+        fn generic<T>(items: List<T>, f: fn(T) -> T) List<T> { items.map(f) }
+        export fn main() bool {
+            let o = ops();
+            let outer = Outer { filter: (n: int) => Ops { ...ops(), size: n } };
+            let listed = [1, 2].map(n => o.map(n)).map(n => o.twice(n));
+            ops().map(1) == 2 && o.trim("hi") == "hi!" && o.twice(3) == 300 && 3.twice() == 6 &&
+            twice(3) == 6 && outer.filter(4).map(5) == 6 && listed == [200, 300] &&
+            o.size == 7 && Plain { map: 3 }.length2() == 3 &&
+            generic([1], n => o.map(n)) == [2]
+        }"#,
+        true,
+    );
+    // A same-named field without a function type does not capture the call.
+    check(
+        "record P { length: int } fn bad(p: P) int { p.length() }",
+        false,
+    );
+    // The field's own signature applies, not the function's.
+    check(
+        "record P { map: fn(int) -> int } fn bad(p: P) int { p.map(\"x\") }",
+        false,
+    );
+    // Long chains must not recheck receivers exponentially.
+    let chain = ".trim()".repeat(12);
+    check(
+        &format!("record R {{ trim: fn() -> string }} export fn main() bool {{ \" x \"{chain} == \"x\" }}"),
+        true,
+    );
 }
 
 #[test]
