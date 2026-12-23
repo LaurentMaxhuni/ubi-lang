@@ -1,794 +1,104 @@
 # Ubi
 
-**Building an app in a separate repo?** Follow the [Ubi app guide](docs/APP-GUIDE.md)
-for a native screen, UI tests and an optional local API.
-
-Native Rust-powered UI is available through the optional `native-ui` feature:
-`cargo run --locked --features native-ui -- ui examples/gallery.ubi --root ubi-ui`.
-Try the [native task screen](examples/native-data/README.md) to fetch a task
-from a Ubi API and save it for offline use in SQLite.
-See [Ubi UI native core](ubi-ui/README.md) for the source package, component gallery,
-architecture, documentation portal and current limitations.
-
-Build shared applications for web, CLI, desktop, and mobile. The compiler emits
-JavaScript ES modules by default. [Rust and WebAssembly builds](#compiled-backends)
-are available as previews. Explicit host adapters provide storage and network access.
-V1 integration includes async/await, project creation, formatting, and production
-host packages. Release readiness and unexecuted platform checks are tracked in
-[platform evidence](docs/PLATFORMS.md).
-
-Build a [local HTTP API](examples/api/README.md) with `ubi new my-api --template api`.
-Run `ubi serve` inside it for typed JSON routes and optional SQLite persistence.
-The native Rust server listens on loopback. HTTP, WebSocket and SQLite support
-run without Node.js. See [building a release server](examples/api/README.md#release-build).
-
-Try the [typed application example](examples/typed-app/main.ubi) to fetch
-tasks, decode records, count open items and cache the list in SQLite.
-The [walkthrough](docs/DEVELOPER.md#typed-http-and-storage) runs entirely
-on localhost with the current checkout.
-
-[Field notes](examples/offline-notes/README.md) saves notes offline in
-IndexedDB and syncs them with a loopback SQLite server.
-
-## Install the CLI
-
-Check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
-for a prebuilt CLI. Choose Windows x64 (.zip), Linux x64 (.tar.gz), or
-macOS arm64 (Apple silicon) or x64 (Intel) (.tar.gz). Download the matching
-`.sha256` file and compare it with `Get-FileHash` on Windows or run
-`shasum -a 256 -c <archive>.sha256` on macOS or Linux. Extract the archive
-and put the directory containing `ubi` or `ubi.exe` on your PATH.
-Preview builds are unsigned and omit the optional native UI feature.
-
-If no matching release is available, build from this checkout with
-`cargo install --locked --path .`.
-
-Create a project with the installed CLI:
-
-```powershell
-ubi --version
-ubi new my-app
-cd my-app
-ubi dev
-```
-
-This scaffolds Ubi source, project configuration, web assets and CLI/desktop/mobile
-hosts, then prints next steps. Existing template files are never overwritten.
-`ubi init my-app` remains an alias. Run `ubi test` in the new directory for
-the starter tests. See the [developer guide](docs/DEVELOPER.md) for local packages,
-typed JSON, HTTP requests, file storage and the VS Code extension.
-Native packages need their documented tooling. Scaffolding leaves dependency
-installation and startup to you.
-
-## Install a library or generate editable code
-
-From a new app directory, try a bundled package offline.
-
-```powershell
-ubi search
-ubi add @ubi/date
-ubi generate date-test --dry-run
-ubi generate date-test
-ubi test tests/date.ubi
-```
-
-Import `{ validDate }` from `"@ubi/date"` anywhere in the project.
-
-### Utility packages
-
-Use `ubi add @ubi/text` to install a package from the compiler's bundled
-sources. Import only the functions you use. Commit `ubi.lock.json` and run
-`ubi install` in a fresh checkout. The [reading report](examples/reading-report/README.md)
-uses all six packages in a single program.
-
-| Package | Exports | Useful behavior |
-| --- | --- | --- |
-| `@ubi/lists` | `partition`, `compact` | Preserve input order when splitting groups or dropping absent values. |
-| `@ubi/text` | `stripPrefix`, `stripSuffix`, `lines` | Missing affixes return None. CRLF, CR and LF split consistently, including a final empty line. |
-| `@ubi/numbers` | `parseBounded`, `pageCount` | Bounds are inclusive. Negative counts and nonpositive page sizes return None. |
-| `@ubi/option` | `valueOrElse`, `mapOption` | Compute a fallback only for None and transform only present values. |
-| `@ubi/result` | `mapResult`, `mapError` | Transform one branch and preserve the other. |
-| `@ubi/maps` | `frequencies`, `groupBy` | Group by string keys in first-seen order. |
-
-```ubi
-import { lines, stripPrefix } from "@ubi/text";
-
-export fn test_heading() -> bool {
-    let parts = lines("# Example\r\nBody");
-    parts == ["# Example", "Body"] && stripPrefix("# Example", "# ") == Option.Some("Example")
-}
-```
-Create your own library with `ubi new math --template library`.
-See the [package guide](docs/DEVELOPER.md#packages-and-generators) for editable
-copies, Git pins, generators, and publishing to a local directory.
-
-From this compiler repository, use Cargo or run the persistent reference app:
-
-```powershell
-cargo run -- new my-app
-cargo run -- dev --root my-app
-# Or use the checked-in reference app:
-cargo run -- dev --root examples/v1
-```
-
-The [portable app](examples/v1/README.md) shares task creation, validation,
-completion, deletion, and filtering in Ubi. Hosts preserve saved and visible data
-on failed writes and corrupt reads. Package each host:
-
-```powershell
-cargo run -- package --root examples/v1 --target web
-cargo run -- package --root examples/v1 --target cli
-node examples/v1/.ubi-dist/cli/run.mjs add "Try portable Ubi"
-node examples/v1/.ubi-dist/cli/run.mjs list
-cargo run -- package --root examples/v1 --target desktop
-cargo run -- package --root examples/v1 --target mobile
-cargo run -- fmt --root examples/v1 --check
-cargo run -- --version
-```
-
-Outputs live in the project's `.ubi-dist/<target>`. Desktop bundles use Electron;
-mobile bundles use Capacitor and native Preferences storage. Native dependency
-versions are pinned with per-target lockfiles. Follow the example's commands to
-install dependencies and create native packages. Node 22.12+ and npm 10+ are
-required for native package tooling. Android and iOS additionally need their
-SDKs/build hosts. Packages remain unsigned; no store release is claimed.
-
-## Package a standalone app
-
-From the repository root, use a local build of Ubi and the Rust toolchain.
-Each command produces one executable for the build machine's OS and CPU.
-
-```powershell
-ubi package examples/node-free/argv.ubi --target cli --standalone
-./.ubi-dist/cli/standalone/ubi-app "hello world" second
-ubi package examples/components/button.ubi --root ubi-ui --target desktop --standalone
-./ubi-ui/.ubi-dist/desktop/standalone/ubi-app
-```
-
-Copy just `ubi-app` (`ubi-app.exe` on Windows) to a compatible machine.
-No Ubi, Rust, Node or Electron installation is needed to run it. Desktop apps
-need native graphics support. Building them requires Cargo, the original
-Ubi checkout and its UI dependencies. The first build can take several minutes.
-Set `CARGO_TARGET_DIR` to an absolute cache directory to reuse desktop builds.
-
-Omit the entry to use the selected project target. Use `--out-dir DIR` to
-write the executable directly into DIR. Existing unrelated files stay there.
-Without `--standalone`, packaging still builds the JavaScript host.
-
-## Compiled backends
-
-Use `ubi build --backend` to compile checked Ubi functions through Rust.
-The preview supports records, enums, generic functions, pattern matching,
-collections, closures, loops, and a subset of standard library and async calls.
-Compiled programs support Unicode `slice` and `replace`, checked `toInt`,
-decimal `parseFloat`, and float `min`, `max`, `clamp` and `pow`.
-See [SPEC §§30–33](SPEC.md#30-experimental-rust-library-backend).
-
-| Backend | Output | Entry point |
-| --- | --- | --- |
-| `rust` | Standalone `ubi.rs` library | Exported functions |
-| `native` | Local `ubi-app` executable | Optional argument list and Console, or explicit file grants for `main(string, Storage)` |
-| `wasm` | `ubi.wasm` with `run` and `byte` exports | Synchronous scalar `main()` |
-| `android`, `ios` | ARM64 library and header, or a native project with `--app` | Synchronous scalar `main()` |
-| `desktop` | Cargo project using the native UI renderer | `init`, `update`, `view` |
-
-From a checkout with Rust installed, try the same Ubi program on two targets.
-
-```powershell
-ubi build examples/maps/main.ubi --backend native
-./.ubi-build/ubi-app
-rustup target add wasm32-unknown-unknown
-ubi build examples/maps/main.ubi --backend wasm
-```
-
-For desktop builds, use a CLI built from a local checkout and a fresh output
-directory. The generated project depends on that checkout.
-
-```powershell
-ubi build examples/components/button.ubi --root ubi-ui --backend desktop --out-dir target/button
-cargo run --manifest-path target/button/desktop/Cargo.toml
-```
-
-See the [host integration guide](docs/DEVELOPER.md#compiled-platforms)
-for browser and mobile examples, toolchain requirements and limitations.
-
-From the repository root, build the existing factorial example as Rust:
-
-```powershell
-ubi build examples/core/control.ubi --backend rust --out-dir target/ubi-rust
-rustc --edition 2021 --crate-type lib -O target/ubi-rust/ubi.rs --out-dir target/ubi-rust
-```
-
-The first command writes standalone Rust source. The second uses an installed
-Rust toolchain to produce a library. A Rust host can call
-`ubi::ubi_factorial(5)` and receive `Ok(120)`. Each exported function returns
-a `Result` so the host can handle runtime faults such as integer overflow.
-For library builds use an explicit source file or a project with `--target cli`. The preview
-does not change `ubi run`, `ubi dev`, or application packaging.
-
-Inspect a checked public interface without running code or generating artifacts:
-
-```powershell
-cargo run -- inspect main.ubi --root examples/foundations --json
-```
-
-The versioned JSON lists reachable modules and exact source revisions, imports,
-exported functions/records/enums, resolved types, generic constraints, async flags,
-declared effects and adjacent `///` documentation. Private implementations are
-omitted. Invalid programs return the existing compiler diagnostics instead of
-partial summaries. Nominal types include their defining source ID. The library's
-filesystem-independent `Compiler::inspect()` returns the same serializable summary.
-See [the summary contract](SPEC.md#checked-module-summaries-2026-10-29).
-
-Preview a checked function-body edit, then save it explicitly:
-
-```powershell
-cargo run -- edit main.ubi --root my-app --request body-edit.json --json
-cargo run -- edit main.ubi --root my-app --request body-edit.json --apply --json
-```
-
-Create `body-edit.json` with the module revision returned by `inspect`:
-
-```json
-{
-  "schemaVersion": 1,
-  "sourceId": "main.ubi",
-  "function": "answer",
-  "sourceRevision": "sha256:<copy the current 64-digit hash>",
-  "body": "{ 42 }"
-}
-```
-
-Preview returns a unified diff without writing files. Apply checks the entire
-candidate graph and rechecks source revisions before saving; stale requests,
-invalid blocks and compiler errors leave the proposed edit unapplied. Bytes
-outside the selected body stay unchanged. Requests replace one complete block;
-signatures, renames and multi-file edits remain outside this command's scope.
-For library integrations use `Compiler::prepare_function_body_edit()`.
-See [the edit contract](SPEC.md#revision-checked-function-body-edits-2026-10-29).
-
-Current support includes typed variables/functions, records, immutable tuples/lists,
-`Option`/`Result`, generics, immutable maps, user-defined enums and exhaustive matching, loops/ranges, snapshot
-closures, collection helpers, and pure string/math/conversion utilities. Record fields and collection
-elements stay immutable; updates create new values:
-
-```ubi
-record Task { title: string, completed: bool }
-fn complete(task: Task) -> Task {
-    Task { ...task, completed: true }
-}
-```
-
-The example project includes `createTask` and `completeTask`. JavaScript hosts
-pass record arguments as JSON text and receive frozen field objects:
-
-```js
-import { createTask, completeTask } from "./.ubi-build/web/src/main.mjs";
-const task = createTask(1, "Try Ubi");
-const done = completeTask(JSON.stringify(task));
-// task.completed remains false; done.completed is true.
-```
-
-Primitive arguments pass directly. Record, list, Option, and enum arguments use
-serialized JSON; returned aggregates are frozen. See [host encoding](SPEC.md#15-programming-foundations-2026-10-03)
-for validation and representation; [enum encoding](SPEC.md#16-user-defined-enums-2026-10-04)
-uses exact `tag`/`values` envelopes. Console/storage host access uses opaque
-capabilities and checked function effects. Async functions support immediate
-await with checked storage/HTTP effects. Classes and tuples remain future slices.
-
-```powershell
-cargo run -- check main.ubi --root path/to/project
-cargo run -- build main.ubi --root path/to/project
-```
-
-## Programming foundations
-
-Run the [foundation example](examples/foundations/README.md):
-
-```powershell
-cargo run -- run main.ubi --root examples/foundations
-```
-
-```ubi
-export fn main() -> int {
-    let values = [1, 2, 3, 4];
-    let doubled = map(values, (value: int) => value * 2);
-    let selected = filter(doubled, (value: int) => value > 4);
-    let mut total = 0;
-    for (value in selected) {
-        total = total + value;
-    }
-    total
-}
-```
-
-The result is `14`. Indexing returns `Option<T>`; handle both outcomes:
-
-```ubi
-fn firstOrZero(values: List<int>) -> int {
-    match (values[0]) {
-        Option.Some(value) => value,
-        Option.None => 0,
-    }
-}
-```
-
-Use `let values: List<int> = [];` for an empty list. `append` and `set` create new
-lists; `map`, `filter`, `find`, and `fold` process them with typed callbacks.
-`for` accepts lists, Unicode scalar strings, and lazy `range(start, end)` values.
-`while`, `break`, and `continue` support ordinary iterative programs.
-
-String helpers include `length`, `contains`, `startsWith`, `endsWith`, `trim`,
-`split`, `join`, `replace`, and scalar-indexed `slice`, `indexOf` and `lastIndexOf`. Math includes `abs`,
-`min`, `max`, `clamp`, rounding, square roots, powers, trig, `log`, and `exp`.
-Conversions are explicit: `toFloat`, `toInt`, `parseInt`, `parseFloat`, `toString`.
-Parsing and float-to-int conversion return Option; `toString` accepts int, bool,
-or string. See [the contracts](SPEC.md#15-programming-foundations-2026-10-03).
-
-In a function returning Option, `?` unwraps Some or returns None immediately.
-For example, this function accepts two integer strings and returns their sum.
-
-```ubi
-export fn sum(a: string, b: string) Option<int> {
-    Option.Some(parseInt(a)? + parseInt(b)?)
-}
-```
-
-For dates, `parseIsoDate("2024-02-29")` from `@ubi/date` returns
-`Option.Some((2024, 2, 29))`. Invalid dates and noncanonical input return None.
-
-## User-defined enums
-
-Declare typed variants and handle every case:
-
-```ubi
-enum Shape { Point, Rectangle(int, int) }
-fn area(shape: Shape) -> int {
-    match (shape) {
-        Shape.Point => 0,
-        Shape.Rectangle(width, height) => width * height,
-    }
-}
-```
-
-Enums support imports, nested patterns, immutable payloads, and structural
-equality. Run the [enum example](examples/enums/README.md):
-
-```powershell
-cargo run -- run main.ubi --root examples/enums
-```
-
-It prints `enums: rectangle=12, total=22`.
-
-## Generics, errors, maps, and host access
-
-```ubi
-record Box<T> { value: T }
-fn identity<T>(value: T) -> T { value }
-fn parsed(text: string) -> Result<int, string> {
-    match (parseInt(text)) {
-        Option.Some(value) => Result.Ok(value),
-        Option.None => Result.Err("Invalid integer"),
-    }
-}
-fn doubled(text: string) -> Result<int, string> {
-    let value = parsed(text)?;
-    Result.Ok(value * 2)
-}
-```
-
-Generic arguments follow inputs and expected types; generic bodies cannot assume
-arithmetic/equality support for T. `?` unwraps Ok or returns Err from its named
-function with the same error type. Concrete exported wrappers define JavaScript
-host argument types.
-
-`Map<K,V>` accepts int/bool/string keys. `mapEmpty`, `mapSet`, `mapGet`,
-`mapHas`, `mapRemove`, `mapKeys`, `mapValues`, and `length` preserve immutable
-values and insertion order. Map host arguments use serialized entry arrays;
-Result uses the enum tag/values envelope.
-
-Run focused examples:
-
-```powershell
-cargo run -- run main.ubi --root examples/generics
-cargo run -- run main.ubi --root examples/results
-cargo run -- run main.ubi --root examples/maps
-cargo run -- build main.ubi --root examples/host
-node examples/host/run.mjs
-```
-
-The [host example](examples/host/README.md) grants console output and an
-in-memory string store. Ubi receives `Console`/`Storage` tokens explicitly;
-named functions declare `effects(console, storage)`. Trusted adapters return
-typed Result JSON. Missing effects, effectful callbacks, and capability escapes
-are compile errors. CLI JSON never grants authority. See [contracts](SPEC.md#17-basic-generics-2026-10-05).
-
-## Chaining calls
-
-Write `values.filter(...).map(...)` to read transformations in order.
-The value before the dot becomes the first argument of the call.
-
-```ubi
-fn scaledTotal(values: List<int>, scale: int) -> int {
-    values
-        .filter(value => value > 0)
-        .map(value => value * scale)
-        .fold(0, (total, value) => total + value)
-}
-```
-
-`[3, -2, 5].scaledTotal(scale: 2)` gives `16`.
-`"  Ubi  ".trim().asciiUpper()` gives `"UBI"`.
-Chaining works with builtins and functions declared or imported in the module.
-If a function shares a name with a callback field, use `(record.callback)(x)`
-to call the field. Existing `|>` expressions remain valid.
-
-## Typed function values
-
-Use JavaScript-style arrows when Ubi knows the input types. One parameter
-can omit parentheses. Multiple parameters use parentheses, and a block
-body can use `return`.
-
-```ubi
-record User { name: string, active: bool }
-
-fn activeNames(users: List<User>) -> string {
-    users
-        .filter(user => user.active)
-        .map(user => user.name)
-        .join(", ")
-}
-
-fn total(values: List<int>) -> int {
-    let double: fn(int) -> int = n => { return n * 2; };
-    values.map(double).fold(0, (sum, n) => sum + n)
-}
-```
-
-For a standalone arrow without an expected signature, annotate the parameter
-as in `let double = (n: int) => n * 2;`. Ubi checks arrows at compile time.
-
-Use `fn(int) -> int` to annotate pure callbacks, return captured functions, or
-store functions in records, lists, Options, Results and map values:
-
-```ubi
-fn add(amount: int) -> fn(int) -> int {
-    (value: int) => value + amount
-}
-
-fn twice(transform: fn(int) -> int, value: int) -> int {
-    transform(transform(value))
-}
-```
-
-Ubi modules can export/import these signatures. Public host calls require
-signatures without function values; use a concrete Ubi wrapper for host entry.
-Captures remain snapshots, calls share runtime budgets, and effectful/async
-functions cannot become callbacks. Run the [function-values example](examples/function-values/README.md)
-with `cargo run -- run main.ubi --root examples/function-values`; it returns `28`.
-See [the function-value contract](SPEC.md#23-typed-pure-function-values-2026-10-14).
-
-Tuples group different types without a record declaration: `(int, string)` and
-`(3, "ready")`. Destructure with `let (count, label) = pair;` or nested match
-patterns. A singleton needs a trailing comma; `()` remains unit. The
-[tuple example](examples/tuples/README.md) combines generic imported functions,
-destructuring and Result tuple payloads:
-
-```powershell
-cargo run -- run main.ubi --root examples/tuples
-```
-
-`T: Equatable` permits equality in generic functions and aggregates while
-rejecting function/capability-containing instantiations:
-
-```ubi
-fn equal<T: Equatable>(left: T, right: T) -> bool {
-    left == right
-}
-```
-
-`T: Comparable` adds numeric comparisons to equality. This works for both
-`[3, 1, 2].atLeast(2)` and `[0.5, 1.5].atLeast(1.0)`. Each call uses one
-numeric type throughout.
-
-```ubi
-fn atLeast<T: Comparable>(values: List<T>, minimum: T) -> List<T> {
-    values.filter(value => value >= minimum)
-}
-```
-
-The [constrained collection example](examples/constraints/README.md) shares list
-membership, deduplication and frequency counting across element types. Run it
-with `cargo run -- run main.ubi --root examples/constraints`.
-
-## Run a program
-
-Async named functions declare their resolved return type. `run` awaits async
-exports; Ubi callers immediately await direct async calls:
-
-```ubi
-async fn twice(value: int) -> int { value * 2 }
-export async fn main() -> int { await twice(21) }
-```
-
-Use `(await operation())?` to propagate a Result. Async storage and HTTP require
-explicit capabilities and declared effects; cancellation comes from the host's
-AbortSignal. See the [async example](examples/async/README.md) and
-[language contract](SPEC.md#21-v1-asynchronous-application-profile-2026-10-09).
-
-Define an exported entry function in `main.ubi`:
-
-```ubi
-export fn main() -> string {
-    "Hello from Ubi!"
-}
-```
-
-Compile and execute it with Node.js installed on PATH:
-
-```powershell
-cargo run -- run main.ubi
-```
-
-The command prints `Hello from Ubi!`. After installing the CLI with
-`cargo install --path .`, use `ubi run main.ubi` directly.
-Select another exported function or pass JSON arguments:
-
-```powershell
-cargo run -- run --root examples/project --target cli --function greeting
-cargo run -- run --root examples/project --target cli --function createTask --args '[1,"Try Ubi"]'
-```
-
-`run` builds fresh modules before invoking the function. Config selection works
-like `build`; omit the entry to use `ubi.json`. Strings print as text, other
-values print as JSON, and unit prints nothing. Record inputs use serialized JSON
-strings inside the argument array. Compiler/runtime failures exit nonzero.
-
-## Run without Node.js
-
-Choose the built-in interpreter when only the Ubi CLI is available. The
-following commands use Bash or PowerShell 7.3+ with its default native argument
-passing:
-
-```powershell
-ubi run main.ubi --engine interpreter
-ubi run main.ubi --engine interpreter --function greeting --args '["Ada"]'
-```
-
-No JavaScript is generated or run. The interpreter applies its normal step, call
-depth and JSON size limits. Pass JSON objects and arrays directly for aggregate
-arguments. The default engine remains Node for existing projects.
-
-The file report example grants only named files. From the checkout root, choose
-a new output filename each time:
-
-```powershell
-ubi run examples/node-free/report.ubi --engine interpreter --args '["Daily report"]' --read-file input=examples/node-free/notes.txt --create-file output=report.txt
-```
-
-On Windows PowerShell 5.1, use stop-parsing mode to preserve the JSON quotes:
-
-```powershell
-ubi --% run examples/node-free/report.ubi --engine interpreter --args "[\"Daily report\"]" --read-file input=examples/node-free/notes.txt --create-file output=report.txt
-```
-
-A `Storage` parameter is supplied by the host; don't include it in `--args`.
-File paths are relative to the current directory. A read grant accepts UTF-8
-regular files up to 1 MiB; a create grant can write up to 1 MiB to a new file.
-Existing files aren't overwritten. Unlisted keys and removal are denied. The
-interpreter CLI does not grant console or network capabilities.
-
-
-### Read terminal errors
-
-Compiler errors include a short name, a stable code, and a source location:
-
-```text
-[error UBI0010: Unknown name]
-Unknown name: missing
-  --> src/main.ubi:7:9
-```
-
-Line and column start at 1. The built-in interpreter also shows the Ubi
-location of runtime faults when available. The Node runner reports the fault
-without guessing a location in the original source. Use `--json` for the
-unchanged machine-readable compiler diagnostics with UTF-8 byte offsets.
-
-### Generate a native Android app
+**A typed language for small apps. Write a desktop UI or an HTTP API with SQLite
+storage, and ship it as one executable.**
+
+[Playground](https://ubi-lang.vercel.app/playground.html) ·
+[Website](https://ubi-lang.vercel.app/) ·
+[App guide](docs/APP-GUIDE.md) ·
+[Reference](docs/REFERENCE.md) ·
+[Downloads](https://github.com/LaurentMaxhuni/ubi-lang/releases)
+
+![Ubi. Small apps. One file.](examples/landing-page/web/share.png)
+
+- **One file to ship.** Packaging takes only the Ubi CLI. The people who run
+  your app install nothing.
+- **Types without ceremony.** Records, enums, exhaustive `match`, `Option` and
+  `Result`, generics and inferred lambdas. There is no `null`.
+- **Visible side effects.** Storage and network access are explicit parameters.
+  A function that uses them says so in its signature.
+- **Tools included.** Formatter, tests, language server, packages and a dev
+  server are all in the same binary.
+
+Ubi is an early preview. Expect breaking changes before 1.0.
+
+## Install
+
+Download the archive for Windows x64, Linux x64 or macOS from
+[Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases), extract it and
+put `ubi` on your PATH. Preview builds are unsigned. With Rust installed, you
+can build it instead:
 
 ```sh
-rustup target add aarch64-linux-android
-ubi build examples/node-free/mobile.ubi --backend android --app --out-dir target/phone
-gradle -p target/phone/android assembleDebug
+cargo install --locked --git https://github.com/LaurentMaxhuni/ubi-lang --features native-ui ubi-lang
 ```
 
-Open the generated Android project in Android Studio or use Gradle 8.14.3
-with JDK 21, Android SDK 36, NDK 27.1.12297006 and CMake 3.22.1.
-Install the debug APK from `android/build/outputs/apk/debug/` on a device
-supporting arm64-v8a. Change the application ID before distributing it.
-The native Activity runs scalar `main()` at launch and on demand. It displays
-the UTF-8 result or fault code, up to 4 MiB. Use a fresh output directory
-for regeneration. Without `--app`, the compiler still emits the archive and header.
+## Build a desktop app
 
-### Render Ubi UI on Android and iOS
+In an empty folder:
 
 ```sh
-rustup target add aarch64-linux-android aarch64-apple-ios
-ubi build examples/mobile.ubi --root ubi-ui --backend android --app --ui --state-key reading-v1 --out-dir target/reading
-gradle -p target/reading/android assembleDebug
-ubi build examples/mobile.ubi --root ubi-ui --backend ios --app --ui --state-key reading-v1 --out-dir target/reading
+ubi add @ubi/ui
+ubi generate counter
+ubi test tests/counter.ubi
+ubi ui src/counter.ubi
+ubi package src/counter.ubi --target desktop --standalone --services
 ```
 
-The [reading log](ubi-ui/examples/mobile.ubi) uses Ubi's synchronous
-`init`, `view` and `update` exports. Build from a local checkout with Cargo
-and the Rust target installed. The generated app contains a compiled Rust
-reducer and native Android or SwiftUI controls. Switch pages, change the
-reading increment and reopen the app to see the saved model. Omit
-`--state-key` to keep the model in memory. Preferences store the entire
-model in plaintext, so keep secrets out of persisted models.
-Open `target/reading/ios/UbiApp.xcodeproj` on a Mac to build for an iOS
-device. The example includes a responsive grid, radio choices, disclosure,
-format picker and reset confirmation. See [mobile UI support](docs/DEVELOPER.md#compiled-mobile-ui).
+The app is `.ubi-dist/desktop/standalone/ubi-app` (`ubi-app.exe` on Windows).
+Copy that file to another machine with the same OS and CPU and run it.
 
-Try [Ubi Tasks](docs/TASKS.md) for an offline task list on web, desktop,
-Android and iOS. Its mobile profile adds task links, local snapshots,
-an asynchronous HTTPS example, camera capture, location and notifications.
-The walkthrough includes web hot reload, Android deployment and release builds.
-
-### Generate a native iOS app
+## Build an API
 
 ```sh
-rustup target add aarch64-apple-ios
-ubi build examples/node-free/mobile.ubi --backend ios --app --out-dir target/phone
+ubi new my-api --template api
+cd my-api
+ubi serve --db tasks.sqlite
+ubi package --target server --standalone
+./.ubi-dist/server/standalone/ubi-server --port 3000 --db tasks.sqlite
 ```
 
-Open `target/phone/ios/UbiApp.xcodeproj` on a Mac. Set a unique bundle ID
-in `App.xcconfig`, choose a signing team in Xcode and run on an iOS 16+
-device. The SwiftUI shell shares the Android result and rerun behavior.
-The archive targets physical ARM64 devices. Simulator builds are unsupported.
+A handler is an ordinary function. Path values and JSON bodies arrive typed:
 
-### Write to the native console
+```ubi
+import { Request, Response, Route, endpoint, json } from "@ubi/server";
 
-```sh
-ubi build examples/node-free/console.ubi --backend native
-./.ubi-build/ubi-app "hello world" second
-```
+export record Item { title: string }
 
-Declare `console: Console` as the last parameter of `main` and add
-`effects(console)`. Each `consoleLog(console, text)?` writes one line.
-Return `Result.Ok(())` to finish without printing an extra line.
-See [console.ubi](examples/node-free/console.ubi) for the complete program.
+export fn routes() -> List<Route> {
+    [endpoint("PUT", "/items/:id", "saveItem")]
+}
 
-### Build a standalone CLI that accepts arguments
-
-Export a synchronous `main(args: List<string>)` returning a scalar (int, float,
-bool, string, or unit). The executable passes arguments in order, including
-empty strings and flags; your program owns their meaning. Invalid UTF-8
-arguments exit with code 2. This entry point does not grant file access.
-
-```powershell
-ubi build examples/node-free/argv.ubi --backend native --out-dir argv-build
-.\argv-build\ubi-app.exe 'two words' --help
-```
-
-The example prints `two words|--help`. On Linux or macOS, run
-`./argv-build/ubi-app` instead.
-
-### Build the report as a standalone executable
-
-From the checkout root on Windows:
-
-```powershell
-ubi build examples/node-free/report.ubi --backend native --out-dir report-build
-.\report-build\ubi-app.exe 'Daily report' --read-file input=examples/node-free/notes.txt --create-file output=report.txt
-```
-
-On Linux or macOS, use `./report-build/ubi-app` in the second command.
-Build on the target OS with Rust installed. Only the generated executable is
-needed at runtime; it does not need Ubi, Node.js, or Rust.
-
-The native report entry point is an exported synchronous
-`main(string, Storage) -> Result<string, HostError>`. Pass the title as
-the first argument, then repeat file-grant flags as needed. Read and create
-grants are separate: a create grant cannot read an existing file. The output
-must be new. On success the executable prints the returned string; runtime
-or host errors exit with code 1 and invalid arguments with code 2.
-
-## Develop a web app
-
-Start the clickable task demo:
-
-```powershell
-cargo run -- dev --root examples/project
-```
-
-Open `http://127.0.0.1:3000/` in your browser. Add a task and complete it;
-both operations call compiled Ubi functions. Edits to `.ubi`, HTML, CSS, and
-JavaScript rebuild and reload the page. Compilation errors appear in the page;
-fixing them restores the app. Press Ctrl+C to stop. Use `--port 3001` if needed.
-Node.js is not required for `dev`.
-
-For your own project, put the interface in `web/index.html`, with CSS/JavaScript
-alongside it. Import generated Ubi modules using
-`/__ubi/modules/<source-path>.mjs`. For example, `src/main.ubi` becomes
-`/__ubi/modules/src/main.mjs`. Run `ubi dev` after installing the updated CLI,
-or `cargo run -- dev main.ubi` for an explicit entry.
-
-The server listens only on localhost and serves public web assets and current
-generated modules. The demo's list lives in browser memory and resets on reload;
-Ubi creates/updates each record; this demo keeps its collection in JavaScript.
-Config changes require restarting the server.
-
-## Project config
-
-For a complete animated landing page with a live Ubi-powered orbit demo, run:
-
-```powershell
-cargo run -- dev --root examples/landing-page --port 3017
-```
-
-Open `http://127.0.0.1:3017/`. See the [landing page example](examples/landing-page/README.md)
-for source and interaction details.
-
-Put `ubi.json` in an application's root to declare where its shared logic runs:
-
-```json
-{
-  "schemaVersion": 1,
-  "name": "hello-ubi",
-  "entry": "src/main.ubi",
-  "targets": ["web", "mobile", "desktop", "cli"]
+export fn saveItem(req: Request, id: int, body: Item) -> Response {
+    json(200, body)
 }
 ```
 
-Declare one or several targets. Select one when the project has multiple targets:
+The server listens on localhost and has no built-in TLS or authentication.
+See the [API guide](examples/api/README.md).
 
-```powershell
-cargo run -- check --root examples/project --target web
-cargo run -- build --root examples/project --target web
-```
+## Platform status
 
-The runnable [example](examples/project/ubi.json) emits its shared modules to
-`.ubi-build/web/`. With a single declared target, `--target` is optional. Running
-`ubi check` or `ubi build` inside a project reads its `ubi.json`; `--out-dir` can
-override the build directory. Explicit source commands above still work.
+| Target | Status |
+| --- | --- |
+| Desktop UI and HTTP APIs | Preview on Windows, Linux and macOS |
+| Web, CLI, Electron | JavaScript output, tested in CI |
+| Android | Preview, tested on an emulator |
+| iOS | Projects build in CI. Not yet tested on a device |
 
-By default all targets produce JavaScript ES modules. `build` emits shared logic; `package`
-adds the project's public interface and selected web/CLI/Electron/Capacitor host.
-`init` supplies complete hosts for a new application. The config validates target
-names, source paths, and schema version.
-See [the config contract](SPEC.md#13-project-configuration) for details.
+[Platform evidence](docs/PLATFORMS.md) lists what has been run where.
 
-## Windows file recognition
+## Learn more
 
-Run once from the repository:
+- [App guide](docs/APP-GUIDE.md): UI, state, HTTP and storage step by step
+- [Reference](docs/REFERENCE.md): every command, package and backend
+- [Language specification](SPEC.md)
+- [Ubi UI components](ubi-ui/README.md) and [examples](examples/README.md)
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/register-windows.ps1
-```
+AI coding agents wrote much of Ubi's code, directed by its author. Bug reports
+and questions are welcome in [Issues](https://github.com/LaurentMaxhuni/ubi-lang/issues).
 
-Windows recognizes `.ubi` as **Ubi source file**, uses the editor's icon, and
-opens files in installed VS Code (or Notepad when VS Code is unavailable).
-Choose another editor with `-EditorPath 'C:\path\editor.exe'`; preview registration
-with `-WhatIf`. Registration applies to the current user and requires no admin
-access. Existing default choices are preserved; use **Open with > Choose another
-app** if you want to change them. Opening a file edits source; compile with the
-commands above.
+## License
 
-Registration follows Microsoft's [file association guidance](https://learn.microsoft.com/en-us/windows/win32/shell/fa-file-types).
-
-## Development commands
-
-`ubi doc lib.ubi > API.md` writes checked export signatures and doc comments.
-`ubi test --watch` reruns the selected suite when the entry or its imported
-sources change. Add `--filter NAME` to narrow the suite. Ctrl+C stops polling.
-
-## Registry updates
-
-With `UBI_REGISTRY` set, `ubi add @local/math@^1.2.3` accepts compatible
-releases up to the next major version. For zero majors the first nonzero
-component stays fixed. Use `~1.2.3` for patch updates only. Installs restore
-the exact lock. Run `ubi outdated` to compare pins with available releases.
-`ubi update [NAME]` advances ranged pins only. It requires unmodified installed
-files and unchanged file layouts. Upgrade dependencies first when a release
-requires a newer dependency.
+Licensed under either [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at
+your option. Bundled fonts and icons keep their own licenses.
