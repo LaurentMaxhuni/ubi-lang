@@ -513,4 +513,5 @@ fn standalone_desktop_services_run_from_one_file() {
         assert!(notices.contains(&heading), "{font}");
     }
     assert!(notices.contains("SIL OPEN FONT LICENSE"));
+    assert!(notices.contains("Rust crates linked into Ubi"));
 }
