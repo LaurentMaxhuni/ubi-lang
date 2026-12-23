@@ -500,4 +500,17 @@ fn standalone_desktop_services_run_from_one_file() {
     let checked = run(&["--check"]);
     assert!(checked.status.success(), "{checked:?}");
     assert!(!run(&["--unknown"]).status.success());
+    // Every font in the renderer must ship with its notice.
+    let notices = String::from_utf8(run(&["--licenses"]).stdout).unwrap();
+    let renderer = include_str!("../ubi-ui/crates/ubi-ui-render/src/text.rs");
+    let fonts = renderer
+        .split('"')
+        .filter_map(|part| part.strip_suffix(".ttf")?.rsplit('/').next())
+        .collect::<Vec<_>>();
+    assert_eq!(fonts.len(), 17);
+    for font in fonts {
+        let heading = format!("Bundled font: {} ====", font.to_lowercase());
+        assert!(notices.contains(&heading), "{font}");
+    }
+    assert!(notices.contains("SIL OPEN FONT LICENSE"));
 }

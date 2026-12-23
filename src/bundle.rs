@@ -23,6 +23,91 @@ pub(crate) struct Bundle {
     sources: Vec<(String, String)>,
 }
 
+/// Fonts compiled into the native renderer. Their licenses require these notices
+/// in every copy, including packaged apps. Keep in step with ubi-ui-render.
+#[cfg(feature = "native-ui")]
+const FONT_NOTICES: &[(&str, &str)] = &[
+    ("inter", include_str!("../ubi-ui/assets/OFL.txt")),
+    (
+        "manrope",
+        include_str!("../ubi-ui/docs/public/fonts/manrope.LICENSE.txt"),
+    ),
+    (
+        "space-grotesk",
+        include_str!("../ubi-ui/docs/public/fonts/space-grotesk.LICENSE.txt"),
+    ),
+    (
+        "dm-sans",
+        include_str!("../ubi-ui/docs/public/fonts/dm-sans.LICENSE.txt"),
+    ),
+    (
+        "outfit",
+        include_str!("../ubi-ui/docs/public/fonts/outfit.LICENSE.txt"),
+    ),
+    (
+        "sora",
+        include_str!("../ubi-ui/docs/public/fonts/sora.LICENSE.txt"),
+    ),
+    (
+        "nunito",
+        include_str!("../ubi-ui/docs/public/fonts/nunito.LICENSE.txt"),
+    ),
+    (
+        "plus-jakarta-sans",
+        include_str!("../ubi-ui/docs/public/fonts/plus-jakarta-sans.LICENSE.txt"),
+    ),
+    (
+        "figtree",
+        include_str!("../ubi-ui/docs/public/fonts/figtree.LICENSE.txt"),
+    ),
+    (
+        "quicksand",
+        include_str!("../ubi-ui/docs/public/fonts/quicksand.LICENSE.txt"),
+    ),
+    (
+        "playfair-display",
+        include_str!("../ubi-ui/docs/public/fonts/playfair-display.LICENSE.txt"),
+    ),
+    (
+        "lora",
+        include_str!("../ubi-ui/docs/public/fonts/lora.LICENSE.txt"),
+    ),
+    (
+        "merriweather",
+        include_str!("../ubi-ui/docs/public/fonts/merriweather.LICENSE.txt"),
+    ),
+    (
+        "source-serif-4",
+        include_str!("../ubi-ui/docs/public/fonts/source-serif-4.LICENSE.txt"),
+    ),
+    (
+        "ibm-plex-mono",
+        include_str!("../ubi-ui/docs/public/fonts/ibm-plex-mono.LICENSE.txt"),
+    ),
+    (
+        "jetbrains-mono",
+        include_str!("../ubi-ui/docs/public/fonts/jetbrains-mono.LICENSE.txt"),
+    ),
+    (
+        "space-mono",
+        include_str!("../ubi-ui/docs/public/fonts/space-mono.LICENSE.txt"),
+    ),
+];
+#[cfg(not(feature = "native-ui"))]
+const FONT_NOTICES: &[(&str, &str)] = &[];
+
+pub(crate) fn licenses() -> String {
+    let mut text = format!(
+        "Ubi is licensed under MIT or Apache-2.0, at your option.\n\n{}\n{}",
+        include_str!("../LICENSE-MIT"),
+        include_str!("../LICENSE-APACHE")
+    );
+    for (name, notice) in FONT_NOTICES {
+        text.push_str(&format!("\n==== Bundled font: {name} ====\n\n{notice}\n"));
+    }
+    text
+}
+
 /// Desktop bundles need the renderer in this binary.
 pub(crate) const DESKTOP: bool = cfg!(feature = "native-ui");
 
@@ -100,6 +185,10 @@ fn read(path: &Path) -> Result<Option<Bundle>, String> {
 }
 
 pub(crate) fn run(bundle: Bundle) -> Result<(), String> {
+    if std::env::args_os().skip(1).eq(["--licenses"]) {
+        print!("{}", licenses());
+        return Ok(());
+    }
     let mut compiler = Compiler::new();
     for (id, text) in &bundle.sources {
         compiler

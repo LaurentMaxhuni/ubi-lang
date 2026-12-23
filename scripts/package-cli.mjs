@@ -21,10 +21,11 @@ const tar = windows ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar
 const dir = mkdtempSync(join(tmpdir(), 'ubi-release-'));
 try {
   const archive = join(dir, name);
+  writeFileSync(join(dir, 'LICENSES.txt'), execFileSync(resolve('target/release', binary), ['--licenses']));
   execFileSync(tar, [
     windows ? '-acf' : '-czf', archive,
     '-C', 'target/release', binary,
-    '-C', resolve('.'), 'LICENSE-MIT', 'LICENSE-APACHE',
+    '-C', dir, 'LICENSES.txt',
   ]);
   execFileSync(tar, ['-xf', archive, '-C', dir]);
   const ubi = join(dir, binary);
