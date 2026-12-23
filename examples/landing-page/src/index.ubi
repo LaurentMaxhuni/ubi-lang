@@ -1,4 +1,4 @@
-import { Element, el, attr, text, box, paragraph, inlineCode, heading, snippet, icon } from "./dom.ubi";
+import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
 import { page } from "./layout.ubi";
 
 export fn indexPage() List<Element> {
@@ -82,7 +82,8 @@ export fn indexPage() List<Element> {
                     el("a", [attr("href", "/get-started.html")], [el("strong", [], [text("Follow the setup guide →")])])
                 ]),
                 paragraph([
-                    text("With Git and Rust installed, build the Ubi CLI from source. Then create an app and start its local development server.")
+                    link("https://github.com/LaurentMaxhuni/ubi-lang/releases", "Download the Ubi CLI"),
+                    text(" for Windows, macOS or Linux, or build it from source with Git and Rust. Then create an app and start its local development server.")
                 ]),
                 snippet("Terminal", "git clone --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi new my-app\ncd my-app\nubi dev"),
                 el("details", [], [

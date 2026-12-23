@@ -25,6 +25,12 @@ test('browser module runs without host imports and formats valid Ubi', () => {
   assert.equal(invoke('export fn main() string = "Hello, 🌍"').result, 'Hello, 🌍');
 });
 
+test('chained calls, inferred lambdas and callback fields run in the browser', () => {
+  assert.deepEqual(invoke('export fn main() List<int> = [1, 2, 3].filter(n => n > 1).map(n => n * 2)').result, [4, 6]);
+  const field = 'record Ops { map: fn(int) -> int } export fn main() int { let o = Ops { map: (n: int) => n + 1 }; o.map(1) }';
+  assert.equal(invoke(field).result, 2);
+});
+
 test('Option propagation, Unicode search and strict ISO dates', () => {
   const source = readFileSync(new URL('../../tests/fixtures/option_dates.ubi', import.meta.url), 'utf8')
     .replace('./date.ubi', '@ubi/date');

@@ -48,6 +48,7 @@ export fn main() Result<string, FieldError> {
   },
   {
     slug: 'http',
+    version: '0.2.0',
     category: 'Requests',
     symbols: 'postJson',
     icon: 'M2 12h20 M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M12 2c-6 5-6 15 0 20 6-5 6-15 0-20',
@@ -171,7 +172,7 @@ export fn view(n: int) View<Message> {
     ])
 }`,
   },
-].map((item) => ({ ...item, name: '@ubi/' + item.slug, version: '0.1.0' }));
+].map((item) => ({ version: '0.1.0', ...item, name: '@ubi/' + item.slug }));
 export function outputText({ result, echo }) {
   if (echo && result?.tag === 'Ok' && Array.isArray(result.values?.[0])) {
     const [status, , body] = result.values[0];
