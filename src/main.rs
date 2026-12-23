@@ -22,6 +22,10 @@ fn main() -> ExitCode {
             }
         }
     }
+    if std::env::args_os().skip(1).eq(["--licenses"]) {
+        print!("{}", bundle::licenses());
+        return ExitCode::SUCCESS;
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lsp")) {
         if std::env::args_os().len() != 2 {
             eprintln!("ubi: lsp accepts no arguments");
