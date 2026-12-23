@@ -5,11 +5,11 @@ export fn indexPage() List<Element> {
     page("/index.html", "#main", el("div", [attr("class", "sky"), attr("id", "home")], [
         el("canvas", [attr("aria-hidden", "true")], []),
         el("div", [attr("id", "main")], [
-            el("h1", [], [text("One language."), el("br", [], []), text("Everywhere.")]),
+            el("h1", [], [text("Small apps."), el("br", [], []), text("One file.")]),
             paragraph([
-                text("Ubi is a typed programming language that compiles to JavaScript. "),
+                text("Write desktop apps and APIs with SQLite in one typed language. "),
                 el("br", [], []),
-                text("Share logic across web, desktop, mobile, and CLI apps.")
+                text("Ship each as a single executable.")
             ]),
             box("actions", [
                 el("a", [attr("class", "button"), attr("href", "/get-started.html")], [text("Get started "), el("span", [], [text("→")])]),
