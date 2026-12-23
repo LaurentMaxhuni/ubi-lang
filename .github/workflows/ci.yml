@@ -16,6 +16,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: ['22', '24']
+        exclude:
+          # macOS runners are scarce. Node 22 also covers the iOS shell and packaged app.
+          - os: macos-latest
+            node: '24'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

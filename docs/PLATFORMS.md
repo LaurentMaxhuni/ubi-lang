@@ -75,7 +75,7 @@ package checks, independent conformance and the oversized-request fix.
 See [hosted CI evidence](hosted-ci-verification.md) for the verified revision,
 all 11 job results, macOS launch and iOS build scope.
 
-CI runs compiler tests on Windows/Linux/macOS and Node22/24, builds/launches
+CI runs compiler tests on Windows/Linux with Node22/24 and macOS with Node22, builds/launches
 desktop packages, builds Android debug APKs, and builds unsigned iOS simulator
 apps. Desktop Linux CI uses Ubuntu 22.04 to preserve Chromium's sandbox without
 changing Ubuntu 24's user-namespace security policy; the runner
