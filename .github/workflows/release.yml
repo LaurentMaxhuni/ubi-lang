@@ -13,9 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-15, macos-15-intel]
+        # Building on the oldest Ubuntu runner keeps the glibc requirement low.
+        os: [windows-latest, ubuntu-22.04, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: cargo build --locked --release --bin ubi
+      - run: cargo build --locked --release --features native-ui --bin ubi
       - name: Package and test extracted CLI
         shell: bash
         env:
@@ -58,5 +59,5 @@ jobs:
           done
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --prerelease --title "Ubi $TAG" --generate-notes \
-            --notes "Unsigned CLI preview. Extract the archive for your platform and run ubi --version. Native UI is optional and excluded." \
+            --notes "Unsigned CLI preview. Extract the archive for your platform and run ubi --version. Native UI is included." \
             *.zip *.tar.gz *.sha256
