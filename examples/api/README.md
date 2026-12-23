@@ -113,14 +113,15 @@ mismatches return 400 and unsupported media types return 415.
 
 ## Release build
 
-From your app directory, with Cargo and a CLI built from a local checkout,
-generate a fresh project and compile its executable.
+From your app directory, write one executable. Rust is not required.
 
 ```powershell
-ubi build main.ubi --backend server --out-dir build
-cargo build --release --manifest-path build/server/Cargo.toml
-& .\build\server\target\release\ubi-server.exe --port 3000 --db tasks.sqlite
+ubi package --target server --standalone
+.\.ubi-dist\server\standalone\ubi-server.exe --port 3000 --db tasks.sqlite
 ```
+
+To customize the Rust host, use `ubi build main.ubi --backend server --out-dir build`
+with a CLI built from a local checkout. It generates a Cargo project instead.
 
 The binary embeds the reachable Ubi sources and the Rust interpreter.
 Keep secrets outside source. Stop with Ctrl+C, SIGTERM on Unix, or use

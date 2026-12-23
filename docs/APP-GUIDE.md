@@ -185,12 +185,11 @@ The saved title should appear. **Clear cache** deletes the local copy only.
 ### Standalone desktop services
 
 ```powershell
-& $ubi build tasks-screen.ubi --backend desktop --services --out-dir build
-cargo build --release --manifest-path build/desktop/Cargo.toml
-& .\build\desktop\target\release\ubi-desktop-app.exe --db cache.sqlite --allow-origin http://127.0.0.1:3000
+& $ubi package tasks-screen.ubi --target desktop --standalone --services
+& .\.ubi-dist\desktop\standalone\ubi-app.exe --db cache.sqlite --allow-origin http://127.0.0.1:3000
 ```
 
-Use a fresh output directory. This mode embeds application source and runs it through the Rust interpreter inside the executable. Keep secrets out of source. The desktop package command also accepts `--standalone --services` with `--target desktop`. Grant HTTP origins and a database at launch. `--check` validates initialization without opening a window.
+Rust is not required. This mode embeds application source and runs it through the Rust interpreter inside the executable. Keep secrets out of source. Grant HTTP origins and a database at launch. `--check` validates initialization without opening a window.
 
 ## 6. Web, mobile and further reading
 
