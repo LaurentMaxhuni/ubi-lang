@@ -24,10 +24,21 @@ Ubi is an early preview. Expect breaking changes before 1.0.
 
 ## Install
 
-Download the archive for Windows x64, Linux x64 or macOS from
-[Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases), extract it and
-put `ubi` on your PATH. Preview builds are unsigned. With Rust installed, you
-can build it instead:
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex
+```
+
+macOS or Linux x64:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
+```
+
+The script checks the download's SHA-256 and installs `ubi` for your user only.
+You can also [install by hand](docs/REFERENCE.md#install-the-cli). Preview
+builds are unsigned. With Rust installed, you can build it instead:
 
 ```sh
 cargo install --locked --git https://github.com/LaurentMaxhuni/ubi-lang --features native-ui ubi-lang
