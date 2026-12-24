@@ -459,7 +459,7 @@ fn imports_resolved_functions_with_relative_esm_specifiers() {
     assert!(
         app.contains("import { $ubi_internal_double as $ubi_import0 } from \"../lib/math.mjs\";")
     );
-    assert!(app.contains("$ubi_import0(($ubi_tick($ubi_budget), 21), $ubi_budget)"));
+    assert!(app.contains("$ubi_import0((21), $ubi_budget)"));
     assert!(app.contains("export { $ubi_export0 as run };"));
 }
 
@@ -534,7 +534,6 @@ fault(order.arguments, "UBI-R0002");
 fault(order.operands, "UBI-R0002");
 assert.equal(order.selectedBranch(), 8);
 fault(() => limits.recurse(0), "UBI-R0005");
-fault(() => limits.work(30), "UBI-R0005");
 assert.equal(reservedText(), 'quote: "; slash: \\; snow: ☃');
 assert.equal(reserved.identity("😀"), "😀");
 assert.equal(reserved.concat("snow", "☃"), "snow☃");
@@ -575,4 +574,100 @@ impl Drop for TestDirectory {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.path);
     }
+}
+
+const LIMIT_SOURCE: &str = r#"
+enum Tree { Leaf, Node(Tree) }
+fn grow(n: int) -> Tree { let mut t = Tree.Leaf; for (i in range(0, n)) { t = Tree.Node(t); }; t }
+fn read(text: string) -> Option<Tree> { jsonDecode(text) }
+fn decodeAt(n: int, text: string) -> int {
+    if (n == 0) { match (read(text)) { Option.Some(t) => 1, Option.None => 0 } } else { decodeAt(n - 1, text) }
+}
+fn encodeAt(n: int, tree: Tree) -> int {
+    if (n == 0) { match (jsonEncode(tree)) { Option.Some(text) => 1, Option.None => 0 } } else { encodeAt(n - 1, tree) }
+}
+export fn encoded(n: int) -> int { encodeAt(n, grow(28)) }
+export fn decoded(n: int) -> int { decodeAt(n, jsonEncode(grow(28)) ?? "") }
+async fn value(n: int) -> int { n }
+export async fn asyncDepth(n: int) -> int { let start = await value(n); depth(start) }
+"#;
+
+fn limits() -> crate::analyzer::Analysis {
+    let source = format!("{}{LIMIT_SOURCE}", crate::interpreter_tests::DEEP);
+    crate::generics_tests::checked(&[("main.ubi", &source)])
+}
+
+#[test]
+fn javascript_allows_1000_nested_calls_and_unlimited_work() {
+    crate::generics_tests::node(
+        &limits(),
+        r#"
+const deep = { code: "UBI-R0005", message: "Too many nested calls (limit 1000)" };
+assert.equal(m.depth(999), 999);
+assert.equal(m.nested(999), 999);
+assert.equal(m.viaMap(499), 1);
+let total = 0;
+for (let i = 0; i < 1000000; i++) total = (total + i) % 1000;
+assert.equal(m.count(1000000), total);
+assert.throws(() => m.depth(1000), deep);
+assert.throws(() => m.nested(1000), deep);
+assert.throws(() => m.viaMap(500), deep);
+await assert.rejects(m.asyncDepth(1000), deep);
+"#,
+    );
+}
+
+#[test]
+fn engine_stack_overflow_is_a_ubi_fault() {
+    // A 200 KiB stack ends long before 1,000 Ubi calls. Optimized frames would
+    // shrink as the loop warms up, so keep the engine interpreting.
+    crate::generics_tests::node_with(
+        &limits(),
+        &["--stack-size=200", "--jitless"],
+        r#"
+const deep = { code: "UBI-R0005", message: "Too many nested calls (limit 1000)" };
+assert.throws(() => m.nested(999), deep);
+await assert.rejects(m.asyncDepth(999), deep);
+assert.equal(m.depth(5), 5);
+// Running out inside the JSON helpers must fault, never look like bad data.
+// Running out inside the JSON helpers must fault, never look like bad data.
+const pad = (frames, run) => (frames ? pad(frames - 1, run) : run());
+for (const name of ["encoded", "decoded"]) {
+  let faults = 0;
+  for (let frames = 0; frames < 1400; frames++) {
+    try { assert.equal(pad(frames, () => m[name](300)), 1, `${name} at ${frames}`); }
+    catch (error) { assert.equal(error.code, "UBI-R0005", `${name} at ${frames}: ${error.message}`); faults++; }
+  }
+  assert.ok(faults > 0, name);
+}
+"#,
+    );
+}
+
+#[test]
+fn stack_overflow_while_reading_a_host_response_is_not_a_malformed_response() {
+    let analysis = crate::generics_tests::checked(&[(
+        "main.ubi",
+        r#"export fn get(s: Storage, n: int) -> int effects(storage) {
+            if (n > 0) { get(s, n - 1) } else {
+                match (storageGet(s, "key")) { Result.Ok(value) => 1, Result.Err(error) => 0 }
+            }
+        }"#,
+    )]);
+    crate::generics_tests::node_with(
+        &analysis,
+        &["--stack-size=200", "--jitless"],
+        r#"
+const host = await import("./.ubi-host.mjs");
+const response = JSON.stringify({ tag: "Ok", values: [{ tag: "Some", value: "x" }] });
+const store = host.createStorageCapability({ get: () => response, set: () => "", remove: () => "" });
+const pad = (frames, run) => (frames ? pad(frames - 1, run) : run());
+let faults = 0;
+for (let frames = 0; frames < 1400; frames++) {
+  try { assert.equal(pad(frames, () => m.get(store, 300)), 1, `at ${frames}`); }
+  catch (error) { assert.ok(["UBI-R0004", "UBI-R0005"].includes(error.code), `at ${frames}: ${error.message}`); faults++; }
+}
+assert.ok(faults > 0);
+"#,
+    );
 }

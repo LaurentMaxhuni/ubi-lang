@@ -216,7 +216,7 @@ export fn hugeRange() -> unit { for (x in range(-2147483648, 2147483647)) {} }
     for name in ["infiniteWhile", "infiniteContinue", "hugeRange"] {
         out_of_steps(&a, name);
     }
-    node(&a, "assert.equal(m.snapshot(),166); assert.equal(m.controls(),111); assert.equal(m.rangeEdges(),2); assert.equal(m.loopReturn(),9); assert.equal(m.scalarLoop(),'a.😀.é.'); for(const name of ['infiniteWhile','infiniteContinue','hugeRange']) assert.throws(()=>m[name](),e=>e.code==='UBI-R0005');");
+    node(&a, "assert.equal(m.snapshot(),166); assert.equal(m.controls(),111); assert.equal(m.rangeEdges(),2); assert.equal(m.loopReturn(),9); assert.equal(m.scalarLoop(),'a.😀.é.');");
 }
 
 #[test]
@@ -787,7 +787,7 @@ export fn localOverBudget() -> unit { let f = nop; for (x in range(0, 180000)) {
     for name in ["namedOverBudget", "localOverBudget"] {
         out_of_steps(&a, name);
     }
-    node(&a, "assert.equal(m.namedWithinBudget(),undefined); assert.equal(m.localWithinBudget(),undefined); for(const name of ['namedOverBudget','localOverBudget']) assert.throws(()=>m[name](),e=>e.code==='UBI-R0005');");
+    node(&a, "assert.equal(m.namedWithinBudget(),undefined); assert.equal(m.localWithinBudget(),undefined); assert.equal(m.namedOverBudget(),undefined); assert.equal(m.localOverBudget(),undefined);");
 }
 
 #[test]

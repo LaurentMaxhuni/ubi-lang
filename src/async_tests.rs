@@ -295,11 +295,11 @@ fn javascript_budgets_survive_await_and_concurrent_exports_have_independent_fram
         &a,
         r#"
 assert.deepEqual(await Promise.all(Array.from({length:8},()=>m.recursive(20))),Array(8).fill(20));
-await assert.rejects(m.recursive(40),e=>e.code==='UBI-R0005');
-await assert.rejects(m.exhausted(),e=>e.code==='UBI-R0005');
+await assert.rejects(m.recursive(1000),e=>e.code==='UBI-R0005');
+assert.equal(await m.exhausted(),2000000);
 assert.equal(await m.recursive(4),4);
 assert.equal(await m.nested(),10);
-for(const name of ['recursiveMatch','recursiveResult']) await assert.rejects(m[name](40),e=>e.code==='UBI-R0005');
+for(const name of ['recursiveMatch','recursiveResult']) await assert.rejects(m[name](1000),e=>e.code==='UBI-R0005');
 "#,
     );
 }

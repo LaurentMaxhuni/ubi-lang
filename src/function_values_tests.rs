@@ -310,7 +310,7 @@ export fn overSteps() -> int {
     };
     assert_eq!(fault.message, "Too many nested calls (limit 1000)");
     crate::foundations_tests::out_of_steps(&a, "overSteps");
-    node(&a, "assert.equal(m.withinFrames(),0); for(const name of ['overFrames','overSteps']) assert.throws(()=>m[name](),e=>e.code==='UBI-R0005');");
+    node(&a, "assert.equal(m.withinFrames(),0); assert.throws(()=>m.overFrames(),e=>e.code==='UBI-R0005'); assert.ok(Number.isInteger(m.overSteps()));");
 }
 
 #[test]
