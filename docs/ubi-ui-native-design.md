@@ -5,8 +5,8 @@
 Ubi is a Rust 2021 compiler with a filesystem-independent `Compiler`, bounded
 source loading, a lexer/parser, nominal types, generics, checked effects, an IR,
 and a JavaScript ES-module backend. `ubi run` executes generated code in Node.
-Desktop/mobile packages currently embed browser hosts (Electron/Capacitor).
-Those hosts are independent of this native backend.
+Mobile packages embed a browser host (Capacitor). An Electron desktop host was
+removed on 2026-12-24. The browser hosts are independent of this native backend.
 
 The existing Rust interpreter evaluates the checked AST, uses immutable
 reference-counted aggregates and snapshot closures, validates exported calls,

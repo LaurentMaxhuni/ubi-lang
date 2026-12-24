@@ -372,6 +372,7 @@ pub(crate) fn invoke(
         scopes: Vec::new(),
         key: key.clone(),
         type_arguments: BTreeMap::new(),
+        last_use: LastUse::None,
     }
     .call_function(key, arguments, None)
     .map_err(|error| match error {
@@ -721,6 +722,18 @@ struct Interpreter<'a> {
     scopes: Vec<BTreeMap<String, Value>>,
     key: FunctionKey,
     type_arguments: BTreeMap<usize, ValueType>,
+    last_use: LastUse,
+}
+
+/// A call whose arguments are the final read of some locals. Releasing those
+/// locals lets a builtin update a list in place instead of copying it. The
+/// pointer only identifies the call and is never dereferenced.
+enum LastUse {
+    None,
+    /// `name = call(...)`: the old value of `name` in this scope is replaced.
+    Replaced(*const Expr, usize, String),
+    /// `(...) => call(...)`: every local of the closure ends with the call.
+    Closure(*const Expr),
 }
 
 impl Interpreter<'_> {
@@ -843,6 +856,11 @@ impl Interpreter<'_> {
                 self.scopes.push(captures.clone());
                 self.scopes
                     .push(parameters.iter().cloned().zip(arguments).collect());
+                self.last_use = if matches!(body.kind, ExprKind::Call { .. }) {
+                    LastUse::Closure(&**body)
+                } else {
+                    LastUse::None
+                };
                 let result = self.eval_expr(body);
                 self.scopes = caller_scopes;
                 self.key = caller_key;
@@ -927,6 +945,9 @@ impl Interpreter<'_> {
                     .iter()
                     .rposition(|scope| scope.contains_key(&name.name))
                     .ok_or_else(invariant_error)?;
+                if matches!(expression.kind, ExprKind::Call { .. }) {
+                    self.last_use = LastUse::Replaced(expression, scope, name.name.clone());
+                }
                 let value = value!(self.eval_expr(expression));
                 self.scopes[scope].insert(name.name.clone(), value);
             }
@@ -1351,6 +1372,8 @@ impl Interpreter<'_> {
         callee: &Expr,
         arguments: &[Expr],
     ) -> Result<Completion, EvalError> {
+        // Take this before evaluating arguments, which can contain other calls.
+        let last_use = std::mem::replace(&mut self.last_use, LastUse::None);
         let enum_constructor = self.enum_constructor(callee);
         let constructor = matches!(&callee.kind, ExprKind::Member { object, name } if matches!(&object.kind, ExprKind::Name(namespace) if namespace.name == "Option") && name.name == "Some");
         let builtin = match &callee.kind {
@@ -1369,6 +1392,16 @@ impl Interpreter<'_> {
         let mut values = Vec::with_capacity(arguments.len());
         for argument in arguments {
             values.push(value!(self.eval_expr(argument)));
+        }
+        // A fault ends the whole invocation, so no code can observe the gap.
+        match last_use {
+            LastUse::Replaced(call, scope, name) if std::ptr::eq(call, expression) => {
+                self.scopes[scope].insert(name, Value::Unit);
+            }
+            LastUse::Closure(call) if std::ptr::eq(call, expression) => {
+                self.scopes.iter_mut().for_each(BTreeMap::clear);
+            }
+            _ => {}
         }
         let result = if let Some((_, tag)) = enum_constructor {
             let ValueType::Enum(type_id) = self.expression_type(expression)? else {
@@ -1608,6 +1641,9 @@ impl Interpreter<'_> {
         arguments: Vec<Value>,
         ty: ValueType,
     ) -> Result<Value, EvalError> {
+        if name == "append" {
+            return append(arguments, ty);
+        }
         match (name, arguments.as_slice()) {
             (
                 "consoleLog" | "storageGet" | "storageSet" | "storageRemove" | "storageGetAsync"
@@ -1656,11 +1692,6 @@ impl Interpreter<'_> {
             }
             ("mapValues", [Value::Map { entries, .. }]) => {
                 self.list(ty, entries.iter().map(|(_, value)| value.clone()).collect())
-            }
-            ("append", [Value::List { elements, .. }, value]) => {
-                let mut result = elements.as_ref().clone();
-                result.push(value.clone());
-                self.list(ty, result)
             }
             ("set", [list @ Value::List { elements, .. }, Value::Int(index), value]) => {
                 let result = usize::try_from(*index)
@@ -1888,6 +1919,22 @@ impl Interpreter<'_> {
             _ => Err(invariant_error()),
         }
     }
+}
+
+fn append(arguments: Vec<Value>, ty: ValueType) -> Result<Value, EvalError> {
+    let mut arguments = arguments.into_iter();
+    let (Some(Value::List { mut elements, .. }), Some(value), None, ValueType::List(type_id)) =
+        (arguments.next(), arguments.next(), arguments.next(), ty)
+    else {
+        return Err(invariant_error());
+    };
+    // Existing elements already passed this check when the list was built.
+    if aggregate_depth(&value) >= 32 {
+        return Err(resource_fault());
+    }
+    // Copies only when another value still shares the list.
+    Rc::make_mut(&mut elements).push(value);
+    Ok(Value::List { type_id, elements })
 }
 
 fn checked_length(length: usize) -> Result<Value, EvalError> {

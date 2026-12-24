@@ -27,18 +27,6 @@ const TEMPLATE: &[(&str, &str)] = &[
     ),
     ("cli/run.mjs", include_str!("../examples/v1/cli/run.mjs")),
     (
-        "desktop/package.json",
-        include_str!("../examples/v1/desktop/package.json"),
-    ),
-    (
-        "desktop/package-lock.json",
-        include_str!("../examples/v1/desktop/package-lock.json"),
-    ),
-    (
-        "desktop/electron.cjs",
-        include_str!("../examples/v1/desktop/electron.cjs"),
-    ),
-    (
         "mobile/package.json",
         include_str!("../examples/v1/mobile/package.json"),
     ),
@@ -76,7 +64,7 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
             ("ubi_modules/@ubi/server/lib.ubi", include_str!("../std/server/lib.ubi")),
             ("ubi_modules/@ubi/storage/lib.ubi", include_str!("../std/storage/lib.ubi")),
         ],
-        "mobile" => TEMPLATE.iter().copied().filter(|(name,_)| !name.starts_with("desktop/") && !name.starts_with("cli/") && !matches!(*name,"README.md"|"ubi.json")).chain([("ubi.json",r#"{"schemaVersion":1,"name":"ubi-mobile","entry":"src/main.ubi","targets":["mobile","web"]}"#)]).collect(),
+        "mobile" => TEMPLATE.iter().copied().filter(|(name,_)| !name.starts_with("cli/") && !matches!(*name,"README.md"|"ubi.json")).chain([("ubi.json",r#"{"schemaVersion":1,"name":"ubi-mobile","entry":"src/main.ubi","targets":["mobile","web"]}"#)]).collect(),
         "cli" => vec![
             ("ubi.json",r#"{"schemaVersion":1,"name":"ubi-cli","entry":"src/main.ubi","targets":["cli"]}"#),
             ("src/main.ubi","export fn main() int = 42\n"),
@@ -190,16 +178,6 @@ pub(crate) fn package(
                 .into_bytes();
             merge(&mut files, host)?;
         }
-        "desktop" => {
-            let mut host = BTreeMap::new();
-            collect(&root, &root.join("desktop"), "", &mut host)?;
-            for name in ["electron.cjs", "package.json", "package-lock.json"] {
-                if !host.contains_key(name) {
-                    return Err(format!("missing desktop host: desktop/{name}"));
-                }
-            }
-            merge(&mut files, host)?;
-        }
         "mobile" => {
             let mut host = BTreeMap::new();
             collect(&root, &root.join("mobile"), "", &mut host)?;
@@ -283,11 +261,13 @@ fn collect(
             .to_str()
             .ok_or("asset path must be UTF-8")?
             .to_owned();
-        if (source == root.join("desktop") || source == root.join("mobile"))
-            && matches!(
-                name.as_str(),
-                "node_modules" | "out" | "android" | "ios" | ".ubi-build" | ".ubi-dist"
-            )
+        // Dotfiles such as .env can hold secrets. .well-known is public by design.
+        if name.starts_with('.') && name != ".well-known" {
+            eprintln!("ubi: not packaging dotfile {}", entry.path().display());
+            continue;
+        }
+        if source == root.join("mobile")
+            && matches!(name.as_str(), "node_modules" | "android" | "ios")
         {
             continue;
         }

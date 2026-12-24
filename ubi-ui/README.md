@@ -4,8 +4,8 @@ Source-owned components for web, mobile and desktop. The browser host compiles
 the same Ubi examples to JavaScript and renders semantic HTML controls. The
 Rust desktop backend runs
 the existing checked Rust interpreter directly; it needs no Node, DOM or
-JavaScript host. Existing Ubi JavaScript, Electron and Capacitor targets remain
-available independently.
+JavaScript host. Existing Ubi JavaScript and Capacitor targets remain available
+independently.
 
 ## Composed controls
 

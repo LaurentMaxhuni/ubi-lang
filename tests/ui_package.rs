@@ -57,7 +57,7 @@ fn read(path: &Path, file: &str) -> String {
 fn ui_packages_share_components_renderer_and_safe_offline_hosts() {
     let output = OutputDir::new();
     let mut reference = None;
-    for target in ["web", "desktop", "mobile"] {
+    for target in ["web", "mobile"] {
         let package = output.package(target);
         let assets = if target == "mobile" {
             package.join("www")
@@ -91,22 +91,6 @@ fn ui_packages_share_components_renderer_and_safe_offline_hosts() {
         let html = read(&assets, "index.html");
         assert!(html.contains("script-src 'self'"));
         assert!(!html.contains("https://"));
-        if target == "desktop" {
-            let host = read(&package, "electron.cjs");
-            for text in [
-                "sandbox: true",
-                "contextIsolation: true",
-                "nodeIntegration: false",
-                "webSecurity: true",
-                "'renderer.mjs'",
-                "'codec.mjs'",
-                "'validate.mjs'",
-                "action: 'deny'",
-            ] {
-                assert!(host.contains(text), "desktop missing {text}");
-            }
-            assert!(host.contains("!name.startsWith('modules/')"));
-        }
         if target == "mobile" {
             let config: serde_json::Value =
                 serde_json::from_str(&read(&package, "capacitor.config.json")).unwrap();

@@ -881,6 +881,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if command == Command::Package && target.is_none() {
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
+    // Desktop packages are always native executables.
+    standalone |= command == Command::Package && target.as_deref() == Some("desktop");
     branding.validate(standalone)?;
     if list_tests && fail_fast {
         return Err("--list cannot be combined with --fail-fast".into());

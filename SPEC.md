@@ -823,17 +823,17 @@ timeouts, response-size limits, and redirects. No generic JSON cast is added.
 
 ## 22. V1 portable application and tooling contract (2026-10-09)
 
-V1 means the same compiled Ubi domain runs in web, Node CLI, desktop, and mobile
-hosts. It does not mean every historical OS/browser version. Support floors and
+V1 means the same compiled Ubi domain runs in web, Node CLI, and mobile hosts.
+Desktop apps use the native UI contract instead (revised 2026-12-24). It does not mean every historical OS/browser version. Support floors and
 package tool versions must be explicit in release documentation and lockfiles.
 The shared reference app creates, validates, completes, deletes, filters, and
 persists tasks; domain rules live in Ubi. Hosts decode persistent data through
 concrete exported types, display failures, and preserve existing persisted and
-visible data on failed writes or corrupt reads. Web/desktop/mobile controls
+visible data on failed writes or corrupt reads. Web/mobile controls
 support keyboard, accessible labels, touch, and narrow screens. Reload and
 mobile suspend/resume preserve data through the host storage adapter.
 
-`ubi new <directory>` (alias `ubi init <directory>`) creates a runnable four-target
+`ubi new <directory>` (alias `ubi init <directory>`) creates a runnable web, CLI and mobile
 app without replacing existing files. Both commands use the same starter and
 accept exactly one directory, relative to the process working directory or
 absolute, optionally followed by `--template app|cli|mobile|library` (section 29). Missing/extra arguments or unsupported options exit 2.
@@ -846,12 +846,13 @@ symlink protections apply to both aliases; unrelated existing files are preserve
 `ubi package [entry] --target <target>` checks/builds fresh code and
 produces a self-contained target directory in `.ubi-dist/<target>` by default;
 an output override follows build semantics. Web includes public assets and
-compiled modules; CLI includes its Node host; desktop includes an Electron
-host/package configuration; mobile includes Capacitor configuration and native
+compiled modules; CLI includes its Node host; desktop always writes the
+native executable from section 31; mobile includes Capacitor configuration and native
 project-generation commands. Native packaging is a separate explicit step,
 with precise prerequisites and failure exit codes. Asset paths/symlinks must
 remain within the project root; output writes must preserve unrelated files.
-Generated configurations never grant renderer Node access or remote navigation.
+Host files and directories whose names start with a dot are skipped with a
+notice on stderr, except `.well-known`. Generated configurations never grant remote navigation.
 
 `ubi fmt [entry] [--root <root>] [--check]` formats reachable source modules;
 formatting preserves token spelling, comments, and behavior, and is idempotent.
@@ -1249,6 +1250,7 @@ fail before output. JS remains the default for all application packages.
 CLI or compiled desktop entry contract respectively. It writes a host
 executable named `ubi-app` (`ubi-app.exe` on Windows) under
 `.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
+`--target desktop` implies `--standalone`.
 Compilation errors preserve the previous executable. Other targets and
 duplicate standalone flags are rejected.
 

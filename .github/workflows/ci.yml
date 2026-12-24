@@ -121,47 +121,7 @@ jobs:
         run: |
           cargo run --locked -- package --root examples/v1 --target web
           cargo run --locked -- package --root examples/v1 --target cli
-          cargo run --locked -- package --root examples/v1 --target desktop
           cargo run --locked -- package --root examples/v1 --target mobile
-
-  desktop:
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        # Ubuntu 24 restricts Chromium user namespaces; preserve the sandbox.
-        # Migrate before ubuntu-22.04 retires on 2027-04-17.
-        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '["ubuntu-22.04", "windows-latest", "macos-latest"]' || '["ubuntu-22.04", "windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: cargo run --locked -- package --root examples/v1 --target desktop
-      - run: npm ci
-        working-directory: examples/v1/.ubi-dist/desktop
-      - name: Verify native desktop UI
-        if: runner.os != 'Linux'
-        run: npm run smoke
-        working-directory: examples/v1/.ubi-dist/desktop
-      - name: Verify native desktop UI on Linux
-        if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke
-        working-directory: examples/v1/.ubi-dist/desktop
-      - run: npm run package
-        working-directory: examples/v1/.ubi-dist/desktop
-      - name: Launch packaged desktop executable
-        if: runner.os != 'Linux'
-        run: node scripts/verify-desktop.mjs
-      - name: Launch packaged desktop executable on Linux
-        if: runner.os == 'Linux'
-        run: xvfb-run -a node scripts/verify-desktop.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ runner.os }}
-          path: examples/v1/.ubi-dist/desktop/out/
-          retention-days: 7
 
   mobile-projects:
     timeout-minutes: 25

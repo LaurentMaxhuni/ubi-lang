@@ -1,11 +1,10 @@
 # Ubi Tasks
 
-Shared rules live in `src/main.ubi`. Web, Node CLI, Electron desktop and Capacitor
-mobile hosts call the same compiled module. No UI framework.
+Shared rules live in `src/main.ubi`. Web, Node CLI and Capacitor mobile
+hosts call the same compiled module. No UI framework.
 
 Requires Ubi on PATH. Node **22.12+**, npm **10+** for hosts/package tooling.
-Browser support contract: Chromium 120+, Firefox 121+, Safari 17.2+. Desktop: Windows 10+,
-macOS 13+, or an Electron-supported Linux distribution. Mobile: Android 7/API24+
+Browser support contract: Chromium 120+, Firefox 121+, Safari 17.2+. Mobile: Android 7/API24+
 or iOS 15+. Dependency versions are exact and locked separately per native target.
 
 ```sh
@@ -28,21 +27,9 @@ or a failed mutation exits 1 without replacing prior persisted data. An existing
 lock blocks concurrent mutations; remove a stale lock only after its writer has
 stopped. No CLI output is treated as a successful mutation until rename succeeds.
 
-```sh
-ubi package --root . --target desktop
-cd .ubi-dist/desktop
-npm ci
-npm run package
-npm run smoke
-```
-
-`out/UbiTasks-<platform>-<arch>` contains the actual native executable and Electron
-runtime. Launch `UbiTasks.exe` on Windows (or the platform's app/executable). Pass
-`--smoke-test` to verify a hidden native window loads compiled rules, adds a task,
-and has no renderer Node access; smoke uses a separate temporary storage profile.
-Normal launch uses Electron's application storage. Renderer sandbox and context
-isolation stay enabled; new windows, permissions and remote navigation are denied.
-Native packages are unsigned. Scripts never publish or access signing credentials.
+This starter has no desktop host. For a native window, write the screen with
+`@ubi/ui` and package it as described in
+[Build a desktop app](https://github.com/LaurentMaxhuni/ubi-lang#build-a-desktop-app).
 
 ```sh
 ubi package --root . --target mobile
@@ -64,8 +51,6 @@ storage uses Capacitor Preferences and reloads when the app resumes; browser
 Preferences fallback uses local storage. Native build/device checks are separate
 from source generation, and must be recorded for a release.
 
-Sources: [Electron security](https://www.electronjs.org/docs/latest/tutorial/security),
-[Electron Packager](https://github.com/electron/packager),
-[Capacitor requirements](https://capacitorjs.com/docs/getting-started/environment-setup),
+Sources: [Capacitor requirements](https://capacitorjs.com/docs/getting-started/environment-setup),
 [Capacitor workflow](https://capacitorjs.com/docs/basics/workflow),
 [Preferences storage](https://capacitorjs.com/docs/apis/preferences).

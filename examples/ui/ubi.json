@@ -2,5 +2,5 @@
   "schemaVersion": 1,
   "name": "ubi-ui",
   "entry": "src/main.ubi",
-  "targets": ["web", "desktop", "mobile"]
+  "targets": ["web", "mobile"]
 }

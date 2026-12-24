@@ -48,6 +48,9 @@ impl Route {
     }
 }
 
+/// Names the host type for handlers that take no storage.
+type NoStorage = fn(&str, &[String]) -> Result<String, ()>;
+
 struct Api {
     draining: tokio::sync::watch::Sender<bool>,
     origins: Vec<String>,
@@ -59,7 +62,89 @@ struct Api {
     runtime: Runtime,
     entry: String,
     storage: Option<Arc<Mutex<store::Store>>>,
+    /// Held for one handler's whole transaction on the shared connection.
+    transaction: Mutex<()>,
     port: u16,
+}
+
+impl Api {
+    /// Run one handler. Its storage writes are kept only if it completes.
+    fn invoke(&self, route: usize, args: &[Value]) -> Result<Value, crate::CliInvocationError> {
+        let route = &self.routes[route];
+        let Some(db) = self.storage.as_ref().filter(|_| route.storage) else {
+            let storage: Option<NoStorage> = None;
+            return self
+                .runtime
+                .invoke_cli(&self.entry, &route.handler, args, storage);
+        };
+        let fault = |_| crate::CliInvocationError::Fault("Storage transaction failed".into());
+        // The guarded value is (), so a panicking handler leaves nothing invalid.
+        let _turn = self
+            .transaction
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let transaction = Transaction::begin(db).map_err(fault)?;
+        let store = db.clone();
+        let value = self.runtime.invoke_cli(
+            &self.entry,
+            &route.handler,
+            args,
+            Some(move |op: &str, args: &[String]| Ok(lock(&store).call(op, args))),
+        )?;
+        transaction.commit().map_err(fault)?;
+        Ok(value)
+    }
+
+    fn after(&self, mut value: Value) -> Result<Value, crate::RuntimeError> {
+        for hook in self.after.iter().rev() {
+            value = self.runtime.invoke(&self.entry, hook, &[value])?;
+        }
+        Ok(value)
+    }
+
+    fn finish(&self, value: Value) -> Response {
+        match self.after(value) {
+            Ok(value) => respond(value),
+            Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed"),
+        }
+    }
+
+    /// The first middleware reply, if any, replaces the handler.
+    fn before(&self, request: &[Value]) -> Option<Response> {
+        for hook in &self.before {
+            match self.runtime.invoke(&self.entry, hook, request) {
+                Ok(v) if v["tag"] == "None" => (),
+                Ok(mut v) if v["tag"] == "Some" => return Some(self.finish(v["value"].take())),
+                _ => return Some(fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed")),
+            }
+        }
+        None
+    }
+}
+
+fn lock(db: &Mutex<store::Store>) -> std::sync::MutexGuard<'_, store::Store> {
+    db.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Rolls back when dropped without a commit, including during a panic.
+struct Transaction<'a>(Option<&'a Mutex<store::Store>>);
+
+impl<'a> Transaction<'a> {
+    fn begin(db: &'a Mutex<store::Store>) -> Result<Self, rusqlite::Error> {
+        lock(db).begin()?;
+        Ok(Self(Some(db)))
+    }
+    fn commit(mut self) -> Result<(), rusqlite::Error> {
+        self.0.take().map_or(Ok(()), |db| lock(db).finish(true))
+    }
+}
+
+impl Drop for Transaction<'_> {
+    fn drop(&mut self) {
+        if let Some(db) = self.0 {
+            let _ = lock(db).finish(false);
+        }
+    }
 }
 
 struct Prepared {
@@ -278,8 +363,12 @@ pub fn start(
     } else {
         None
     };
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().max(4));
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
+        // Handlers run on these threads, so a slow one does not stall other requests.
+        .max_blocking_threads(threads)
+        .thread_stack_size(8 * 1024 * 1024)
         .build()
         .map_err(|e| e.to_string())?
         .block_on(async {
@@ -299,6 +388,7 @@ pub fn start(
                 runtime,
                 entry: entry.to_owned(),
                 storage,
+                transaction: Mutex::new(()),
                 port,
             });
             let app = Router::new().fallback(move |req| handle(api.clone(), req));
@@ -488,7 +578,7 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
         && headers
             .get(header::UPGRADE)
             .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"));
-    let Some((route, captures)) = api.routes.iter().find_map(|r| {
+    let Some((route, captures)) = api.routes.iter().enumerate().find_map(|(index, r)| {
         let captures = r.capture(&path)?;
         matched = true;
         (if upgrading {
@@ -496,7 +586,7 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
         } else {
             r.method != "WS" && (r.method.is_empty() || r.method == parts.method.as_str())
         })
-        .then_some((r, captures))
+        .then_some((index, captures))
     }) else {
         return if matched {
             fail(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed")
@@ -504,8 +594,9 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
             fail(StatusCode::NOT_FOUND, "Not found")
         };
     };
+    let inputs = &api.routes[route].inputs;
     let mut args = vec![Value::Null];
-    for (name, ty) in &route.inputs {
+    for (name, ty) in inputs {
         if name == "body" {
             let mime = headers
                 .get(header::CONTENT_TYPE)
@@ -544,43 +635,47 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
     if api.params {
         request["params"] = json!(captures);
     }
-    let storage = api
-        .storage
-        .as_ref()
-        .filter(|_| route.storage)
-        .cloned()
-        .map(|db| move |op: &str, args: &[String]| Ok(db.lock().map_err(|_| ())?.call(op, args)));
     args[0] = request;
     if upgrading {
         args[0]["method"] = json!("WS");
     }
-    let finish = |mut value: Value| {
-        for hook in api.after.iter().rev() {
-            let Ok(next) = api.runtime.invoke(&api.entry, hook, &[value]) else {
-                return fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed");
-            };
-            value = next;
-        }
-        respond(value)
-    };
-    for hook in &api.before {
-        match api.runtime.invoke(&api.entry, hook, &args[..1]) {
-            Ok(v) if v["tag"] == "None" => (),
-            Ok(mut v) if v["tag"] == "Some" => return finish(v["value"].take()),
-            _ => return fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed"),
-        }
+    let has_body = inputs.iter().any(|(name, _)| name == "body");
+    let service = api.clone();
+    if !upgrading {
+        return blocking(move || {
+            if let Some(reply) = service.before(&args[..1]) {
+                return reply;
+            }
+            match service.invoke(route, &args) {
+                Ok(value) => service.finish(value),
+                Err(crate::CliInvocationError::Invalid(_)) if has_body => {
+                    fail(StatusCode::BAD_REQUEST, "Invalid JSON shape")
+                }
+                Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "Handler failed"),
+            }
+        })
+        .await
+        .unwrap_or_else(|| fail(StatusCode::INTERNAL_SERVER_ERROR, "Handler failed"));
     }
-    if upgrading {
-        let Ok(ws) = WebSocketUpgrade::from_request_parts(&mut parts, &()).await else {
-            return fail(StatusCode::BAD_REQUEST, "Invalid WebSocket upgrade");
-        };
-        let handler = route.handler.clone();
-        let service = api.clone();
-        let mut stop = api.draining.subscribe();
-        if *stop.borrow() {
-            return fail(StatusCode::SERVICE_UNAVAILABLE, "Shutting down");
-        }
-        return ws
+    let hooks = api.clone();
+    let checked = blocking(move || match hooks.before(&args[..1]) {
+        Some(reply) => Err(reply),
+        None => Ok(args),
+    })
+    .await;
+    let mut args = match checked {
+        Some(Ok(args)) => args,
+        Some(Err(reply)) => return reply,
+        None => return fail(StatusCode::INTERNAL_SERVER_ERROR, "Middleware failed"),
+    };
+    let Ok(ws) = WebSocketUpgrade::from_request_parts(&mut parts, &()).await else {
+        return fail(StatusCode::BAD_REQUEST, "Invalid WebSocket upgrade");
+    };
+    let mut stop = api.draining.subscribe();
+    if *stop.borrow() {
+        return fail(StatusCode::SERVICE_UNAVAILABLE, "Shutting down");
+    }
+    ws
             .max_message_size(api.max_body)
             .max_frame_size(api.max_body)
             .on_upgrade(move |mut socket| async move {
@@ -601,21 +696,16 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
                         _ => break,
                     };
                     args[0]["body"] = Value::String(text.to_string());
-                    let Ok(mut result) = service.runtime.invoke_cli(
-                        &service.entry,
-                        &handler,
-                        &args,
-                        storage.clone(),
-                    ) else {
+                    let worker = service.clone();
+                    let Some((request, Some(mut result))) = blocking(move || {
+                        let reply = worker.invoke(route, &args).ok();
+                        (args, reply.and_then(|value| worker.after(value).ok()))
+                    })
+                    .await
+                    else {
                         break;
                     };
-                    for hook in service.after.iter().rev() {
-                        let Ok(next) = service.runtime.invoke(&service.entry, hook, &[result])
-                        else {
-                            return;
-                        };
-                        result = next;
-                    }
+                    args = request;
                     let Value::String(reply) = result["body"].take() else {
                         break;
                     };
@@ -630,20 +720,12 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
                         break;
                     }
                 }
-            });
-    }
-    match api
-        .runtime
-        .invoke_cli(&api.entry, &route.handler, &args, storage)
-    {
-        Ok(value) => finish(value),
-        Err(crate::CliInvocationError::Invalid(_))
-            if route.inputs.iter().any(|(name, _)| name == "body") =>
-        {
-            fail(StatusCode::BAD_REQUEST, "Invalid JSON shape")
-        }
-        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "Handler failed"),
-    }
+            })
+}
+
+/// Run synchronous Ubi code off the network thread. None means it panicked.
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    tokio::task::spawn_blocking(work).await.ok()
 }
 
 fn respond(mut value: Value) -> Response {

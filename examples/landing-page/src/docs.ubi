@@ -44,7 +44,7 @@ export fn docsPage() List<Element> {
                 ]),
                 topic("Getting started", "first-app", "Your first app", [
                     paragraph([
-                        text("Run these commands beside the compiler checkout. The default template creates a working task list with web, CLI, desktop, and mobile hosts.")
+                        text("Run these commands beside the compiler checkout. The default template creates a working task list with web, CLI, and mobile hosts.")
                     ]),
                     snippet("Terminal", "ubi new my-app\ncd my-app\nubi test\nubi dev"),
                     paragraph([
@@ -277,15 +277,13 @@ export fn docsPage() List<Element> {
                         text(" over HTTP. The starter CLI runs with Node.js. Use Node 22.12 or later and npm 10 or later for host tooling.")
                     ]),
                     paragraph([
-                        text("For Electron or Capacitor, run "),
-                        inlineCode("ubi package --target desktop"),
-                        text(" or "),
+                        text("Run "),
                         inlineCode("ubi package --target mobile"),
-                        text(". Follow the "),
+                        text(" for a Capacitor project. Desktop apps are native executables built from a Ubi UI screen. Follow the "),
                         link("/platforms.html#desktop", "desktop"),
                         text(" or "),
                         link("/platforms.html#mobile", "mobile guide"),
-                        text(" for dependencies and launch steps. Packaging the host alone doesn’t sign or publish an app.")
+                        text(" for launch steps. Packaging alone doesn’t sign or publish an app.")
                     ])
                 ])
             ])

@@ -60,7 +60,7 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 #[test]
-fn new_and_init_create_identical_complete_four_target_starters_and_next_steps() {
+fn new_and_init_create_identical_complete_starters_and_next_steps() {
     let project = Project::new();
     let destinations = ["new app & data; keep", "init app & data; keep"];
     let mut snapshots = Vec::new();
@@ -92,9 +92,6 @@ fn new_and_init_create_identical_complete_four_target_starters_and_next_steps() 
             "web/style.css",
             "web/storage.js",
             "cli/run.mjs",
-            "desktop/package.json",
-            "desktop/package-lock.json",
-            "desktop/electron.cjs",
             "mobile/package.json",
             "mobile/package-lock.json",
             "mobile/capacitor.config.json",
@@ -115,7 +112,7 @@ fn new_and_init_create_identical_complete_four_target_starters_and_next_steps() 
             .map(|target| target.as_str().unwrap())
             .collect();
         targets.sort();
-        assert_eq!(targets, ["cli", "desktop", "mobile", "web"]);
+        assert_eq!(targets, ["cli", "mobile", "web"]);
         assert_eq!(config["entry"], "src/main.ubi");
         for implicit in [".git", "node_modules", ".ubi-build", ".ubi-dist"] {
             assert!(

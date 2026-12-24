@@ -1,9 +1,10 @@
 # Ubi UI foundation
 
-Editable Ubi components for web, mobile and desktop. The explorer's component
+Editable Ubi components for web and mobile. The explorer's component
 composition, state, themes and event handling are authored in Ubi. A small
-JavaScript renderer maps typed views to native HTML controls; Electron and
-Capacitor provide desktop/mobile app shells.
+JavaScript renderer maps typed views to native HTML controls; Capacitor
+provides the mobile app shell. For native desktop windows use
+[`ubi-ui`](../../ubi-ui/README.md).
 
 From the repository root, with the Ubi binary on PATH:
 
@@ -11,7 +12,6 @@ From the repository root, with the Ubi binary on PATH:
 ubi check --root examples/ui
 ubi dev --root examples/ui --port 8792
 ubi package --root examples/ui --target web
-ubi package --root examples/ui --target desktop
 ubi package --root examples/ui --target mobile
 ```
 
@@ -60,11 +60,7 @@ Controls support visible focus, native keyboard activation, disabled/busy states
 and optional pressed semantics. This slice has no persistence, forms, overlays,
 native OS widgets or external framework adapter.
 
-## Native packages
-
-Desktop: in `examples/ui/.ubi-dist/desktop`, run `npm ci --no-audit --no-fund`,
-then `npm start` or `npm run package`. `npm run smoke` checks the actual compiled
-Ubi state transitions, theme, composition and renderer sandbox/asset isolation.
+## Mobile packages
 
 Mobile: in `examples/ui/.ubi-dist/mobile`, run `npm ci --no-audit --no-fund`,
 then `npm run android` or `npm run ios`. These generate/sync the platform project;
