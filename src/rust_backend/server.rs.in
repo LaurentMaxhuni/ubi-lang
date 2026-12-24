@@ -6,8 +6,8 @@ fn main() -> Result<(), String> {
             .map_err(|e| format!("{e:?}"))?;
     }
     let mut args = std::env::args().skip(1);
-    let (mut port, mut db, mut origins, mut limit, mut shutdown) =
-        (3000, None, Vec::new(), 1048576, false);
+    let (mut port, mut db, mut origins, mut shutdown) = (3000, None, Vec::new(), false);
+    let mut limits = ubi_lang::serve::Limits::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--port" => {
@@ -17,10 +17,14 @@ fn main() -> Result<(), String> {
                     .ok_or("invalid port")?
             }
             "--max-body" => {
-                limit = args
+                limits.max_body = args
                     .next()
                     .and_then(|s| s.parse().ok())
                     .ok_or("invalid byte limit")?
+            }
+            "--max-steps" => {
+                limits.max_steps =
+                    ubi_lang::serve::Limits::parse_steps(args.next().as_deref())?
             }
             "--allow-origin" => origins.push(args.next().ok_or("missing origin")?),
             "--db" if db.is_none() => db = Some(args.next().ok_or("missing database")?.into()),
@@ -28,6 +32,6 @@ fn main() -> Result<(), String> {
             _ => return Err(format!("unexpected argument {arg}")),
         }
     }
-    ubi_lang::serve::start(&compiler, ENTRY, port, db, origins, limit, shutdown)?;
+    ubi_lang::serve::start(&compiler, ENTRY, port, db, origins, limits, shutdown)?;
     Ok(())
 }

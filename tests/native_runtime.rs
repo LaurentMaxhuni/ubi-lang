@@ -57,9 +57,13 @@ fn native_runtime_rejects_invalid_programs_and_unbounded_calls() {
         .is_err());
     let runtime = compiler("export fn main() -> int { while (true) {} 0 }")
         .runtime()
-        .unwrap();
+        .unwrap()
+        .with_step_limit(1_000_000);
     let error = runtime.invoke("main.ubi", "main", &[]).unwrap_err();
-    assert!(error.to_string().contains("UBI-R"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        "UBI-R0005: Work limit reached (1000000 steps)"
+    );
 }
 
 #[test]

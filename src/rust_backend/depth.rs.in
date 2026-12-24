@@ -4,7 +4,7 @@ pub trait Aggregate {
     fn fits(&self, remaining: u8) -> bool;
 }
 fn check_depth<T: Aggregate>(value: &T) -> Result<(), Fault> {
-    if value.fits(32) { Ok(()) } else { Err(LIMIT) }
+    if value.fits(32) { Ok(()) } else { Err(NESTING) }
 }
 fn bounded<T: Aggregate>(value: T) -> Result<T, Fault> {
     check_depth(&value)?;

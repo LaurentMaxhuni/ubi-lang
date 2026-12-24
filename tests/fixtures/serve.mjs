@@ -166,13 +166,19 @@ writeFileSync("faults.ubi", `
 import { Request, Response, Route, endpoint, text } from "@ubi/server";
 export fn routes() -> List<Route> {
     [endpoint("POST", "/partial", "partial"), endpoint("POST", "/rejected", "rejected"),
-     endpoint("GET", "/read", "read"), endpoint("GET", "/slow", "slow"), endpoint("GET", "/ping", "ping")]
+     endpoint("GET", "/read", "read"), endpoint("GET", "/slow", "slow"), endpoint("GET", "/ping", "ping"),
+     endpoint("POST", "/spin", "spin")]
 }
 export fn ping(req: Request) -> Response { text(200, "ok") }
 export fn slow(req: Request) -> Response {
     var n = 0;
     while (true) { n = (n + 1) % 1000; };
     text(200, toString(n))
+}
+export fn spin(req: Request, store: Storage) -> Response effects(storage) {
+    let saved = storageSet(store, "a", "spinning");
+    while (true) {};
+    text(200, "never")
 }
 export fn partial(req: Request, store: Storage) -> Response effects(storage) {
     let saved = storageSet(store, "a", "debited");
@@ -186,12 +192,15 @@ export fn rejected(req: Request, store: Storage) -> Response effects(storage) {
 export fn read(req: Request, store: Storage) -> Response effects(storage) {
     match (storageGet(store, "a")) { Result.Ok(v) => text(200, v ?? "none"), Result.Err(_) => text(500, "err") }
 }`);
-await serve(["faults.ubi"], async request => {
+await serve(["faults.ubi", "--max-steps", "1000000"], async request => {
   // A faulting handler keeps none of its writes, and the next request still works.
   await request("partial", 500, {method: "POST"});
   assert.equal(await request("read", 200), "none");
   await request("rejected", 422, {method: "POST"});
   await request("partial", 500, {method: "POST"});
+  assert.equal(await request("read", 200), "kept");
+  // A runaway storage handler is stopped, rolled back and does not block storage.
+  await request("spin", 500, {method: "POST"});
   assert.equal(await request("read", 200), "kept");
   // The slow handler runs until its budget ends. Other requests finish first.
   let slowDone = false;

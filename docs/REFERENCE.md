@@ -172,7 +172,7 @@ run by the Rust interpreter. Keep secrets out of source. Outputs are
 (`.exe` on Windows). Use `--app-name` to rename them or `--out-dir DIR` to write
 elsewhere. Desktop apps need graphics support and a CLI with native UI, which
 release builds include. Grant `--db FILE` and `--allow-origin ORIGIN` at launch.
-Servers also accept `--port`, `--max-body` and `--shutdown-stdin`.
+Servers also accept `--port`, `--max-body`, `--max-steps` and `--shutdown-stdin`.
 
 Two packages compile through Rust instead. `--target cli --standalone` requires
 `rustc`. Desktop packages without `--services` compile the app when the CLI was
@@ -576,6 +576,32 @@ like `build`; omit the entry to use `ubi.json`. Strings print as text, other
 values print as JSON, and unit prints nothing. Record inputs use serialized JSON
 strings inside the argument array. Compiler/runtime failures exit nonzero.
 
+## Limits
+
+A program that exceeds a limit stops with `UBI-R0005` and a message naming it.
+
+| Host | Nested calls | Work limit |
+| --- | --- | --- |
+| `ubi run`, `ubi test`, `ubi ui`, packaged desktop apps | 1,000 | none |
+| JavaScript and compiled Rust/Wasm output | 1,000 | none |
+| Compiled Android and iOS output | 250 | none |
+| `ubi serve` and packaged servers | 1,000 | 100,000,000 steps per handler or middleware call; `--max-steps N` changes it |
+| Website playground | 32 | 1,000,000 steps |
+
+Each active function or closure counts as one nested call. A step is one evaluated
+expression, statement, collection item or function call. Without a work limit, an
+infinite loop runs until you stop it, and in a desktop app it freezes the window.
+
+Lists, records, maps, tuples, options and enums can nest 32 levels deep on every host.
+
+Native executables, Windows desktop apps and phone code built by `ubi` run on a
+64 MiB stack. Desktop apps on macOS and Linux use the system's main stack, usually
+8 MiB, and Wasm modules reserve 8 MiB. If you compile generated `ubi.rs` yourself, call it from a thread
+with 64 MiB of stack, in release builds too. On a smaller stack, deep recursion
+can crash the process before it reaches the limit. So can functions that hold
+very large records, on any fixed stack. JavaScript engines with a small stack
+can stop earlier, with the same error.
+
 ## Run without Node.js
 
 Choose the built-in interpreter when only the Ubi CLI is available. The
@@ -587,8 +613,8 @@ ubi run main.ubi --engine interpreter
 ubi run main.ubi --engine interpreter --function greeting --args '["Ada"]'
 ```
 
-No JavaScript is generated or run. The interpreter applies its normal step, call
-depth and JSON size limits. Pass JSON objects and arrays directly for aggregate
+No JavaScript is generated or run. The interpreter applies its
+[nested call](#limits) and JSON size limits. Pass JSON objects and arrays directly for aggregate
 arguments. The default engine remains Node for existing projects.
 
 The file report example grants only named files. From the checkout root, choose

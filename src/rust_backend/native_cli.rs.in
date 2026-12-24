@@ -20,7 +20,7 @@ fn report_inputs() -> Result<(String, std::rc::Rc<file_grants::Files>), String> 
     Ok((title, files))
 }
 
-fn main() {
+fn run() {
     let (title, files) = match report_inputs() {
         Ok(inputs) => inputs,
         Err(message) => { eprintln!("{message}"); std::process::exit(2); }
