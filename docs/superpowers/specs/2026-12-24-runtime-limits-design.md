@@ -5,7 +5,8 @@
 Ordinary programs fault today: recursion past about 30 calls, `fib(27)`, and a
 simple 200,000-iteration loop all end in `UBI-R0005`. The limits date from
 Milestone 1 (D014) and are undocumented for users. Remove them as an obstacle
-while keeping runaway recursion a clean error and keeping API servers responsive.
+while keeping runaway recursion a clean error and bounding the work of each
+server request. The bound counts steps, not time.
 
 ## Behavior
 
@@ -13,8 +14,14 @@ while keeping runaway recursion a clean error and keeping API servers responsive
 | --- | --- | --- |
 | `ubi run`, `ubi test`, `ubi ui`, packaged desktop apps | 1,000 | none |
 | JavaScript and compiled Rust/Wasm output | 1,000 | none |
+| Compiled Android and iOS output | 250 | none |
 | `ubi serve` and packaged servers | 1,000 | 100,000,000 steps per handler or middleware call; `--max-steps N` changes it |
 | Website playground (interpreter on wasm32) | 32 | 1,000,000 steps |
+
+Open question for the owner: `fib(27)` needs about 7.3 million steps, so it
+still fails in the playground. The page already stops a program after 8 seconds.
+Recommended: 50,000,000 steps and a call limit measured in the real Wasm worker
+with twofold headroom.
 
 - Named functions and closures each count as one call, as they do now.
 - All limits keep the code `UBI-R0005`. Messages become:
@@ -46,8 +53,13 @@ through `match`, blocks and parentheses; "map" recurses inside a callback.
 | Compiled Rust, release, 1 MiB | 12,500 | 10,000 | 3,593 |
 | Compiled Rust, debug, 1 MiB | 430 | 196 | 254 |
 
+Each "map" level is two calls. The tightest JavaScript figure is therefore
+"nested" at 1,464 calls. Browsers were not measured. A record-heavy function in
+release Rust reached about 547 calls on 512 KiB, the usual iOS secondary thread
+size, which is why mobile gets a limit of 250.
+
 - Generated `ubi.rs` can be compiled by `rustc` alone, so it cannot depend on
-  `stacker`. Executables Ubi generates get a large enough stack instead.
+  `stacker`. Executables and Wasm modules Ubi generates get a larger fixed stack.
   Rust library users need about 8 MiB for debug builds; document this.
 - `ubi serve` and packaged servers always run the interpreter. Compiled
   backends therefore need no step counter, and theirs is removed.
