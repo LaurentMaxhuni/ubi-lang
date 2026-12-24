@@ -755,12 +755,15 @@ The old limits stopped ordinary programs: recursion past about 30 calls,
 `fib(27)` (about 7.3 million steps) and a 200,000-iteration loop.
 
 The interpreter grows its stack with the `stacker` crate. Executables and Wasm
-modules reserve 64 MiB and 8 MiB. Calls reached before a crash with limits
+modules reserve 64 MiB and 8 MiB. Compiled phone code runs on its own 64 MiB
+thread, because host threads can be far smaller. Calls reached before a crash with limits
 removed, measured on Windows x64 with nested expressions:
 
 - Interpreter, release, 8 MiB: 449, which is why its stack must grow
 - JavaScript on Node's main thread: 1,464
 - Compiled Rust, 1 MiB: 10,000 in release and 196 in debug
 
-A record-heavy function in release Rust reached about 547 calls on 512 KiB, the
-usual iOS secondary thread size, so phones get 250. Browsers were not measured.
+Functions passing a record of 20 strings reached only 107 calls in release Rust
+on 512 KiB, the usual iOS secondary thread size, and 515 in debug on 8 MiB. Rust
+library users therefore need a 64 MiB thread. Phones keep the lower limit of 250.
+Browsers and physical phones were not measured.

@@ -979,9 +979,74 @@ fn mobile_tasks_validate_route_parameters_and_restore() {
     );
 }
 
+// Phone threads often have about 512 KiB of stack.
+const ON_PHONE_THREAD: &str = "
+fn on_phone_thread(test: fn()) {
+    std::thread::Builder::new().stack_size(512 << 10).spawn(test).unwrap().join().unwrap();
+}
+";
+
+#[test]
+fn phone_programs_do_not_depend_on_the_caller_stack() {
+    let p = Project::new("phone-stack");
+    let mut compiler = ubi_lang::Compiler::new();
+    compiler.add_source("main.ubi", heavy_frames(998)).unwrap();
+    let (_, source) = compiler.rust_source("main.ubi", ubi_lang::RustTarget::Android);
+    fs::write(p.0.join("ubi.rs"), source.unwrap()).unwrap();
+    p.verify_rust(&format!(
+        r#"#[path="ubi.rs"] mod api;
+{ON_PHONE_THREAD}
+fn main() {{
+    on_phone_thread(|| {{
+        assert_eq!(api::run(), 4);
+        assert_eq!((0..4).map(|i| api::byte(i) as char).collect::<String>(), "2886");
+    }});
+}}"#
+    ));
+}
+
+#[test]
+fn phone_screens_do_not_depend_on_the_caller_stack() {
+    let p = Project::new("phone-screen-stack");
+    success(p.ubi(&["add", "@ubi/ui"]));
+    let app = include_str!("../ubi-ui/examples/components/button.ubi")
+        .replace("../../packages/ubi-ui/", "./ubi_modules/@ubi/ui/")
+        .replace("-> int { 0 }", "-> int { heavy(200) }");
+    let helper = heavy_frames(200);
+    let helper = helper.split("export fn main").next().unwrap();
+    let imports = app.rfind("import ").unwrap();
+    let after = imports + app[imports..].find('\n').unwrap() + 1;
+    fs::write(
+        p.0.join("main.ubi"),
+        [&app[..after], helper, &app[after..]].concat(),
+    )
+    .unwrap();
+    let root = p.0.clone();
+    build_and_run_ui(
+        &p,
+        &root,
+        "main.ubi",
+        &format!(
+            r#"{ON_PHONE_THREAD}
+fn main() {{
+    on_phone_thread(|| unsafe {{
+        let screen = ubi_ui_create();
+        let reply = std::ffi::CStr::from_ptr(ubi_ui_send(screen, std::ptr::null(), 0));
+        let reply: Value = serde_json::from_slice(reply.to_bytes()).unwrap();
+        assert_eq!(reply["nodes"]["demo"]["text"], "Count: 492", "{{reply}}");
+        ubi_ui_destroy(screen);
+    }});
+}}"#
+        ),
+    );
+}
+
 fn run_ui_fixture(name: &str, entry: &str, fixture: &str) {
-    let p = Project::new(name);
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    build_and_run_ui(&Project::new(name), &root, entry, fixture);
+}
+
+fn build_and_run_ui(p: &Project, root: &std::path::Path, entry: &str, fixture: &str) {
     success(p.ubi(&[
         "build",
         entry,
@@ -993,7 +1058,7 @@ fn run_ui_fixture(name: &str, entry: &str, fixture: &str) {
         "generated",
     ]));
     let dir = p.0.join("generated/desktop");
-    let core = root.join("crates/ubi-ui-core");
+    let core = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ubi-ui/crates/ubi-ui-core");
     fs::write(
         dir.join("Cargo.toml"),
         format!(
@@ -1149,7 +1214,7 @@ fn viaMap(n: int) -> int { if (n == 0) { 0 } else { length(map([n], (x: int) => 
 "#;
 
 // Many strings live across each call need more than a default 1 MiB stack.
-fn heavy_frames() -> String {
+fn heavy_frames(depth: i32) -> String {
     let locals: String = (0..100)
         .map(|i| format!("let s{i} = toString(n + {i});"))
         .collect();
@@ -1159,7 +1224,7 @@ fn heavy_frames() -> String {
         .join(",");
     format!(
         "fn heavy(n: int) -> int {{ if (n == 0) {{ 0 }} else {{ {locals} let below = heavy(n - 1); below + length(join([{used}], \"\")) - length(join([{used}], \"\")) + length(s0) }} }}
-        export fn main() -> int {{ heavy(998) }}"
+        export fn main() -> int {{ heavy({depth}) }}"
     )
 }
 
@@ -1184,7 +1249,7 @@ fn native_and_wasm_run_utf8_and_report_faults() {
     }
     let deep =
         |n: i32| format!("{DEEP}export fn main() -> int {{ nested({n}) + viaMap(499) - 1 }}");
-    let (reaches, exceeds, heavy) = (deep(998), deep(999), heavy_frames());
+    let (reaches, exceeds, heavy) = (deep(998), deep(999), heavy_frames(998));
     for (source, expected, fault) in [
         (reaches.as_str(), "998", false),
         (&exceeds, "UBI-R0005", true),

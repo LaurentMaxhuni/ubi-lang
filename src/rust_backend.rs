@@ -30,7 +30,6 @@ impl<K: PartialEq, V: PartialEq> PartialEq for UbiMap<K, V> {
 }
 pub type Console = std::rc::Rc<dyn Fn(&str) -> Result<(), HostError>>;
 pub type Host = std::rc::Rc<dyn Fn(&'static str, Vec<String>) -> std::pin::Pin<Box<dyn std::future::Future<Output=Result<Option<String>,HostError>>>>>;
-// Phone threads can have stacks as small as 512 KiB.
 const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 const MAX_CALLS: u32 = if PHONE { 250 } else { 1000 };
 const CALLS: Fault = Fault {
@@ -364,7 +363,16 @@ thread_local! { static OUTPUT: std::cell::RefCell<String> = const { std::cell::R
 #[cfg_attr(target_arch="wasm32", no_mangle)]
 #[cfg_attr(not(target_arch="wasm32"), export_name="ubi_run")]
 pub extern "C" fn run() -> i32 {
-    let (sign, text) = match output() {
+    // Host threads can have as little as 512 KiB of stack. Wasm has no threads
+    // and reserves its stack when linked.
+    let result = if cfg!(target_arch = "wasm32") {
+        output()
+    } else {
+        std::thread::Builder::new().stack_size(64 << 20).spawn(output)
+            .map_err(|_| Fault { code: "UBI-R0005", message: "Cannot start the program" })
+            .and_then(|thread| thread.join().unwrap())
+    };
+    let (sign, text) = match result {
         Ok(text) => (1, text),
         Err(fault) => (-1, fault.code.to_string()),
     };

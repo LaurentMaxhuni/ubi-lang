@@ -594,10 +594,13 @@ infinite loop runs until you stop it, and in a desktop app it freezes the window
 
 Lists, records, maps, tuples, options and enums can nest 32 levels deep on every host.
 
-Executables and Wasm modules built by `ubi` reserve enough stack for these limits.
-If you compile generated `ubi.rs` yourself, call it from a thread with at least
-8 MiB of stack in debug builds. JavaScript engines with a small stack can stop
-earlier, with the same error.
+Native executables, Windows desktop apps and phone code built by `ubi` run on a
+64 MiB stack. Desktop apps on macOS and Linux use the system's main stack, usually
+8 MiB, and Wasm modules reserve 8 MiB. If you compile generated `ubi.rs` yourself, call it from a thread
+with 64 MiB of stack, in release builds too. On a smaller stack, deep recursion
+can crash the process before it reaches the limit. So can functions that hold
+very large records, on any fixed stack. JavaScript engines with a small stack
+can stop earlier, with the same error.
 
 ## Run without Node.js
 

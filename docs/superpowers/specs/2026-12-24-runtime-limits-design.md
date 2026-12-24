@@ -60,7 +60,9 @@ size, which is why mobile gets a limit of 250.
 
 - Generated `ubi.rs` can be compiled by `rustc` alone, so it cannot depend on
   `stacker`. Executables and Wasm modules Ubi generates get a larger fixed stack.
-  Rust library users need about 8 MiB for debug builds; document this.
+  Compiled phone code runs on its own 64 MiB thread. Review found that functions
+  passing a 20-string record reach 107 calls on 512 KiB in release and 515 on
+  8 MiB in debug, so Rust library users need a 64 MiB thread; document this.
 - `ubi serve` and packaged servers always run the interpreter. Compiled
   backends therefore need no step counter, and theirs is removed.
 - `stacker` 0.1.25 covers Windows (Fibers), macOS, Linux, Android and iOS.
