@@ -130,8 +130,7 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
         ("division()", "UBI-R0001"),
         ("arguments()", "UBI-R0002"),
         ("operands()", "UBI-R0002"),
-        ("depth(32)", "UBI-R0005"),
-        ("exhaust()", "UBI-R0005"),
+        ("depth(1000)", "UBI-R0005"),
     ] {
         js.push_str(&format!(
             "assert.throws(() => u.{call}, {{code: '{code}'}});\n"
@@ -149,7 +148,8 @@ fn rust_and_javascript_obey_scalar_and_fault_contracts() {
         ("mapEquality()", "true"),
         ("score(8)", "14"),
         ("half(3.0)", "1.5"),
-        ("depth(31)", "0"),
+        ("depth(999)", "0"),
+        ("exhaust()", "1000000"),
         ("evaluate()", "-15"),
         ("minimum()", "-2147483648"),
         ("minimumRemainder()", "0"),
@@ -355,7 +355,7 @@ export fn main() -> bool {
 }
 
 #[test]
-fn filtered_sums_keep_overflow_and_step_limits() {
+fn filtered_sums_keep_overflow_without_a_work_limit() {
     let p = Project::new("reductions");
     fs::write(
         p.0.join("main.ubi"),
@@ -405,14 +405,11 @@ fn main() {
         large[31] = i32::MAX;
         assert_eq!(f(large).unwrap(), i32::MAX);
     }
-    assert_eq!(api::ubi_twice(vec![1; 49998]).unwrap(), 99996);
-    assert_eq!(api::ubi_twice(vec![1; 49999]).unwrap_err().code, "UBI-R0005");
+    assert_eq!(api::ubi_twice(vec![1; 49999]).unwrap(), 99998);
     assert_eq!(api::ubi_negative(vec![i32::MIN, -8]).unwrap_err().code, "UBI-R0001");
     assert_eq!(api::ubi_mixed(vec![i32::MIN, -1, 1]).unwrap_err().code, "UBI-R0001");
-    assert_eq!(api::ubi_pipeline(vec![1; 99999]).unwrap(), 99999);
-    assert_eq!(api::ubi_pipeline(vec![1; 100000]).unwrap_err().code, "UBI-R0005");
-    assert_eq!(api::ubi_pipeline(vec![i32::MAX; 100000]).unwrap_err().code, "UBI-R0001");
-    assert_eq!(api::ubi_pipeline(vec![i32::MAX; 200000]).unwrap_err().code, "UBI-R0005");
+    assert_eq!(api::ubi_pipeline(vec![1; 100000]).unwrap(), 100000);
+    assert_eq!(api::ubi_pipeline(vec![i32::MAX; 200000]).unwrap_err().code, "UBI-R0001");
 }"#,
     );
     // Exercise compile-time SIMD as well as the default runtime dispatch.
@@ -447,7 +444,7 @@ export fn tooLarge() -> int {
     for (i in range(0, 4)) { a = (a * 2147483647) % 5; }
     a
 }
-export fn overBudget() -> int {
+export fn longLoop() -> int {
     let mut a = 1;
     for (i in range(0, 120000)) { a = (a * 2 + i) % 13; }
     a
@@ -467,7 +464,7 @@ fn main() {
         assert_eq!(api::ubi_roll(seed).unwrap_err().code,"UBI-R0001");
     }
     assert_eq!(api::ubi_tooLarge().unwrap_err().code,"UBI-R0001");
-    assert_eq!(api::ubi_overBudget().unwrap_err().code,"UBI-R0005");
+    assert_eq!(api::ubi_longLoop().unwrap(), (0..120000).fold(1, |a,i| (a*2+i)%13));
 }"#,
     );
 }
@@ -523,8 +520,7 @@ fn main() {
     assert_eq!(decode(max).unwrap().unwrap().len(),99999);
     assert!(encode(vec![1;100000]).unwrap().is_none());
     assert!(decode(format!("[{}0]", "0,".repeat(99999))).unwrap().is_none());
-    assert_eq!(index(vec![2;166665], 3).unwrap(),None);
-    assert_eq!(index(vec![2;166666], 3).unwrap_err().code,"UBI-R0005");
+    assert_eq!(index(vec![2;166666], 3).unwrap(),None);
 }"##,
     );
 }
@@ -1147,6 +1143,38 @@ fn recursive_enums_preserve_json_and_depth() {
     "##);
 }
 
+const DEEP: &str = r#"
+fn nested(n: int) -> int { if (n == 0) { 0 } else { match (Option.Some(n)) { Option.Some(x) => { let r = { if (x > 0) { (1 + (0 + (0 + nested(x - 1)))) } else { 0 } }; r }, Option.None => 0 } } }
+fn viaMap(n: int) -> int { if (n == 0) { 0 } else { length(map([n], (x: int) => viaMap(x - 1))) } }
+"#;
+
+// Many strings live across each call need more than a default 1 MiB stack.
+fn heavy_frames() -> String {
+    let locals: String = (0..100)
+        .map(|i| format!("let s{i} = toString(n + {i});"))
+        .collect();
+    let used = (0..100)
+        .map(|i| format!("s{i}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "fn heavy(n: int) -> int {{ if (n == 0) {{ 0 }} else {{ {locals} let below = heavy(n - 1); below + length(join([{used}], \"\")) - length(join([{used}], \"\")) + length(s0) }} }}
+        export fn main() -> int {{ heavy(998) }}"
+    )
+}
+
+#[test]
+fn call_limit_is_lower_on_phones() {
+    let p = Project::new("call-limit");
+    fs::write(p.0.join("main.ubi"), "export fn main() -> int { 1 }").unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    let source = fs::read_to_string(p.0.join(".ubi-build/ubi.rs")).unwrap();
+    assert!(source.contains(
+        r#"const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+const MAX_CALLS: u32 = if PHONE { 250 } else { 1000 };"#
+    ));
+}
+
 #[test]
 fn native_and_wasm_run_utf8_and_report_faults() {
     let p = Project::new("platform");
@@ -1154,7 +1182,13 @@ fn native_and_wasm_run_utf8_and_report_faults() {
     if !available {
         eprintln!("wasm32-unknown-unknown missing; skipping WebAssembly execution");
     }
+    let deep =
+        |n: i32| format!("{DEEP}export fn main() -> int {{ nested({n}) + viaMap(499) - 1 }}");
+    let (reaches, exceeds, heavy) = (deep(998), deep(999), heavy_frames());
     for (source, expected, fault) in [
+        (reaches.as_str(), "998", false),
+        (&exceeds, "UBI-R0005", true),
+        (&heavy, "2886", false),
         (
             r#"export fn main() -> string { "λ💧" + toString(42) }"#,
             "λ💧42",
@@ -1279,7 +1313,9 @@ fn desktop_rejects_non_ui_entry_and_preserves_existing_project() {
         "out",
     ];
     success(p.ubi(&args));
-    let files = ["Cargo.toml", "src/main.rs", "src/ubi.rs"];
+    let build = fs::read_to_string(desktop.join("build.rs")).unwrap();
+    assert!(build.contains("cargo:rustc-link-arg-bins=/STACK:67108864"));
+    let files = ["Cargo.toml", "build.rs", "src/main.rs", "src/ubi.rs"];
     for name in files {
         let path = desktop.join(name);
         assert!(fs::metadata(&path).unwrap().len() > 0);

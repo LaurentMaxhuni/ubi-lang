@@ -30,13 +30,16 @@ impl<K: PartialEq, V: PartialEq> PartialEq for UbiMap<K, V> {
 }
 pub type Console = std::rc::Rc<dyn Fn(&str) -> Result<(), HostError>>;
 pub type Host = std::rc::Rc<dyn Fn(&'static str, Vec<String>) -> std::pin::Pin<Box<dyn std::future::Future<Output=Result<Option<String>,HostError>>>>>;
-const LIMIT: Fault = Fault { code: "UBI-R0005", message: "Runtime execution limit exceeded" };
+// Phone threads can have stacks as small as 512 KiB.
+const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+const MAX_CALLS: u32 = if PHONE { 250 } else { 1000 };
+const CALLS: Fault = Fault {
+    code: "UBI-R0005",
+    message: if PHONE { "Too many nested calls (limit 250)" } else { "Too many nested calls (limit 1000)" },
+};
+const NESTING: Fault = Fault { code: "UBI-R0005", message: "Data is nested too deeply (limit 32)" };
 const OVERFLOW: Fault = Fault { code: "UBI-R0001", message: "Integer overflow" };
 const ZERO: Fault = Fault { code: "UBI-R0002", message: "Integer division or remainder by zero" };
-fn tick(left: &std::cell::Cell<u32>) -> Result<(), Fault> {
-    left.set(left.get().checked_sub(1).ok_or(LIMIT)?);
-    Ok(())
-}
 fn div(a: i32, b: i32) -> Result<i32, Fault> {
     if b == 0 { return Err(ZERO); }
     a.checked_div(b).ok_or(OVERFLOW)
@@ -177,13 +180,9 @@ pub(crate) fn emit(
             for p in &function.parameters {
                 writeln!(out, "check_depth(&v_{})?;", p.name).unwrap();
             }
-            writeln!(
-                out,
-                "f{id}({args}0, &std::cell::Cell::new(1_000_000)){wait} }}"
-            )
-            .unwrap();
+            writeln!(out, "f{id}({args}0){wait} }}").unwrap();
         }
-        // Inlining exposes a discarded step counter on terminal reductions.
+        // Let each caller specialize the reduction.
         if reduction::can_inline(&function.body) {
             out.push_str("#[inline(always)]\n");
         } else if forwards_builtin {
@@ -191,9 +190,8 @@ pub(crate) fn emit(
         }
         writeln!(
             out,
-            "{prefix}fn f{id}{generics}({params}depth: u32, steps: &std::cell::Cell<u32>) -> Result<{ty}, Fault> {{
-    if depth >= 32 {{ return Err(LIMIT); }}
-    tick(steps)?;
+            "{prefix}fn f{id}{generics}({params}depth: u32) -> Result<{ty}, Fault> {{
+    if depth >= MAX_CALLS {{ return Err(CALLS); }}
     Ok({})
 }}",
             body
@@ -246,6 +244,7 @@ pub(crate) fn emit(
             && emitter.ty(main.return_type) == "Result<String,HostError>"
         {
             out.push_str(include_str!("rust_backend/native_cli.rs.in"));
+            out.push_str(NATIVE_MAIN);
             return Ok(out);
         }
         let (parameters, console) = match main.parameters.as_slice() {
@@ -270,6 +269,7 @@ pub(crate) fn emit(
         };
         if console {
             out.push_str(NATIVE_CONSOLE);
+            out.push_str(NATIVE_MAIN);
             let output = match emitter.ty(main.return_type).as_str() {
                 "Result<(),HostError>" => "value",
                 "Result<String,HostError>" => "value.and_then(|text| write_line(&text))",
@@ -298,14 +298,26 @@ pub(crate) fn emit(
             "fn output() -> Result<String,Fault> {{ ubi_main({arguments}).map(|value| {value}) }}"
         )
         .unwrap();
-        out.push_str(if target == RustTarget::Native {
-            NATIVE
+        if emitter.native {
+            out.push_str(NATIVE);
+            out.push_str(NATIVE_MAIN);
         } else {
-            BYTE_API
-        });
+            out.push_str(BYTE_API);
+        }
     }
     Ok(out)
 }
+
+// The default main thread can be as small as 1 MiB, too little for MAX_CALLS.
+const NATIVE_MAIN: &str = r#"
+fn main() {
+    let thread = std::thread::Builder::new().stack_size(64 << 20).spawn(run);
+    match thread {
+        Ok(thread) => if thread.join().is_err() { std::process::exit(101) },
+        Err(error) => { eprintln!("Cannot start the program: {error}"); std::process::exit(1); }
+    }
+}
+"#;
 
 const NATIVE_ARGS: &str = r#"
 fn native_args() -> Vec<String> {
@@ -328,7 +340,7 @@ fn write_line(text: &str) -> Result<(), HostError> {
     writeln!(out, "{text}").and_then(|_| out.flush())
         .map_err(|error| HostError::Failure(error.to_string()))
 }
-fn main() {
+fn run() {
     match output() {
         Ok(Ok(())) => return,
         Ok(Err(HostError::Failure(m) | HostError::Decode(m) | HostError::Cancelled(m))) => eprintln!("{m}"),
@@ -339,7 +351,7 @@ fn main() {
 "#;
 
 const NATIVE: &str = r#"
-fn main() {
+fn run() {
     match output() {
         Ok(value) => println!("{value}"),
         Err(fault) => { eprintln!("{}", fault.code); std::process::exit(1); }
@@ -378,7 +390,6 @@ impl Emitter<'_> {
         }
         let mut out = String::from("{\n");
         for stmt in &block.statements {
-            out.push_str("tick(steps)?; ");
             let line = match &stmt.kind {
                 S::Let {
                     name,
@@ -400,7 +411,7 @@ impl Emitter<'_> {
                 S::Return(None) => "return Ok(())".into(),
                 S::Expression(value) => self.expr(value)?,
                 S::While { condition, body } => format!(
-                    "while {{ tick(steps)?; {} }} {{ {}; }}",
+                    "while {} {{ {}; }}",
                     self.expr(condition)?,
                     self.block(body)?
                 ),
@@ -412,7 +423,7 @@ impl Emitter<'_> {
                     body,
                 } => {
                     let checked = format!(
-                        "for v_{name} in {} {{tick(steps)?; {};}}",
+                        "for v_{name} in {} {{{};}}",
                         self.expr(iterable)?,
                         self.block(body)?
                     );
@@ -440,10 +451,10 @@ impl Emitter<'_> {
         Ok(reduction::optimize(block, out))
     }
 
-    // Futures share a per-invocation step counter. Retain each completed
-    // result until every sibling finishes, then propagate faults in order.
+    // Retain each completed result until every sibling finishes, then
+    // propagate faults in order.
     fn join(&self, branches: &[ExprIr]) -> Result<String, Diagnostic> {
-        let mut code = String::from("use std::task::Poll;use std::future::Future;tick(steps)?;");
+        let mut code = String::from("use std::task::Poll;use std::future::Future;");
         let mut polls = String::new();
         let mut values = String::new();
         for (i, branch) in branches.iter().enumerate() {
@@ -489,7 +500,13 @@ impl Emitter<'_> {
         for p in parameters {
             write!(result, "v_{}:{},", p.name, self.ty(p.ty)).unwrap();
         }
-        write!(result,"depth:u32,steps:&std::cell::Cell<u32>| -> Result<{},Fault> {{if depth>=32{{return Err(LIMIT);}}tick(steps)?;Ok({})}}",self.ty(body.ty),self.expr(body)?).unwrap();
+        write!(
+            result,
+            "depth:u32| -> Result<{},Fault> {{if depth>=MAX_CALLS{{return Err(CALLS);}}Ok({})}}",
+            self.ty(body.ty),
+            self.expr(body)?
+        )
+        .unwrap();
         if boxed {
             write!(result, ") as {}", self.ty(expr.ty)).unwrap();
         }
@@ -503,7 +520,7 @@ impl Emitter<'_> {
     fn emit_expr(&self, expr: &ExprIr, last_use: LastUse<'_>) -> Result<String, Diagnostic> {
         use Symbol::*;
         let value = match &expr.kind {
-            E::Integer(i32::MIN) => "tick(steps)?; i32::MIN".into(),
+            E::Integer(i32::MIN) => "i32::MIN".into(),
             E::Integer(n) => format!("{n}i32"),
             E::Float(n) => format!("f64::from_bits({})", n.to_bits()),
             E::String(s) => format!("String::from({s:?})"),
@@ -526,11 +543,11 @@ impl Emitter<'_> {
                 for arg in arguments {
                     write!(args, "{}, ", self.expr(arg)?).unwrap();
                 }
-                let call = format!("f{}({args}depth + 1, steps)", self.ids[target]);
+                let call = format!("f{}({args}depth + 1)", self.ids[target]);
                 if self.program.functions[target].asynchronous {
-                    format!("tick(steps)?; Box::pin({call}).await?")
+                    format!("Box::pin({call}).await?")
                 } else {
-                    format!("tick(steps)?; {call}?")
+                    format!("{call}?")
                 }
             }
             E::Unary { operator, operand } => {
@@ -670,11 +687,9 @@ impl Emitter<'_> {
                 self.ids[key],
                 self.ty(expr.ty)
             ),
-            E::Invoke { callee, arguments } => format!(
-                "{}({}depth+1,steps)?",
-                self.expr(callee)?,
-                self.args(arguments)?
-            ),
+            E::Invoke { callee, arguments } => {
+                format!("{}({}depth+1)?", self.expr(callee)?, self.args(arguments)?)
+            }
             E::Arrow { .. } => self.arrow(expr, true)?,
         };
         let constructs = matches!(
@@ -702,10 +717,10 @@ impl Emitter<'_> {
             )
         {
             return Ok(format!(
-                "({{ tick(steps)?; bounded::<{}>({{ {value} }})? }})",
+                "({{ bounded::<{}>({{ {value} }})? }})",
                 self.ty(expr.ty)
             ));
         }
-        Ok(format!("({{ tick(steps)?; {value} }})"))
+        Ok(format!("({{ {value} }})"))
     }
 }

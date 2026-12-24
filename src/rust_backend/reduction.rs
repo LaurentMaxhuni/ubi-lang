@@ -53,8 +53,6 @@ struct Sum<'a> {
     source: &'a str,
     condition: String,
     seed: i32,
-    // Fixed, per input and per selected element, matching the ordinary lowering.
-    ticks: (u32, u32, u32),
 }
 
 fn pipeline<'a>(block: &'a BlockIr, tail: &'a ExprIr) -> Option<Sum<'a>> {
@@ -76,10 +74,10 @@ fn pipeline<'a>(block: &'a BlockIr, tail: &'a ExprIr) -> Option<Sum<'a>> {
     if !addition(body, &acc.name, &item.name) {
         return None;
     }
-    let (filter, fixed) = match block.statements.as_slice() {
-        [] => (list, 6),
+    let filter = match block.statements.as_slice() {
+        [] => list,
         [stmt] => match &stmt.kind {
-            S::Let { name, value, .. } if local(list)? == name => (value, 8),
+            S::Let { name, value, .. } if local(list)? == name => value,
             _ => return None,
         },
         _ => return None,
@@ -100,7 +98,6 @@ fn pipeline<'a>(block: &'a BlockIr, tail: &'a ExprIr) -> Option<Sum<'a>> {
         source: local(input)?,
         condition: predicate(body, &param.name)?,
         seed,
-        ticks: (fixed, 5, 5),
     })
 }
 
@@ -112,9 +109,7 @@ fn single_statement(block: &BlockIr) -> Option<&S> {
 }
 
 // Prove every intermediate fits i32 using conservative absolute bounds.
-// Count the expression ticks while walking the same pure subtree.
-fn bounded_int(e: &ExprIr, bounds: &[(&str, i32)], ticks: &mut u32) -> Option<(i32, String)> {
-    *ticks += 1;
+fn bounded_int(e: &ExprIr, bounds: &[(&str, i32)]) -> Option<(i32, String)> {
     match &e.kind {
         E::Integer(n) => Some((n.checked_abs()?, format!("{n}i32"))),
         E::Local(n) => Some((bounds.iter().find(|(s, _)| s == n)?.1, local_name(n))),
@@ -123,8 +118,8 @@ fn bounded_int(e: &ExprIr, bounds: &[(&str, i32)], ticks: &mut u32) -> Option<(i
             operator,
             right,
         } => {
-            let (a, x) = bounded_int(left, bounds, ticks)?;
-            let (b, y) = bounded_int(right, bounds, ticks)?;
+            let (a, x) = bounded_int(left, bounds)?;
+            let (b, y) = bounded_int(right, bounds)?;
             let (bound, op) = match operator {
                 Symbol::Plus => (a.checked_add(b)?, "+"),
                 Symbol::Minus => (a.checked_add(b)?, "-"),
@@ -138,7 +133,7 @@ fn bounded_int(e: &ExprIr, bounds: &[(&str, i32)], ticks: &mut u32) -> Option<(i
 }
 
 // A positive constant remainder re-establishes the accumulator bound on
-// every iteration. Keep ordered checks for large seeds and low budgets.
+// every iteration. Keep ordered checks for large seeds.
 pub(super) fn bounded_loop(
     item: &str,
     range: &ExprIr,
@@ -172,15 +167,11 @@ pub(super) fn bounded_loop(
         (item, start.checked_abs()?.max((end - 1).checked_abs()?)),
         (name.as_str(), m - 1),
     ];
-    // Loop iteration, assignment, remainder, divisor, then the dividend.
-    let mut ticks = 4;
-    let (_, dividend) = bounded_int(left, &bounds, &mut ticks)?;
-    let cost = start.abs_diff(*end).checked_mul(ticks)?.checked_add(3)?;
+    let (_, dividend) = bounded_int(left, &bounds)?;
     let acc = local_name(name);
     let i = local_name(item);
     Some(format!(
-        r#"if {acc}.unsigned_abs() < {m} && steps.get() >= {cost} {{
-        steps.set(steps.get()-{cost});
+        r#"if {acc}.unsigned_abs() < {m} {{
         for {i} in {start}i32..{end}i32 {{ {acc} = {dividend} % {m}i32; }}
     }} else {{ {fallback} }}"#
     ))
@@ -245,12 +236,9 @@ pub(super) fn local_index(block: &BlockIr) -> Option<String> {
         "mapHas" => format!("index.contains_key(&{needle})"),
         _ => return None,
     };
-    // Only local reads and scalar writes. Nothing else can fault before LIMIT.
-    // Init and loop setup cost two each, the query three, each write six.
+    // Only local reads and scalar writes, so nothing here can fault.
     Some(format!(
         r#"{{
-        if steps.get() < 7 || {xs}.len() > ((steps.get()-7)/6) as usize {{return Err(LIMIT);}}
-        steps.set(steps.get()-7-6*{xs}.len() as u32);
         let mut index=std::collections::HashMap::with_capacity({xs}.len());
         for &{item} in &{xs} {{index.insert({key},{val});}}
         {result}
@@ -281,10 +269,10 @@ fn conditional_loop<'a>(block: &'a BlockIr, tail: &ExprIr) -> Option<Sum<'a>> {
     else {
         return None;
     };
-    let (branch, each) = match (&body.tail, body.statements.as_slice()) {
-        (Some(branch), []) => (branch.as_ref(), 6),
+    let branch = match (&body.tail, body.statements.as_slice()) {
+        (Some(branch), []) => branch.as_ref(),
         (None, [stmt]) => match &stmt.kind {
-            S::Expression(branch) => (branch, 7),
+            S::Expression(branch) => branch,
             _ => return None,
         },
         _ => return None,
@@ -312,7 +300,6 @@ fn conditional_loop<'a>(block: &'a BlockIr, tail: &ExprIr) -> Option<Sum<'a>> {
         source: local(iterable)?,
         condition: predicate(condition, name)?,
         seed,
-        ticks: (5, each, 3),
     })
 }
 
@@ -333,28 +320,23 @@ pub(super) fn optimize(block: &BlockIr, fallback: String) -> String {
         source,
         condition,
         seed,
-        ticks: (fixed, each, selected),
     } = sum;
     if seed == i32::MIN {
         return fallback;
     }
     let input = local_name(source);
-    // At most 100k i32 values fit this budget. A wider accumulator cannot
-    // overflow. Fall back near either limit to preserve the first fault.
+    // Up to u32::MAX i32 values cannot overflow the i64 accumulator. Fall back
+    // near the call limit, where the callbacks would fault.
     format!(
         r#"{{
-        if depth < 31 && steps.get() >= {fixed} && {input}.len() <= (steps.get() - {fixed}) as usize / 10 {{
+        if depth + 1 < MAX_CALLS && u32::try_from({input}.len()).is_ok() {{
             fn accepts(x:i32) -> bool {{ {condition} }}
             #[inline(always)]
-            fn reduce(xs:&[i32]) -> (i64,u32) {{
-                xs.iter().fold((0,0), |(sum,n),&x| {{
-                    let keep = accepts(x);
-                    (sum + if keep {{ i64::from(x) }} else {{ 0 }}, n + u32::from(keep))
-                }})
+            fn reduce(xs:&[i32]) -> i64 {{
+                xs.iter().map(|&x| if accepts(x) {{ i64::from(x) }} else {{ 0 }}).sum()
             }}
             {}
-            let (total, count) = dispatch(&{input});
-            steps.set(steps.get() - {fixed} - {each} * {input}.len() as u32 - {selected} * count);
+            let total = dispatch(&{input});
             i32::try_from(total + i64::from({seed}i32)).map_err(|_| OVERFLOW)?
         }} else {fallback}
     }}"#,

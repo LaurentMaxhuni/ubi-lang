@@ -2109,6 +2109,10 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
             ("Cargo.toml".into(), manifest),
             ("Cargo.lock".into(), lock),
             (
+                "build.rs".into(),
+                include_str!("rust_backend/desktop_build.rs.in").into(),
+            ),
+            (
                 "src/main.rs".into(),
                 (if services {
                     include_str!("rust_backend/services.rs.in")
@@ -2310,7 +2314,12 @@ fn compile_platform(
     let (name, flags): (&str, &[&str]) = match target {
         RustTarget::Wasm => (
             "ubi.wasm",
-            &["--target", "wasm32-unknown-unknown", "--crate-type=cdylib"],
+            &[
+                "--target",
+                "wasm32-unknown-unknown",
+                "--crate-type=cdylib",
+                "-Clink-arg=-zstack-size=8388608",
+            ],
         ),
         RustTarget::Android => (
             "libubi_android.a",
