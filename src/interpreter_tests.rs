@@ -306,3 +306,57 @@ fn assert_fault(result: Result<Value, InvocationError>, code: &str) {
     assert_eq!(fault.code, code);
     assert!(!fault.message.is_empty());
 }
+
+#[test]
+fn append_never_changes_other_references_to_the_list() {
+    let source = br#"
+        export fn kept() -> string {
+            var out = [1];
+            let old = out;
+            out = append(out, 2);
+            out = append(out, length(out));
+            toString(length(old)) + ":" + toString(length(out)) + ":" + toString(out[2] ?? 0)
+        }
+        export fn nested() -> int {
+            var out = [1];
+            out = append(append(out, length(out)), length(append(out, 9)));
+            length(out)
+        }
+        export fn outer() -> int {
+            var out = [1];
+            for x in [1, 2, 3] { if (x != 2) { out = append(out, x); }; };
+            length(out)
+        }
+        fn apply(xs: List<int>, add: fn(List<int>) -> List<int>) -> List<int> { add(xs) }
+        export fn closure() -> string {
+            let base = [1];
+            let once = apply(base, (xs) => append(xs, 2));
+            let captured = apply(base, (xs) => append(base, 3));
+            let again = apply(base, (xs) => append(base, 4));
+            toString(length(base) + length(once) + length(captured) + length(again))
+        }
+    "#;
+    let analysis = checked(&[("main.ubi", source)]);
+    let text = |value: &str| Ok(Value::String(value.to_owned()));
+    let call = |name| run(&analysis, "main.ubi", name, vec![]);
+    assert_eq!(call("kept"), text("1:3:2"));
+    assert_eq!(call("nested"), Ok(Value::Int(3)));
+    assert_eq!(call("outer"), Ok(Value::Int(3)));
+    assert_eq!(call("closure"), text("7"));
+}
+
+#[test]
+fn building_a_long_list_takes_linear_time() {
+    let analysis = checked(&[(
+        "main.ubi",
+        b"export fn build() -> int { var out: List<int> = []; for x in range(0, 40000) { out = append(out, x); }; length(out) }",
+    )]);
+    let started = std::time::Instant::now();
+    assert_eq!(
+        run(&analysis, "main.ubi", "build", vec![]),
+        Ok(Value::Int(40000))
+    );
+    // Copying the list on every step takes far longer than this.
+    let elapsed = started.elapsed();
+    assert!(elapsed.as_secs() < 5, "{elapsed:?}");
+}

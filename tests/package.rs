@@ -99,10 +99,10 @@ fn init_preflights_existing_files_without_clobber_or_partial_creation() {
 }
 
 #[test]
-fn all_four_packages_have_modules_assets_and_safe_host_configurations() {
+fn portable_packages_have_modules_assets_and_safe_host_configurations() {
     let p = Project::new();
     p.init();
-    for target in ["web", "cli", "desktop", "mobile"] {
+    for target in ["web", "cli", "mobile"] {
         p.package(target);
         let out = p.0.join("app/.ubi-dist").join(target);
         let assets = if target == "mobile" {
@@ -121,17 +121,6 @@ fn all_four_packages_have_modules_assets_and_safe_host_configurations() {
         let app = fs::read_to_string(assets.join("app.js")).unwrap();
         assert!(!app.contains("/__ubi/"));
         assert!(app.contains("./modules/"));
-        if target == "desktop" {
-            let host = fs::read_to_string(out.join("electron.cjs")).unwrap();
-            assert!(
-                host.contains("nodeIntegration: false") || host.contains("nodeIntegration:false")
-            );
-            assert!(
-                host.contains("contextIsolation: true") || host.contains("contextIsolation:true")
-            );
-            assert!(out.join("package.json").is_file());
-            assert!(out.join("package-lock.json").is_file());
-        }
         if target == "mobile" {
             let config: serde_json::Value =
                 serde_json::from_slice(&fs::read(out.join("capacitor.config.json")).unwrap())
@@ -373,6 +362,47 @@ fn standalone_cli_ships_one_relocatable_binary_and_preserves_it_on_failure() {
 }
 
 #[test]
+fn packages_leave_out_dotfiles_that_can_hold_secrets() {
+    let p = Project::new();
+    p.init();
+    let web = p.0.join("app/web");
+    fs::create_dir_all(web.join(".git")).unwrap();
+    fs::create_dir_all(web.join(".well-known")).unwrap();
+    fs::write(web.join(".env"), "TOKEN=secret").unwrap();
+    fs::write(web.join(".git/config"), "secret").unwrap();
+    fs::write(web.join(".well-known/security.txt"), "public").unwrap();
+    p.package("web");
+    p.package("mobile");
+    for assets in ["web", "mobile/www"] {
+        let out = p.0.join("app/.ubi-dist").join(assets);
+        assert!(out.join("index.html").is_file());
+        assert!(out.join(".well-known/security.txt").is_file());
+        assert!(!out.join(".env").exists(), "{assets} ships .env");
+        assert!(!out.join(".git").exists(), "{assets} ships .git");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn standalone_msi_contains_an_installer_database() {
+    let p = Project::new();
+    fs::write(p.0.join("main.ubi"), "export fn main() int = 42").unwrap();
+    let built = p.run(&[
+        "package",
+        "main.ubi",
+        "--target",
+        "cli",
+        "--standalone",
+        "--msi",
+        "--app-name",
+        "Demo",
+    ]);
+    assert!(built.status.success(), "{built:?}");
+    let msi = fs::read(p.0.join(".ubi-dist/cli/standalone/Demo.msi")).unwrap();
+    assert!(msi.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]));
+}
+
+#[test]
 fn standalone_package_rejects_bad_options_and_non_ui_desktop_entries() {
     let project = Project::new();
     fs::write(project.0.join("main.ubi"), "export fn main() int = 42").unwrap();
@@ -392,6 +422,10 @@ fn standalone_package_rejects_bad_options_and_non_ui_desktop_entries() {
         assert!(message.contains(expected), "{message}");
         assert!(!project.0.join(".ubi-dist").exists());
     }
+    // Desktop packages are native even without the flag.
+    let result = project.run(&["package", "main.ubi", "--target", "desktop"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("UBI0091"));
 }
 
 /// Copy one packaged file away from its project and run it without any tools.

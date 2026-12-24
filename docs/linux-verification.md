@@ -1,5 +1,8 @@
 # Linux verification, 2026-10-09
 
+The Electron desktop host and `verify-desktop.mjs` were removed on 2026-12-24.
+Desktop results below describe earlier revisions.
+
 Existing Ubuntu 24.04.4 WSL2 x86_64 and WSLg ran the CLI and desktop application.
 These checks verify this host; hosted CI, macOS and iOS remain unexecuted.
 

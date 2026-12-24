@@ -162,3 +162,42 @@ await serve(["routes.ubi","--allow-origin",site,"--max-body","4"],async request=
   await request("users",413,{method:"POST",headers:{Origin:site},body:"12345"},allowed);
   await request("users",403,{method:"POST",headers:{Origin:site+".invalid"}});
 });
+writeFileSync("faults.ubi", `
+import { Request, Response, Route, endpoint, text } from "@ubi/server";
+export fn routes() -> List<Route> {
+    [endpoint("POST", "/partial", "partial"), endpoint("POST", "/rejected", "rejected"),
+     endpoint("GET", "/read", "read"), endpoint("GET", "/slow", "slow"), endpoint("GET", "/ping", "ping")]
+}
+export fn ping(req: Request) -> Response { text(200, "ok") }
+export fn slow(req: Request) -> Response {
+    var n = 0;
+    while (true) { n = (n + 1) % 1000; };
+    text(200, toString(n))
+}
+export fn partial(req: Request, store: Storage) -> Response effects(storage) {
+    let saved = storageSet(store, "a", "debited");
+    let zero = 0;
+    text(200, toString(1 / zero))
+}
+export fn rejected(req: Request, store: Storage) -> Response effects(storage) {
+    let saved = storageSet(store, "a", "kept");
+    text(422, "no")
+}
+export fn read(req: Request, store: Storage) -> Response effects(storage) {
+    match (storageGet(store, "a")) { Result.Ok(v) => text(200, v ?? "none"), Result.Err(_) => text(500, "err") }
+}`);
+await serve(["faults.ubi"], async request => {
+  // A faulting handler keeps none of its writes, and the next request still works.
+  await request("partial", 500, {method: "POST"});
+  assert.equal(await request("read", 200), "none");
+  await request("rejected", 422, {method: "POST"});
+  await request("partial", 500, {method: "POST"});
+  assert.equal(await request("read", 200), "kept");
+  // The slow handler runs until its budget ends. Other requests finish first.
+  let slowDone = false;
+  const slow = request("slow", 500).then(() => { slowDone = true; });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(await request("ping", 200), "ok");
+  assert.equal(slowDone, false);
+  await slow;
+});

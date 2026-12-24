@@ -17,7 +17,7 @@ export fn altitude(heat: int) -> int {
 export fn targetNote(target: string) -> string {
     if (target == "web") { "Import compiled ES modules straight into your browser code. This page uses one to calculate the balloon’s altitude." } else {
         if (target == "cli") { "Call the same functions from Node.js. Use the CLI template for a terminal app with a JavaScript host." } else {
-            if (target == "desktop") { "Package a web interface with Electron, or use the optional Rust renderer to run Ubi UI in a native window." } else {
+            if (target == "desktop") { "Write the screen with Ubi UI and package one native executable. It needs no browser or Node.js." } else {
                 "Bundle the web app with Capacitor for Android or iOS. Native builds require the corresponding platform SDK."
             }
         }

@@ -76,7 +76,7 @@ cd my-app
 ubi dev
 ```
 
-This scaffolds Ubi source, project configuration, web assets and CLI/desktop/mobile
+This scaffolds Ubi source, project configuration, web assets and CLI/mobile
 hosts, then prints next steps. Existing template files are never overwritten.
 `ubi init my-app` remains an alias. Run `ubi test` in the new directory for
 the starter tests. See the [developer guide](DEVELOPER.md) for local packages,
@@ -144,14 +144,13 @@ cargo run -- package --root examples/v1 --target web
 cargo run -- package --root examples/v1 --target cli
 node examples/v1/.ubi-dist/cli/run.mjs add "Try portable Ubi"
 node examples/v1/.ubi-dist/cli/run.mjs list
-cargo run -- package --root examples/v1 --target desktop
 cargo run -- package --root examples/v1 --target mobile
 cargo run -- fmt --root examples/v1 --check
 cargo run -- --version
 ```
 
-Outputs live in the project's `.ubi-dist/<target>`. Desktop bundles use Electron;
-mobile bundles use Capacitor and native Preferences storage. Native dependency
+Outputs live in the project's `.ubi-dist/<target>`. Mobile
+bundles use Capacitor and native Preferences storage. Native dependency
 versions are pinned with per-target lockfiles. Follow the example's commands to
 install dependencies and create native packages. Node 22.12+ and npm 10+ are
 required for native package tooling. Android and iOS additionally need their
@@ -163,7 +162,7 @@ These commands need only the Ubi CLI. Each writes one executable for the
 current OS and CPU. The result needs no Ubi, Rust or Node.js installation.
 
 ```powershell
-ubi package src/counter.ubi --target desktop --standalone --services
+ubi package src/counter.ubi --target desktop --services
 ubi package main.ubi --target server --standalone
 ```
 
@@ -181,7 +180,12 @@ built from a checkout that still exists, and otherwise embed sources as above.
 `--icon` always needs that checkout. The first compiled desktop build can take
 several minutes. Set `CARGO_TARGET_DIR` to an absolute directory to reuse it.
 
-Without `--standalone`, packaging builds the JavaScript host.
+`--standalone` is implied for desktop. Without it, `--target cli` packages the
+JavaScript host.
+
+Web, CLI and mobile packages copy the files in `web/`, `cli/` and `mobile/`.
+Names starting with a dot, such as `.env`, are skipped with a notice.
+`.well-known` is still copied.
 
 ## Compiled backends
 
@@ -782,7 +786,8 @@ The runnable [example](../examples/project/ubi.json) emits its shared modules to
 override the build directory. Explicit source commands above still work.
 
 By default all targets produce JavaScript ES modules. `build` emits shared logic; `package`
-adds the project's public interface and selected web/CLI/Electron/Capacitor host.
+adds the project's public interface and selected web, CLI or mobile host. Desktop
+packages are native executables.
 `init` supplies complete hosts for a new application. The config validates target
 names, source paths, and schema version.
 See [the config contract](../SPEC.md#13-project-configuration) for details.

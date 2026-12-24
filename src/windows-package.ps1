@@ -79,7 +79,7 @@ Add-MsiRow Component @('App',(Get-AppGuid 'component'),'APPDIR',4,$null,'AppKey'
 Add-MsiRow Registry @('AppKey',1,"Software\Ubi\Apps\$upgrade",'Version',$version,'App')
 Add-MsiRow Feature @('Main',$null,$name,$null,1,1,$null,0)
 Add-MsiRow FeatureComponents @('Main','App')
-Add-MsiRow File @('payload.exe','App',"APP.EXE|$name.exe",(Get-Item $exe).Length,$null,$null,16384,1)
+Add-MsiRow File @('payload.exe','App',"APP.EXE|$name.exe",(Get-Item payload.exe).Length,$null,$null,16384,1)
 Add-MsiRow Media @(1,1,$null,'#app.cab',$null,$null)
 Add-MsiRow Shortcut @('StartApp','ProgramMenuFolder',"UBIAPP|$name",'App','[#payload.exe]',$null,$name,$null,$null,$null,1,'APPDIR')
 Add-MsiRow Upgrade @($upgrade,$null,$version,$null,512,$null,'OLDERAPP')

@@ -1,7 +1,7 @@
 # Public conformance fixtures
 
 The [Ubi UI foundation](ui/README.md) is a separate executable example/library:
-editable Ubi components, a themed explorer and web/desktop/mobile packages. Its
+editable Ubi components, a themed explorer and web/mobile packages. Its
 independent contracts live in `src/ui_tests.rs` and `tests/ui_package.rs`; it does
 not change the historical conformance corpus below.
 

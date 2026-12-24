@@ -42,7 +42,7 @@ export fn platformsPage() List<Element> {
                         text("Run a task list in your browser, then package it as a static site. Ubi compiles the app logic into JavaScript modules.")
                     ]),
                     el("p", [attr("data-on", "desktop")], [
-                        text("Run the task list in its own window with Electron. Package an executable for the operating system you’re using.")
+                        text("Open a counter in a native window, then package one executable for the operating system you’re using.")
                     ]),
                     el("p", [attr("data-on", "mobile")], [
                         text("Wrap the task list in a Capacitor app. Choose a platform to see its tools and launch steps.")
@@ -66,8 +66,8 @@ export fn platformsPage() List<Element> {
                     el("ul", [], [
                         el("li", [], [link("/get-started.html", "Ubi CLI"), text(" on your PATH")]),
                         el("li", [attr("data-on", "web")], [text("A modern browser")]),
-                        el("li", [attr("data-on", "desktop mobile cli")], [text("Node.js 22.12+ and npm 10+")]),
-                        el("li", [attr("data-on", "desktop")], [text("Windows 10+, macOS 13+ or Linux with Electron support")]),
+                        el("li", [attr("data-on", "mobile cli")], [text("Node.js 22.12+ and npm 10+")]),
+                        el("li", [attr("data-on", "desktop")], [text("Windows, macOS or Linux with graphics support")]),
                         el("li", [attr("data-on", "android")], [text("Android Studio 2025.2.1+, SDK 36, build tools and JDK 21")]),
                         el("li", [attr("data-on", "android")], [text("Android 7+ device or emulator")]),
                         el("li", [attr("data-on", "ios")], [text("macOS with Xcode 26+")]),
@@ -89,7 +89,7 @@ export fn platformsPage() List<Element> {
                             ]),
                             snippet("Projects", "ubi new my-app\ncd my-app\nubi test"),
                             paragraph([
-                                text("Both tests should pass. All targets share the task rules in "),
+                                text("Both tests should pass. The web, mobile and CLI apps share the task rules in "),
                                 inlineCode("src/main.ubi"),
                                 text(".")
                             ])
@@ -129,26 +129,24 @@ export fn platformsPage() List<Element> {
                         el("li", [attr("data-on", "desktop")], [
                             heading(3, "Launch the desktop app"),
                             paragraph([
-                                text("Generate the Electron project and install its pinned dependencies. A task window opens when you start Electron.")
+                                text("Install Ubi UI and generate an editable counter. The last command opens it in a native window.")
                             ]),
-                            snippet("my-app", "ubi check --target desktop\nubi package --target desktop\ncd .ubi-dist/desktop\nnpm ci\nnpm start")
+                            snippet("my-app", "ubi add @ubi/ui\nubi generate counter\nubi ui src/counter.ubi")
                         ]),
                         el("li", [attr("data-on", "desktop")], [
                             heading(3, "Package an executable"),
                             paragraph([
-                                text("Close the app. Run the smoke test in the same terminal, then build the unsigned app for this machine.")
+                                text("Close the app, then build one unsigned executable for this machine.")
                             ]),
-                            snippet(".ubi-dist/desktop", "npm run smoke\nnpm run package"),
+                            snippet("my-app", "ubi package src/counter.ubi --target desktop --services"),
                             paragraph([
-                                text("Open the platform folder inside "),
-                                inlineCode("out/"),
-                                text(". Launch "),
-                                inlineCode("UbiTasks.exe"),
-                                text(" on Windows, "),
-                                inlineCode("UbiTasks.app"),
-                                text(" on macOS or "),
-                                inlineCode("UbiTasks"),
-                                text(" on Linux. Signing and distribution are separate steps.")
+                                text("Open "),
+                                inlineCode(".ubi-dist/desktop/standalone"),
+                                text(" and launch "),
+                                inlineCode("ubi-app.exe"),
+                                text(" on Windows or "),
+                                inlineCode("ubi-app"),
+                                text(" on macOS and Linux. Signing and distribution are separate steps.")
                             ])
                         ]),
                         el("li", [attr("data-on", "mobile")], [
@@ -216,7 +214,7 @@ export fn platformsPage() List<Element> {
                     el("details", [], [
                         el("summary", [], [text("Why does Ubi ask for a target?")]),
                         paragraph([
-                            text("The starter declares four targets in "),
+                            text("The starter declares web, CLI and mobile targets in "),
                             inlineCode("ubi.json"),
                             text(". Use the matching "),
                             inlineCode("--target"),

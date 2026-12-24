@@ -21,6 +21,24 @@ impl Store {
         Ok(Self(db, scope))
     }
 
+    /// Group one handler's writes so a fault cannot leave only some of them.
+    #[allow(dead_code)] // The UI host shares this file but has no requests.
+    pub fn begin(&self) -> rusqlite::Result<()> {
+        self.0.execute_batch("BEGIN")
+    }
+
+    #[allow(dead_code)]
+    pub fn finish(&self, keep: bool) -> rusqlite::Result<()> {
+        let result = self
+            .0
+            .execute_batch(if keep { "COMMIT" } else { "ROLLBACK" });
+        // SQLite may have rolled back by itself. Never leave a transaction open.
+        if !self.0.is_autocommit() {
+            self.0.execute_batch("ROLLBACK")?;
+        }
+        result
+    }
+
     pub fn call(&self, op: &str, args: &[String]) -> String {
         match self.run(op, args) {
             Ok(value) => json!({"tag":"Ok","values":[value]}),
@@ -38,7 +56,7 @@ impl Store {
                     .query_row(params![LIMIT as i64, self.1, key.as_bytes()], |r| r.get::<_,Vec<u8>>(0)).optional()?;
                 Ok(match row {
                     Some(bytes) => {
-                        json!({"tag":"Some","value":String::from_utf8(bytes).map_err(|e| rusqlite::Error::Utf8Error(e.utf8_error()))?})
+                        json!({"tag":"Some","value":String::from_utf8(bytes).map_err(|e| rusqlite::Error::Utf8Error(0, e.utf8_error()))?})
                     }
                     None => json!({"tag":"None"}),
                 })

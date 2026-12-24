@@ -108,8 +108,11 @@ mismatches return 400 and unsupported media types return 415.
 - Use repeated `--allow-origin https://app.example` flags for exact CORS
   origins. Preflight allows Content-Type and Authorization. Use
   `--max-body 65536` to cap HTTP bodies and WebSocket messages in bytes
-  (default 1 MiB, maximum 4 MiB). Handler execution and SQLite work are
-  synchronous on one runtime thread. Avoid long-running work.
+  (default 1 MiB, maximum 4 MiB). Handlers run on
+  worker threads. Handlers that take `Storage` run one at a time.
+- Storage writes made by one handler call are saved together. If the handler
+  faults, none of them are kept. Returning an error response is not a fault,
+  so earlier writes stay.
 
 ## Release build
 

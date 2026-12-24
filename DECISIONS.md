@@ -728,3 +728,18 @@ an error or converting between Option and Result. Keep identical error types
 for Result. Preserve the existing meaning of `row?.field` as optional field
 access, including in functions returning other types. To propagate absence
 before accessing a field, bind the record with `let item = row?` first.
+
+## Native desktop packages only (2026-12-24)
+
+Remove the Electron host. It supersedes the Electron parts of D028 and the
+earlier portable-app notes. `--target desktop` always writes the native
+executable, so a desktop app needs an entry with `init`, `update` and `view`.
+The web starter no longer declares a desktop target.
+
+## Request transactions (2026-12-24)
+
+Run each storage handler inside one SQLite transaction and roll it back on a
+fault. Handlers with storage run one at a time because they share a connection.
+Run handlers off the network thread so slow code does not stall other requests.
+Waiting storage requests still occupy a bounded pool of worker threads.
+A completed handler commits even when response middleware later fails.

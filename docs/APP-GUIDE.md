@@ -185,7 +185,7 @@ The saved title should appear. **Clear cache** deletes the local copy only.
 ### Standalone desktop services
 
 ```powershell
-& $ubi package tasks-screen.ubi --target desktop --standalone --services
+& $ubi package tasks-screen.ubi --target desktop --services
 & .\.ubi-dist\desktop\standalone\ubi-app.exe --db cache.sqlite --allow-origin http://127.0.0.1:3000
 ```
 

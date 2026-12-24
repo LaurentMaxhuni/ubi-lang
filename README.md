@@ -53,7 +53,7 @@ ubi add @ubi/ui
 ubi generate counter
 ubi test tests/counter.ubi
 ubi ui src/counter.ubi
-ubi package src/counter.ubi --target desktop --standalone --services
+ubi package src/counter.ubi --target desktop --services
 ```
 
 The app is `.ubi-dist/desktop/standalone/ubi-app` (`ubi-app.exe` on Windows).
@@ -93,7 +93,7 @@ See the [API guide](examples/api/README.md).
 | Target | Status |
 | --- | --- |
 | Desktop UI and HTTP APIs | Preview on Windows, Linux and macOS |
-| Web, CLI, Electron | JavaScript output, tested in CI |
+| Web and CLI | JavaScript output, tested in CI |
 | Android | Preview, tested on an emulator |
 | iOS | Projects build in CI. Not yet tested on a device |
 
