@@ -292,7 +292,7 @@ export fn make() -> fn(int) -> int { identity }
 import { recurse, make } from "./callbacks.ubi";
 fn apply(f: fn(int) -> int, x: int) -> int { f(x) }
 export fn withinFrames() -> int { apply(recurse,3) }
-export fn overFrames() -> int { apply(recurse,40) }
+export fn overFrames() -> int { apply(recurse,1000) }
 export fn overSteps() -> int {
   let callbacks: List<fn(int) -> int> = [make()];
   let mut total = 0;
@@ -305,12 +305,11 @@ export fn overSteps() -> int {
         ),
     ]);
     assert_eq!(run(&a, "withinFrames", vec![]), Ok(Value::Int(0)));
-    for name in ["overFrames", "overSteps"] {
-        let Err(InvocationError::Runtime(fault)) = run(&a, name, vec![]) else {
-            panic!("expected runtime budget failure: {name}")
-        };
-        assert_eq!(fault.code, "UBI-R0005");
-    }
+    let Err(InvocationError::Runtime(fault)) = run(&a, "overFrames", vec![]) else {
+        panic!("expected a call limit fault")
+    };
+    assert_eq!(fault.message, "Too many nested calls (limit 1000)");
+    crate::foundations_tests::out_of_steps(&a, "overSteps");
     node(&a, "assert.equal(m.withinFrames(),0); for(const name of ['overFrames','overSteps']) assert.throws(()=>m[name](),e=>e.code==='UBI-R0005');");
 }
 

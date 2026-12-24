@@ -1,6 +1,6 @@
 //! Independent expectations from SPEC section 15; both backends meet fixed results.
 use crate::analyzer::{analyze, Analysis, TypeInfo, ValueType};
-use crate::interpreter::{invoke, InvocationError, Value};
+use crate::interpreter::{invoke, invoke_limited, InvocationError, Value};
 use crate::source::{SourceFile, SourceSet};
 use std::fs;
 use std::process::Command;
@@ -29,6 +29,18 @@ fn fault(a: &Analysis, name: &str, code: &str) {
         panic!("expected {code} from {name}");
     };
     assert_eq!(fault.code, code, "{name}");
+}
+
+pub(super) fn out_of_steps(a: &Analysis, name: &str) {
+    let key = ("main.ubi".into(), name.into());
+    let Err(InvocationError::Runtime(fault)) = invoke_limited(a, &key, vec![], Some(1_000_000))
+    else {
+        panic!("expected a work limit fault from {name}");
+    };
+    assert_eq!(
+        fault.message, "Work limit reached (1000000 steps)",
+        "{name}"
+    );
 }
 
 fn node(a: &Analysis, assertions: &str) {
@@ -202,7 +214,7 @@ export fn hugeRange() -> unit { for (x in range(-2147483648, 2147483647)) {} }
         Ok(Value::String("a.😀.é.".into()))
     );
     for name in ["infiniteWhile", "infiniteContinue", "hugeRange"] {
-        fault(&a, name, "UBI-R0005");
+        out_of_steps(&a, name);
     }
     node(&a, "assert.equal(m.snapshot(),166); assert.equal(m.controls(),111); assert.equal(m.rangeEdges(),2); assert.equal(m.loopReturn(),9); assert.equal(m.scalarLoop(),'a.😀.é.'); for(const name of ['infiniteWhile','infiniteContinue','hugeRange']) assert.throws(()=>m[name](),e=>e.code==='UBI-R0005');");
 }
@@ -253,7 +265,7 @@ export fn mapFaultOrder() -> List<int> { map([0, 2147483647], (x: int) => if (x 
 export fn filterFaultOrder() -> List<int> { filter([0, 2147483647], (x: int) => if (x == 0) { 1 / 0 == 0 } else { x + 1 == 0 }) }
 export fn foldFaultOrder() -> int { fold([0, 2147483647], 0, (a: int, x: int) => if (x == 0) { 1 / 0 } else { x + 1 }) }
 fn recurse(n: int) -> int { if (n == 0) { 0 } else { recurse(n - 1) } }
-export fn callbackFrames() -> List<int> { map([40], recurse) }
+export fn callbackFrames() -> List<int> { map([1000], recurse) }
 "#,
     );
     for (name, expected) in [
@@ -773,7 +785,7 @@ export fn localOverBudget() -> unit { let f = nop; for (x in range(0, 180000)) {
         assert_eq!(run(&a, name, vec![]), Ok(Value::Unit), "{name}");
     }
     for name in ["namedOverBudget", "localOverBudget"] {
-        fault(&a, name, "UBI-R0005");
+        out_of_steps(&a, name);
     }
     node(&a, "assert.equal(m.namedWithinBudget(),undefined); assert.equal(m.localWithinBudget(),undefined); for(const name of ['namedOverBudget','localOverBudget']) assert.throws(()=>m[name](),e=>e.code==='UBI-R0005');");
 }
@@ -812,7 +824,7 @@ export fn importedSnapshot() -> int {
 export fn importedEmpty() -> int { fold(map([Item { value: 2 }], empty), 7, score) }
 export fn importedValues() -> List<Option<List<Item>>> { map([Item { value: 2 }], batch) }
 export fn withinFrames() -> int { match (map([1], walk)[0]) { Option.Some(n) => n, Option.None => 99 } }
-export fn overFrames() -> List<int> { map([40], walk) }
+export fn overFrames() -> List<int> { map([1000], walk) }
 "#,
         ),
     ] {

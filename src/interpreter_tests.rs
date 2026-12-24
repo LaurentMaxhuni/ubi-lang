@@ -1,5 +1,5 @@
 use crate::analyzer::{analyze, Analysis, FunctionKey};
-use crate::interpreter::{invoke, InvocationError, Value};
+use crate::interpreter::{invoke, invoke_limited, InvocationError, Value};
 use crate::source::{SourceFile, SourceSet};
 
 fn checked(items: &[(&str, &[u8])]) -> Analysis {
@@ -294,8 +294,125 @@ fn recursion_and_total_work_are_bounded_by_runtime_faults() {
         b"export fn work(value: int) -> int { if (value <= 0) { 0 } else { work(value - 1) + work(value - 1) } }",
     )]);
     assert_fault(
-        run(&work, "main.ubi", "work", vec![Value::Int(30)]),
+        invoke_limited(
+            &work,
+            &("main.ubi".into(), "work".into()),
+            vec![Value::Int(30)],
+            Some(1_000_000),
+        ),
         "UBI-R0005",
+    );
+}
+
+/// Recursion and loops shared with the JavaScript limit tests.
+pub(crate) const DEEP: &str = r#"
+export fn depth(n: int) -> int { if (n == 0) { 0 } else { 1 + depth(n - 1) } }
+export fn nested(n: int) -> int { if (n == 0) { 0 } else { match (Option.Some(n)) { Option.Some(x) => { let r = { if (x > 0) { (1 + (0 + (0 + nested(x - 1)))) } else { 0 } }; r }, Option.None => 0 } } }
+export fn viaMap(n: int) -> int { if (n == 0) { 0 } else { length(map([n], (x: int) => viaMap(x - 1))) } }
+export fn count(n: int) -> int { let mut t = 0; for (i in range(0, n)) { t = (t + i) % 1000; }; t }
+export fn forever() -> unit { while (true) {} }
+"#;
+
+fn on_small_stack(test: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new()
+        .stack_size(512 * 1024)
+        .spawn(test)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn assert_fault_message(result: Result<Value, InvocationError>, message: &str) {
+    let Err(InvocationError::Runtime(fault)) = result else {
+        panic!("expected {message}, got {result:?}");
+    };
+    assert_eq!((fault.code, fault.message.as_str()), ("UBI-R0005", message));
+}
+
+#[test]
+fn deep_recursion_works_on_a_small_thread_stack() {
+    let analysis = checked(&[("main.ubi", DEEP.as_bytes())]);
+    on_small_stack(move || {
+        for (name, input, expected) in [
+            ("depth", 999, 999),
+            ("nested", 999, 999),
+            ("viaMap", 499, 1),
+        ] {
+            assert_eq!(
+                run(&analysis, "main.ubi", name, vec![Value::Int(input)]),
+                Ok(Value::Int(expected)),
+                "{name}"
+            );
+            assert_fault_message(
+                run(&analysis, "main.ubi", name, vec![Value::Int(input + 1)]),
+                "Too many nested calls (limit 1000)",
+            );
+        }
+    });
+}
+
+#[test]
+fn deeply_nested_expressions_do_not_exhaust_the_stack() {
+    let accepts = |source: &str| {
+        let mut sources = SourceSet::default();
+        sources
+            .insert(SourceFile::new("main.ubi", source.as_bytes().to_vec()).unwrap())
+            .unwrap();
+        analyze(&sources).diagnostics.is_empty()
+    };
+    for (open, close) in [
+        ("(0 + ", ")"),
+        ("{ ", " }"),
+        ("if (n > 0) { ", " } else { 0 }"),
+        (
+            "match (Option.Some(n)) { Option.Some(x) => ",
+            ", Option.None => 0 }",
+        ),
+        ("fold([n], 0, (a: int, b: int) => ", ")"),
+    ] {
+        let program = |layers: usize| {
+            format!(
+                "export fn f(n: int) -> int {{ if (n == 0) {{ 0 }} else {{ {}f(n - 1){} }} }}",
+                open.repeat(layers),
+                close.repeat(layers)
+            )
+        };
+        let layers = (1..=40)
+            .rev()
+            .find(|n| accepts(&program(*n)))
+            .unwrap_or_else(|| panic!("no accepted nesting for {open}"));
+        // Each fold layer adds one callback frame.
+        let frames = if open.starts_with("fold") {
+            layers + 1
+        } else {
+            1
+        };
+        let deepest = (999 / frames) as i32;
+        let analysis = checked(&[("main.ubi", program(layers).as_bytes())]);
+        on_small_stack(move || {
+            assert_eq!(
+                run(&analysis, "main.ubi", "f", vec![Value::Int(deepest)]),
+                Ok(Value::Int(0))
+            );
+        });
+    }
+}
+
+#[test]
+fn steps_are_limited_only_when_requested() {
+    let analysis = checked(&[("main.ubi", DEEP.as_bytes())]);
+    assert_eq!(
+        run(&analysis, "main.ubi", "count", vec![Value::Int(1_000_000)]),
+        Ok(Value::Int((0..1_000_000).fold(0, |t, i| (t + i) % 1000)))
+    );
+    assert_fault_message(
+        invoke_limited(
+            &analysis,
+            &("main.ubi".into(), "forever".into()),
+            vec![],
+            Some(1000),
+        ),
+        "Work limit reached (1000 steps)",
     );
 }
 

@@ -115,7 +115,7 @@ fn runtime_cases() -> Vec<RuntimeCase> {
 
 #[test]
 fn interpreter_matches_expected_results_for_the_node_runtime_corpus() {
-    use crate::interpreter::{invoke, InvocationError, Value};
+    use crate::interpreter::{invoke_limited, InvocationError, Value};
     use std::collections::BTreeMap;
 
     #[derive(Debug)]
@@ -399,7 +399,7 @@ fn interpreter_matches_expected_results_for_the_node_runtime_corpus() {
     for (case, source_id, export, arguments, expected) in calls {
         let analysis = &analyses[case];
         let key = (source_id.to_owned(), export.to_owned());
-        let actual = invoke(analysis, &key, arguments);
+        let actual = invoke_limited(analysis, &key, arguments, Some(1_000_000));
         match (actual, expected) {
             (Ok(Value::Int(actual)), Expected::Int(expected)) => {
                 assert_eq!(actual, expected, "{case}::{export}")
