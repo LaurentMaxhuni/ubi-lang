@@ -52,7 +52,11 @@ export function callHost(name, args, decode, makeEnum) {
   }
   try {
     return decode(response);
-  } catch {
+  } catch (error) {
+    // Exhausted stack space says nothing about the response. The export
+    // boundary reports it as a call limit fault.
+    const message = String(error?.message);
+    if (["Too many nested calls", "Maximum call stack", "too much recursion"].some(text => message.startsWith(text))) throw error;
     return makeEnum("Err", [makeEnum("Decode", ["Malformed host response"])]);
   }
 }

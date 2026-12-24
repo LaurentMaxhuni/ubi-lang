@@ -1,11 +1,14 @@
 //! Native ABI: checked exports and owned JSON values, with no implicit IO authority.
 use crate::analyzer::Analysis;
-use crate::interpreter::{decode_host_value, invoke, InvocationError, Value};
+use crate::interpreter::{
+    decode_host_value, invoke_limited, InvocationError, Value, DEFAULT_STEPS,
+};
 use serde_json::{json, Value as Json};
 
 /// An immutable checked program. Calls own their evaluation scopes and budgets.
 pub struct Runtime {
     analysis: Analysis,
+    step_limit: Option<u64>,
 }
 
 /// A rejected call or a bounded Ubi runtime fault.
@@ -125,7 +128,8 @@ impl Runtime {
             };
             Ok(json!({"tag":"Ok","values":[value]}).to_string())
         });
-        let value = invoke(&self.analysis, &key, vec![Value::Capability(Rc::new(echo))])
+        let arguments = vec![Value::Capability(Rc::new(echo))];
+        let value = invoke_limited(&self.analysis, &key, arguments, self.step_limit)
             .map_err(|e| RuntimeError(format!("HTTP example failed: {e:?}")))?;
         Ok((encode(&value, &mut BoundaryBudget::default(), 0)?, true))
     }
@@ -217,28 +221,42 @@ impl Runtime {
                 );
             }
         }
-        let result = invoke(&self.analysis, &key, values).map_err(|error| match error {
-            InvocationError::Runtime(fault) => CliInvocationError::ProgramFault {
-                code: fault.code,
-                message: fault.message,
-                span: fault.span,
-            },
-            other => {
-                CliInvocationError::Invalid(format!("interpreter invocation rejected: {other:?}"))
-            }
-        })?;
+        let result =
+            invoke_limited(&self.analysis, &key, values, self.step_limit).map_err(|error| {
+                match error {
+                    InvocationError::Runtime(fault) => CliInvocationError::ProgramFault {
+                        code: fault.code,
+                        message: fault.message,
+                        span: fault.span,
+                    },
+                    other => CliInvocationError::Invalid(format!(
+                        "interpreter invocation rejected: {other:?}"
+                    )),
+                }
+            })?;
         encode(&result, &mut BoundaryBudget::default(), 0)
             .map_err(|error| CliInvocationError::Fault(error.0))
     }
 
     pub(crate) fn new(analysis: Analysis) -> Self {
-        Self { analysis }
+        Self {
+            analysis,
+            step_limit: DEFAULT_STEPS,
+        }
+    }
+
+    /// Fault any single call that evaluates more than `steps` expressions,
+    /// statements and function entries. Bounds work, not elapsed time.
+    pub fn with_step_limit(mut self, steps: u64) -> Self {
+        self.step_limit = Some(steps);
+        self
     }
 
     /// Invoke a concrete, exported, synchronous, pure function.
     /// Aggregates use the existing host JSON shapes, supplied as owned JSON
     /// values rather than the JavaScript adapter's serialized JSON strings.
-    /// Each call has the interpreter's one-million-step/32-frame limits;
+    /// Calls may nest 1,000 deep. Work is unlimited unless the host sets
+    /// [`Runtime::with_step_limit`];
     /// boundary data is limited to 100,000 values and 4 MiB of string bytes.
     pub fn invoke(
         &self,
@@ -304,12 +322,13 @@ impl Runtime {
                     .ok_or_else(|| RuntimeError("invalid native argument type or shape".into()))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let result = invoke(&self.analysis, &key, arguments).map_err(|error| {
-            RuntimeError(match error {
-                InvocationError::Runtime(fault) => format!("{}: {}", fault.code, fault.message),
-                other => format!("native invocation rejected: {other:?}"),
-            })
-        })?;
+        let result =
+            invoke_limited(&self.analysis, &key, arguments, self.step_limit).map_err(|error| {
+                RuntimeError(match error {
+                    InvocationError::Runtime(fault) => format!("{}: {}", fault.code, fault.message),
+                    other => format!("native invocation rejected: {other:?}"),
+                })
+            })?;
         let result = encode(&result, &mut BoundaryBudget::default(), 0)?;
         Ok(result)
     }

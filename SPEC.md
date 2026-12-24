@@ -137,7 +137,17 @@ A fatal fault ends the current exported invocation with a stable runtime code; n
 
 Runtime codes: `UBI-R0001` integer overflow, `UBI-R0002` integer division/remainder by zero, `UBI-R0003` unrepresentable length, `UBI-R0004` unexpected trusted-adapter fault, `UBI-R0005` runtime resource exhaustion. The future compiler must publish finite input/nesting/work limits and diagnose exhaustion with `UBI0090`; a watchdog timeout is an evaluation failure, never success. Exact budgets belong to the Milestone 1 implementation decision. Backend/host memory exhaustion is a fatal resource fault, not a fabricated Result. Host process termination may prevent reporting and counts as an environmental failure.
 
-Milestone 1 execution limits: each exported invocation has a budget of 1,000,000 steps and at most 32 active named-function frames, including the entry function. Evaluating one source expression, executing one source statement, and entering one named function each consume one step. The budget resets for each exported invocation. Attempting to exceed either limit ends that invocation with fatal `UBI-R0005` before evaluating the next operation. The interpreter and every compiled backend must enforce the same limits.
+Execution limits depend on the host:
+
+| Host | Nested calls | Work limit |
+| --- | --- | --- |
+| `ubi run`, `ubi test`, `ubi ui`, packaged desktop apps | 1,000 | none |
+| JavaScript and compiled Rust/Wasm output | 1,000 | none |
+| Compiled Android and iOS output | 250 | none |
+| `ubi serve` and packaged servers | 1,000 | 100,000,000 steps per handler or middleware call; `--max-steps N` changes it |
+| Website playground | 32 | 1,000,000 steps |
+
+Each active named function or closure counts as one nested call, including the exported entry function. A host with a work limit counts one step for each evaluated source expression, executed source statement, visited collection item and function entry. Limits apply to each exported invocation separately. Exceeding one ends that invocation with fatal `UBI-R0005` and a message that names the active limit: `Too many nested calls (limit N)` or `Work limit reached (N steps)`. A JavaScript engine that runs out of stack earlier reports the nested-call fault. Without a work limit, an infinite loop runs until its host stops it.
 
 ## 8. Host boundary and unsupported operations
 
@@ -502,8 +512,8 @@ value. It allocates no element buffer. Iterable evaluates once; list/string
 iterations use that immutable snapshot. Loop variable is immutable and scoped to
 the iteration. Break/continue target the innermost loop and cannot cross a
 function/closure boundary. Return inside a loop returns from its function.
-Each condition/iteration consumes a runtime step even for empty bodies, within
-the existing million-step limit. Each loop body has a fresh lexical scope.
+Where the host sets a work limit, each condition/iteration consumes a step even
+for empty bodies. Each loop body has a fresh lexical scope.
 `if (condition) { ... }` without else is permitted as a statement/unit expression;
 its completing branch must be unit. Existing value-producing if still needs else.
 
@@ -516,7 +526,7 @@ snapshots at construction, including mutable locals; captured names cannot be
 reassigned. Closure-local mutable bindings can be reassigned. Return exits only
 the closure. Function values cannot occur in exported signatures, records,
 lists, or Options. User-written function type annotations remain deferred.
-Callbacks participate in shared runtime step and 32-call-frame limits.
+Callbacks count toward the nested call limit and any work limit in section 7.
 
 Prelude signatures (T/U denote built-in inference, not user generic syntax):
 
@@ -1185,8 +1195,8 @@ Other commands reject --backend. This option never invokes an external compiler.
 
 Entry-module exports become public functions named `ubi_<name>` returning
 `Result<T, Fault>`. int, float, bool, string and unit map to i32, f64, bool,
-owned String and (). Fault exposes code and message. Each call starts a new
-execution budget. Source arithmetic, short circuiting, evaluation order and
+owned String and (). Fault exposes code and message. Each call starts with a
+nested-call depth of zero. Source arithmetic, short circuiting, evaluation order and
 resource faults follow sections 1–14. The preview supports synchronous
 non-generic scalar functions, named calls across modules, literals, locals,
 assignment, unary and binary operators, blocks, if, return, while, break
@@ -1280,16 +1290,16 @@ receive keys, not filesystem paths. A successful return prints its string;
 invalid invocation exits 2 and a host or runtime failure exits 1. The
 WebAssembly and mobile targets do not accept either native entry shape.
 
-For joined async calls, poll all branches in source order under a shared
-budget and wait for all before returning the first fault in source order.
+For joined async calls, poll all branches in source order
+and wait for all before returning the first fault in source order.
 Async host operations supported here are httpGet, storageGetAsync,
 storageSetAsync and storageRemoveAsync. Network and storage remain injected.
 
 ### List operations across backends
 
 `anyMatch`, `allMatch`, `findIndex` and `countWhere` take a `List<T>`
-and a pure `fn(T) -> bool`. They visit items in order and charge one step
-per visited item before invoking the callback. The first three stop as
+and a pure `fn(T) -> bool`. They visit items in order. Under a work limit
+each visited item costs one step before its callback runs. The first three stop as
 soon as the result is known. On an empty list their results are false,
 true, -1 and 0 respectively. Indices are zero based and a failed search
 returns -1.

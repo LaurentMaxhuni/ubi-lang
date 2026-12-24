@@ -195,4 +195,4 @@ Rust is not required. This mode embeds application source and runs it through th
 
 `& $ubi new web-app` scaffolds a multi-target project. `& $ubi dev --root web-app` starts the web preview. `& $ubi new phone --template mobile` scaffolds a mobile host. Both include platform-specific files. For a strict Ubi-only source challenge, start with the desktop screen or the API above.
 
-In the compiler checkout, open `README.md` for syntax and CLI flags, `docs/DEVELOPER.md` for packages and host effects, `ubi-ui/README.md` for UI components, `examples/api/README.md` for the HTTP contract, and `docs/PLATFORMS.md` for platform verification.
+In the compiler checkout, open `README.md` for syntax and CLI flags, `docs/REFERENCE.md#limits` for call depth and server work limits, `docs/DEVELOPER.md` for packages and host effects, `ubi-ui/README.md` for UI components, `examples/api/README.md` for the HTTP contract, and `docs/PLATFORMS.md` for platform verification.

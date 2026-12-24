@@ -561,7 +561,7 @@ fn recurse(n: int) -> int {
   }
 }
 export fn withinFrames() -> int { recurse(3) }
-export fn overFrames() -> int { recurse(40) }
+export fn overFrames() -> int { recurse(1000) }
 "#,
     )]);
     assert_eq!(run(&a, "withinFrames", vec![]), Ok(Value::Int(0)));

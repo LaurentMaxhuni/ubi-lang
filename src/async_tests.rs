@@ -205,12 +205,11 @@ fn interpreter_completed_fixtures_preserve_order_once_propagation_and_faults() {
     assert_eq!(&*tag, "Err");
     assert_eq!(calls.borrow().len(), 1);
     assert_eq!(run(&a, "recursive", vec![Value::Int(4)]), Ok(Value::Int(4)));
-    for (name, args) in [("recursive", vec![Value::Int(40)]), ("exhausted", vec![])] {
-        let Err(InvocationError::Runtime(fault)) = run(&a, name, args) else {
-            panic!("budget expected");
-        };
-        assert_eq!(fault.code, "UBI-R0005");
-    }
+    let Err(InvocationError::Runtime(fault)) = run(&a, "recursive", vec![Value::Int(1000)]) else {
+        panic!("call limit expected");
+    };
+    assert_eq!(fault.message, "Too many nested calls (limit 1000)");
+    crate::foundations_tests::out_of_steps(&a, "exhausted");
 }
 
 #[test]
@@ -296,11 +295,11 @@ fn javascript_budgets_survive_await_and_concurrent_exports_have_independent_fram
         &a,
         r#"
 assert.deepEqual(await Promise.all(Array.from({length:8},()=>m.recursive(20))),Array(8).fill(20));
-await assert.rejects(m.recursive(40),e=>e.code==='UBI-R0005');
-await assert.rejects(m.exhausted(),e=>e.code==='UBI-R0005');
+await assert.rejects(m.recursive(1000),e=>e.code==='UBI-R0005');
+assert.equal(await m.exhausted(),2000000);
 assert.equal(await m.recursive(4),4);
 assert.equal(await m.nested(),10);
-for(const name of ['recursiveMatch','recursiveResult']) await assert.rejects(m[name](40),e=>e.code==='UBI-R0005');
+for(const name of ['recursiveMatch','recursiveResult']) await assert.rejects(m[name](1000),e=>e.code==='UBI-R0005');
 "#,
     );
 }
@@ -310,7 +309,7 @@ fn interpreter_nested_await_and_recursive_match_result_keep_frame_budget() {
     let a = checked(&[("main.ubi", SOURCE)]);
     assert_eq!(run(&a, "nested", vec![]), Ok(Value::Int(10)));
     for name in ["recursiveMatch", "recursiveResult"] {
-        let Err(InvocationError::Runtime(fault)) = run(&a, name, vec![Value::Int(40)]) else {
+        let Err(InvocationError::Runtime(fault)) = run(&a, name, vec![Value::Int(1000)]) else {
             panic!("frame budget expected");
         };
         assert_eq!(fault.code, "UBI-R0005");

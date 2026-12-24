@@ -295,7 +295,6 @@ impl<'a> FunctionEmitter<'a> {
         let prefix = spaces(indent);
         let mut lines = Vec::new();
         for statement in &block.statements {
-            lines.push(format!("{prefix}$ubi_tick($ubi_budget);"));
             match &statement.kind {
                 StatementKind::Let {
                     name,
@@ -362,7 +361,7 @@ impl<'a> FunctionEmitter<'a> {
                 StatementKind::While { condition, body } => {
                     let condition = self.expression(condition, indent)?;
                     let body = self.block_expression(body, indent + 1)?;
-                    lines.push(format!("{prefix}while (($ubi_tick($ubi_budget), {condition})) {{\n{prefix}  try {{ void ({body}); }} catch ($ubi_control) {{\n{prefix}    if ($ubi_control === $ubi_break) break;\n{prefix}    if ($ubi_control !== $ubi_continue) throw $ubi_control;\n{prefix}  }}\n{prefix}}}"));
+                    lines.push(format!("{prefix}while ({condition}) {{\n{prefix}  try {{ void ({body}); }} catch ($ubi_control) {{\n{prefix}    if ($ubi_control === $ubi_break) break;\n{prefix}    if ($ubi_control !== $ubi_continue) throw $ubi_control;\n{prefix}  }}\n{prefix}}}"));
                 }
                 StatementKind::For {
                     name,
@@ -376,7 +375,7 @@ impl<'a> FunctionEmitter<'a> {
                     let body = self.block_expression(body, indent + 1);
                     self.scopes.pop();
                     let body = body?;
-                    lines.push(format!("{prefix}for (const {local} of $ubi_iter({iterable})) {{\n{prefix}  $ubi_tick($ubi_budget);\n{prefix}  try {{ void ({body}); }} catch ($ubi_control) {{\n{prefix}    if ($ubi_control === $ubi_break) break;\n{prefix}    if ($ubi_control !== $ubi_continue) throw $ubi_control;\n{prefix}  }}\n{prefix}}}"));
+                    lines.push(format!("{prefix}for (const {local} of $ubi_iter({iterable})) {{\n{prefix}  try {{ void ({body}); }} catch ($ubi_control) {{\n{prefix}    if ($ubi_control === $ubi_break) break;\n{prefix}    if ($ubi_control !== $ubi_continue) throw $ubi_control;\n{prefix}  }}\n{prefix}}}"));
                 }
                 StatementKind::Break => lines.push(format!("{prefix}throw $ubi_break;")),
                 StatementKind::Continue => lines.push(format!("{prefix}throw $ubi_continue;")),
@@ -405,11 +404,7 @@ impl<'a> FunctionEmitter<'a> {
                                 .map(|call| format!("(async () => {call})()"))
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    // Charge the tuple operand as well as the enclosing await.
-                    format!(
-                        "($ubi_tick($ubi_budget), await $ubi_join([{}]))",
-                        calls.join(", ")
-                    )
+                    format!("(await $ubi_join([{}]))", calls.join(", "))
                 } else {
                     format!("(await {})", self.expression(operand, indent)?)
                 }
@@ -597,7 +592,7 @@ impl<'a> FunctionEmitter<'a> {
                     .map(|argument| self.expression(argument, indent))
                     .collect::<Result<Vec<_>, _>>()?;
                 values.push("$ubi_budget".to_owned());
-                format!("($ubi_tick($ubi_budget), {target}({}))", values.join(", "))
+                format!("{target}({})", values.join(", "))
             }
             ExprKind::Unary { operator, operand } => {
                 let operand = self.expression(operand, indent)?;
@@ -665,12 +660,7 @@ impl<'a> FunctionEmitter<'a> {
             }
         };
 
-        let ticks = if matches!(expression.kind, ExprKind::Integer(i32::MIN)) {
-            "$ubi_tick($ubi_budget), $ubi_tick($ubi_budget), "
-        } else {
-            "$ubi_tick($ubi_budget), "
-        };
-        Ok(format!("({ticks}{value})"))
+        Ok(format!("({value})"))
     }
 
     fn block_expression(&mut self, block: &BlockIr, indent: usize) -> Result<String, Diagnostic> {
@@ -822,7 +812,8 @@ fn emit_export_wrapper(
         argument_checks
     ));
     output.push_str(&format!(
-        "  return {implementation}(...$ubi_args, $ubi_budget);\n}}\n"
+        "  try {{ return {}{implementation}(...$ubi_args, $ubi_budget); }} catch ($ubi_error) {{ $ubi_overflow($ubi_error); throw $ubi_error; }}\n}}\n",
+        if function.asynchronous { "await " } else { "" }
     ));
     output
 }
@@ -978,7 +969,7 @@ const $ubi_aggregate_depth = Symbol.for("ubi:aggregate-depth:v1");
 const $ubi_map = Symbol.for("ubi:map:v1");
 function $ubi_freeze(value, children) {
   const depth = 1 + children.reduce((max, child) => Math.max(max, child && typeof child === "object" ? child[$ubi_aggregate_depth] || 0 : 0), 0);
-  if (depth > 32) $ubi_fault("UBI-R0005", "Aggregate nesting limit exceeded");
+  if (depth > 32) $ubi_fault("UBI-R0005", "Data is nested too deeply (limit 32)");
   Object.defineProperty(value, $ubi_aggregate_depth, { value: depth });
   return Object.freeze(value);
 }
@@ -1054,7 +1045,7 @@ function* $ubi_iter(value) {
 function $ubi_read_aggregate(text, type) {
   if (typeof text !== "string") throw new TypeError("Aggregate arguments must be serialized JSON");
   let data;
-  try { data = JSON.parse(text); } catch { throw new TypeError("Invalid aggregate JSON"); }
+  try { data = JSON.parse(text); } catch (error) { $ubi_overflow(error); throw new TypeError("Invalid aggregate JSON"); }
   return $ubi_decode(data, type, 0);
 }
 function $ubi_decode(data, type, depth) {
@@ -1138,7 +1129,7 @@ function $ubi_json(value, target) {
       typeof v !== "number" ? v : Object.is(v,-0) ? "-0" : Number.isFinite(v) ? v :
       Number.isNaN(v) ? "NaN" : v > 0 ? "+Infinity" : "-Infinity");
     return encoder.encode(text).length <= limit ? $ubi_some(text) : $ubi_none;
-  } catch { return $ubi_none; }
+  } catch (error) { $ubi_overflow(error); return $ubi_none; }
 }
 function $ubi_leap(y) { return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0); }
 function $ubi_builtin(name, args, budget, type) {
@@ -1169,12 +1160,12 @@ function $ubi_builtin(name, args, budget, type) {
     }
     case "map": {
       const result = [];
-      for (const value of a) { $ubi_tick(budget); result.push(b(value, budget)); }
+      for (const value of a) { result.push(b(value, budget)); }
       return $ubi_make_list(result);
     }
     case "filter": {
       const result = [];
-      for (const value of a) { $ubi_tick(budget); if (b(value, budget)) result.push(value); }
+      for (const value of a) { if (b(value, budget)) result.push(value); }
       return $ubi_make_list(result);
     }
     case "sliceList": return $ubi_make_list(a.slice(Math.max(0,b),Math.max(0,c)));
@@ -1182,7 +1173,6 @@ function $ubi_builtin(name, args, budget, type) {
     case "anyMatch": case "allMatch": case "countWhere": case "findIndex": {
       let count=0;
       for(let i=0;i<a.length;i++){
-        $ubi_tick(budget);
         const found=b(a[i],budget);
         if(name==="allMatch" && !found) return false;
         if(!found) continue;
@@ -1193,12 +1183,12 @@ function $ubi_builtin(name, args, budget, type) {
       return name==="countWhere" ? count : name==="findIndex" ? -1 : name==="allMatch";
     }
     case "find": {
-      for (const value of a) { $ubi_tick(budget); if (b(value, budget)) return $ubi_some(value); }
+      for (const value of a) { if (b(value, budget)) return $ubi_some(value); }
       return $ubi_none;
     }
     case "fold": {
       let result = b;
-      for (const value of a) { $ubi_tick(budget); result = c(result, value, budget); }
+      for (const value of a) { result = c(result, value, budget); }
       return result;
     }
     case "range": return Object.freeze({ $ubi_range: true, start: a, end: b });
@@ -1274,14 +1264,15 @@ function $ubi_propagate(value) {
   return value.tag === "Some" ? value.value : value.values[0];
 }
 function $ubi_fault(code, message) { throw Object.freeze({ code, message }); }
-function $ubi_new_budget() { return { remaining: 1000000, depth: 0 }; }
-function $ubi_tick(budget) {
-  if (budget.remaining <= 0) $ubi_fault("UBI-R0005", "Runtime execution limit exceeded");
-  budget.remaining -= 1;
+function $ubi_new_budget() { return { depth: 0 }; }
+function $ubi_too_deep() { $ubi_fault("UBI-R0005", "Too many nested calls (limit 1000)"); }
+// The engine can run out of stack first. Report it as the same fault. Little
+// stack is left here, so compare text without a regular expression.
+function $ubi_overflow(error) {
+  if (error instanceof Error && (error.message.startsWith("Maximum call stack") || error.message.startsWith("too much recursion"))) $ubi_too_deep();
 }
 function $ubi_enter(budget) {
-  if (budget.depth >= 32) $ubi_fault("UBI-R0005", "Runtime execution limit exceeded");
-  $ubi_tick(budget);
+  if (budget.depth >= 1000) $ubi_too_deep();
   budget.depth += 1;
 }
 function $ubi_leave(budget) { budget.depth -= 1; }

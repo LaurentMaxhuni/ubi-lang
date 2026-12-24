@@ -108,7 +108,9 @@ mismatches return 400 and unsupported media types return 415.
 - Use repeated `--allow-origin https://app.example` flags for exact CORS
   origins. Preflight allows Content-Type and Authorization. Use
   `--max-body 65536` to cap HTTP bodies and WebSocket messages in bytes
-  (default 1 MiB, maximum 4 MiB). Handlers run on
+  (default 1 MiB, maximum 4 MiB). Use `--max-steps N` to change how much work
+  one handler or middleware call may do before the request fails with 500
+  (default 100,000,000 expressions, statements and calls). Handlers run on
   worker threads. Handlers that take `Storage` run one at a time.
 - Storage writes made by one handler call are saved together. If the handler
   faults, none of them are kept. Returning an error response is not a fault,

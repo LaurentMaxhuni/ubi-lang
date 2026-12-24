@@ -74,7 +74,7 @@ struct Arguments {
     port: u16,
     database: Option<PathBuf>,
     origins: Vec<String>,
-    max_body: usize,
+    limits: ubi_lang::serve::Limits,
     server_build: bool,
     shutdown_stdin: bool,
     #[cfg(feature = "native-ui")]
@@ -372,7 +372,7 @@ fn run_inner(
                 arguments.port,
                 arguments.database,
                 arguments.origins,
-                arguments.max_body,
+                arguments.limits,
                 arguments.shutdown_stdin,
             )
         }
@@ -584,6 +584,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut database = None;
     let mut origins = Vec::new();
     let mut max_body = None;
+    let mut max_steps = None;
     let mut server_build = false;
     let mut shutdown_stdin = false;
     let mut timeout_ms = None;
@@ -663,6 +664,11 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                         .filter(|n| *n <= 4194304)
                         .ok_or("--max-body expects 0 to 4194304 bytes")?,
                 );
+            }
+            "--max-steps" if command == Command::Serve && max_steps.is_none() => {
+                max_steps = Some(ubi_lang::serve::Limits::parse_steps(
+                    args.next().as_deref(),
+                )?);
             }
             "--allow-origin" if matches!(command, Command::Ui | Command::Serve) => {
                 let origin = args
@@ -955,6 +961,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if !interpreter && command != Command::Ui && !file_grants.is_empty() {
         return Err("file grants require `run --engine interpreter`".into());
     }
+    let limits = ubi_lang::serve::Limits::default();
     Ok(Arguments {
         server_build,
         shutdown_stdin,
@@ -983,7 +990,10 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         port: port.unwrap_or(3000),
         database,
         origins,
-        max_body: max_body.unwrap_or(1024 * 1024),
+        limits: ubi_lang::serve::Limits {
+            max_body: max_body.unwrap_or(limits.max_body),
+            max_steps: max_steps.unwrap_or(limits.max_steps),
+        },
         #[cfg(feature = "native-ui")]
         timeout_ms: timeout_ms.unwrap_or(10000),
         format_check,
@@ -2099,6 +2109,10 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
             ("Cargo.toml".into(), manifest),
             ("Cargo.lock".into(), lock),
             (
+                "build.rs".into(),
+                include_str!("rust_backend/desktop_build.rs.in").into(),
+            ),
+            (
                 "src/main.rs".into(),
                 (if services {
                     include_str!("rust_backend/services.rs.in")
@@ -2300,7 +2314,12 @@ fn compile_platform(
     let (name, flags): (&str, &[&str]) = match target {
         RustTarget::Wasm => (
             "ubi.wasm",
-            &["--target", "wasm32-unknown-unknown", "--crate-type=cdylib"],
+            &[
+                "--target",
+                "wasm32-unknown-unknown",
+                "--crate-type=cdylib",
+                "-Clink-arg=-zstack-size=8388608",
+            ],
         ),
         RustTarget::Android => (
             "libubi_android.a",
