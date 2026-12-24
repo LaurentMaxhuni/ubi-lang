@@ -743,3 +743,24 @@ fault. Handlers with storage run one at a time because they share a connection.
 Run handlers off the network thread so slow code does not stall other requests.
 Waiting storage requests still occupy a bounded pool of worker threads.
 A completed handler commits even when response middleware later fails.
+
+## Runtime limits (2026-12-24)
+
+This supersedes D014. Allow 1,000 nested calls, 250 in compiled Android and iOS
+output, and set no work limit unless the host asks for one. Servers default to
+100,000,000 steps per handler or middleware call. The website playground keeps
+32 calls and 1,000,000 steps. See the table in SPEC section 7.
+
+The old limits stopped ordinary programs: recursion past about 30 calls,
+`fib(27)` (about 7.3 million steps) and a 200,000-iteration loop.
+
+The interpreter grows its stack with the `stacker` crate. Executables and Wasm
+modules reserve 64 MiB and 8 MiB. Calls reached before a crash with limits
+removed, measured on Windows x64 with nested expressions:
+
+- Interpreter, release, 8 MiB: 449, which is why its stack must grow
+- JavaScript on Node's main thread: 1,464
+- Compiled Rust, 1 MiB: 10,000 in release and 196 in debug
+
+A record-heavy function in release Rust reached about 547 calls on 512 KiB, the
+usual iOS secondary thread size, so phones get 250. Browsers were not measured.

@@ -23,7 +23,7 @@ includes harness overhead. These are CPU measurements without mobile calls.
 Both list implementations receive the same freshly copied 4,096 integers.
 The first Rust baseline uses an iterator sum on inputs known to fit i32.
 The last checks every addition, closer to Ubi's required overflow behavior.
-Ubi also enforces execution limits. Keep both checks when optimizing.
+Ubi also enforces a nested call limit. Keep both checks when optimizing.
 
 ## Data operations and allocations
 

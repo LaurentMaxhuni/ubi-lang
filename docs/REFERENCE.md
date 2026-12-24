@@ -576,6 +576,29 @@ like `build`; omit the entry to use `ubi.json`. Strings print as text, other
 values print as JSON, and unit prints nothing. Record inputs use serialized JSON
 strings inside the argument array. Compiler/runtime failures exit nonzero.
 
+## Limits
+
+A program that exceeds a limit stops with `UBI-R0005` and a message naming it.
+
+| Host | Nested calls | Work limit |
+| --- | --- | --- |
+| `ubi run`, `ubi test`, `ubi ui`, packaged desktop apps | 1,000 | none |
+| JavaScript and compiled Rust/Wasm output | 1,000 | none |
+| Compiled Android and iOS output | 250 | none |
+| `ubi serve` and packaged servers | 1,000 | 100,000,000 steps per handler or middleware call; `--max-steps N` changes it |
+| Website playground | 32 | 1,000,000 steps |
+
+Each active function or closure counts as one nested call. A step is one evaluated
+expression, statement, collection item or function call. Without a work limit, an
+infinite loop runs until you stop it, and in a desktop app it freezes the window.
+
+Lists, records, maps, tuples, options and enums can nest 32 levels deep on every host.
+
+Executables and Wasm modules built by `ubi` reserve enough stack for these limits.
+If you compile generated `ubi.rs` yourself, call it from a thread with at least
+8 MiB of stack in debug builds. JavaScript engines with a small stack can stop
+earlier, with the same error.
+
 ## Run without Node.js
 
 Choose the built-in interpreter when only the Ubi CLI is available. The
@@ -587,8 +610,8 @@ ubi run main.ubi --engine interpreter
 ubi run main.ubi --engine interpreter --function greeting --args '["Ada"]'
 ```
 
-No JavaScript is generated or run. The interpreter applies its normal step, call
-depth and JSON size limits. Pass JSON objects and arrays directly for aggregate
+No JavaScript is generated or run. The interpreter applies its
+[nested call](#limits) and JSON size limits. Pass JSON objects and arrays directly for aggregate
 arguments. The default engine remains Node for existing projects.
 
 The file report example grants only named files. From the checkout root, choose

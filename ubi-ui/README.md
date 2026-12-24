@@ -127,7 +127,7 @@ The compiler library adds `Compiler::runtime()` and `Runtime::invoke()` using
 owned JSON data, recursively validated against actual Ubi types. It promotes the
 existing interpreter; AST/type/effect/module semantics and JavaScript generation
 are reused. Native exports cannot receive functions or implicit host authority.
-The existing one-million-step, 32-call-frame and 32-aggregate-depth limits apply.
+Execution allows 1,000 nested calls and 32 aggregate levels, with no work limit.
 Native boundary limits: 100,000 values, 4 MiB string/key bytes. UI limits: 4,096
 nodes, depth 32, 256-byte keys, 64 props/node and 16 KiB per text field.
 
@@ -231,7 +231,7 @@ color-token definitions are not implemented/verified. Expanded motion and
 component verification is tracked separately in the
 [current evidence](../docs/ubi-ui-motion-verification.md).
 Accessibility records expose roles/names/values/states/bounds; password values
-are redacted. Pure reducers run on the event thread under execution limits, so
+are redacted. Pure reducers run on the event thread with no work limit, so
 expensive work belongs outside update/view. Events failing evaluation currently
 report to stderr and preserve model/tree. An application error overlay and async
 worker protocol remain future work.
