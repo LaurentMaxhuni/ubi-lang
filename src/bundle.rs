@@ -212,8 +212,8 @@ pub(crate) fn run(bundle: Bundle) -> Result<(), String> {
 
 fn serve(compiler: &Compiler, entry: &str, args: Vec<String>) -> Result<(), String> {
     let mut args = args.into_iter();
-    let (mut port, mut db, mut origins, mut limit, mut shutdown) =
-        (3000, None, Vec::new(), 1024 * 1024, false);
+    let (mut port, mut db, mut origins, mut shutdown) = (3000, None, Vec::new(), false);
+    let mut limits = ubi_lang::serve::Limits::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--port" => {
@@ -223,20 +223,24 @@ fn serve(compiler: &Compiler, entry: &str, args: Vec<String>) -> Result<(), Stri
                     .ok_or("invalid port")?
             }
             "--max-body" => {
-                limit = args
+                limits.max_body = args
                     .next()
                     .and_then(|s| s.parse().ok())
                     .ok_or("invalid byte limit")?
+            }
+            "--max-steps" => {
+                limits.max_steps =
+                    ubi_lang::serve::Limits::parse_steps(args.next().as_deref())?
             }
             "--allow-origin" => origins.push(args.next().ok_or("missing origin")?),
             "--db" if db.is_none() => db = Some(args.next().ok_or("missing database")?.into()),
             "--shutdown-stdin" => shutdown = true,
             _ => return Err(format!(
-                "unexpected argument {arg}; expected --port, --db, --allow-origin, --max-body or --shutdown-stdin"
+                "unexpected argument {arg}; expected --port, --db, --allow-origin, --max-body, --max-steps or --shutdown-stdin"
             )),
         }
     }
-    ubi_lang::serve::start(compiler, entry, port, db, origins, limit, shutdown).map(|_| ())
+    ubi_lang::serve::start(compiler, entry, port, db, origins, limits, shutdown).map(|_| ())
 }
 
 #[cfg(feature = "native-ui")]

@@ -172,7 +172,7 @@ run by the Rust interpreter. Keep secrets out of source. Outputs are
 (`.exe` on Windows). Use `--app-name` to rename them or `--out-dir DIR` to write
 elsewhere. Desktop apps need graphics support and a CLI with native UI, which
 release builds include. Grant `--db FILE` and `--allow-origin ORIGIN` at launch.
-Servers also accept `--port`, `--max-body` and `--shutdown-stdin`.
+Servers also accept `--port`, `--max-body`, `--max-steps` and `--shutdown-stdin`.
 
 Two packages compile through Rust instead. `--target cli --standalone` requires
 `rustc`. Desktop packages without `--services` compile the app when the CLI was

@@ -157,13 +157,43 @@ struct Prepared {
 
 /// Check the handler, routes and middleware without starting a server.
 pub fn validate(compiler: &Compiler, entry: &str) -> Result<(), String> {
-    prepare(compiler, entry).map(|_| ())
+    prepare(compiler, entry, Limits::default().max_steps).map(|_| ())
 }
 
-fn prepare(compiler: &Compiler, entry: &str) -> Result<Prepared, String> {
+/// Bounds on one request. A step is one expression, statement or call.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    pub max_body: usize,
+    /// Applies to each handler, middleware and response transform call.
+    pub max_steps: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_body: 1024 * 1024,
+            max_steps: 100_000_000,
+        }
+    }
+}
+
+impl Limits {
+    /// Parse the value of `--max-steps`.
+    pub fn parse_steps(value: Option<&str>) -> Result<u64, &'static str> {
+        value
+            .and_then(|value| value.parse().ok())
+            .filter(|steps| *steps > 0)
+            .ok_or("--max-steps expects a positive whole number")
+    }
+}
+
+fn prepare(compiler: &Compiler, entry: &str, max_steps: u64) -> Result<Prepared, String> {
     let expected = "serve expects export fn handle(req: Request) -> Response from @ubi/server, optionally with a second store: Storage parameter and effects(storage)";
     let inspection = compiler.inspect().map_err(|_| "cannot inspect API")?;
-    let runtime = compiler.runtime().map_err(|_| "invalid API")?;
+    let runtime = compiler
+        .runtime()
+        .map_err(|_| "invalid API")?
+        .with_step_limit(max_steps);
     let main = inspection
         .modules
         .iter()
@@ -321,9 +351,13 @@ pub fn start(
     port: u16,
     database: Option<PathBuf>,
     origins: Vec<String>,
-    max_body: usize,
+    limits: Limits,
     shutdown_stdin: bool,
 ) -> Result<u8, String> {
+    let Limits {
+        max_body,
+        max_steps,
+    } = limits;
     if max_body > 4194304 {
         return Err("Body limit exceeds 4 MiB".into());
     }
@@ -350,7 +384,7 @@ pub fn start(
         before,
         after,
         routes,
-    } = prepare(compiler, entry)?;
+    } = prepare(compiler, entry, max_steps)?;
     let storage = routes.iter().any(|r| r.storage);
     if !storage && database.is_some() {
         return Err("--db requires a handle function with Storage".into());
