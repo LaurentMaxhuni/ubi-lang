@@ -238,13 +238,21 @@ pub unsafe extern "C" fn ubi_ui_send(
         return std::ptr::null();
     };
     let result = if length as usize > LIMIT {
-        Err("Event exceeds 4 MiB".into())
-    } else if input.is_null() {
-        screen.render(None)
+        Err("Event exceeds 4 MiB".to_owned())
     } else {
-        screen.render(Some(std::slice::from_raw_parts(input, length as usize)))
+        let input = (!input.is_null())
+            .then(|| std::slice::from_raw_parts(input, length as usize));
+        // Platform UI threads can be too small for the nested call limit.
+        std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(64 << 20)
+                .spawn_scoped(scope, || screen.render(input).map_err(|e| e.to_string()))
+                .map_err(|e| e.to_string())?
+                .join()
+                .unwrap()
+        })
     };
-    screen.reply = result
-        .unwrap_or_else(|e| CString::new(json!({"error":e.to_string()}).to_string()).unwrap());
+    screen.reply =
+        result.unwrap_or_else(|e| CString::new(json!({"error":e}).to_string()).unwrap());
     screen.reply.as_ptr()
 }

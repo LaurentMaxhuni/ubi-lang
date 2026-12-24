@@ -10,8 +10,7 @@ removed on 2026-12-24. The browser hosts are independent of this native backend.
 
 The existing Rust interpreter evaluates the checked AST, uses immutable
 reference-counted aggregates and snapshot closures, validates exported calls,
-and limits execution to one million steps, 32 call frames and 32 aggregate
-levels. It currently compiles only for tests. Ubi has relative source imports,
+and limits execution to 1,000 nested calls and 32 aggregate levels. It currently compiles only for tests. Ubi has relative source imports,
 records, tagged enums, immutable lists, pure functions and reducers, but no
 native FFI, UI syntax, tracing garbage collector or package registry.
 

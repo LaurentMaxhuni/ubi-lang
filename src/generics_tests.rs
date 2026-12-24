@@ -37,6 +37,10 @@ pub(super) fn rejected(items: &[(&str, &str)], code: &str) {
 }
 
 pub(super) fn node(a: &Analysis, assertions: &str) {
+    node_with(a, &[], assertions);
+}
+
+pub(super) fn node_with(a: &Analysis, flags: &[&str], assertions: &str) {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
         "ubi-next-conformance-{}-{}",
@@ -57,6 +61,7 @@ pub(super) fn node(a: &Analysis, assertions: &str) {
     )
     .unwrap();
     let result = Command::new("node")
+        .args(flags)
         .arg(path.join("test.mjs"))
         .output()
         .expect("Node required for independent conformance");

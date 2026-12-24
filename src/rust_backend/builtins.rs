@@ -38,17 +38,12 @@ impl Emitter<'_> {
                         _ => false,
                     })
                 {
-                    write!(out, "tick(steps)?;let a{i}={};", local_name(local)).unwrap();
+                    write!(out, "let a{i}={};", local_name(local)).unwrap();
                     continue;
                 }
             }
             if collection && i + 1 == args.len() && matches!(arg.kind, E::Arrow { .. }) {
-                write!(
-                    out,
-                    "let a{i}={{tick(steps)?;{}}};",
-                    self.arrow(arg, false)?
-                )
-                .unwrap();
+                write!(out, "let a{i}={{{}}};", self.arrow(arg, false)?).unwrap();
                 continue;
             }
             // A computed seed may reassign the input before iteration starts.
@@ -59,12 +54,7 @@ impl Emitter<'_> {
                     .all(|a| matches!(a.kind, E::Local(_) | E::Integer(_) | E::Arrow { .. }))
             {
                 if let E::Local(local) = &arg.kind {
-                    write!(
-                        out,
-                        "tick(steps)?;let a0={}.iter().cloned();",
-                        local_name(local)
-                    )
-                    .unwrap();
+                    write!(out, "let a0={}.iter().cloned();", local_name(local)).unwrap();
                     continue;
                 }
             }
@@ -108,17 +98,17 @@ impl Emitter<'_> {
             "mapValues" => "a0.0.into_iter().map(|e|e.1).collect::<Vec<_>>()",
             "append" => "let mut list=a0;list.push(a1);list",
             "set" => "let mut list=a0;if let Some(slot)=list.get_mut(a1 as usize){*slot=a2;Some(list)}else{None}",
-            "map" => "let mut v=Vec::with_capacity(a0.len());for x in a0 {tick(steps)?;v.push(a1(x,depth+1,steps)?);}v",
-            "filter" => "let mut v=Vec::new();for x in a0 {tick(steps)?;if a1(x.clone(),depth+1,steps)?{v.push(x)}}v",
-            "find" => "let mut v=None;for x in a0 {tick(steps)?;if a1(x.clone(),depth+1,steps)?{v=Some(x);break}}v",
-            "fold" => "let mut acc=a1;for x in a0 {tick(steps)?;acc=bounded(a2(acc,x,depth+1,steps)?)?;}acc",
+            "map" => "let mut v=Vec::with_capacity(a0.len());for x in a0 {v.push(a1(x,depth+1)?);}v",
+            "filter" => "let mut v=Vec::new();for x in a0 {if a1(x.clone(),depth+1)?{v.push(x)}}v",
+            "find" => "let mut v=None;for x in a0 {if a1(x.clone(),depth+1)?{v=Some(x);break}}v",
+            "fold" => "let mut acc=a1;for x in a0 {acc=bounded(a2(acc,x,depth+1)?)?;}acc",
             "reverseList" => "let mut list=a0;list.reverse();list",
             "sliceList" => "let start=a1.max(0) as usize;a0.into_iter().skip(start).take((a2.max(0) as usize).saturating_sub(start)).collect::<Vec<_>>()",
             "concatLists" => "let mut list=a0;list.extend(a1);list",
-            "anyMatch" => "let mut found=false;for x in a0{tick(steps)?;if a1(x,depth+1,steps)?{found=true;break}}found",
-            "allMatch" => "let mut all=true;for x in a0{tick(steps)?;if !a1(x,depth+1,steps)?{all=false;break}}all",
-            "countWhere" => "let mut count=0;for x in a0{tick(steps)?;if a1(x,depth+1,steps)?{count+=1}}count",
-            "findIndex" => "let mut found=-1;for (i,x) in a0.into_iter().enumerate(){tick(steps)?;if a1(x,depth+1,steps)?{found=i as i32;break}}found",
+            "anyMatch" => "let mut found=false;for x in a0{if a1(x,depth+1)?{found=true;break}}found",
+            "allMatch" => "let mut all=true;for x in a0{if !a1(x,depth+1)?{all=false;break}}all",
+            "countWhere" => "let mut count=0;for x in a0{if a1(x,depth+1)?{count+=1}}count",
+            "findIndex" => "let mut found=-1;for (i,x) in a0.into_iter().enumerate(){if a1(x,depth+1)?{found=i as i32;break}}found",
             "sortedInts" => "let mut list=a0;list.sort_unstable();list",
             "join" => "a0.join(&a1)",
             "trim" => r"a0.trim_matches([' ','\t','\r','\n']).to_owned()",

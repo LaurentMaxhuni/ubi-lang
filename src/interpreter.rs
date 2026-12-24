@@ -12,8 +12,27 @@ use crate::parser::{
     StatementKind,
 };
 
-const MAX_STEPS: usize = 1_000_000;
+/// Browsers cannot grow the stack and run the playground, so both limits are low there.
+#[cfg(target_arch = "wasm32")]
 const MAX_CALL_DEPTH: usize = 32;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_CALL_DEPTH: usize = 1000;
+pub(crate) const DEFAULT_STEPS: Option<u64> = if cfg!(target_arch = "wasm32") {
+    Some(1_000_000)
+} else {
+    None
+};
+
+/// Continue on a new stack segment when the current one is nearly full. The
+/// red zone must hold everything one Ubi call evaluates before its next call.
+#[cfg(not(target_arch = "wasm32"))]
+fn on_stack<R>(run: impl FnOnce() -> R) -> R {
+    stacker::maybe_grow(1024 * 1024, 8 * 1024 * 1024, run)
+}
+#[cfg(target_arch = "wasm32")]
+fn on_stack<R>(run: impl FnOnce() -> R) -> R {
+    run()
+}
 
 #[derive(Debug, Clone)]
 pub(crate) enum Value {
@@ -330,10 +349,20 @@ macro_rules! value {
     };
 }
 
+#[cfg(test)]
 pub(crate) fn invoke(
     analysis: &Analysis,
     key: &FunctionKey,
     arguments: Vec<Value>,
+) -> Result<Value, InvocationError> {
+    invoke_limited(analysis, key, arguments, DEFAULT_STEPS)
+}
+
+pub(crate) fn invoke_limited(
+    analysis: &Analysis,
+    key: &FunctionKey,
+    arguments: Vec<Value>,
+    step_limit: Option<u64>,
 ) -> Result<Value, InvocationError> {
     if analysis
         .diagnostics
@@ -367,7 +396,8 @@ pub(crate) fn invoke(
     }
     Interpreter {
         analysis,
-        remaining_steps: MAX_STEPS,
+        steps: 0,
+        step_limit,
         call_depth: 0,
         scopes: Vec::new(),
         key: key.clone(),
@@ -717,7 +747,8 @@ fn find_function<'a>(
 
 struct Interpreter<'a> {
     analysis: &'a Analysis,
-    remaining_steps: usize,
+    steps: u64,
+    step_limit: Option<u64>,
     call_depth: usize,
     scopes: Vec<BTreeMap<String, Value>>,
     key: FunctionKey,
@@ -738,6 +769,15 @@ enum LastUse {
 
 impl Interpreter<'_> {
     fn call_function(
+        &mut self,
+        key: &FunctionKey,
+        arguments: Vec<Value>,
+        callable_type: Option<usize>,
+    ) -> Result<Value, EvalError> {
+        on_stack(|| self.run_function(key, arguments, callable_type))
+    }
+
+    fn run_function(
         &mut self,
         key: &FunctionKey,
         arguments: Vec<Value>,
@@ -821,6 +861,10 @@ impl Interpreter<'_> {
     }
 
     fn call_value(&mut self, callable: Value, arguments: Vec<Value>) -> Result<Value, EvalError> {
+        on_stack(|| self.run_value(callable, arguments))
+    }
+
+    fn run_value(&mut self, callable: Value, arguments: Vec<Value>) -> Result<Value, EvalError> {
         let Value::Function { type_id, function } = callable else {
             return Err(invariant_error());
         };
@@ -877,7 +921,9 @@ impl Interpreter<'_> {
 
     fn enter_call(&mut self) -> Result<(), EvalError> {
         if self.call_depth >= MAX_CALL_DEPTH {
-            return Err(resource_fault());
+            return Err(resource_fault(format!(
+                "Too many nested calls (limit {MAX_CALL_DEPTH})"
+            )));
         }
         self.step()?;
         self.call_depth += 1;
@@ -1495,10 +1541,12 @@ impl Interpreter<'_> {
     }
 
     fn step(&mut self) -> Result<(), EvalError> {
-        if self.remaining_steps == 0 {
-            return Err(resource_fault());
+        if let Some(limit) = self.step_limit.filter(|limit| self.steps >= *limit) {
+            return Err(resource_fault(format!(
+                "Work limit reached ({limit} steps)"
+            )));
         }
-        self.remaining_steps -= 1;
+        self.steps += 1;
         Ok(())
     }
 
@@ -1930,7 +1978,7 @@ fn append(arguments: Vec<Value>, ty: ValueType) -> Result<Value, EvalError> {
     };
     // Existing elements already passed this check when the list was built.
     if aggregate_depth(&value) >= 32 {
-        return Err(resource_fault());
+        return Err(nesting_fault());
     }
     // Copies only when another value still shares the list.
     Rc::make_mut(&mut elements).push(value);
@@ -1959,7 +2007,7 @@ fn invalid_clamp_fault() -> EvalError {
 
 fn bounded(value: Value) -> Result<Value, EvalError> {
     if aggregate_depth(&value) > 32 {
-        Err(resource_fault())
+        Err(nesting_fault())
     } else {
         Ok(value)
     }
@@ -2111,10 +2159,14 @@ fn division_by_zero_fault() -> EvalError {
     })
 }
 
-fn resource_fault() -> EvalError {
+fn nesting_fault() -> EvalError {
+    resource_fault("Data is nested too deeply (limit 32)".to_owned())
+}
+
+fn resource_fault(message: String) -> EvalError {
     EvalError::Runtime(RuntimeFault {
         code: "UBI-R0005",
-        message: "Runtime execution limit exceeded".to_owned(),
+        message,
         span: None,
     })
 }

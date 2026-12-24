@@ -1284,3 +1284,25 @@ fn node_terminal_fault_has_a_header_without_a_fake_source_location() {
         ]
     );
 }
+
+#[test]
+fn max_steps_accepts_one_positive_number_for_servers_only() {
+    let project = TempDir::new();
+    project.write("main.ubi", "export fn main() -> int { 1 }");
+    let number = "--max-steps expects a positive whole number";
+    for (args, message) in [
+        (vec!["serve", "main.ubi", "--max-steps", "0"], number),
+        (vec!["serve", "main.ubi", "--max-steps", "x"], number),
+        (vec!["serve", "main.ubi", "--max-steps"], number),
+        (
+            vec!["serve", "main.ubi", "--max-steps", "5", "--max-steps", "6"],
+            "--max-steps",
+        ),
+        (vec!["run", "main.ubi", "--max-steps", "5"], "--max-steps"),
+    ] {
+        let output = ubi_in(project.path(), &args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(message), "{args:?}: {stderr}");
+    }
+}

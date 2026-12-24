@@ -145,7 +145,7 @@ impl Emitter<'_> {
                     return_type,
                 } => {
                     let mut args = parameters.iter().map(|t| self.ty(*t)).collect::<Vec<_>>();
-                    args.push("u32, &std::cell::Cell<u32>".into());
+                    args.push("u32".into());
                     format!(
                         "std::rc::Rc<dyn Fn({})->Result<{},Fault>>",
                         args.join(","),

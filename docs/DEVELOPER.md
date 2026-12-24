@@ -29,7 +29,7 @@ export fn test_leap_day() -> bool {
 ```
 
 Each test must be synchronous, pure, non-generic and take no arguments.
-The interpreter resets its execution budget per test and continues after a
+The interpreter applies its [limits](REFERENCE.md#limits) per test and continues after a
 fault. Use `--json` for machine-readable outcomes. Compilation errors use the
 compiler diagnostic format. Exit 0 means all tests passed, 1 means test or
 compile failure (including no tests), and 2 means an operational error.
@@ -603,8 +603,7 @@ The compiler emits only the codecs used by the program. See
 The compiled runtime covers a subset of Ubi. Generic JSON encoding with
 unresolved type parameters, some host effects and some string helpers remain
 unsupported. Generated Rust uses owned values and can copy collections.
-It enforces call and step budgets but lacks the interpreter's full aggregate
-depth checks. Treat generated Rust and platform projects as trusted build
+It enforces the [nested call limit](REFERENCE.md#limits) and has no work limit. Treat generated Rust and platform projects as trusted build
 inputs. Complex generic and UI message types can still fail at Rust
 compilation. No speed comparison or full backend parity is claimed.
 

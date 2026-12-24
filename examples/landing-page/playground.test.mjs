@@ -216,3 +216,16 @@ test('example apps handle live events in the playground', () => {
   assert.deepEqual(score('Red').model, { a: 12, b: 10 });
   assert.deepEqual(score('Restart').model, { a: 0, b: 0 });
 });
+
+test('runaway recursion and loops stop with a clear message', () => {
+  const depth = 'fn depth(n: int) -> int { if (n == 0) { 0 } else { 1 + depth(n - 1) } }';
+  assert.equal(invoke(depth + 'export fn main() -> int { depth(30) }').result, 30);
+  assert.match(
+    invoke(depth + 'export fn main() -> int { depth(40) }').error,
+    /Too many nested calls \(limit 32\)/,
+  );
+  assert.match(
+    invoke('export fn main() -> unit { while (true) {} }').error,
+    /Work limit reached \(1000000 steps\)/,
+  );
+});
