@@ -188,9 +188,9 @@
       "phase": "Roadmap"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Measure incremental compilation",
-      "detail": "Compare cold builds and single-file edits in a small app and a multi-module UI project.",
+      "detail": "Seven-sample Windows UI edit median fell from 674 ms to 596 and 578 ms. Tiny app stayed under 1 ms. Analysis reused within each source snapshot.",
       "category": "Compiler",
       "phase": "Roadmap"
     },

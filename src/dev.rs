@@ -663,6 +663,51 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "release preview benchmark"]
+    fn benchmark_preview_rebuild() {
+        let root = std::env::temp_dir().join(format!("ubi-rebuild-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        crate::package::init(&root, "universal").unwrap();
+        fs::write(root.join("main.ubi"), "export fn main() int = 1").unwrap();
+        for (entry, embedded, from, to) in [
+            ("main.ubi", false, "= 1", "= 2"),
+            ("src/counter.ubi", true, "Count:", "Total:"),
+        ] {
+            let path = root.join(entry);
+            let original = fs::read_to_string(&path).unwrap();
+            let edited = original.replace(from, to);
+            assert_ne!(original, edited);
+            let mut samples = [Vec::new(), Vec::new()];
+            for _ in 0..7 {
+                let mut state = State {
+                    embedded,
+                    ..State::default()
+                };
+                let mut first = None;
+                for (i, source) in [&original, &edited].into_iter().enumerate() {
+                    fs::write(&path, source).unwrap();
+                    let start = Instant::now();
+                    state.rebuild(&root, entry, &mut std::io::sink()).unwrap();
+                    samples[i].push(start.elapsed());
+                    assert!(state.errors.is_empty(), "{:?}", state.errors);
+                    if let Some(old) = first.take() {
+                        assert_ne!(state.modules, old);
+                    } else {
+                        first = Some(state.modules.clone());
+                    }
+                }
+            }
+            samples.iter_mut().for_each(|times| times.sort());
+            println!(
+                "{entry} median fresh {:?}, edit {:?}",
+                samples[0][3], samples[1][3]
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn watches_missing_modules_and_stops_watching_removed_imports() {
         let root = std::env::temp_dir().join(format!("ubi-watch-{}", std::process::id()));
         fs::create_dir(&root).unwrap();

@@ -622,3 +622,17 @@ without publishing. For a prerelease, push a tag matching the root Cargo
 version prefixed with `v` (for example, `v0.1.0`). Only tag pushes publish.
 All four packages must pass and their checksums must verify before the
 workflow creates a GitHub prerelease. Existing releases are never overwritten.
+
+## Measure preview rebuilds
+
+Run `cargo test --release --bin ubi benchmark_preview_rebuild -- --ignored --nocapture`.
+The test reports medians over seven fresh preview states and seven edits.
+It times source loading through JavaScript generation and UI validation,
+excluding file writes, watcher delays and browser rendering.
+
+On Windows the universal counter's median edit took 674 ms before analysis
+reuse and 596 and 578 ms in two runs afterward. Fresh builds took 685 ms
+before and 622 and 573 ms afterward. The single-file sample stayed below
+1 ms with no consistent improvement. Filesystem caches can affect both.
+Each edit still loads the import graph again. Checks, builds and inspection
+share analysis only within an unchanged compiler instance.

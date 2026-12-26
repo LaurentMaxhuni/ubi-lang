@@ -21,6 +21,7 @@ mod span;
 pub mod ui;
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 
 use analyzer::Analysis;
 use diagnostics::sort_diagnostics;
@@ -89,15 +90,29 @@ pub const MAX_PROJECT_BYTES: usize = source::MAX_PROJECT_BYTES;
 pub const MAX_MODULES: usize = source::MAX_MODULES;
 
 /// Filesystem-independent entry point for checking and compiling supplied sources.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Compiler {
     sources: SourceSet,
+    analysis: OnceLock<Arc<Analysis>>,
+}
+
+impl std::fmt::Debug for Compiler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Compiler")
+            .field("sources", &self.sources)
+            .finish()
+    }
 }
 
 impl Compiler {
+    fn analysis(&self) -> &Arc<Analysis> {
+        self.analysis
+            .get_or_init(|| Arc::new(analyzer::analyze(&self.sources)))
+    }
+
     /// Checked types of unannotated bindings directly inside each function.
     pub fn binding_hints(&self, id: &str) -> Vec<(Span, String)> {
-        let a = analyzer::analyze(&self.sources);
+        let a = self.analysis();
         let mut hints = vec![];
         if let Some(module) = a.modules.get(id) {
             for decl in &module.declarations {
@@ -119,7 +134,7 @@ impl Compiler {
                         continue;
                     }
                     if let Some(ty) = a.expression_types.get(&(key.clone(), value.span.clone())) {
-                        if let Ok(label) = inspect::type_name(&a, *ty, &name.span) {
+                        if let Ok(label) = inspect::type_name(a, *ty, &name.span) {
                             hints.push((name.span.clone(), label));
                         }
                     }
@@ -130,7 +145,7 @@ impl Compiler {
     }
 
     pub fn local_references(&self, id: &str, offset: usize) -> Option<Vec<Span>> {
-        let locals = analyzer::analyze(&self.sources).locals;
+        let locals = &self.analysis().locals;
         let (&start, selected) = locals.iter().find_map(|(s, k)| {
             (s.source_id == id && s.start <= offset && offset < s.end).then_some((k, s))
         })?;
@@ -153,7 +168,7 @@ impl Compiler {
 
     /// Declaration first, followed by explicit imports and resolved use sites.
     pub fn function_references(&self, id: &str, offset: usize) -> Option<Vec<Span>> {
-        let analysis = analyzer::analyze(&self.sources);
+        let analysis = self.analysis();
         let mut groups = std::collections::BTreeMap::new();
         for (module_id, module) in &analysis.modules {
             for decl in &module.declarations {
@@ -173,14 +188,14 @@ impl Compiler {
                 }
             }
         }
-        for ((_, span), target) in analysis.reference_targets {
-            if let Some(group) = groups.get_mut(&target) {
+        for ((_, span), target) in &analysis.reference_targets {
+            if let Some(group) = groups.get_mut(target) {
                 if self
                     .source_bytes(&span.source_id)?
                     .get(span.start..span.end)
                     == Some(target.1.as_bytes())
                 {
-                    group.push(span);
+                    group.push(span.clone());
                 }
             }
         }
@@ -202,7 +217,9 @@ impl Compiler {
     ) -> Result<(), SourceError> {
         let id = id.into();
         self.sources
-            .insert(source::SourceFile::new(&id, bytes.into())?)
+            .insert(source::SourceFile::new(&id, bytes.into())?)?;
+        self.analysis.take();
+        Ok(())
     }
 
     pub fn contains_source(&self, id: &str) -> bool {
@@ -225,13 +242,12 @@ impl Compiler {
     }
 
     pub fn check(&self) -> CheckResult {
-        let analysis = analyzer::analyze(&self.sources);
-        check_result(&analysis)
+        check_result(self.analysis())
     }
 
     /// Summarize checked public interfaces without executing or generating code.
     pub fn inspect(&self) -> Result<ModuleInspection, Vec<Diagnostic>> {
-        inspect::inspect(&analyzer::analyze(&self.sources), &self.sources)
+        inspect::inspect(self.analysis(), &self.sources)
     }
 
     /// Prepare one checked body replacement without changing supplied sources.
@@ -245,15 +261,15 @@ impl Compiler {
     /// Prepare bounded, synchronous native execution of checked pure exports.
     /// Existing JavaScript compilation and host capabilities are unaffected.
     pub fn runtime(&self) -> Result<Runtime, Vec<Diagnostic>> {
-        let analysis = analyzer::analyze(&self.sources);
+        let analysis = self.analysis();
         if analysis
             .diagnostics
             .iter()
             .any(|d| d.severity == Severity::Error)
         {
-            Err(analysis.diagnostics)
+            Err(analysis.diagnostics.clone())
         } else {
-            Ok(Runtime::new(analysis))
+            Ok(Runtime::new(Arc::clone(analysis)))
         }
     }
 
@@ -263,8 +279,8 @@ impl Compiler {
     }
 
     pub fn rust_source(&self, entry: &str, target: RustTarget) -> (CheckResult, Option<String>) {
-        let analysis = analyzer::analyze(&self.sources);
-        let mut checked = check_result(&analysis);
+        let analysis = self.analysis();
+        let mut checked = check_result(analysis);
         if checked
             .diagnostics
             .iter()
@@ -272,7 +288,7 @@ impl Compiler {
         {
             return (checked, None);
         }
-        match ir::lower(&analysis).and_then(|program| rust_backend::emit(&program, entry, target)) {
+        match ir::lower(analysis).and_then(|program| rust_backend::emit(&program, entry, target)) {
             Ok(source) => (checked, Some(source)),
             Err(error) => {
                 checked.diagnostics.push(error);
@@ -283,8 +299,8 @@ impl Compiler {
     }
 
     pub fn build(&self) -> BuildResult {
-        let analysis = analyzer::analyze(&self.sources);
-        let checked = check_result(&analysis);
+        let analysis = self.analysis();
+        let checked = check_result(analysis);
         if checked
             .diagnostics
             .iter()
@@ -298,7 +314,7 @@ impl Compiler {
         }
 
         let mut diagnostics = checked.diagnostics.clone();
-        let javascript = match ir::lower(&analysis).and_then(|program| js_backend::emit(&program)) {
+        let javascript = match ir::lower(analysis).and_then(|program| js_backend::emit(&program)) {
             Ok(files) => Some(files),
             Err(diagnostic) => {
                 diagnostics.push(diagnostic);
