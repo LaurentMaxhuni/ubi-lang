@@ -304,6 +304,31 @@ fn integer_negation_preserves_json_zero_across_backends() {
 }
 
 #[test]
+fn generic_results_preserve_integer_boundaries_across_backends() {
+    let p = Project::new("generic-boundaries");
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+fn require<T>(value: Option<T>) -> Result<T, string> {
+    match (value) {
+        Option.Some(x) => Result.Ok(x),
+        Option.None => Result.Err("invalid")
+    }
+}
+fn decode(s: string) -> Result<int, string> { require(parseInt(s)) }
+export fn main() -> bool {
+    let values = map(["-2147483648", "2147483647", "-2147483649", "2147483648", "1x"], decode);
+    let bad: Result<int, string> = Result.Err("invalid");
+    values == [Result.Ok(-2147483647 - 1), Result.Ok(2147483647), bad, bad, bad] &&
+    require(Option.Some(["λ", "😀"])) == Result.Ok(["λ", "😀"])
+}
+"#,
+    )
+    .unwrap();
+    check_boolean_program(&p);
+}
+
+#[test]
 fn collection_predicates_and_slices_agree_across_backends() {
     let p = Project::new("predicates");
     fs::write(

@@ -202,9 +202,9 @@
       "phase": "Roadmap"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Extend cross-backend parity",
-      "detail": "Add representative generic, collection, error and boundary cases to interpreter, JavaScript, Rust and Wasm comparisons.",
+      "detail": "Interpreter, Node, Rust and Wasm agreed on generic results, Unicode lists, invalid integers and signed 32-bit limits.",
       "category": "Compiler",
       "phase": "Roadmap"
     },
