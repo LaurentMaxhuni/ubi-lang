@@ -1,11 +1,31 @@
-# Public conformance fixtures
+# Examples
+
+## Run an example
+
+From the repository root, run [maps](maps/README.md):
+
+```sh
+cargo run --locked -- run main.ubi --root examples/maps --engine interpreter
+```
+
+Output: `maps: apples, pears; total=8`
+
+Run [tuples](tuples/README.md):
+
+```sh
+cargo run --locked -- run main.ubi --root examples/tuples --engine interpreter
+```
+
+Output: `tuples: quotient=3, remainder=2, swapped=right, count=3`
+
+## Public conformance fixtures (historical)
 
 The [Ubi UI foundation](ui/README.md) is a separate executable example/library:
 editable Ubi components, a themed explorer and web/mobile packages. Its
 independent contracts live in `src/ui_tests.rs` and `tests/ui_package.rs`; it does
 not change the historical conformance corpus below.
 
-Milestone 0 review artifacts for [SPEC.md](../SPEC.md). No compiler or interpreter exists yet. These expectations were hand-derived from the specification by a separate corpus author; source generation, source hashing and byte-offset calculations did not use implementation output. Independent review and human sign-off are recorded in [DECISIONS.md](../DECISIONS.md).
+Milestone 0 review artifacts for [SPEC.md](../SPEC.md). At the time these fixtures were written, no compiler or interpreter existed yet. These expectations were hand-derived from the specification by a separate corpus author; source generation, source hashing and byte-offset calculations did not use implementation output. Independent review and human sign-off are recorded in [DECISIONS.md](../DECISIONS.md).
 
 The corpus contains 40 cases (19 accepted source graphs, 21 rejected source graphs), 64 selected exported invocations, and 43 source files. Minimum milestones mark the first profile that must support a case. Milestone 2 fixtures are future contracts; their presence does not assert implemented support.
 
