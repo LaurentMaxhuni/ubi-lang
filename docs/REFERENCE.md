@@ -115,6 +115,54 @@ can assign a synchronous `window.ubiHotReload = next => { ... }` handler to vali
 and replace their module. Without that hook, or after web asset edits, the page
 reloads. Keep local changes outside the module if they need to survive a reload.
 
+### Keep a draft in a custom web host
+
+In a new directory, save these two files and run `ubi dev main.ubi --web`.
+Open the printed URL. The dev server injects the reload client and calls
+the hook with the first successful build and each successful source edit.
+
+`main.ubi`
+
+```ubi
+export fn preview(draft: string) -> string { "Draft: " + draft }
+```
+
+`web/index.html`
+
+```html
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Live draft</title>
+<label>Draft <input id="draft"></label>
+<output for="draft"></output>
+<script>
+  const field = document.querySelector('#draft');
+  const result = document.querySelector('output');
+  let current;
+  function render(module) {
+    const text = module.preview(field.value);
+    if (typeof text !== 'string') throw new Error('Expected preview to return text');
+    result.textContent = text;
+  }
+  window.ubiHotReload = next => {
+    render(next);
+    current = next;
+  };
+  field.addEventListener('input', () => {
+    if (current) render(current);
+  });
+</script>
+</html>
+```
+
+Type a draft, then change `Draft: ` to `Note: ` in `main.ubi`. The output
+updates without replacing the input. Rename `preview` to `other` and save.
+The hook throws before changing the output or active module. Press Escape
+to dismiss the error and keep typing with the previous version. Restore
+`preview` to resume updates. This example relies on the development client.
+Editing the HTML itself reloads the page and clears the in-memory draft.
+
 ### Native mobile hot reload
 
 From a desktop starter with a pure UI, run one of these commands.

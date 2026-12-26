@@ -139,9 +139,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Document custom host reload",
-      "detail": "Add a small copyable host example that preserves unsaved edits and rolls back a rejected module.",
+      "detail": "Chrome verified the copyable host against ubi dev. The draft and focus survived a valid edit, rejected export and recovery.",
       "category": "Web",
       "phase": "0.3 preview"
     },
