@@ -109,6 +109,13 @@ See the [API guide](examples/api/README.md).
 AI coding agents wrote much of Ubi's code, directed by its author. Bug reports
 and questions are welcome in [Issues](https://github.com/LaurentMaxhuni/ubi-lang/issues).
 
+## Contribute to Ubi
+
+[Pick a first issue](https://github.com/LaurentMaxhuni/ubi-lang/contribute) or [join a discussion](https://github.com/LaurentMaxhuni/ubi-lang/discussions). You can start with a small Ubi test, improve a tutorial or build your own package.
+
+- [Contribution guide](CONTRIBUTING.md) · [Compiler architecture](ARCHITECTURE.md) · [Package tutorial](docs/PACKAGES.md)
+- [Public roadmap](ROADMAP.md) · [Language proposals](rfcs/README.md)
+
 ## License
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at
