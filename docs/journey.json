@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Document Ubi for developers and AI agents",
-      "detail": "Write a runnable language tour and improve search visibility for the public docs.",
+      "detail": "Verified the tour, agent exercise, Windows packages, 18 site tests and eight prerendered pages with canonical URLs and a sitemap.",
       "category": "Tooling",
       "phase": "0.3 preview"
     },
