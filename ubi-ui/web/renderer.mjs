@@ -73,7 +73,7 @@ function create(document,node) {
     if(node.kind==='NumberInput') {
       const field=document.createElement('span');field.className='ubi-number-field';
       decrement=document.createElement('button');increment=document.createElement('button');
-      for(const [button,step,label] of [[decrement,-1,'Decrease'],[increment,1,'Increase']]){button.type='button';button.dataset.ubiNumberStep=String(step);button.textContent=step<0?'−':'+';button.setAttribute('aria-label',`${label} ${node.props.Label??'value'}`);}
+      for(const [button,step] of [[decrement,-1],[increment,1]]){button.type='button';button.dataset.ubiNumberStep=String(step);button.textContent=step<0?'−':'+';}
       field.append(decrement,control,increment);element.append(caption,field);
     } else if(editable.has(node.kind) || node.kind==='Slider') element.append(caption,control); else element.append(control,caption);
   }
@@ -214,7 +214,13 @@ export function mount(root, app, options = {}) {
           if(selection) control.setSelectionRange(...selection);
         }
         if(node.kind==='NumberInput') {control.min=String(p.Min); control.max=String(p.Max); control.step=String(p.Step);}
-        if(entry.decrement){entry.decrement.disabled=!enabled(node)||p.ReadOnly||Number(p.Value)<=p.Min;entry.increment.disabled=!enabled(node)||p.ReadOnly||Number(p.Value)>=p.Max;}
+        if(entry.decrement){
+          const name=p.Label||p.Content||'value';
+          attr(entry.decrement,'aria-label',`Decrease ${name}`);
+          attr(entry.increment,'aria-label',`Increase ${name}`);
+          entry.decrement.disabled=!enabled(node)||p.ReadOnly||Number(p.Value)<=p.Min;
+          entry.increment.disabled=!enabled(node)||p.ReadOnly||Number(p.Value)>=p.Max;
+        }
       }
       if(['Checkbox','Switch','Radio'].includes(node.kind)) control.checked=p.Checked;
       if(node.kind==='Radio') {control.name=`${id}-${p.Group||node.key}`; control.value=p.Option;}

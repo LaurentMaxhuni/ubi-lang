@@ -392,6 +392,18 @@ await test('Dock binds icons to actions, retains unknown labels, and avoids touc
   terminal.click();assert(h.getModel()===1,'Dock action still invokes reducer');
   h.dispose();
 });
+await test('number steps follow updated labels and retain input focus',root=>{
+  const app={init:()=>'2',update:(_,event)=>JSON.parse(event).values[1],view:value=>view(
+    node('root','Window',[],['qty']),
+    node('qty','NumberInput',[prop('Label',value==='2'?'Seats':'Guests'),prop('Value',value),prop('Min',1),prop('Max',5),prop('Step',1),prop('Input',message)]))};
+  const h=mount(root,app,{motion:'reduced'});
+  const [minus,plus]=root.querySelectorAll('button');
+  assert(plus.getAttribute('aria-label')==='Increase Seats','initial step name');
+  plus.click();
+  assert(plus.getAttribute('aria-label')==='Increase Guests'&&minus.getAttribute('aria-label')==='Decrease Guests','stale step names');
+  assert(document.activeElement===root.querySelector('input'),'focus after step');
+  h.dispose();
+});
 output.textContent=results.map(result=>`${result.ok?'PASS':'FAIL'} ${result.name}${result.error?'\n'+result.error:''}`).join('\n');
 document.body.dataset.testStatus=results.every(result=>result.ok)?'passed':'failed';
 window.__ubiBrowserTests=results;

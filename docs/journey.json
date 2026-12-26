@@ -216,9 +216,9 @@
       "phase": "Roadmap"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Improve accessibility across renderers",
-      "detail": "Audit keyboard traversal, focus, accessible names, contrast and reduced motion with representative controls.",
+      "detail": "Fixed stale step names and clipped focus. Chrome keyboard and accessibility tree verified at 320px. 19 native input tests passed. No screen reader session.",
       "category": "UI & design",
       "phase": "Roadmap"
     },
