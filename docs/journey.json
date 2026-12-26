@@ -82,7 +82,7 @@
     {
       "state": "next",
       "title": "Ship the 0.3 preview",
-      "detail": "Review platform evidence, build release artifacts and verify installation before publishing.",
+      "detail": "All 7 CI jobs and 4 extracted CLI archive checks passed on c925021 (Actions 51976176899 and 51976180708). Still version 0.2.0. Publishing skipped.",
       "category": "Releases",
       "phase": "0.3 preview"
     },
@@ -127,7 +127,7 @@
     {
       "state": "blocked",
       "title": "Check reload on Linux and macOS",
-      "detail": "Native counter rollback passed on Windows. Linux and macOS Actions await approval to push the branch. Live window focus remains unverified.",
+      "detail": "Linux and macOS passed native counter state retention, reducer changes and rejected-view rollback in Actions 51976176899. Live window focus still needs verification.",
       "category": "Desktop",
       "phase": "0.3 preview"
     },
