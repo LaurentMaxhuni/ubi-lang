@@ -6,35 +6,44 @@
 <link rel="icon" href="/mark.svg">
 <link rel="stylesheet" href="/page.css">
 <header><div class="wrap bar">
-  <img src="/mark.svg" width="29" height="29" alt=""><strong>Ubi</strong><span class="slash">/</span>Development journey
+  <img src="/mark.svg" width="27" height="27" alt=""><strong>Ubi</strong><span class="slash">/</span>Development journey
   <span id="connection" role="status">Connecting…</span>
+  <button id="history" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="5" cy="15" r="2.4"/><circle cx="15" cy="5" r="2.4"/><path d="M5 1v12m10-5.6c0 5-10 2-10 6"/></svg>Activity</button>
 </div></header>
 <main class="wrap">
-  <section class="scene" aria-label="Milestone progress">
-    <canvas aria-hidden="true"></canvas>
-    <img id="balloon" src="/balloon.svg" alt="">
-    <div class="intro">
-      <h1 id="release">Ubi</h1>
-      <p id="goal"></p>
+  <section class="scene" aria-label="Board progress">
+    <canvas aria-hidden="true"></canvas><img id="balloon" src="/balloon.svg" alt="">
+    <div class="intro"><h1 id="release">Ubi journey</h1>
+      <div class="meter"><progress id="progress" aria-label="Completed cards"></progress><span id="total"></span></div>
     </div>
-    <div class="meter"><span id="total"></span><progress id="progress" aria-label="Completed milestones"></progress></div>
   </section>
-  <div class="work"><i></i><strong id="status">Loading progress…</strong><span id="focus"></span></div>
-  <div class="columns">
-    <section>
-      <div class="heading"><h2>Checklist</h2>
-        <div class="filters" role="group" aria-label="Filter checklist">
-          <button aria-pressed="true" data-filter="all">All</button><button aria-pressed="false" data-filter="open">Remaining</button>
-        </div>
-      </div>
-      <div id="tasks"></div>
-    </section>
-    <aside>
-      <div class="heading"><h2>Recent commits</h2></div>
-      <div class="repo"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="5" cy="15" r="2.4"/><circle cx="15" cy="5" r="2.4"/><path d="M5 1v12m10-5.6c0 5-10 2-10 6"/></svg><b id="branch"></b><span id="changes"></span></div>
-      <ol id="log"></ol>
-    </aside>
+  <div class="tools">
+    <nav id="phases" aria-label="Milestones"></nav>
+    <div class="actions">
+      <input id="search" type="search" placeholder="Search cards" aria-label="Search cards">
+      <select id="category" aria-label="Category"><option value="">All categories</option></select>
+      <button class="primary" id="add">+ New card</button>
+    </div>
   </div>
+  <div class="work"><strong id="status">Loading board…</strong><span id="focus"></span><span id="changes"></span></div>
+  <div id="board"></div>
+  <p id="feedback" role="status"></p>
 </main>
+<dialog id="activity" aria-labelledby="activityTitle">
+  <div class="heading"><h2 id="activityTitle">Recent commits</h2><button type="button" data-close aria-label="Close activity">×</button></div>
+  <p id="branch"></p><ol id="log"></ol>
+</dialog>
+<dialog id="editor" aria-labelledby="editTitle">
+  <form id="form">
+    <div class="heading"><h2 id="editTitle">Edit card</h2><button type="button" data-close aria-label="Close card">×</button></div>
+    <label>Title<input name="title" required maxlength="120" autofocus></label>
+    <label>Details<textarea name="detail" required rows="4" maxlength="900"></textarea></label>
+    <label>Category<input name="category" required maxlength="36" list="categories" placeholder="Select or type a category"></label>
+    <datalist id="categories"></datalist>
+    <div class="pair"><label>Milestone<select name="phase"></select></label><label>Status<select name="state"></select></label></div>
+    <p id="error" role="alert"></p>
+    <footer><code id="commit"></code><button type="button" data-close>Cancel</button><button class="primary" id="save">Save card</button></footer>
+  </form>
+</dialog>
 <script type="module" src="/page.js"></script>
 </html>
