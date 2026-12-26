@@ -1,0 +1,31 @@
+# Support
+
+Thanks for trying Ubi. This guide explains where to ask questions and what to include in a bug report.
+
+## Questions and ideas
+
+Use GitHub Discussions for usage questions, language ideas and general conversation about Ubi. Check the README and the docs directory first, and search existing discussions and issues before starting a new thread.
+
+## Before opening an issue
+
+1. Run `ubi --version` and check the README for the current release and installation steps.
+2. Reduce the problem to the smallest Ubi program that still shows it.
+3. Run the same example with `ubi run` or `ubi check`, whichever matches the problem, and note the exact command.
+4. Search existing issues for the same error message.
+
+## Reporting a bug
+
+Open a GitHub issue and include:
+
+- Your operating system.
+- The output of `ubi --version`, or the commit if you built Ubi from source.
+- The exact command you ran.
+- A small reproducer program.
+- The full error message or unexpected output.
+- What you expected to happen instead.
+
+Please remove private code, credentials and personal data from examples before posting them.
+
+## Contributing
+
+If you would like to fix a problem or improve the documentation, see CONTRIBUTING.md for the development workflow and checks to run before opening a pull request.
