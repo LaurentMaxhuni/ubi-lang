@@ -451,7 +451,10 @@ fn dev_does_not_serve_assets_symlinked_outside_web_root() {
 fn dev_setup_and_option_failures_are_bounded_and_distinguish_compile_errors() {
     let project = Project::new();
     for options in [
-        vec!["--target", "cli"],
+        vec!["--target", "cli", "--port", "0"],
+        vec!["--desktop", "--web"],
+        vec!["--android", "--target", "ios"],
+        vec!["--web", "--db", "unused.sqlite"],
         vec!["--port", "65536"],
         vec!["--port", "-1"],
         vec!["--port", "bad"],
@@ -495,4 +498,89 @@ fn dev_setup_and_option_failures_are_bounded_and_distinguish_compile_errors() {
     assert_eq!(failed.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&failed.stderr).contains("UBI0010"));
     assert!(!String::from_utf8_lossy(&failed.stdout).contains("http://"));
+}
+#[test]
+fn cli_dev_reruns_imports_and_recovers_from_a_bad_save() {
+    let project = Project::new();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&project.0)
+        .args(["dev", "--cli"])
+        .env("PATH", "")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let _guard = Server {
+        child,
+        address: "127.0.0.1:0".parse().unwrap(),
+    };
+    let (tx, rx) = mpsc::channel();
+    let (err_tx, err_rx) = mpsc::channel();
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if line.contains("UBI0010") {
+                let _ = err_tx.send(());
+            }
+        }
+    });
+    let timeout = Duration::from_secs(8);
+    assert_eq!(rx.recv_timeout(timeout).unwrap(), "41");
+    project.write("src/lib.ubi", "export fn number() -> int { missing }");
+    err_rx.recv_timeout(timeout).unwrap();
+    project.write("src/lib.ubi", "export fn number() -> int { 52 }");
+    assert_eq!(rx.recv_timeout(timeout).unwrap(), "52");
+}
+
+#[test]
+fn api_dev_reloads_without_losing_in_memory_storage() {
+    let project = Project::new();
+    let made = bounded_command(&project.0, &["new", "api", "--template", "api"]);
+    assert!(made.status.success(), "{made:?}");
+    let server = Server::start(&project, &["--root", "api"], true);
+    let body = r#"{"title":"Keep me","done":false}"#;
+    let put = server.raw(&format!("PUT /tasks/1 HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", server.address, body.len())).unwrap();
+    assert_eq!(put.status, 200, "{}", put.text());
+    let original = fs::read_to_string(project.0.join("api/main.ubi")).unwrap();
+    project.write("api/main.ubi", "export fn main() int = 0");
+    thread::sleep(Duration::from_millis(800));
+    assert_eq!(server.request("GET", "/health").text(), "ok");
+    project.write("api/main.ubi", &original.replace("\"ok\"", "\"updated\""));
+    let until = Instant::now() + Duration::from_secs(8);
+    while server.request("GET", "/health").text() != "updated" {
+        assert!(Instant::now() < until, "API did not reload");
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(server.request("GET", "/tasks/1").text().contains("Keep me"));
+}
+
+#[test]
+fn desktop_project_serves_versioned_modules_and_embedded_mobile_renderer() {
+    let project = Project::new();
+    let made = bounded_command(&project.0, &["new", "counter", "--template", "desktop"]);
+    assert!(made.status.success(), "{made:?}");
+    let server = Server::start(&project, &["--root", "counter", "--target", "mobile"], true);
+    assert!(server.request("GET", "/").text().contains("viewport"));
+    assert_eq!(server.request("GET", "/__ubi/ui/renderer.mjs").status, 200);
+    assert_eq!(server.request("GET", "/__ubi/ui/codec.mjs").status, 200);
+    assert_eq!(server.request("GET", "/ubi.lock.json").status, 404);
+    let old = server.request("GET", "/__ubi/status");
+    let path = "/__ubi/live/1/src/counter.mjs";
+    assert_eq!(server.request("GET", path).status, 200);
+    let src = fs::read_to_string(project.0.join("counter/src/counter.ubi")).unwrap();
+    project.write("counter/src/counter.ubi", &src.replace("Count:", "Edited:"));
+    server.changed_status(&old.body);
+    assert_eq!(server.request("GET", path).status, 409);
+    assert!(server
+        .request("GET", "/__ubi/live/2/src/counter.mjs")
+        .text()
+        .contains("Edited:"));
 }

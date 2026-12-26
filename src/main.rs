@@ -42,7 +42,7 @@ fn main() -> ExitCode {
     let status = cli::run(
         std::env::args_os().skip(1),
         &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
+        &mut io::stderr(),
     );
     ExitCode::from(status)
 }

@@ -74,6 +74,28 @@ pub(crate) fn entry(root: &Path) -> Result<String, String> {
     Ok(load(root)?.entry)
 }
 
+pub(crate) fn development(root: &Path, target: Option<&str>) -> Result<(String, String), String> {
+    let project = load(root)?;
+    let target = target.unwrap_or_else(|| {
+        if project.targets.iter().any(|t| t == "web") {
+            "web"
+        } else {
+            &project.targets[0]
+        }
+    });
+    let declared = match target {
+        "android" | "ios" => "mobile",
+        other => other,
+    };
+    // A native UI project can use the embedded browser host without shipping web assets.
+    let preview =
+        matches!(declared, "web" | "mobile") && project.targets.iter().any(|t| t == "desktop");
+    if !preview && !project.targets.iter().any(|t| t == declared) {
+        return Err(format!("target `{target}` is not declared in ubi.json"));
+    }
+    Ok((project.entry, target.to_owned()))
+}
+
 pub(crate) fn select(root: &Path, target: Option<&str>) -> Result<(String, String), String> {
     let project = load(root)?;
     let selected = match target {

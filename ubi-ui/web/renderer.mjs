@@ -476,6 +476,14 @@ export function mount(root, app, options = {}) {
   function disconnect() {observer?.disconnect();preferReduced?.removeEventListener?.('change',onMotionPreference);for(const [event,listener] of Object.entries(listeners)) root.removeEventListener(event,listener);media?.removeEventListener?.('change',onTheme);}
   const onTheme=()=>applyTheme();
   const handle={
+    replaceApp(next) {
+      if(closed || broken || processing || rendering) throw new Error('Cannot replace a busy or closed Ubi app');
+      for(const name of ['init','view','update']) if(typeof next?.[name]!=='function') throw new TypeError(`Missing Ubi app ${name}`);
+      const previous=app;
+      app=next;
+      try { render(model); }
+      catch(error) { app=previous; throw error; }
+    },
     setModel(candidate) {
       if(!options.onEvent || closed || broken || processing || rendering) throw new Error('Cannot apply an external Ubi model');
       render(candidate);

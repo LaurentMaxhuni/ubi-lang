@@ -5,6 +5,43 @@ use ubi_ui_platform::{Application, Event};
 #[path = "../ubi-ui/tools/sources.rs"]
 mod sources;
 
+#[test]
+fn reload_preserves_live_state_and_rejects_invalid_views_atomically() {
+    let compile = |key: &str, step: i32| {
+        let mut compiler = Compiler::new();
+        compiler
+            .add_source(
+                "core.ubi",
+                include_str!("../ubi-ui/packages/ubi-ui/core.ubi"),
+            )
+            .unwrap();
+        compiler.add_source("main.ubi", format!(r#"
+import {{ View, Event, Kind, Prop, node }} from "./core.ubi";
+export enum Message {{ Tap }}
+export fn init() -> int {{ 0 }}
+export fn update(model: int, event: Event<Message>) -> int {{ model + {step} }}
+export fn view(model: int) -> View<Message> {{
+    node("{key}", Kind.Button, [Prop.Content("{step}:" + toString(model)), Prop.Activate(Message.Tap)])
+}}
+"#)).unwrap();
+        compiler.runtime().unwrap()
+    };
+    let mut app = NativeApplication::new(compile("root", 1), "main.ubi").unwrap();
+    let (sender, updates) = std::sync::mpsc::channel();
+    app.watch("main.ubi".into(), updates).unwrap();
+    let tap = event("root", "Activate", "Tap", None);
+    app.dispatch(&tap).unwrap();
+    sender.send(compile("", 9)).unwrap();
+    assert!(app.poll().unwrap().is_empty());
+    app.dispatch(&tap).unwrap();
+    assert_eq!(app.model(), &json!(2));
+    sender.send(compile("root", 5)).unwrap();
+    assert!(!app.poll().unwrap().is_empty());
+    assert_eq!(app.view().nodes["root"].content, "5:2");
+    app.dispatch(&tap).unwrap();
+    assert_eq!(app.model(), &json!(7));
+}
+
 fn gallery() -> NativeApplication {
     let compiler = sources::compiler("examples/gallery.ubi").unwrap();
     NativeApplication::new(compiler.runtime().unwrap(), "examples/gallery.ubi").unwrap()

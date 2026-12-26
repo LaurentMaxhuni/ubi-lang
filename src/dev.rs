@@ -5,7 +5,51 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+// Watch the imported graph, including edits made while the host is starting.
+pub(crate) fn changes(
+    root: &Path,
+    entry: &str,
+    initial: &ubi_lang::Compiler,
+) -> impl FnMut() -> Option<ubi_lang::Compiler> + Send + 'static {
+    let (root, entry) = (root.to_owned(), entry.to_owned());
+    let mut previous = Ok(initial.source_revisions());
+    let mut watched = None;
+    move || {
+        // Rebuilding the import graph runs the type checker. Skip it on idle ticks.
+        let current = snapshot(&root).ok();
+        if current.is_some() && watched == current {
+            return None;
+        }
+        watched = current;
+        let loaded = crate::cli::load_compiler(&root, &entry);
+        let next = loaded
+            .as_ref()
+            .map(ubi_lang::Compiler::source_revisions)
+            .map_err(Clone::clone);
+        if previous == next {
+            return None;
+        }
+        previous = next;
+        let compiler = loaded.map_err(|e| eprintln!("ubi: {e}")).ok()?;
+        let mut valid = true;
+        for d in compiler.check().diagnostics {
+            if d.severity == ubi_lang::Severity::Error {
+                eprintln!(
+                    "{}:{} [{}] {}",
+                    d.primary.source_id, d.primary.start, d.code, d.message
+                );
+                valid = false;
+            }
+        }
+        valid.then_some(compiler)
+    }
+}
+
+#[derive(Default)]
 struct State {
+    entry: String,
+    embedded: bool,
+    assets: u64,
     revision: u64,
     modules: BTreeMap<String, String>,
     errors: Vec<String>,
@@ -34,6 +78,13 @@ impl State {
                         self.errors.push(message);
                     }
                 }
+                if self.errors.is_empty() && self.embedded {
+                    if let Err(error) = check_ui(&compiler, entry) {
+                        let _ = writeln!(stderr, "{error}");
+                        self.errors.push(error.clone());
+                        return Err(error);
+                    }
+                }
                 if self.errors.is_empty() {
                     self.modules = result.javascript.unwrap_or_default();
                 }
@@ -48,23 +99,52 @@ impl State {
     }
 }
 
+pub(crate) fn check_ui(compiler: &ubi_lang::Compiler, entry: &str) -> Result<(), String> {
+    let inspection = compiler
+        .inspect()
+        .map_err(|_| "cannot inspect UI exports")?;
+    let module = inspection
+        .modules
+        .iter()
+        .find(|m| m.id == entry)
+        .ok_or("missing UI module")?;
+    for (name, count) in [("init", 0), ("view", 1), ("update", 2)] {
+        if !module.exports.iter().any(|e| {
+            e.name == name
+                && matches!(&e.declaration,
+            ubi_lang::DeclarationSummary::Function { parameters, asynchronous: false, effects, .. }
+            if parameters.len() == count && effects.is_empty())
+        }) {
+            return Err(format!("Expected pure UI export {name} with {count} parameters. Custom web hosts need web/index.html."));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn serve(
     root: &Path,
     entry: &str,
+    platform: &str,
     port: u16,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
-    let web = fs::canonicalize(root.join("web"))
-        .map_err(|error| format!("cannot open web directory: {error}; create web/index.html"))?;
-    if !web.starts_with(root) || asset(&web, "index.html").is_none() {
-        return Err("web/index.html must be a public file within the project root".to_owned());
+    let embedded = !root
+        .join("web/index.html")
+        .try_exists()
+        .map_err(|e| e.to_string())?;
+    let mut web = root.join("web");
+    if !embedded {
+        web = fs::canonicalize(web).map_err(|e| e.to_string())?;
+        if !web.starts_with(root) || asset(&web, "index.html").is_none() {
+            return Err("web/index.html must be a public file within the project root".to_owned());
+        }
     }
     let mut watched = snapshot(root)?;
     let mut state = State {
-        revision: 0,
-        modules: BTreeMap::new(),
-        errors: Vec::new(),
+        embedded,
+        entry: format!("{}.mjs", entry.strip_suffix(".ubi").unwrap()),
+        ..Default::default()
     };
     state.rebuild(root, entry, stderr)?;
     if !state.errors.is_empty() {
@@ -82,15 +162,49 @@ pub(crate) fn serve(
     writeln!(stdout, "http://127.0.0.1:{port}/")
         .and_then(|()| stdout.flush())
         .map_err(|error| error.to_string())?;
+    let preview = open_preview(platform, port, stderr)?;
     let mut checked = Instant::now();
     let mut watch_failed = false;
+    let mut pending: Option<std::thread::JoinHandle<(State, Vec<u8>)>> = None;
     loop {
-        if checked.elapsed() >= Duration::from_millis(500) {
+        if preview
+            .as_ref()
+            .is_some_and(|p| p.stopped.try_recv().is_ok())
+        {
+            return Ok(0);
+        }
+        if pending.as_ref().is_some_and(|task| task.is_finished()) {
+            let (updated, diagnostics) = pending
+                .take()
+                .unwrap()
+                .join()
+                .map_err(|_| "dev compiler stopped")?;
+            let _ = stderr.write_all(&diagnostics);
+            state = updated;
+        }
+        if pending.is_none() && checked.elapsed() >= Duration::from_millis(350) {
             match snapshot(root) {
                 Ok(next) if next != watched || watch_failed => {
+                    let assets_changed = !embedded
+                        && watched
+                            .iter()
+                            .filter(|(p, _)| p.starts_with(root.join("web")))
+                            .ne(next.iter().filter(|(p, _)| p.starts_with(root.join("web"))));
                     watched = next;
                     watch_failed = false;
-                    let _ = state.rebuild(root, entry, stderr);
+                    let mut candidate = State {
+                        embedded,
+                        entry: state.entry.clone(),
+                        revision: state.revision,
+                        assets: state.assets + u64::from(assets_changed),
+                        ..Default::default()
+                    };
+                    let (root, entry) = (root.to_owned(), entry.to_owned());
+                    pending = Some(std::thread::spawn(move || {
+                        let mut diagnostics = Vec::new();
+                        let _ = candidate.rebuild(&root, &entry, &mut diagnostics);
+                        (candidate, diagnostics)
+                    }));
                 }
                 Ok(_) => {}
                 Err(error) => {
@@ -115,6 +229,93 @@ pub(crate) fn serve(
             Err(error) => return Err(format!("dev server connection error: {error}")),
         }
     }
+}
+
+// Allocate a separate device port. Never replace a user's existing reverse rule.
+struct AndroidPreview {
+    device_port: String,
+    stopped: std::sync::mpsc::Receiver<()>,
+}
+
+impl Drop for AndroidPreview {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("adb")
+            .args(["reverse", "--remove", &self.device_port])
+            .status();
+    }
+}
+
+fn open_preview(
+    platform: &str,
+    port: u16,
+    stderr: &mut impl Write,
+) -> Result<Option<AndroidPreview>, String> {
+    use std::process::Command;
+    let mut preview = None;
+    let mut launch = match platform {
+        "android" => {
+            let output = Command::new("adb")
+                .args(["reverse", "tcp:0", &format!("tcp:{port}")])
+                .output()
+                .map_err(|e| format!("Android browser preview requires adb on PATH: {e}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "adb reverse failed: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                ));
+            }
+            let device = String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .parse::<u16>()
+                .map_err(|_| "adb did not return a device port")?;
+            let (tx, stopped) = std::sync::mpsc::channel();
+            preview = Some(AndroidPreview {
+                device_port: format!("tcp:{device}"),
+                stopped,
+            });
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| e.to_string())?;
+            std::thread::spawn(move || {
+                let _ = runtime.block_on(tokio::signal::ctrl_c());
+                let _ = tx.send(());
+            });
+            let mut command = Command::new("adb");
+            command.args([
+                "shell",
+                "am",
+                "start",
+                "-a",
+                "android.intent.action.VIEW",
+                "-d",
+                &format!("http://127.0.0.1:{device}/"),
+            ]);
+            command
+        }
+        "ios" => {
+            let mut command = Command::new("xcrun");
+            command.args([
+                "simctl",
+                "openurl",
+                "booted",
+                &format!("http://127.0.0.1:{port}/"),
+            ]);
+            command
+        }
+        _ => return Ok(None),
+    };
+    let _ = writeln!(stderr, "Opening {platform} browser preview (web renderer)");
+    if !launch
+        .status()
+        .map_err(|e| format!("cannot launch {platform} preview: {e}"))?
+        .success()
+    {
+        return Err(format!(
+            "cannot launch {platform} preview; check the connected device or booted simulator"
+        ));
+    }
+    Ok(preview)
 }
 
 type Snapshot = BTreeMap<PathBuf, (u64, Option<SystemTime>)>;
@@ -282,14 +483,32 @@ fn respond(stream: &mut TcpStream, web: &Path, port: u16, state: &State) -> std:
         return response(stream, 400, "text/plain", b"Invalid path", head);
     };
     if path == "/__ubi/status" {
-        let data =
-            serde_json::json!({"revision": state.revision, "errors": state.errors}).to_string();
+        let data = serde_json::json!({"revision": state.revision, "errors": state.errors,
+                "entry": state.entry, "embedded": state.embedded, "assets": state.assets})
+        .to_string();
         return response(stream, 200, "application/json", data.as_bytes(), head);
     }
     if path == "/__ubi/dev.js" {
         return response(stream, 200, "text/javascript", RELOAD.as_bytes(), head);
     }
-    if let Some(module) = path.strip_prefix("/__ubi/modules/") {
+    if state.embedded {
+        if let Some((mime, bytes)) = embedded_asset(&path) {
+            return response(stream, 200, mime, bytes.as_bytes(), head);
+        }
+    }
+    // Version the directory, so all relative imports use the same generation.
+    let versioned = path
+        .strip_prefix("/__ubi/live/")
+        .and_then(|s| s.split_once('/'));
+    if let Some((rev, _)) = versioned {
+        if rev != state.revision.to_string() {
+            return response(stream, 409, "text/plain", b"Stale revision", head);
+        }
+    }
+    if let Some(module) = path
+        .strip_prefix("/__ubi/modules/")
+        .or_else(|| versioned.map(|(_, name)| name))
+    {
         if !state.errors.is_empty() {
             return response(
                 stream,
@@ -309,6 +528,9 @@ fn respond(stream: &mut TcpStream, web: &Path, port: u16, state: &State) -> std:
             ),
             None => response(stream, 404, "text/plain", b"Module not found", head),
         };
+    }
+    if state.embedded {
+        return response(stream, 404, "text/plain", b"Asset not found", head);
     }
     let relative = if path == "/" {
         "index.html"
@@ -342,27 +564,27 @@ fn response(
     Ok(())
 }
 
-const RELOAD: &str = r#"
-let revision;
-const overlay = document.createElement('pre');
-overlay.setAttribute('role', 'alert');
-overlay.style.cssText = 'position:fixed;inset:16px;z-index:9999;overflow:auto;background:#201b19;color:#fff;padding:24px;border:3px solid #ffb49a;white-space:pre-wrap;font:14px/1.6 monospace';
-async function poll() {
-  try {
-    const state = await fetch('/__ubi/status', {cache:'no-store'}).then(response => response.json());
-    if (state.errors.length) {
-      overlay.textContent = 'Ubi compilation failed\n\n' + state.errors.join('\n\n');
-      if (!overlay.isConnected) document.body.append(overlay);
-    } else {
-      overlay.remove();
-      if (revision !== undefined && state.revision !== revision) location.reload();
-    }
-    revision = state.revision;
-  } catch { /* A stopped server does not erase the current page. */ }
-  setTimeout(poll, 700);
+const RELOAD: &str = include_str!("dev.js");
+
+fn embedded_asset(path: &str) -> Option<(&'static str, &'static str)> {
+    let source = match path {
+        "/" | "/index.html" => return Some(("text/html; charset=utf-8", include_str!("dev.html"))),
+        "/__ubi/ui/renderer.css" => {
+            return Some(("text/css", include_str!("../ubi-ui/web/renderer.css")))
+        }
+        "/__ubi/ui/codec.mjs" => include_str!("../examples/ui/web/codec.mjs"),
+        "/__ubi/ui/renderer.mjs" => include_str!("../ubi-ui/web/renderer.mjs"),
+        "/__ubi/ui/effects.mjs" => include_str!("../ubi-ui/web/effects.mjs"),
+        "/__ubi/ui/sculpture.mjs" => include_str!("../ubi-ui/web/sculpture.mjs"),
+        "/__ubi/ui/icons.mjs" => include_str!("../ubi-ui/web/icons.mjs"),
+        "/__ubi/ui/motion.mjs" => include_str!("../ubi-ui/web/motion.mjs"),
+        "/__ubi/ui/overlays.mjs" => include_str!("../ubi-ui/web/overlays.mjs"),
+        "/__ubi/ui/presentation.mjs" => include_str!("../ubi-ui/web/presentation.mjs"),
+        "/__ubi/ui/validate.mjs" => include_str!("../ubi-ui/web/validate.mjs"),
+        _ => return None,
+    };
+    Some(("text/javascript; charset=utf-8", source))
 }
-poll();
-"#;
 
 #[cfg(test)]
 mod tests {
@@ -392,11 +614,7 @@ mod tests {
             client.read_to_string(&mut response).unwrap();
             response
         });
-        let state = State {
-            revision: 0,
-            modules: BTreeMap::new(),
-            errors: Vec::new(),
-        };
+        let state = State::default();
         start.send(()).unwrap();
         respond(&mut stream, Path::new("."), port, &state).unwrap();
         drop(stream);
@@ -417,11 +635,7 @@ mod tests {
             .unwrap();
         let (mut stream, _) = listener.accept().unwrap();
         stream.set_nonblocking(true).unwrap();
-        let state = State {
-            revision: 0,
-            modules: BTreeMap::new(),
-            errors: Vec::new(),
-        };
+        let state = State::default();
         respond(&mut stream, Path::new("."), port, &state).unwrap();
         drop(stream);
         let mut response = String::new();

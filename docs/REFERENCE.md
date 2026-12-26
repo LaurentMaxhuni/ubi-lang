@@ -84,6 +84,37 @@ typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
 
+## Develop with hot reload
+
+Build this checkout with `cargo build --locked --features native-ui --bin ubi`.
+Use that binary for these commands. The 0.2.0 release predates this workflow.
+
+| Command | Behavior on save |
+| --- | --- |
+| `ubi dev` | Uses web when declared, otherwise the first configured target. API starters use server. |
+| `ubi dev --desktop` | Keeps the current model and reconciles keyed controls in the native window. Requires a pure UI. |
+| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. |
+| `ubi dev --android` | Opens the web preview in a connected device browser via adb. Select one device with ANDROID_SERIAL. |
+| `ubi dev --ios` | Opens the web preview in a booted iOS Simulator with xcrun on macOS. |
+| `ubi dev --cli` | Reruns main in the interpreter when the entry or an import changes. |
+| `ubi dev --server` | Reloads handlers on the same port. Add `--db tasks.sqlite` to persist data between runs. |
+
+Use one target per process. Start from a desktop starter to try all four UI
+previews. Run `ubi dev examples/tasks.ubi --root ubi-ui --web` from the checkout
+to try a larger example. Use `--port 0` for an available loopback port.
+`--target mobile` starts the browser preview without launching a device.
+
+The embedded renderer keeps the live model. Fix a broken edit and save again.
+Refresh the page or restart desktop to rerun init after changing the model shape.
+Desktop dev does not grant service access. Use `ubi ui` for effects and background
+workers. Running API requests keep their original code. Restart to add storage to
+a server started without it. Config changes also require a restart.
+
+The default Tasks web host preserves its draft and filter. Other custom hosts
+can assign a synchronous `window.ubiHotReload = next => { ... }` handler to validate
+and replace their module. Without that hook, or after web asset edits, the page
+reloads. Keep local changes outside the module if they need to survive a reload.
+
 ## Start a desktop app
 
 With a native UI build from this checkout, create a counter offline.
