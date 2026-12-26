@@ -104,6 +104,9 @@ jobs:
           cargo run --locked -- package examples/components/button.ubi --root ubi-ui --target desktop --standalone --out-dir target/standalone-button
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (!(Test-Path target/standalone-button/ubi-app.exe -PathType Leaf)) { throw 'Missing desktop executable' }
+      - name: Verify native counter reload and rollback
+        if: matrix.node == '22'
+        run: cargo test --locked --features native-ui --test native_ui reload_preserves_live_state_and_rejects_invalid_views_atomically -- --exact
       - name: Run a packaged desktop app without Rust or Node.js on PATH
         if: matrix.node == '22'
         run: cargo test --locked --features native-ui --test package standalone_

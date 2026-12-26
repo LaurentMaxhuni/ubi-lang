@@ -125,9 +125,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "next",
+      "state": "blocked",
       "title": "Check reload on Linux and macOS",
-      "detail": "Repeat the live counter test with window focus, reducer changes and a rejected view on both desktop hosts.",
+      "detail": "Native counter rollback passed on Windows. Linux and macOS Actions await approval to push the branch. Live window focus remains unverified.",
       "category": "Desktop",
       "phase": "0.3 preview"
     },
