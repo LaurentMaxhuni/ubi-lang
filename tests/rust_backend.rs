@@ -1078,7 +1078,13 @@ fn build_and_run_ui(p: &Project, root: &std::path::Path, entry: &str, fixture: &
     .unwrap();
     fs::write(
         dir.join("src/main.rs"),
-        format!("{}\n{fixture}", include_str!("../src/mobile/runtime.rs.in")),
+        format!(
+            "{}\n{fixture}",
+            include_str!("../src/mobile/runtime.rs.in").replace(
+                "include!(\"screen.rs\");",
+                include_str!("../src/mobile/screen.rs")
+            )
+        ),
     )
     .unwrap();
     success(

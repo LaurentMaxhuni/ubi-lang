@@ -2267,6 +2267,10 @@ ubi-ui-core = {{ path = {core:?} }}
                 include_str!("mobile/runtime.rs.in").into(),
             ),
             (
+                "src/screen.rs".into(),
+                include_str!("mobile/screen.rs").into(),
+            ),
+            (
                 "src/single.rs".into(),
                 include_str!("rust_backend/single.rs.in").into(),
             ),
