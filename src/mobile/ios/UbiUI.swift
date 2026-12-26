@@ -32,6 +32,7 @@ private struct Control: Decodable {
 }
 
 private final class Screen: ObservableObject {
+    // Ubi packaged host begin (replace in preview)
     private var handle = ubi_ui_create()
     // UBI_SERVICES
     private let stateKey = "__UBI_STATE_KEY__"
@@ -101,6 +102,7 @@ private final class Screen: ObservableObject {
         }
     }
 }
+    // Ubi packaged host end
 
 private struct UbiWindow: View {
     @StateObject private var screen = Screen()

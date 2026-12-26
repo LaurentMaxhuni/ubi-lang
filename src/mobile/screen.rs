@@ -102,7 +102,7 @@ impl Screen {
                 .enumerate()
                 .filter(|(i, _)| {
                     n.selected_child_index()
-                        .map_or(true, |selected| selected == *i)
+                        .is_none_or(|selected| selected == *i)
                 })
                 .map(|(_, child)| child.as_str())
                 .collect();

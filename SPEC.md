@@ -222,7 +222,7 @@ ubi init <directory>
 ubi inspect [entry.ubi] [--root <project-dir>] [--target <target>] [--json]
 ubi build [entry.ubi] [--root <project-dir>] [--target <target>] [--out-dir <directory>] [--json]
 ubi run [entry.ubi] [--root <project-dir>] [--target <target>] [--function <name>] [--args <JSON-array>]
-ubi dev [entry.ubi] [--root <project-dir>] [--target web|desktop|mobile|android|ios|cli|server] [--port <0-65535>] [--db <file>]
+ubi dev [entry.ubi] [--root <project-dir>] [--target web|desktop|mobile|android|ios|cli|server] [--port <0-65535>] [--db <file>] [--native]
 ```
 
 `--root` defaults to the current working directory. The entry is a canonical root-relative source ID ending in `.ubi`, using `/` separators; absolute paths, empty segments, `.`/`..` segments, backslashes, and Unicode control characters are rejected. The CLI canonicalizes the root and each file it reads. Every resolved file must remain within the canonical root, including after symlink resolution. It loads only the transitive named-import graph reachable from the entry; unrelated files under the root are not inputs. Missing, nonportable, or out-of-root imported files are reported as `UBI0012` at the importing path. Other root/entry/read failures are operational errors.
@@ -253,6 +253,10 @@ An explicit entry defaults to web. Desktop projects can preview on web and mobil
 Desktop keeps the live model when replacing a pure UI. CLI reruns main on edits.
 Server swaps validated routes between requests, keeping the listener and storage.
 Only server accepts `--db`. Desktop and CLI reject `--port`.
+For Android and iOS, `--native` builds and deploys a development client, using
+a free loopback port by default. The host keeps the model and runs pure UI code.
+Clients send registered events and display snapshots using native controls.
+Updates from a stale code revision cannot dispatch against a new binding.
 
 Browser previews bind IPv4 loopback, port 3000 by default or 0 for a free port.
 Android opens the browser through adb reverse and iOS opens the booted simulator.
@@ -273,7 +277,9 @@ symlinks, and non-loopback Host headers. It never serves source/config files or
 arbitrary build-directory files. A developer script injected into index.html polls
 `/__ubi/status` for revision/error state; errors appear as text in an overlay.
 
-Every 350ms between builds, the web server checks regular .ubi files and public web assets for metadata
+Embedded UI and native preview watchers track imported source contents, including
+missing import targets. Every 350ms between builds, custom web hosts check regular
+.ubi files and public web assets for metadata
 changes, including creations/deletions, and rebuilds the reachable graph when
 changes occur. Watch traversal skips symlinks and hidden directories, target, and
 node_modules, with a 4096-entry limit. Config changes require restarting dev.

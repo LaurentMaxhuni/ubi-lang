@@ -14,22 +14,27 @@ import java.nio.charset.StandardCharsets;
 import org.json.*;
 
 public final class MainActivity extends Activity {
+    // Ubi packaged host begin
     static { System.loadLibrary("ubi"); }
     private static native long create();
     private static native byte[] send(long screen, byte[] event);
     private static native void destroy(long screen);
     private long screen;
+    // Ubi packaged host end
     private boolean binding;
     private ScrollView scroll;
     private JSONObject nodes;
     private int ink, surface, accent, line;
+    // Ubi packaged host begin
     private static final String STATE_KEY = "__UBI_STATE_KEY__";
     private SharedPreferences storage;
+    // Ubi packaged host end
     private String restore, modal, route, back;
     private Dialog dialog;
     private ScrollView modalBody;
     private Runnable removeBack;
 
+    // Ubi packaged host begin
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         Object retained = getLastNonConfigurationInstance();
@@ -84,6 +89,7 @@ public final class MainActivity extends Activity {
         screen = 0;
         super.onDestroy();
     }
+    // Ubi packaged host end
 
     @Override public void onBackPressed() {
         if (back != null) dispatch(back, "Select", null);
@@ -140,6 +146,7 @@ public final class MainActivity extends Activity {
         return d;
     }
 
+    // Ubi packaged host begin (replace in preview)
     private void dispatch(String key, String tag, Object value) {
         if (binding || screen == 0) return;
         binding = true;
@@ -154,12 +161,15 @@ public final class MainActivity extends Activity {
             }
             restore = null;
             if (result.has("error")) throw new JSONException(result.getString("error"));
+    // Ubi packaged host end
             String nextModal = result.isNull("modal") ? null : result.getString("modal");
+            // Ubi packaged host begin
             if (storage != null && key != null && nextModal == null) {
                 String saved = new String(send(screen, "{\"tag\":\"Save\"}".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
                 if (new JSONObject(saved).has("state")) storage.edit().putString(STATE_KEY, saved).apply();
                 else Toast.makeText(this, "Could not save changes", Toast.LENGTH_LONG).show();
             }
+            // Ubi packaged host end
             setBack(result.isNull("back") ? null : result.getString("back"));
             String nextRoute = result.isNull("route") ? null : result.getString("route");
             if (!java.util.Objects.equals(nextRoute, route)) scroll.scrollTo(0,0);

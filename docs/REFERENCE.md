@@ -115,6 +115,32 @@ can assign a synchronous `window.ubiHotReload = next => { ... }` handler to vali
 and replace their module. Without that hook, or after web asset edits, the page
 reloads. Keep local changes outside the module if they need to survive a reload.
 
+### Native mobile hot reload
+
+From a desktop starter with a pure UI, run one of these commands.
+
+```sh
+ubi dev --android --native
+ubi dev --ios --native
+```
+
+These commands build, install and open a debug app named Ubi Preview
+(`dev.ubi.preview`). Later runs replace that preview app. Android needs a
+connected device or emulator, adb and Gradle on PATH, a JDK and SDK 36.
+The preview uses Android Gradle Plugin 9.4.1. On Windows it was tested with
+Gradle 9.7.1 and JDK 21. Select the device with `ANDROID_SERIAL` when several
+are connected. iOS needs Xcode on macOS and a booted simulator. The iOS
+preview project has been generated on Windows but still needs a Mac build check.
+
+Android widgets and SwiftUI controls render the screen. The development
+machine runs init, update and view. A loopback connection with a per-run
+token carries snapshots and control events. Android uses an adb reverse
+mapping. A valid edit updates the screen against the current model, without
+reinstalling. Invalid edits leave the previous controls and code active.
+The terminal reports errors. Stop with Ctrl+C. The preview app stays installed
+and the session ends. Use native builds for device services, persistence,
+offline operation and on-device performance testing.
+
 ## Start a desktop app
 
 With a native UI build from this checkout, create a counter offline.

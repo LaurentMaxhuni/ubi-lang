@@ -59,6 +59,7 @@ struct Arguments {
     rust_backend: Option<RustTarget>,
     app: bool,
     mobile_ui: bool,
+    native_preview: bool,
     state_key: Option<String>,
     services: bool,
     mobile_config: Option<mobile_profile::Profile>,
@@ -252,6 +253,19 @@ fn run_inner(
     let dev = arguments.command == Command::Dev;
     if dev {
         let platform = target.as_deref().unwrap_or("web");
+        if arguments.native_preview {
+            if !matches!(platform, "android" | "ios") || arguments.database.is_some() {
+                return Err(
+                    "dev --native requires --android or --ios and does not accept --db".into(),
+                );
+            }
+            #[cfg(feature = "native-ui")]
+            return crate::dev::mobile::run(&root, &entry, platform, arguments.port.unwrap_or(0));
+            #[cfg(not(feature = "native-ui"))]
+            return Err(
+                "Native mobile preview requires a CLI built with --features native-ui".into(),
+            );
+        }
         if arguments.database.is_some() && platform != "server" {
             return Err("dev --db requires the server target".into());
         }
@@ -648,6 +662,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut services = false;
     let mut app = false;
     let mut mobile_ui = false;
+    let mut native_preview = false;
     let mut state_key = None;
     let mut mobile_config = None;
     let mut branding = crate::standalone::Branding::default();
@@ -906,6 +921,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     }
                 });
             }
+            "--native" if command == Command::Dev && !native_preview => native_preview = true,
             "--web" | "--desktop" | "--android" | "--ios" | "--cli" | "--server"
                 if command == Command::Dev =>
             {
@@ -937,9 +953,12 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     && !(command == Command::Dev
                         && matches!(platform.as_str(), "android" | "ios" | "server"))
                 {
-                    return Err(format!(
-                        "unknown target: {platform}; expected web, mobile, desktop, or cli"
-                    ));
+                    let expected = if command == Command::Dev {
+                        "web, desktop, mobile, android, ios, cli, or server"
+                    } else {
+                        "web, mobile, desktop, or cli"
+                    };
+                    return Err(format!("unknown target: {platform}; expected {expected}"));
                 }
                 target = Some(platform);
             }
@@ -1064,6 +1083,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         rust_backend: backend.flatten(),
         app,
         mobile_ui,
+        native_preview,
         state_key,
         services,
         mobile_config,
@@ -2547,7 +2567,7 @@ fn compile_platform(
     result.and(cleanup.map_err(|e| format!("cannot clean Rust staging directory: {e}")))
 }
 
-fn write_artifacts(
+pub(crate) fn write_artifacts(
     out_dir: &Path,
     files: &std::collections::BTreeMap<String, String>,
 ) -> Result<(), String> {

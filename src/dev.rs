@@ -5,6 +5,37 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+// Check only compiler inputs, including unresolved imports. Keep unrelated trees
+// (documentation, asset caches, etc.) out of native and embedded UI watches.
+#[derive(Default)]
+struct Inputs(BTreeMap<String, Option<Vec<u8>>>);
+impl Inputs {
+    fn capture(compiler: &ubi_lang::Compiler, imports: &[ubi_lang::ImportRequest]) -> Self {
+        let mut files = BTreeMap::new();
+        for revision in compiler.source_revisions() {
+            files.insert(
+                revision.id.clone(),
+                compiler.source_bytes(&revision.id).map(<[u8]>::to_vec),
+            );
+        }
+        for id in imports.iter().filter_map(|i| i.target_id.as_ref()) {
+            files.entry(id.clone()).or_default();
+        }
+        Self(files)
+    }
+
+    fn changed(&self, root: &Path) -> bool {
+        let mut budget = crate::cli::SourceBudget::default();
+        self.0.is_empty()
+            || self.0.iter().any(|(id, old)| {
+                match crate::cli::load_source(root, id, false, &mut budget) {
+                    Ok(next) => &next != old,
+                    Err(_) => true,
+                }
+            })
+    }
+}
+
 // Watch the imported graph, including edits made while the host is starting.
 pub(crate) fn changes(
     root: &Path,
@@ -13,14 +44,11 @@ pub(crate) fn changes(
 ) -> impl FnMut() -> Option<ubi_lang::Compiler> + Send + 'static {
     let (root, entry) = (root.to_owned(), entry.to_owned());
     let mut previous = Ok(initial.source_revisions());
-    let mut watched = None;
+    let mut inputs = Inputs::capture(initial, &[]);
     move || {
-        // Rebuilding the import graph runs the type checker. Skip it on idle ticks.
-        let current = snapshot(&root).ok();
-        if current.is_some() && watched == current {
+        if !inputs.changed(&root) {
             return None;
         }
-        watched = current;
         let loaded = crate::cli::load_compiler(&root, &entry);
         let next = loaded
             .as_ref()
@@ -30,9 +58,16 @@ pub(crate) fn changes(
             return None;
         }
         previous = next;
-        let compiler = loaded.map_err(|e| eprintln!("ubi: {e}")).ok()?;
+        let compiler = loaded
+            .map_err(|e| {
+                inputs = Inputs::default();
+                eprintln!("ubi: {e}");
+            })
+            .ok()?;
+        let checked = compiler.check();
+        inputs = Inputs::capture(&compiler, &checked.imports);
         let mut valid = true;
-        for d in compiler.check().diagnostics {
+        for d in checked.diagnostics {
             if d.severity == ubi_lang::Severity::Error {
                 eprintln!(
                     "{}:{} [{}] {}",
@@ -47,6 +82,7 @@ pub(crate) fn changes(
 
 #[derive(Default)]
 struct State {
+    inputs: Inputs,
     entry: String,
     embedded: bool,
     assets: u64,
@@ -63,6 +99,9 @@ impl State {
         match crate::cli::load_compiler(root, entry) {
             Ok(compiler) => {
                 let result = compiler.build();
+                if self.embedded {
+                    self.inputs = Inputs::capture(&compiler, &result.imports);
+                }
                 for diagnostic in result.diagnostics {
                     let message = format!(
                         "{}:{}-{}: {:?}[{}]: {}",
@@ -140,7 +179,11 @@ pub(crate) fn serve(
             return Err("web/index.html must be a public file within the project root".to_owned());
         }
     }
-    let mut watched = snapshot(root)?;
+    let mut watched = if embedded {
+        Snapshot::new()
+    } else {
+        snapshot(root)?
+    };
     let mut state = State {
         embedded,
         entry: format!("{}.mjs", entry.strip_suffix(".ubi").unwrap()),
@@ -183,8 +226,17 @@ pub(crate) fn serve(
             state = updated;
         }
         if pending.is_none() && checked.elapsed() >= Duration::from_millis(350) {
-            match snapshot(root) {
-                Ok(next) if next != watched || watch_failed => {
+            let next = if embedded {
+                Ok(Snapshot::new())
+            } else {
+                snapshot(root)
+            };
+            match next {
+                Ok(next)
+                    if next != watched
+                        || watch_failed
+                        || (embedded && state.inputs.changed(root)) =>
+                {
                     let assets_changed = !embedded
                         && watched
                             .iter()
@@ -245,6 +297,42 @@ impl Drop for AndroidPreview {
     }
 }
 
+#[cfg(feature = "native-ui")]
+#[path = "dev_mobile.rs"]
+pub(crate) mod mobile;
+
+fn reverse(port: u16) -> Result<(u16, AndroidPreview), String> {
+    use std::process::Command;
+    let output = Command::new("adb")
+        .args(["reverse", "tcp:0", &format!("tcp:{port}")])
+        .output()
+        .map_err(|e| format!("Android preview requires adb on PATH: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "adb reverse failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    let device = String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse::<u16>()
+        .map_err(|_| "adb did not return a device port")?;
+    let (tx, stopped) = std::sync::mpsc::channel();
+    let preview = AndroidPreview {
+        device_port: format!("tcp:{device}"),
+        stopped,
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    std::thread::spawn(move || {
+        let _ = runtime.block_on(tokio::signal::ctrl_c());
+        let _ = tx.send(());
+    });
+    Ok((device, preview))
+}
+
 fn open_preview(
     platform: &str,
     port: u16,
@@ -254,33 +342,8 @@ fn open_preview(
     let mut preview = None;
     let mut launch = match platform {
         "android" => {
-            let output = Command::new("adb")
-                .args(["reverse", "tcp:0", &format!("tcp:{port}")])
-                .output()
-                .map_err(|e| format!("Android browser preview requires adb on PATH: {e}"))?;
-            if !output.status.success() {
-                return Err(format!(
-                    "adb reverse failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                ));
-            }
-            let device = String::from_utf8_lossy(&output.stdout)
-                .trim()
-                .parse::<u16>()
-                .map_err(|_| "adb did not return a device port")?;
-            let (tx, stopped) = std::sync::mpsc::channel();
-            preview = Some(AndroidPreview {
-                device_port: format!("tcp:{device}"),
-                stopped,
-            });
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| e.to_string())?;
-            std::thread::spawn(move || {
-                let _ = runtime.block_on(tokio::signal::ctrl_c());
-                let _ = tx.send(());
-            });
+            let (device, guard) = reverse(port)?;
+            preview = Some(guard);
             let mut command = Command::new("adb");
             command.args([
                 "shell",
@@ -589,6 +652,33 @@ fn embedded_asset(path: &str) -> Option<(&'static str, &'static str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watches_missing_modules_and_stops_watching_removed_imports() {
+        let root = std::env::temp_dir().join(format!("ubi-watch-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        let main = root.join("main.ubi");
+        let lib = root.join("lib.ubi");
+        fs::write(&main, "export fn main() int = 1").unwrap();
+        let initial = crate::cli::load_compiler(&root, "main.ubi").unwrap();
+        let mut changed = changes(&root, "main.ubi", &initial);
+        assert!(changed().is_none());
+        fs::write(
+            &main,
+            r#"import { value } from "./lib.ubi"; export fn main() int = value()"#,
+        )
+        .unwrap();
+        assert!(changed().is_none());
+        fs::write(&lib, "export fn value() int = 2").unwrap();
+        assert!(changed().is_some());
+        fs::write(&main, "export fn main() int = 3").unwrap();
+        assert!(changed().is_some());
+        fs::remove_file(lib).unwrap();
+        assert!(changed().is_none());
+        fs::remove_file(main).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
 
     #[test]
     fn nonblocking_connection_waits_for_headers_within_read_timeout() {
