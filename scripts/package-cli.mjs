@@ -31,6 +31,15 @@ try {
   const ubi = join(dir, binary);
   const options = { cwd: dir, env: { ...process.env, PATH: '' }, encoding: 'utf8', timeout: 30000 };
   assert.equal(execFileSync(ubi, ['--version'], options).trim(), 'ubi ' + version);
+  execFileSync(ubi, ['new', 'counter', '--template', 'universal'], options);
+  const counter = { ...options, cwd: join(dir, 'counter') };
+  execFileSync(ubi, ['test'], counter);
+  for (const target of ['desktop', 'web', 'mobile']) {
+    execFileSync(ubi, ['check', '--target', target], counter);
+  }
+  assert.equal(execFileSync(ubi, [
+    'run', 'src/counter.ubi', '--engine', 'interpreter', '--function', 'init',
+  ], counter).trim(), '0');
   // Run a real Ubi program from the extracted archive with Node off PATH.
   for (const file of ['report.ubi', 'notes.txt']) {
     copyFileSync(resolve('examples/node-free', file), join(dir, file));

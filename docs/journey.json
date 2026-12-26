@@ -132,9 +132,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Verify a fresh installation",
-      "detail": "Test the release binary outside the checkout, including creating, testing and running a project without local Rust sources.",
+      "detail": "Windows x64 archive verified outside the checkout with empty PATH. Universal starter, interpreter, desktop self-check, API health, web build and preview passed.",
       "category": "Releases",
       "phase": "0.3 preview"
     },

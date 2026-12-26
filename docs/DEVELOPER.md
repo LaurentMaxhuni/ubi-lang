@@ -611,10 +611,12 @@ compilation. No speed comparison or full backend parity is claimed.
 
 ## CLI releases
 
-Run `cargo build --locked --release --bin ubi` and then
+Run `cargo build --locked --release --features native-ui --bin ubi` and then
 `node scripts/package-cli.mjs` from the repository root with Node 22 and
 system tar. The script extracts the archive in a temporary directory and
 runs the starter checks, tests, web build and dev server with an empty PATH.
+It also creates a universal counter, tests it, checks desktop, web and mobile
+targets and runs the counter's initial state through the interpreter.
 Verified archives and SHA-256 files land in `target/cli-release/`.
 
 Run **CLI release** manually in GitHub Actions to test all four platforms
