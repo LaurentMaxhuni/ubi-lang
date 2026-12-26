@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Build the Ubi community and showcase pages",
+      "detail": "Verified 19 site tests, 11 live pages, three interactive projects, contributor links and roadmap filters on production.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
       "title": "Prepare the public GitHub repository for launch",
       "detail": "Verified the v0.2.0 examples and public README, demo, credits, policies, 12 first issues and welcome discussion.",
       "category": "Tooling",
