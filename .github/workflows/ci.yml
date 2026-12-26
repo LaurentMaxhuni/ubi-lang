@@ -41,7 +41,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb openbox mesa-vulkan-drivers
+          sudo apt-get install -y xvfb openbox mesa-vulkan-drivers libxkbcommon-x11-0
           xvfb-run -a -s "-screen 0 1440x1000x24" sh -c 'openbox & sleep 2; node scripts/live-reload.mjs desktop'
       - name: macOS window focus and reload
         if: runner.os == 'macOS'

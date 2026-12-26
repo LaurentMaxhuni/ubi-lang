@@ -65,9 +65,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "active",
+      "state": "blocked",
       "title": "Verify SwiftUI reload on iOS",
-      "detail": "Run the SwiftUI counter and rollback checks on a booted GitHub Actions simulator.",
+      "detail": "Run 51980264753 stopped before simulator launch. The local fix resolves the macOS temporary path. Retry awaits push approval.",
       "category": "Mobile",
       "phase": "0.3 preview"
     },
@@ -132,9 +132,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "active",
+      "state": "blocked",
       "title": "Check reload on Linux and macOS",
-      "detail": "Run the manual Linux and macOS window focus, counter and rollback checks on GitHub Actions.",
+      "detail": "Run 51980264753 stopped before focus checks. X11 keyboard and macOS path fixes prepared locally. Retry awaits push approval.",
       "category": "Desktop",
       "phase": "0.3 preview"
     },

@@ -1,6 +1,6 @@
 // Manual Actions check. Instrument the disposable checkout only, never a release build.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -62,7 +62,9 @@ if (mode === 'instrument') {
 assert(['desktop','ios'].includes(mode));
 const ios = mode === 'ios';
 const ubi = resolve('target/debug/ubi');
-const project = join(mkdtempSync(join(tmpdir(), 'ubi-live-')), 'app');
+// On macOS /var is a symlink. Use the physical path for both generated projects.
+process.env.TMPDIR = realpathSync(tmpdir());
+const project = join(mkdtempSync(join(process.env.TMPDIR, 'ubi-live-')), 'app');
 execFileSync(ubi, ['new', project, '--template', 'universal']);
 const entry = join(project, 'src/counter.ubi');
 const original = readFileSync(entry, 'utf8');
