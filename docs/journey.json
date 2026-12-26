@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Open Ubi to community contributions",
+      "detail": "Published guides, templates, four first issues and Discussions. Verified package imports, all seven homepage links and the deployed site.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
       "title": "Document Ubi for developers and AI agents",
       "detail": "Verified the tour, agent exercise, Windows packages, 18 site tests and eight prerendered pages with canonical URLs and a sitemap.",
       "category": "Tooling",
