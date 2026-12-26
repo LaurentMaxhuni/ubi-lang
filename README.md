@@ -7,7 +7,10 @@ storage, and ship it as one executable.**
 [Website](https://ubi-lang.vercel.app/) ·
 [App guide](docs/APP-GUIDE.md) ·
 [Reference](docs/REFERENCE.md) ·
-[Downloads](https://github.com/LaurentMaxhuni/ubi-lang/releases)
+[All releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
+
+> **[Download Ubi v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0)** · Preview for Windows, macOS and Linux<br>
+> Earlier previews · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
 
 ![Ubi. Small apps. One file.](examples/landing-page/web/share.png)
 
