@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Prepare the public Ubi launch kit",
+      "detail": "Verified four gallery screenshots, the v0.2.0 counter tutorial and campaign links. Social posts remain drafts.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
       "title": "Build the Ubi community and showcase pages",
       "detail": "Verified 19 site tests, 11 live pages, three interactive projects, contributor links and roadmap filters on production.",
       "category": "Tooling",
