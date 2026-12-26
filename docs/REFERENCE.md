@@ -126,7 +126,11 @@ ubi dev --ios --native
 
 These commands build, install and open a debug app named Ubi Preview
 (`dev.ubi.preview`). Later runs replace that preview app. Android needs a
-connected device or emulator, adb and Gradle on PATH, a JDK and SDK 36.
+connected device or emulator, Gradle on PATH, a JDK and SDK 36.
+Browser and native previews look for adb under `ANDROID_HOME`, then
+`ANDROID_SDK_ROOT`, then the standard user SDK directory, falling back to PATH.
+On iOS, Xcode's active toolchain supplies the simulator SDK. If several iOS
+simulators are booted, set `UBI_IOS_UDID` to one of the listed IDs.
 The preview uses Android Gradle Plugin 9.4.1. On Windows it was tested with
 Gradle 9.7.1 and JDK 21. Select the device with `ANDROID_SERIAL` when several
 are connected. iOS needs Xcode on macOS and a booted simulator. The iOS

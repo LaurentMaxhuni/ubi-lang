@@ -73,9 +73,9 @@
       "commit": "78a4b89"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Discover SDKs and devices",
-      "detail": "Proposed next step. Reduce manual setup for Android and iOS previews.",
+      "detail": "Windows found adb outside PATH and reported no ready device. Android and iOS selection passed fixture tests. Live simulator checks remain separate.",
       "category": "Tooling",
       "phase": "0.3 preview"
     },
@@ -118,9 +118,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "next",
+      "state": "active",
       "title": "Create one cross-platform starter",
-      "detail": "Proposed for 0.3. Start a pure UI project with web, desktop and phone preview instructions in one place.",
+      "detail": "Reuse the bundled counter and verify one project across desktop, web and mobile targets.",
       "category": "Tooling",
       "phase": "0.3 preview"
     },

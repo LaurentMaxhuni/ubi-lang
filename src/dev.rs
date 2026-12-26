@@ -283,15 +283,22 @@ pub(crate) fn serve(
     }
 }
 
+#[path = "dev_target.rs"]
+mod target;
+use target::Target;
+
 // Allocate a separate device port. Never replace a user's existing reverse rule.
 struct AndroidPreview {
+    target: Target,
     device_port: String,
     stopped: std::sync::mpsc::Receiver<()>,
 }
 
 impl Drop for AndroidPreview {
     fn drop(&mut self) {
-        let _ = std::process::Command::new("adb")
+        let _ = self
+            .target
+            .adb()
             .args(["reverse", "--remove", &self.device_port])
             .status();
     }
@@ -301,12 +308,12 @@ impl Drop for AndroidPreview {
 #[path = "dev_mobile.rs"]
 pub(crate) mod mobile;
 
-fn reverse(port: u16) -> Result<(u16, AndroidPreview), String> {
-    use std::process::Command;
-    let output = Command::new("adb")
+fn reverse(port: u16, target: Target) -> Result<(u16, AndroidPreview), String> {
+    let output = target
+        .adb()
         .args(["reverse", "tcp:0", &format!("tcp:{port}")])
         .output()
-        .map_err(|e| format!("Android preview requires adb on PATH: {e}"))?;
+        .map_err(|e| format!("cannot run adb reverse: {e}"))?;
     if !output.status.success() {
         return Err(format!(
             "adb reverse failed: {}",
@@ -319,6 +326,7 @@ fn reverse(port: u16) -> Result<(u16, AndroidPreview), String> {
         .map_err(|_| "adb did not return a device port")?;
     let (tx, stopped) = std::sync::mpsc::channel();
     let preview = AndroidPreview {
+        target,
         device_port: format!("tcp:{device}"),
         stopped,
     };
@@ -342,9 +350,9 @@ fn open_preview(
     let mut preview = None;
     let mut launch = match platform {
         "android" => {
-            let (device, guard) = reverse(port)?;
+            let (device, guard) = reverse(port, Target::discover(platform)?)?;
+            let mut command = guard.target.adb();
             preview = Some(guard);
-            let mut command = Command::new("adb");
             command.args([
                 "shell",
                 "am",
@@ -357,11 +365,12 @@ fn open_preview(
             command
         }
         "ios" => {
-            let mut command = Command::new("xcrun");
+            let target = Target::discover(platform)?;
+            let mut command = Command::new(target.tool);
             command.args([
                 "simctl",
                 "openurl",
-                "booted",
+                &target.id,
                 &format!("http://127.0.0.1:{port}/"),
             ]);
             command

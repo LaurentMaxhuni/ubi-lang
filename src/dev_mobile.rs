@@ -126,8 +126,9 @@ pub(crate) fn run(root: &Path, entry: &str, platform: &str, port: u16) -> Result
     let listener = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let target = super::Target::discover(platform)?;
     let (device, _guard) = if platform == "android" {
-        let (device, guard) = super::reverse(port)?;
+        let (device, guard) = super::reverse(port, target.clone())?;
         (device, Some(guard))
     } else {
         (port, None)
@@ -147,8 +148,8 @@ pub(crate) fn run(root: &Path, entry: &str, platform: &str, port: u16) -> Result
         private
     };
     builder.create(&directory).map_err(|e| e.to_string())?;
-    let deployed =
-        generate(&directory, platform, device, &token).and_then(|_| deploy(&directory, platform));
+    let deployed = generate(&directory, platform, device, &token)
+        .and_then(|_| deploy(&directory, platform, &target));
     let _ = std::fs::remove_dir_all(&directory);
     deployed?;
     let app = router(session.clone(), token);
@@ -340,9 +341,19 @@ mod tests {
     }
 }
 
-fn deploy(dir: &Path, platform: &str) -> Result<(), String> {
+fn deploy(dir: &Path, platform: &str, target: &super::Target) -> Result<(), String> {
     let run = |tool: &str, args: &[&str]| -> Result<(), String> {
-        let status = Command::new(tool)
+        let mut command = if tool == "adb" {
+            target.adb()
+        } else {
+            Command::new(tool)
+        };
+        if tool.starts_with("gradle") {
+            if let Some(sdk) = &target.sdk {
+                command.env("ANDROID_HOME", sdk);
+            }
+        }
+        let status = command
             .current_dir(dir)
             .args(args)
             .status()
@@ -401,7 +412,7 @@ fn deploy(dir: &Path, platform: &str) -> Result<(), String> {
         )?;
         run(
             "xcrun",
-            &["simctl", "install", "booted", "preview/UbiApp.app"],
+            &["simctl", "install", &target.id, "preview/UbiApp.app"],
         )?;
         run(
             "xcrun",
@@ -409,7 +420,7 @@ fn deploy(dir: &Path, platform: &str) -> Result<(), String> {
                 "simctl",
                 "launch",
                 "--terminate-running-process",
-                "booted",
+                &target.id,
                 "dev.ubi.preview",
             ],
         )
