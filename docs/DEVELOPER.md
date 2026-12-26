@@ -58,7 +58,8 @@ tests. Combining it with `--list` exits 2.
 ## Packages and generators
 
 Use `ubi new NAME --template KIND` to choose `app` (web, CLI and mobile by default),
-`api`, [`desktop`](REFERENCE.md#start-a-desktop-app), `cli`, `mobile` (mobile and web),
+`api`, [`desktop`](REFERENCE.md#start-a-desktop-app),
+[`universal`](universal-starter.md) (desktop, web and mobile), `cli`, `mobile` (mobile and web),
 or `library`. The library starter includes
 a manifest, a pure function, tests and a generator. Try both sides from an
 empty directory with the freshly built CLI on PATH.

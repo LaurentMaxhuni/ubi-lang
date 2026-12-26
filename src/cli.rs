@@ -172,6 +172,7 @@ fn run_inner(
         crate::package::init(&destination, template)?;
         let steps = match template {
             "api" => "ubi serve --db tasks.sqlite",
+            "universal" => "ubi dev --desktop\n  ubi dev --web\n  ubi dev --android --native\n  ubi dev --ios --native\nSee README.md for preview requirements.",
             "desktop" => "ubi dev\n  ubi dev --web\n  ubi package --target desktop --services",
             "library" => "ubi check lib.ubi\n  ubi build lib.ubi",
             "cli" => "ubi run src/main.ubi\n  ubi package --target cli",

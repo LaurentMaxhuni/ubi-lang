@@ -59,6 +59,17 @@ ubi package src/counter.ubi --target desktop --services
 The app is `.ubi-dist/desktop/standalone/ubi-app` (`ubi-app.exe` on Windows).
 Copy that file to another machine with the same OS and CPU and run it.
 
+## Preview one UI across platforms
+
+```sh
+ubi new my-counter --template universal
+cd my-counter
+ubi test
+ubi dev --web
+```
+
+Use the same `src/counter.ubi` for [desktop, Android and iOS previews](docs/universal-starter.md).
+
 ## Build an API
 
 ```sh

@@ -1,0 +1,19 @@
+# One counter across desktop, web and mobile
+
+Edit `src/counter.ubi` to change every preview. Run `ubi test` to check
+the counter logic in `tests/main.ubi`. The starter includes `@ubi/ui`.
+After cloning, run `ubi install` to restore it from the lockfile.
+
+Run one preview at a time. Press Ctrl+C to stop.
+
+| Command | Requirements |
+| --- | --- |
+| `ubi dev --web` | Open the printed URL in a browser. |
+| `ubi dev --desktop` | Use a Ubi build with native UI enabled. |
+| `ubi dev --android --native` | Use native UI, SDK 36, a JDK, Gradle on PATH and an authorized device or emulator. |
+| `ubi dev --ios --native` | Use native UI on macOS with Xcode and a booted iOS simulator. |
+
+Native mobile previews install or replace the Ubi Preview debug app.
+Omit `--native` to open the web version in the device browser instead.
+For multiple devices, set `ANDROID_SERIAL` or `UBI_IOS_UDID` to a listed ID.
+If adb is missing, set `ANDROID_HOME` to the Android SDK directory.

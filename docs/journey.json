@@ -118,9 +118,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "active",
+      "state": "done",
       "title": "Create one cross-platform starter",
-      "detail": "Reuse the bundled counter and verify one project across desktop, web and mobile targets.",
+      "detail": "The universal counter passed project tests and desktop, web and mobile checks. Verified web preview delivery without Node.",
       "category": "Tooling",
       "phase": "0.3 preview"
     },

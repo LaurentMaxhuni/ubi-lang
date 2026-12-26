@@ -563,6 +563,19 @@ fn api_dev_reloads_without_losing_in_memory_storage() {
 }
 
 #[test]
+fn universal_starter_serves_the_counter_without_node() {
+    let project = Project::new();
+    let made = bounded_command(&project.0, &["new", "counter", "--template", "universal"]);
+    assert!(made.status.success(), "{made:?}");
+    let server = Server::start(&project, &["--root", "counter", "--web"], true);
+    assert_eq!(server.request("GET", "/__ubi/ui/renderer.mjs").status, 200);
+    assert!(server
+        .request("GET", "/__ubi/live/1/src/counter.mjs")
+        .text()
+        .contains("Count:"));
+}
+
+#[test]
 fn desktop_project_serves_versioned_modules_and_embedded_mobile_renderer() {
     let project = Project::new();
     let made = bounded_command(&project.0, &["new", "counter", "--template", "desktop"]);

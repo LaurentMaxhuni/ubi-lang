@@ -7,6 +7,39 @@ use std::sync::atomic::{AtomicU64, Ordering};
 struct Project(PathBuf);
 
 #[test]
+fn universal_starter_checks_one_entry_across_targets() {
+    let project = Project::new();
+    let made = project.run(&["new", "counter", "--template", "universal"]);
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    let root = project.0.join("counter");
+    let guide = fs::read_to_string(root.join("README.md")).unwrap();
+    for flag in ["--desktop", "--web", "--android", "--ios"] {
+        assert!(guide.contains(flag) && String::from_utf8_lossy(&made.stdout).contains(flag));
+    }
+    for args in [
+        &["test"][..],
+        &["check", "--target", "desktop"],
+        &["check", "--target", "web"],
+        &["check", "--target", "mobile"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_ubi"))
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
+#[test]
 fn package_validates_all_branding_flags_before_building() {
     let project = Project::new();
     for (flags, expected) in [

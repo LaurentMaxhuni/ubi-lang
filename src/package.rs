@@ -57,10 +57,15 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
     let desktop;
     let files = match template {
         "app" => TEMPLATE.to_vec(),
-        "desktop" => {
+        "desktop" | "universal" => {
             desktop = crate::cli::desktop_starter(destination)?;
             let mut files: Vec<_> = desktop.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-            files.push(("ubi.json", r#"{"schemaVersion":1,"name":"ubi-desktop","entry":"src/counter.ubi","targets":["desktop"]}"#));
+            if template == "universal" {
+                files.push(("ubi.json", r#"{"schemaVersion":1,"name":"ubi-universal","entry":"src/counter.ubi","targets":["desktop","web","mobile"]}"#));
+                files.push(("README.md", include_str!("../docs/universal-starter.md")));
+            } else {
+                files.push(("ubi.json", r#"{"schemaVersion":1,"name":"ubi-desktop","entry":"src/counter.ubi","targets":["desktop"]}"#));
+            }
             files.push((".gitignore", ".ubi-build/\n.ubi-dist/\nubi_modules/\n"));
             files
         }
@@ -93,7 +98,7 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
                 (".gitignore",".ubi-build/\nubi_modules/\n"),
             ]
         }
-        _ => return Err("expected template app, api, desktop, cli, mobile or library".into()),
+        _ => return Err("expected template app, api, desktop, universal, cli, mobile or library".into()),
     };
     let destination = absolute(destination)?;
     reject_links(&destination)?;
