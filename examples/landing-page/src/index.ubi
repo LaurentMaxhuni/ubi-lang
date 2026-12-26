@@ -115,10 +115,11 @@ export fn indexPage() List<Element> {
                     ])
                 ]),
                 box("community-links", [
-                    link(repo + "/blob/main/CONTRIBUTING.md", "Make your first pull request"),
+                    link("/community.html", "Meet the community"),
+                    link("/showcase.html", "Built with Ubi"),
+                    link("/roadmap.html", "Explore the roadmap"),
                     link(repo + "/blob/main/docs/PACKAGES.md", "Write a Ubi package"),
                     link(repo + "/blob/main/ARCHITECTURE.md", "Explore the compiler"),
-                    link(repo + "/blob/main/ROADMAP.md", "Read the roadmap"),
                     link(repo + "/blob/main/rfcs/README.md", "Propose a language change"),
                     link(repo + "/discussions", "Join GitHub Discussions")
                 ])

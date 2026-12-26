@@ -1,0 +1,121 @@
+import { Element, el, attr, text, box, paragraph, link, heading, concat } from "./dom.ubi";
+import { page, sky } from "./layout.ubi";
+
+fn repo(path: string) string = "https://github.com/LaurentMaxhuni/ubi-lang" + path
+
+fn tab(active: string, route: string, label: string) Element {
+    let props = [attr("href", "/" + route + ".html")];
+    el("a", if (active == route) { append(props, attr("aria-current", "page")) } else { props }, [text(label)])
+}
+
+fn action(url: string, label: string) Element =
+    el("a", [attr("class", "button"), attr("href", url)], [text(label), el("span", [], [text("→")])])
+
+fn contributor(name: string, id: string, work: string, path: string) Element {
+    el("a", [attr("class", "person"), attr("href", repo(path))], [
+        el("img", [attr("src", "https://avatars.githubusercontent.com/u/" + id + "?s=120"), attr("alt", ""), attr("width", "56"), attr("height", "56"), attr("loading", "lazy"), attr("referrerpolicy", "no-referrer")], []),
+        box("credit", [el("strong", [], [text(name)]), el("small", [], [text(work)])])
+    ])
+}
+
+fn community() List<Element> {
+    [
+        box("split", [
+            box("hub-intro", [
+                heading(2, "What are you building?"),
+                paragraph([text("Show a project, ask about a compiler error or tell us where you got stuck. A few lines of Ubi are enough to start a conversation.")]),
+                action(repo("/discussions/23"), "Introduce yourself")
+            ]),
+            box("community-links", [
+                link(repo("/contribute"), "Find a first issue"),
+                link(repo("/blob/main/CONTRIBUTING.md"), "Open your first pull request"),
+                link(repo("/blob/main/docs/PACKAGES.md"), "Write a package"),
+                link(repo("/discussions"), "Browse discussions"),
+                link(repo("/blob/main/rfcs/README.md"), "Propose a language change")
+            ])
+        ]),
+        box("credits", [
+            heading(2, "People behind Ubi"),
+            box("people", [
+                contributor("LaurentMaxhuni", "152623037", "Created Ubi and maintains the compiler", "/commits/main/?author=LaurentMaxhuni"),
+                contributor("zaiduuxd", "140731900", "Made the first examples easier to run · #13", "/pull/13")
+            ]),
+            box("inline-links", [
+                link(repo("/graphs/contributors"), "All contributors"),
+                link(repo(""), "Star Ubi on GitHub"),
+                link(repo("/blob/main/CODE_OF_CONDUCT.md"), "Code of conduct"),
+                link(repo("/security/policy"), "Report a vulnerability")
+            ])
+        ])
+    ]
+}
+
+fn project(slug: string, title: string, task: string) Element {
+    el("a", [attr("class", "project"), attr("href", "/playground.html?example=" + slug), attr("data-example", slug)], [
+        el("strong", [], [text(title)]), el("small", [], [text(task)])
+    ])
+}
+
+fn showcase() List<Element> {
+    [
+        box("split projects", [
+            box("hub-intro", [
+                heading(2, "Try a Ubi app"),
+                paragraph([text("These examples run in your browser. Pick one to try it, then open its source in the playground.")]),
+                project("packing", "Packing list", "Check off essentials for Lisbon."),
+                project("cards", "Portuguese flashcards", "Reveal a translation and try the next phrase."),
+                project("score", "Table tennis", "Keep score as two players trade points.")
+            ]),
+            box("showcase-stage", [
+                el("div", [attr("id", "message"), attr("role", "status")], [text("Open a project in the playground to try it.")]),
+                el("div", [attr("id", "sample")], []),
+                el("a", [attr("id", "open-project"), attr("href", "/playground.html?example=packing")], [text("Open packing list in playground →")])
+            ])
+        ]),
+        box("credits", [
+            heading(2, "This site runs on Ubi"),
+            paragraph([text("Ubi builds the pages and calculates the balloon’s altitude. JavaScript draws the landscape and connects the controls.")]),
+            box("inline-links", [
+                link(repo("/tree/ubi-0.3-dev/examples/landing-page"), "Explore the website source"),
+                link("/examples.html", "All examples"),
+                link(repo("/discussions/categories/show-and-tell"), "Share your project")
+            ])
+        ])
+    ]
+}
+
+fn goal(stage: string, title: string, detail: string, url: string, label: string) Element {
+    el("details", [attr("data-stage", stage)], [
+        el("summary", [], [el("small", [], [text(stage)]), text(title)]),
+        paragraph([text(detail)]), link(url, label)
+    ])
+}
+
+fn roadmap() List<Element> {
+    [
+        heading(2, "Where Ubi is heading"),
+        paragraph([text("Open a milestone for the details. Preview work can change before release. Proposals have no promised delivery date.")]),
+        el("div", [attr("class", "filters"), attr("role", "group"), attr("aria-label", "Filter roadmap"), attr("hidden", "")],
+            map(["All", "Released", "Preview", "Proposed"], (stage: string) => el("button", [attr("aria-pressed", toString(stage == "All"))], [text(stage)]))),
+        el("div", [attr("id", "count"), attr("aria-live", "polite")], []),
+        goal("Released", "Ubi v0.2.0 CLI", "Download the CLI for Windows, Linux or macOS. Generate a desktop counter or run an HTTP API with SQLite.", repo("/releases/tag/v0.2.0"), "View the release"),
+        goal("Released", "Reusable Ubi libraries", "Create a library, test an export and install it in a separate project from a local path.", repo("/blob/main/docs/PACKAGES.md"), "Follow the package tutorial"),
+        goal("Preview", "One counter across four targets", "The 0.3 branch shares one screen across web, desktop, Android and iOS. Physical device coverage and store distribution still need verification.", repo("/blob/ubi-0.3-dev/docs/universal-starter.md"), "Try the preview starter"),
+        goal("Preview", "Keep state across code changes", "Development reload should preserve user input after a valid edit and keep the working view when a change fails. Focus and recovery still need checks across platforms.", repo("/blob/ubi-0.3-dev/docs/DEVELOPER.md"), "Read the development guide"),
+        goal("Proposed", "Structured concurrency", "How should a group of async operations handle cancellation or failure? Share an example of work that needs to run concurrently.", repo("/discussions/categories/ideas"), "Discuss an example"),
+        goal("Proposed", "Native library interoperability", "Help define how Ubi could call native libraries, transfer data and report errors safely. Start with a library you want to use.", repo("/blob/main/rfcs/README.md"), "Read the proposal guide"),
+        box("inline-links", [link(repo("/blob/main/ROADMAP.md"), "Full roadmap"), link(repo("/contribute"), "Find a first issue")])
+    ]
+}
+
+export fn communityPage(route: string) List<Element> {
+    let title = if (route == "showcase") { "Built with Ubi" } else if (route == "roadmap") { "Roadmap" } else { "Community" };
+    let content = if (route == "showcase") { showcase() } else if (route == "roadmap") { roadmap() } else { community() };
+    page("/" + route + ".html", "#community", sky(title), [
+        el("main", [attr("id", "community")], concat([
+            el("div", [attr("role", "navigation"), attr("aria-label", "Community pages"), attr("class", "subnav")], [
+                tab(route, "community", "Community"), tab(route, "showcase", "Showcase"), tab(route, "roadmap", "Roadmap")
+            ])
+        ], content))
+    ])
+}

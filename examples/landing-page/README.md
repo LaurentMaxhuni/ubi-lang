@@ -30,7 +30,7 @@ Opening the HTML file directly skips compilation and module serving.
 
 ## Page source
 
-Edit the eight views in `src/*.ubi`. The `view` function in `src/main.ubi` selects
+Edit the views in `src/*.ubi`. The `view` function in `src/main.ubi` selects
 the page. Shared navigation, galleries and footers live in `src/layout.ubi`.
 The site uses its own typed web elements in `src/dom.ubi` for semantic document
 structure and SVG. The interactive demos use the separate Ubi UI renderer.

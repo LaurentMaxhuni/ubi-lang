@@ -96,7 +96,7 @@ footer {
   width: 33px;
 }
 nav {
-  gap: 38px;
+  gap: clamp(16px, 2vw, 32px);
   font-size: 15px;
   font-weight: 550;
 }
@@ -959,21 +959,22 @@ html:has(body[data-paused='true']) {
   header {width:94%}
 }
 @media(min-width:701px) and (max-width:780px){
-  header nav {gap:9px;font-size:13px}
+  header nav {gap:8px;font-size:12px}
+  header .brand {font-size:0;gap:0}
 }
-@media(min-width:901px) and (max-width:980px){
+@media(min-width:901px) and (max-width:1080px){
   header .github {font-size:0;gap:0}
 }
 @media (max-width: 700px) {
   .examples h1 { font-size: clamp(38px, 11vw, 54px); }
   .examples .airship { right: 6%; }
 }
-.examples #sample .ubi-card {
+:is(.examples,.hub) #sample .ubi-card {
   max-width:100%;
   padding:22px;
   box-shadow:0 8px 24px #0a204411;
 }
-.examples #sample > .ubi-window {
+:is(.examples,.hub) #sample > .ubi-window {
   padding:24px 12px;
   justify-content:center;
   align-items:center;
