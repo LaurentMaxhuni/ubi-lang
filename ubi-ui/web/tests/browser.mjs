@@ -11,6 +11,22 @@ async function test(name,fn) {
   const root=document.createElement('div');root.style.width='300px';document.body.append(root);
   try {await fn(root);results.push({name,ok:true});} catch(error) {results.push({name,ok:false,error:String(error.stack)});} finally {root.remove();}
 }
+await test('live edits preserve control identity and roll back a rejected reducer',root=>{
+  const counter=step=>({
+    init:()=>0,update:n=>n+step,
+    view:n=>view(node('root','Window',[],['count']),node('count','Button',[prop('Content',step+':'+n),prop('Activate',message)]))
+  });
+  const handle=mount(root,counter(1)),button=root.querySelector('button');
+  button.focus();button.click();
+  handle.replaceApp(counter(3));
+  assert(document.activeElement===button && button.textContent==='3:1','retained live control and model');
+  let rejected=false;
+  try { handle.replaceApp({...counter(9),view:()=>null}); } catch { rejected=true; }
+  assert(rejected,'invalid view rejected');
+  button.click();
+  assert(handle.getModel()===4 && button.textContent==='3:4','last valid reducer and view still coupled');
+  handle.dispose();
+});
 await test('neutral buttons accept host accents in both modes',root=>{
   const app={init:()=>0,update:n=>n,view:()=>view(node('root','Window',[],['button']),node('button','Button',[prop('Content','Save'),prop('Activate',message)]))};
   const handle=mount(root,app,{theme:'light',motion:'reduced'});
