@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ubi · Development journey</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/page.css">
+<header><div class="wrap bar">
+  <img src="/mark.svg" width="29" height="29" alt=""><strong>Ubi</strong><span class="slash">/</span>Development journey
+  <span id="connection" role="status">Connecting…</span>
+</div></header>
+<main class="wrap">
+  <section class="scene" aria-label="Milestone progress">
+    <canvas aria-hidden="true"></canvas>
+    <img id="balloon" src="/balloon.svg" alt="">
+    <div class="intro">
+      <h1 id="release">Ubi</h1>
+      <p id="goal"></p>
+    </div>
+    <div class="meter"><span id="total"></span><progress id="progress" aria-label="Completed milestones"></progress></div>
+  </section>
+  <div class="work"><i></i><strong id="status">Loading progress…</strong><span id="focus"></span></div>
+  <div class="columns">
+    <section>
+      <div class="heading"><h2>Checklist</h2>
+        <div class="filters" role="group" aria-label="Filter checklist">
+          <button aria-pressed="true" data-filter="all">All</button><button aria-pressed="false" data-filter="open">Remaining</button>
+        </div>
+      </div>
+      <div id="tasks"></div>
+    </section>
+    <aside>
+      <div class="heading"><h2>Recent commits</h2></div>
+      <div class="repo"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="5" cy="15" r="2.4"/><circle cx="15" cy="5" r="2.4"/><path d="M5 1v12m10-5.6c0 5-10 2-10 6"/></svg><b id="branch"></b><span id="changes"></span></div>
+      <ol id="log"></ol>
+    </aside>
+  </div>
+</main>
+<script type="module" src="/page.js"></script>
+</html>

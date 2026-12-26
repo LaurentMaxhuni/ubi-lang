@@ -1,0 +1,62 @@
+{
+  "milestone": "Ubi 0.3",
+  "title": "One development workflow",
+  "items": [
+    {
+      "state": "done",
+      "title": "Start a desktop app offline",
+      "detail": "The desktop starter includes a counter, tests and a locked copy of Ubi UI.",
+      "commit": "6be5a38"
+    },
+    {
+      "state": "done",
+      "title": "Unify development commands",
+      "detail": "One dev command selects web, desktop, mobile, CLI or API projects.",
+      "commit": "e64583b"
+    },
+    {
+      "state": "done",
+      "title": "Keep browser state through edits",
+      "detail": "Chrome retained the model and draft across source edits. Custom web hosts need the reload hook.",
+      "commit": "65b3ac5"
+    },
+    {
+      "state": "done",
+      "title": "Reload native desktop views",
+      "detail": "Windows kept the counter value and focused control after a label change.",
+      "commit": "e64583b"
+    },
+    {
+      "state": "done",
+      "title": "Reload APIs and rerun CLI programs",
+      "detail": "API handlers swap without losing in-memory SQLite data. CLI projects rerun when imports change.",
+      "commit": "e64583b"
+    },
+    {
+      "state": "done",
+      "title": "Verify native Android reload",
+      "detail": "An emulator kept the same process and count through a bad edit, then picked up the new reducer.",
+      "commit": "a430740"
+    },
+    {
+      "state": "blocked",
+      "title": "Verify SwiftUI reload on iOS",
+      "detail": "The preview project generates on Windows. Building and testing it needs Xcode and a booted simulator."
+    },
+    {
+      "state": "done",
+      "title": "Show the development journey",
+      "detail": "Desktop and phone layouts verified. Start and stop commands update the live status and reuse an open tab. Automatic launches require project hook trust."
+    },
+    {
+      "state": "next",
+      "title": "Discover SDKs and devices",
+      "detail": "Proposed next step. Reduce manual setup for Android and iOS previews."
+    },
+    {
+      "state": "next",
+      "title": "Ship the 0.3 preview",
+      "detail": "Review platform evidence, build release artifacts and verify installation before publishing."
+    }
+  ]
+}

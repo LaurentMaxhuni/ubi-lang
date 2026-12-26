@@ -1,0 +1,38 @@
+{
+  "description": "Show the localhost Ubi journey during Codex work. No prompt or transcript is stored.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(rtk proxy git rev-parse --show-toplevel)/scripts/journey.mjs\" start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(rtk proxy git rev-parse --show-toplevel)/scripts/journey.mjs\" stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(rtk proxy git rev-parse --show-toplevel)/scripts/journey.mjs\" stop",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
