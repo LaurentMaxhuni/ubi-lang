@@ -1,65 +1,67 @@
-# Ubi
+# Ubi programming language
 
-**A typed language for small apps. Write a desktop UI or an HTTP API with SQLite
-storage, and ship it as one executable.**
+**Build a desktop app, a web interface or an HTTP API in one statically typed language.** Ubi also runs command-line programs and previews the same UI on Android and iOS.
 
-[Playground](https://ubi-lang.vercel.app/playground.html) ·
-[Website](https://ubi-lang.vercel.app/) ·
-[App guide](docs/APP-GUIDE.md) ·
-[Reference](docs/REFERENCE.md) ·
-[Downloads](https://github.com/LaurentMaxhuni/ubi-lang/releases)
+[Try Ubi in your browser](https://ubi-lang.vercel.app/playground.html) · [Language tour](docs/TOUR.md) · [Documentation](https://ubi-lang.vercel.app/docs.html) · [AI agent guide](docs/AI.md) · [Downloads](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 
 ![Ubi. Small apps. One file.](examples/landing-page/web/share.png)
 
-- **One file to ship.** Packaging takes only the Ubi CLI. The people who run
-  your app install nothing.
-- **Types without ceremony.** Records, enums, exhaustive `match`, `Option` and
-  `Result`, generics and inferred lambdas. There is no `null`.
-- **Visible side effects.** Storage and network access are explicit parameters.
-  A function that uses them says so in its signature.
-- **Tools included.** Formatter, tests, language server, packages and a dev
-  server are all in the same binary.
+## A first look
 
-Ubi is an early preview. Expect breaking changes before 1.0.
+How many tasks are left? Paste this into the playground in **Output** mode or save it as `main.ubi`.
+
+```ubi
+record Task { title: string, done: bool }
+
+export fn main() -> int {
+    let tasks = [
+        Task { title: "Write a test", done: true },
+        Task { title: "Ship the app", done: false }
+    ]
+    length(filter(tasks, (task: Task) => !task.done))
+}
+```
+
+The result is **1**. Ubi infers the list type, checks the predicate and returns the last expression. [Continue the tour](docs/TOUR.md#handle-an-empty-list) to pick the first open task, handle an empty list and test both cases.
+
+## Why Ubi?
+
+- **Model missing data explicitly.** Indexing a list gives you an `Option`. An exhaustive `match` makes you decide what happens when the item is missing.
+- **Keep logic easy to test.** Pass storage and network capabilities to the functions that need them. Test the rest with plain values.
+- **Share a UI.** Write the initial state, event handler and view once. Preview the same counter in a browser or a native window.
+- **Ship a single executable.** Package a desktop app or HTTP server for the same OS and CPU. Users can run it without installing Ubi.
+
+Ubi is **pre-1.0**. Syntax and tooling can change. This branch tracks the 0.3 preview. Released binaries may lag behind the examples here.
 
 ## Install
 
-Windows (PowerShell):
+[Download a release](https://github.com/LaurentMaxhuni/ubi-lang/releases) or use a per-user installer. The scripts verify the archive checksum. Preview builds are unsigned.
+
+**Windows PowerShell**
 
 ```powershell
 irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex
 ```
 
-macOS or Linux x64:
+**macOS or Linux x64**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
 ```
 
-The script checks the download's SHA-256 and installs `ubi` for your user only.
-You can also [install by hand](docs/REFERENCE.md#install-the-cli). Preview
-builds are unsigned. With Rust installed, you can build it instead:
+For the exact version in a local checkout, run `cargo install --locked --path . --features native-ui` from its root with Rust installed. See [manual setup](docs/REFERENCE.md#install-the-cli).
+
+Run the example above from the folder containing `main.ubi`. The interpreter runs without Node.js.
 
 ```sh
-cargo install --locked --git https://github.com/LaurentMaxhuni/ubi-lang --features native-ui ubi-lang
+ubi --version
+ubi check main.ubi
+ubi run main.ubi --engine interpreter
 ```
 
-## Build a desktop app
+## Build something
 
-In an empty folder:
-
-```sh
-ubi add @ubi/ui
-ubi generate counter
-ubi test tests/counter.ubi
-ubi ui src/counter.ubi
-ubi package src/counter.ubi --target desktop --services
-```
-
-The app is `.ubi-dist/desktop/standalone/ubi-app` (`ubi-app.exe` on Windows).
-Copy that file to another machine with the same OS and CPU and run it.
-
-## Preview one UI across platforms
+### A counter for web and desktop
 
 ```sh
 ubi new my-counter --template universal
@@ -68,60 +70,47 @@ ubi test
 ubi dev --web
 ```
 
-Use the same `src/counter.ubi` for [desktop, Android and iOS previews](docs/universal-starter.md).
+Open the printed URL and click the button. In `src/counter.ubi`, change `model + 1` to `model + 2`. Run `ubi test` again to see which expectation changed. Restore the increment or update the test to match your design.
 
-## Build an API
+Stop the server with Ctrl+C. Run `ubi dev --desktop` with native UI enabled, or follow the [Android and iOS preview guide](docs/universal-starter.md).
+
+### An HTTP API with SQLite
+
+From a fresh directory, create a task server with typed routes and JSON request bodies.
 
 ```sh
 ubi new my-api --template api
 cd my-api
+ubi test
 ubi serve --db tasks.sqlite
-ubi package --target server --standalone
-./.ubi-dist/server/standalone/ubi-server --port 3000 --db tasks.sqlite
 ```
 
-A handler is an ordinary function. Path values and JSON bodies arrive typed:
+Open [the health endpoint](http://127.0.0.1:3000/health), then [create and read a task](examples/api/README.md). The database path is relative to your working directory. The server defaults to localhost and has no built-in TLS or authentication.
 
-```ubi
-import { Request, Response, Route, endpoint, json } from "@ubi/server";
+### Package your app
 
-export record Item { title: string }
+Run the matching command from the project directory after stopping the preview.
 
-export fn routes() -> List<Route> {
-    [endpoint("PUT", "/items/:id", "saveItem")]
-}
+| Project | Command | Output under `.ubi-dist/` |
+| --- | --- | --- |
+| Counter | `ubi package src/counter.ubi --target desktop --services` | `desktop/standalone/ubi-app` |
+| API | `ubi package --target server --standalone` | `server/standalone/ubi-server` |
 
-export fn saveItem(req: Request, id: int, body: Item) -> Response {
-    json(200, body)
-}
-```
+Windows adds `.exe`. Store writable data such as `tasks.sqlite` separately. See [packaging options](docs/REFERENCE.md#package-a-standalone-app) and [platform verification](docs/PLATFORMS.md) for target requirements and test coverage.
 
-The server listens on localhost and has no built-in TLS or authentication.
-See the [API guide](examples/api/README.md).
+## Documentation
 
-## Platform status
-
-| Target | Status |
+| I want to… | Start here |
 | --- | --- |
-| Desktop UI and HTTP APIs | Preview on Windows, Linux and macOS |
-| Web and CLI | JavaScript output, tested in CI |
-| Android | Preview, tested on an emulator |
-| iOS | Projects build in CI. Not yet tested on a device |
+| Learn the syntax | [Hands-on tour](docs/TOUR.md) · [Language specification](SPEC.md) |
+| Build a screen | [App guide](docs/APP-GUIDE.md) · [Ubi UI components](ubi-ui/README.md) |
+| Explore working programs | [Examples](examples/README.md) · [Ubi website source](examples/landing-page/README.md) |
+| Find a command or backend | [CLI and language reference](docs/REFERENCE.md) |
+| Write Ubi with an assistant | [Guide for AI coding agents](docs/AI.md) |
+| Work on the compiler | [Developer guide](docs/DEVELOPER.md) · [Design decisions](DECISIONS.md) |
 
-[Platform evidence](docs/PLATFORMS.md) lists what has been run where.
-
-## Learn more
-
-- [App guide](docs/APP-GUIDE.md): UI, state, HTTP and storage step by step
-- [Reference](docs/REFERENCE.md): every command, package and backend
-- [Language specification](SPEC.md)
-- [Ubi UI components](ubi-ui/README.md) and [examples](examples/README.md)
-
-AI coding agents wrote much of Ubi's code, directed by its author. Bug reports
-and questions are welcome in [Issues](https://github.com/LaurentMaxhuni/ubi-lang/issues).
+AI coding agents wrote much of Ubi’s code under the author’s direction. [Report a bug or ask a question](https://github.com/LaurentMaxhuni/ubi-lang/issues). Include your OS, CLI version and a small reproducer.
 
 ## License
 
-Licensed under either [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at
-your option. Bundled fonts, icons and Rust libraries keep their own licenses.
-Run `ubi --licenses`, or a packaged app with `--licenses`, to print the notices.
+Choose [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). Bundled fonts, icons and Rust libraries retain their licenses. Run `ubi --licenses` or pass `--licenses` to a packaged app for notices.
