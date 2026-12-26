@@ -12,6 +12,8 @@ You can make a first contribution entirely in Ubi. Pick a [good first issue](htt
 
 ## Make your first change
 
+Please follow the [code of conduct](CODE_OF_CONDUCT.md) in issues, discussions and reviews.
+
 Fork the repository on GitHub. Clone your fork, replacing YOUR-USERNAME with your handle. Use `main` unless the issue names a preview branch. Target that same branch in your PR.
 
 ```sh
@@ -55,4 +57,4 @@ git push -u origin test-slug
 
 Open a PR from your fork. Link the issue, explain the behavior and list the checks you ran, including anything you couldn't verify. Keep generated builds, local databases and credentials out of the diff. A draft PR is fine if you want feedback.
 
-Use [issues](https://github.com/LaurentMaxhuni/ubi-lang/issues/new/choose) for reproducible bugs and scoped improvements. Remove secrets and private data from all examples. For a security concern, use GitHub's private vulnerability reporting option if available. Otherwise ask for a private contact without disclosing exploit details.
+Use [issues](https://github.com/LaurentMaxhuni/ubi-lang/issues/new/choose) for reproducible bugs and scoped improvements. Remove secrets and private data from all examples. For security concerns, follow the [private reporting instructions](SECURITY.md).

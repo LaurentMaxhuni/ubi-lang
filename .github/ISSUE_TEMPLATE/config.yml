@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/LaurentMaxhuni/ubi-lang/security/advisories/new
+    about: Send sensitive details to the maintainers without opening a public issue.
   - name: Ask a question or share an idea
     url: https://github.com/LaurentMaxhuni/ubi-lang/discussions
     about: Get help with Ubi or discuss a design before opening an issue.
