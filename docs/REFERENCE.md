@@ -84,6 +84,23 @@ typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
 
+## Start a desktop app
+
+With a native UI build from this checkout, create a counter offline.
+
+```powershell
+ubi new my-counter --template desktop
+cd my-counter
+ubi test
+ubi ui src/counter.ubi
+ubi package --target desktop --services
+```
+
+Close the preview window before packaging. Edit `src/counter.ubi` and
+`tests/main.ubi`. The starter includes `@ubi/ui` and pins its sources in
+`ubi.lock.json`. After cloning the project, run `ubi install` to restore
+`ubi_modules`. See [standalone packaging](#package-a-standalone-app) for the output path.
+
 ## Install a library or generate editable code
 
 From a new app directory, try a bundled package offline.

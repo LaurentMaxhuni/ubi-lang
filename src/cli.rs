@@ -21,6 +21,7 @@ mod ui_service_tests;
 mod api_docs;
 #[path = "deps.rs"]
 mod deps;
+pub(crate) use deps::desktop_starter;
 
 #[path = "cli_files.rs"]
 mod cli_files;
@@ -170,6 +171,7 @@ fn run_inner(
         crate::package::init(&destination, template)?;
         let steps = match template {
             "api" => "ubi serve --db tasks.sqlite",
+            "desktop" => "ubi ui src/counter.ubi\n  ubi package --target desktop --services",
             "library" => "ubi check lib.ubi\n  ubi build lib.ubi",
             "cli" => "ubi run src/main.ubi\n  ubi package --target cli",
             "mobile" => "ubi check --target mobile\n  ubi package --target mobile",
