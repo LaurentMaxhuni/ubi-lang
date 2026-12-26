@@ -1,10 +1,12 @@
 # Ubi programming language
 
-**Build a desktop app, a web interface or an HTTP API in one statically typed language.** Ubi also runs command-line programs and previews the same UI on Android and iOS.
+**Build anything. In Ubi.**
+
+Ubi is a general-purpose, statically typed programming language. Write websites, desktop apps, HTTP APIs and command-line tools. Preview the same UI on the web, desktop, Android and iOS.
 
 [Try Ubi in your browser](https://ubi-lang.vercel.app/playground.html) · [Language tour](docs/TOUR.md) · [Documentation](https://ubi-lang.vercel.app/docs.html) · [AI agent guide](docs/AI.md) · [Downloads](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 
-![Ubi. Small apps. One file.](examples/landing-page/web/share.png)
+![Build anything. In Ubi.](examples/landing-page/web/share.png)
 
 ## A first look
 

@@ -5,11 +5,11 @@ export fn indexPage() List<Element> {
     page("/index.html", "#main", el("div", [attr("class", "sky"), attr("id", "home")], [
         el("canvas", [attr("aria-hidden", "true")], []),
         el("div", [attr("id", "main")], [
-            el("h1", [], [text("Small apps."), el("br", [], []), text("One file.")]),
+            el("h1", [], [text("Build anything."), el("br", [], []), text("In Ubi.")]),
             paragraph([
-                text("Write desktop apps and APIs with SQLite in one typed language. "),
+                text("Write websites, desktop apps, APIs and CLI tools in one typed language. "),
                 el("br", [], []),
-                text("Ship each as a single executable.")
+                text("Preview your UI on Android and iOS.")
             ]),
             box("actions", [
                 el("a", [attr("class", "button"), attr("href", "/get-started.html")], [text("Get started "), el("span", [], [text("→")])]),

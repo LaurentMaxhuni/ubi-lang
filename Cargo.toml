@@ -2,7 +2,7 @@
 name = "ubi-lang"
 version = "0.2.0"
 edition = "2021"
-description = "A typed language for small desktop apps and HTTP APIs that ship as one executable"
+description = "A general-purpose, statically typed programming language for web, desktop, mobile, servers and CLI tools"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LaurentMaxhuni/ubi-lang"
 publish = false
