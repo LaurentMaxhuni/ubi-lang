@@ -113,6 +113,13 @@ Windows adds `.exe`. Store writable data such as `tasks.sqlite` separately. See 
 
 AI coding agents wrote much of Ubi’s code under the author’s direction. [Report a bug or ask a question](https://github.com/LaurentMaxhuni/ubi-lang/issues). Include your OS, CLI version and a small reproducer.
 
+## Contribute to Ubi
+
+[Pick a first issue](https://github.com/LaurentMaxhuni/ubi-lang/contribute) or [join a discussion](https://github.com/LaurentMaxhuni/ubi-lang/discussions). You can start with a small Ubi test, improve a tutorial or build your own package.
+
+- [Contribution guide](CONTRIBUTING.md) · [Compiler architecture](ARCHITECTURE.md) · [Package tutorial](docs/PACKAGES.md)
+- [Public roadmap](ROADMAP.md) · [Language proposals](rfcs/README.md)
+
 ## License
 
 Choose [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). Bundled fonts, icons and Rust libraries retain their licenses. Run `ubi --licenses` or pass `--licenses` to a packaged app for notices.
