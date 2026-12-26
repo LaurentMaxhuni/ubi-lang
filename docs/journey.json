@@ -230,9 +230,9 @@
       "phase": "Roadmap"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Check responsive layouts and gestures",
-      "detail": "Exercise small windows, touch, orientation changes and motion on the same sample screens.",
+      "detail": "24 Chrome checks passed at 320px and desktop width. Emulated touch taps survived rotation and a slider drag updated the model. Physical devices untested.",
       "category": "UI & design",
       "phase": "Roadmap"
     },

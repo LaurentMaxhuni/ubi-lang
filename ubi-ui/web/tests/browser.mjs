@@ -240,7 +240,7 @@ await test('a source update inside a spotlight preserves the current pointer hig
 });
 await test('anchored overlays open beside their anchor after a re-render',root=>{
   // Each patch detaches the overlay host; placement must not measure it while detached.
-  root.style.marginLeft='420px';
+  root.style.marginLeft='clamp(0px, 100% - 300px, 420px)';
   const app={init:()=>false,update:()=>true,view:open=>view(
     node('root','Window',[],['trigger','pop']),
     node('trigger','Button',[prop('Content','Priority'),prop('Activate',message)]),
@@ -249,7 +249,9 @@ await test('anchored overlays open beside their anchor after a re-render',root=>
   const handle=mount(root,app,{theme:'light'});
   root.querySelector('[data-ubi-key="trigger"]').click();
   const anchor=root.querySelector('[data-ubi-key="trigger"]').getBoundingClientRect(),overlay=root.querySelector('[data-ubi-key="pop"]').getBoundingClientRect();
-  const offset=Math.abs((overlay.left+overlay.width/2)-(anchor.left+anchor.width/2));
+  const centered=anchor.left+(anchor.width-overlay.width)/2;
+  const expected=Math.max(8,Math.min(centered,document.documentElement.clientWidth-overlay.width-8));
+  const offset=Math.abs(overlay.left-expected);
   assert(offset<2,`popover is ${offset.toFixed(0)}px off its anchor`);
   assert(overlay.top>=anchor.bottom||overlay.bottom<=anchor.top,'popover covers its anchor');
   handle.dispose();
@@ -329,6 +331,8 @@ await test('only opt-in grids collapse at narrow widths',async root=>{
   const rect=k=>root.querySelector('[data-ubi-key="'+k+'"]').getBoundingClientRect();
   assert(rect('b').left>rect('a').left,'fixed grids hold their columns');
   assert(rect('d').top>rect('c').top,'opt-in grid stacks');
+  // Exercise a wide container even when the test runs in a phone viewport.
+  root.style.maxWidth='none';
   root.style.width='520px';
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   assert(rect('d').left>rect('c').left,'opt-in grid grows back to declared columns');
