@@ -3,6 +3,13 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Document Ubi for developers and AI agents",
+      "detail": "Write a runnable language tour and improve search visibility for the public docs.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
       "state": "done",
       "title": "Organize the journey into Kanban boards",
       "detail": "Verified filters, search, drag-and-drop, keyboard editing, saved changes and protection against conflicting edits in Chrome.",
@@ -58,9 +65,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "blocked",
+      "state": "active",
       "title": "Verify SwiftUI reload on iOS",
-      "detail": "The preview project generates on Windows. Building and testing it needs Xcode and a booted simulator.",
+      "detail": "Run the SwiftUI counter and rollback checks on a booted GitHub Actions simulator.",
       "category": "Mobile",
       "phase": "0.3 preview"
     },
@@ -125,9 +132,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "blocked",
+      "state": "active",
       "title": "Check reload on Linux and macOS",
-      "detail": "Linux and macOS passed native counter state retention, reducer changes and rejected-view rollback in Actions 51976176899. Live window focus still needs verification.",
+      "detail": "Run the manual Linux and macOS window focus, counter and rollback checks on GitHub Actions.",
       "category": "Desktop",
       "phase": "0.3 preview"
     },
