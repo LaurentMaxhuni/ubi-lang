@@ -58,6 +58,94 @@ fn ubi(args: &[&str]) -> Output {
         .unwrap()
 }
 
+fn with_input(args: &[&str], input: &str) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .args(args)
+        .env("PATH", "")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn script_files_and_pipes() {
+    let dir = TempDir::new();
+    dir.write("sum.ubi", "let xs = [1, 2, 3]\nxs.fold(0, (a, b) => a + b)");
+    assert_run_success(ubi_in(dir.path(), &["script", "sum.ubi"]), "6\n");
+    assert_run_success(
+        with_input(&["script", "-"], "[1,2].map(x => x * 2)"),
+        "[2,4]\n",
+    );
+    let bad = with_input(&["script", "-"], "let x = 1\nx + false");
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains(":2:"));
+    assert_eq!(with_input(&["script", "-"], "1 / 0").status.code(), Some(1));
+    for args in [
+        &["script"][..],
+        &["script", "-", "extra"],
+        &["repl", "extra"],
+    ] {
+        assert_eq!(ubi(args).status.code(), Some(2));
+    }
+}
+
+#[test]
+fn repl_preserves_bindings_and_recovers_from_errors() {
+    let output = with_input(
+        &["repl"],
+        "let mut x = 3\nx += 2\nx\nx = false\nx = 1 / 0\nx\n:reset\nx\n42\n:quit\n99\n",
+    );
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "5\n5\n42\n");
+    let err = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        err.contains("UBI0020") && err.contains("UBI-R") && err.contains("Unknown name"),
+        "{err}"
+    );
+}
+
+#[test]
+fn repl_separates_submissions_and_keeps_mixed_bindings() {
+    assert_run_success(
+        with_input(
+            &["repl"],
+            "let x = 2 // keep\n[1,2]\n(3+4)\n-1\nlet y = 3; x+y\ny\nreturn;\nx\n",
+        ),
+        "[1,2]\n7\n-1\n5\n3\n2\n",
+    );
+}
+
+#[test]
+fn repl_cancel_and_closures() {
+    assert_run_success(
+        with_input(
+            &["repl"],
+            "let a = [\n:cancel\nlet n = 3\nlet add = (x: int) => {\nreturn x + n\n}\nadd(4)\n",
+        ),
+        "7\n",
+    );
+}
+
+#[test]
+fn repl_multiline_and_eof() {
+    assert_run_success(
+        with_input(&["repl"], "let xs = [\n1, 2\n]\nxs.map(n => n + 1)\n\"[\""),
+        "[2,3]\n\"[\"\n",
+    );
+    assert_eq!(with_input(&["repl"], "let xs = [\n").status.code(), Some(1));
+}
+
 fn ubi_in(directory: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_ubi"))
         .current_dir(directory)

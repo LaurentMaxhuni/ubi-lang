@@ -84,6 +84,37 @@ typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
 
+## Try expressions and scripts (0.4 development)
+
+Run `ubi repl` from a development build. Enter a binding, then use it in
+another expression.
+
+```text
+ubi> let scores = [2, 4, 6]
+ubi> scores.map(x => x * 2)
+[4,8,12]
+```
+
+Open parentheses, brackets or braces continue input on the next line.
+Use `:cancel` to discard unfinished input, `:reset` to clear bindings,
+`:help` for a reminder and `:quit` to exit. Failed submissions leave the
+last successful state in place. The interpreter replays saved statements
+for each submission, so long sessions can slow down.
+
+Save the following as `scores.ubi` and run `ubi script scores.ubi`.
+Use `ubi script -` to read the whole script from standard input.
+
+```ubi
+let scores = [2, 4, 6]
+scores.fold(0, (sum, score) => sum + score)
+```
+
+The result is `12`. Both commands accept a pure Ubi function body. They
+print the final data value as JSON and leave unit results silent. Each
+evaluation has a one-million-step budget and the normal compiler source
+and JSON limits. Use `ubi run` with an exported function for imports,
+named declarations, arguments or explicit file access.
+
 ## Develop with hot reload
 
 Build this checkout with `cargo build --locked --features native-ui --bin ubi`.

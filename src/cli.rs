@@ -25,6 +25,8 @@ pub(crate) use deps::desktop_starter;
 
 #[path = "cli_files.rs"]
 mod cli_files;
+#[path = "repl.rs"]
+mod repl;
 
 #[path = "mobile/profile.rs"]
 mod mobile_profile;
@@ -108,7 +110,14 @@ fn run_inner(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
-    let mut arguments = parse_arguments(arguments)?;
+    let mut args = arguments.into_iter().peekable();
+    if matches!(
+        args.peek().and_then(|s| s.to_str()),
+        Some("repl" | "script")
+    ) {
+        return repl::run(args, stdout, stderr).map_err(|e| e.to_string());
+    }
+    let mut arguments = parse_arguments(args)?;
     if arguments.command == Command::Dependencies("doctor") {
         if !arguments.operands.is_empty() {
             return Err("doctor accepts only --json".into());
@@ -648,7 +657,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
+                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `repl`, `script`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };

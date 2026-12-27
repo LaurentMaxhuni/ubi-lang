@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Run Ubi scripts and interactive sessions",
+      "detail": "0.4 development. Verified interactive input, multiline closures, error recovery, script files and pipes with the native interpreter.",
+      "category": "Tooling",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
       "title": "Read nested JSON without declaring the entire response",
       "detail": "0.4 development. Verified jsonDecodeAt with runtime keys and array indices in the interpreter, JavaScript and generated Rust.",
       "category": "Language",
