@@ -39,77 +39,48 @@ export fn updateProgress(ids: List<string>, saved: List<string>, toggle: string)
 
 fn tutorial() List<Step> {
     [
-        step("tools", "Set up your tools", [
-            el("div", [attr("data-for", "windows")], [
-                paragraph([
-                    text("Install "),
-                    link("https://git-scm.com/install/windows", "Git for Windows"),
-                    text(" and run the "),
-                    link("https://rust-lang.org/tools/install/", "Rust installer"),
-                    text(". Choose the default Rust toolchain. If prompted, install the Visual Studio C++ build tools with the Windows SDK.")
-                ]),
-                paragraph([
-                    text("Open a new PowerShell window and check that all three commands print versions.")
-                ])
-            ]),
-            el("div", [attr("data-for", "macos")], [
-                paragraph([
-                    text("Open Terminal and install Apple’s Command Line Tools for Git and the system linker. Finish the installation dialog before continuing.")
-                ]),
-                snippet("Terminal", "xcode-select --install")
-            ]),
-            el("div", [attr("data-for", "linux")], [
-                paragraph([
-                    text("On Ubuntu or Debian, install Git, curl and a C compiler. On other distributions, use your package manager to install the equivalent tools.")
-                ]),
-                snippet("Ubuntu / Debian", "sudo apt update\nsudo apt install git curl build-essential")
-            ]),
-            el("div", [attr("data-for", "macos linux")], [
-                paragraph([
-                    text("Install Rust and Cargo using the "),
-                    link("https://rust-lang.org/tools/install/", "official rustup installer"),
-                    text(". Accept the default toolchain, then reopen your terminal.")
-                ]),
-                snippet("Terminal", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"),
-                paragraph([text("Check that all three commands print versions.")])
-            ]),
-            box("source", [
-                box("bar", [
-                    el("span", [attr("class", "shell")], []),
-                    el("button", [attr("class", "copy")], [text("Copy")])
-                ]),
-                el("pre", [], [inlineCode("git --version\nrustc --version\ncargo --version")])
-            ])
-        ]),
         step("install", "Install Ubi", [
             paragraph([
-                text("Open your projects folder in "),
-                el("span", [attr("class", "shell")], []),
-                text(". Clone the main branch and build the CLI from source. The first build downloads dependencies and may take a few minutes.")
+                text("Run this command to install the latest release for your account. The installer checks the download’s SHA-256 checksum.")
             ]),
-            box("source", [
-                box("bar", [
-                    el("span", [attr("class", "shell")], []),
-                    el("button", [attr("class", "copy")], [text("Copy")])
-                ]),
-                el("pre", [], [
-                    inlineCode("git clone --depth 1 --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version")
-                ])
+            el("div", [attr("data-for", "windows")], [
+                snippet("PowerShell · Windows x64", "irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex")
+            ]),
+            el("div", [attr("data-for", "macos linux")], [
+                snippet("Terminal", "curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh"),
+                paragraph([text("Supports Apple silicon and Intel Macs, and x64 Linux. If the installer prints a PATH command, add it to your shell profile.")])
             ]),
             paragraph([
-                text("Look for "),
-                inlineCode("ubi"),
-                text(" followed by a version number. Stay in the parent folder of "),
-                inlineCode("ubi-lang"),
-                text(" for the next step.")
+                text("Prefer a manual install? "),
+                link("https://github.com/LaurentMaxhuni/ubi-lang/releases", "Download a release archive"),
+                text(" and extract the executable to a folder on your PATH.")
             ]),
+            el("details", [], [
+                el("summary", [], [text("For contributors: build from source")]),
+                paragraph([
+                    text("The main branch may include unreleased changes. Install "),
+                    link("https://git-scm.com/downloads", "Git"),
+                    text(" and "),
+                    link("https://rust-lang.org/tools/install/", "Rust with Cargo"),
+                    text(", then run these commands in your projects folder.")
+                ]),
+                snippet("Build from source", "git clone --depth 1 --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang --features native-ui")
+            ])
+        ]),
+        step("verify", "Check your installation", [
+            paragraph([
+                text("Open a new "),
+                el("span", [attr("class", "shell")], []),
+                text(" window and check that Ubi prints its version number.")
+            ]),
+            snippet("Check version", "ubi --version"),
             el("details", [], [
                 el("summary", [], [text("What if my terminal can’t find Ubi?")]),
                 paragraph([
-                    text("Restart the terminal. Cargo normally installs binaries in "),
-                    el("code", [attr("data-for", "windows")], [text("$HOME\\.cargo\\bin")]),
-                    el("code", [attr("data-for", "linux macos")], [text("$HOME/.cargo/bin")]),
-                    text(". Check that this folder is on your PATH. If you set a custom install location, use the directory printed by Cargo.")
+                    text("Check that the installation folder is on your PATH. The default is "),
+                    el("code", [attr("data-for", "windows")], [text("$env:LOCALAPPDATA\\Programs\\ubi")]),
+                    el("code", [attr("data-for", "linux macos")], [text("$HOME/.local/bin")]),
+                    text(". Restart your terminal after changing PATH.")
                 ])
             ])
         ]),

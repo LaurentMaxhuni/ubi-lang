@@ -31,16 +31,9 @@ export fn docsPage() List<Element> {
                     paragraph([
                         text("Follow the "),
                         link("/get-started.html", "step-by-step setup guide"),
-                        text(" for Windows, macOS or Linux, or start here with Git and Cargo installed. From a directory where you keep projects, build the CLI from the main branch.")
+                        text(" to install the latest release on Windows, macOS or Linux. Open a new terminal and check the installed version.")
                     ]),
-                    snippet("Terminal", "git clone --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version"),
-                    paragraph([
-                        text("If your shell can’t find "),
-                        inlineCode("ubi"),
-                        text(", check that Cargo’s "),
-                        inlineCode("bin"),
-                        text(" directory is on your PATH and reopen the terminal.")
-                    ])
+                    snippet("Terminal", "ubi --version")
                 ]),
                 topic("Getting started", "first-app", "Your first app", [
                     paragraph([
