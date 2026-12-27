@@ -16,6 +16,8 @@ Create a short-lived branch from `dev` and open your pull request against `dev`.
 
 Maintainers retarget contributor PRs to `dev`, review the updated diff and wait for CI before merging. Only a separate, approved promotion PR from this repository's `dev` branch may merge into `main`.
 
+If `Verify main PR branch` fails, edit the PR and change the **base** to `dev`. Naming a branch in your fork `dev` does not qualify it for promotion.
+
 ## Make your first change
 
 Please follow the [code of conduct](CODE_OF_CONDUCT.md) in issues, discussions and reviews.
