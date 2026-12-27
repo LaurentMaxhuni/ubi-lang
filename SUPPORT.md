@@ -6,6 +6,8 @@ Thanks for trying Ubi. This guide explains where to ask questions and what to in
 
 Use [GitHub Discussions](https://github.com/LaurentMaxhuni/ubi-lang/discussions) for usage questions, language ideas and general conversation about Ubi. Check the README and the docs directory first, and search existing discussions and issues before starting a new thread.
 
+For a language idea, describe the problem you want to solve first. A short example of the code you wish you could write makes the idea easier to discuss.
+
 ## Before opening an issue
 
 1. Run `ubi --version` and check the README for the current release and installation steps.
@@ -28,7 +30,7 @@ Please remove private code, credentials and personal data from examples before p
 
 ## Security reports
 
-Do not open a public issue for a security problem. Send security reports to the email address in the README or SECURITY.md instead.
+Do not open a public issue for a security problem. [Report a vulnerability privately on GitHub](https://github.com/LaurentMaxhuni/ubi-lang/security/advisories/new). See [SECURITY.md](SECURITY.md) for what to include.
 
 ## Contributing
 
