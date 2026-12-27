@@ -5,7 +5,7 @@
     {
       "state": "active",
       "title": "Build a terminal installer with tool setup",
-      "detail": "0.4 development. Menu launch verified in PowerShell 5.1, PowerShell 7 and piped sh on Linux. macOS still needs a CI check.",
+      "detail": "0.4 development. Built and tested on Windows and Linux, including a real Android tool install. Final review in progress; macOS and release packaging need a CI run.",
       "category": "Tooling",
       "phase": "Roadmap"
     },

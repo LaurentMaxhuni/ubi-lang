@@ -47,11 +47,51 @@ curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/script
 ```
 
 The scripts install the newest release to `%LOCALAPPDATA%\Programs\ubi` on
-Windows or `~/.local/bin` elsewhere. Set `UBI_INSTALL_DIR` to change the folder
-or `UBI_VERSION` to pick a release tag such as `v0.1.0`. Windows adds the folder
-to your user PATH unless `UBI_NO_MODIFY_PATH=1` is set. On macOS and Linux the
-script prints the line to add if one is needed. To uninstall, delete `ubi` from
-that folder.
+Windows or `~/.local/bin` elsewhere. From Ubi 0.4 they open the setup menu when
+run in a terminal. Without one, or with an older release, they install Ubi only.
+Windows then adds the folder to your user PATH. On macOS and Linux the script
+prints the line to add if one is needed.
+
+| Variable | Effect |
+| --- | --- |
+| `UBI_VERSION` | Install a release tag such as `v0.3.0`. |
+| `UBI_INSTALL_DIR` | Use another folder. |
+| `UBI_NO_MODIFY_PATH=1` | Leave the user PATH alone. |
+| `UBI_NO_MENU=1` | Skip the menu. A `CI` variable does the same. |
+| `UBI_WITH=android,rust,vscode` | Add extras without the menu, from Ubi 0.4. |
+
+### `ubi setup`
+
+Opens the menu again to update Ubi, add tools or uninstall. Working tools are
+left alone. Every download is checked against its published SHA-256.
+
+| Choice | What it installs |
+| --- | --- |
+| Android apps | JDK 21 (Temurin) and Gradle 9.7.1 in Ubi's own folder, and the Android SDK in `ANDROID_HOME` or its usual place. For `ubi dev --android --native`, which also needs a phone or emulator. |
+| Compiled builds | Rust, through its own installer. It still needs a system linker, and setup tells you when one is missing. |
+| VS Code extension | The extension published with the same release. |
+| Starter project | The universal counter, in a folder you name. |
+
+Setup shows Google's Android SDK license before downloading the SDK. Type
+`accept` to accept it. iPhone apps need Xcode from the App Store.
+
+Ubi's own folder is `%LOCALAPPDATA%\ubi` on Windows and `~/.local/share/ubi`
+elsewhere. Set `UBI_HOME` to move it. Your `JAVA_HOME` does not change.
+
+| Option | Effect |
+| --- | --- |
+| `--yes` | Install without the menu. |
+| `--with android,rust,vscode` | Preselect extras. |
+| `--dir <folder>` | Install Ubi there. |
+| `--no-path` | Leave PATH alone. |
+| `--dry-run` | List what would happen and change nothing. |
+| `--uninstall` | Remove what setup installed. Add `--yes` to skip the menu. |
+
+Setup exits with 0 once Ubi is installed, even if an extra failed, 1 if Ubi was
+not installed, 2 for bad options and 130 if you cancelled.
+
+Uninstalling keeps the Android SDK and Rust, because other programs may use
+them. To remove Ubi 0.3 or older, delete `ubi` from its folder.
 
 To install by hand, check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 for a prebuilt CLI. Choose Windows x64 (.zip), Linux x64 (.tar.gz), or

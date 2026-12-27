@@ -51,6 +51,12 @@ irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/insta
 curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
 ```
 
+From Ubi 0.4, both commands open a menu. Pick what you want to build and setup adds the tools you are missing.
+
+![The Ubi setup menu, with choices for Android apps, compiled builds, PATH, VS Code and a starter project](docs/setup-menu.png)
+
+Run `ubi setup` later to update, add tools or uninstall. See [setup options](docs/REFERENCE.md#ubi-setup) for scripts and CI.
+
 For the exact version in a local checkout, run `cargo install --locked --path . --features native-ui` from its root with Rust installed. See [manual setup](docs/REFERENCE.md#install-the-cli).
 
 Run the example above from the folder containing `main.ubi`. The interpreter runs without Node.js.
