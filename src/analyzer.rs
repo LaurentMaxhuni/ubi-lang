@@ -182,6 +182,7 @@ pub const BUILTINS: &[&str] = &[
     "toString",
     "jsonEncode",
     "jsonDecode",
+    "jsonDecodeAt",
     "asciiLower",
     "asciiUpper",
     "reverseString",
@@ -4166,7 +4167,7 @@ impl FunctionChecker<'_> {
             "range" | "append" | "map" | "filter" | "find" | "contains" | "startsWith"
             | "endsWith" | "split" | "join" | "min" | "max" | "pow" | "indexOf" | "lastIndexOf"
             | "daysInMonth" | "anyMatch" | "allMatch" | "countWhere" | "findIndex"
-            | "concatLists" => 2,
+            | "concatLists" | "jsonDecodeAt" => 2,
             "set" | "fold" | "replace" | "slice" | "sliceList" | "clamp" => 3,
             _ => 1,
         };
@@ -4196,6 +4197,8 @@ impl FunctionChecker<'_> {
         for (index, arg) in arguments.iter().enumerate() {
             let hint = if index == 0 {
                 list_expected
+            } else if name == "jsonDecodeAt" {
+                Some(intern_type(self.types, TypeInfo::List(String)))
             } else if name == "concatLists" {
                 checked.first().copied()
             } else if name == "append" || (name == "set" && index == 2) {
@@ -4366,8 +4369,12 @@ impl FunctionChecker<'_> {
                 }
                 intern_type(self.types, TypeInfo::Option(String))
             }
-            "jsonDecode" => {
+            "jsonDecode" | "jsonDecodeAt" => {
                 check(self, 0, String);
+                if name == "jsonDecodeAt" {
+                    let path = intern_type(self.types, TypeInfo::List(String));
+                    check(self, 1, path);
+                }
                 // The JS backend erases generic parameters, even with Equatable.
                 let parameters = self
                     .type_parameters
@@ -4386,7 +4393,7 @@ impl FunctionChecker<'_> {
                 } else {
                     self.error(
                         &call.span,
-                        "jsonDecode requires an expected Option<T> with a concrete data type",
+                        &format!("{name} requires an expected Option<T> with a concrete data type"),
                     );
                     Error
                 }

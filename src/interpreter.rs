@@ -1833,14 +1833,22 @@ impl Interpreter<'_> {
             ("jsonEncode", [v]) => {
                 self.option(ty, crate::runtime::json_encode(v).map(Value::String))
             }
-            ("jsonDecode", [Value::String(s)]) => {
+            ("jsonDecode" | "jsonDecodeAt", [Value::String(s), rest @ ..]) => {
+                let path: &[Value] = match rest {
+                    [] => &[],
+                    [Value::List { elements, .. }] => elements,
+                    _ => return Err(invariant_error()),
+                };
                 let ValueType::Option(id) = ty else {
                     return Err(invariant_error());
                 };
                 let TypeInfo::Option(inner) = self.analysis.types[id] else {
                     return Err(invariant_error());
                 };
-                self.option(ty, crate::runtime::json_decode(s, inner, self.analysis))
+                self.option(
+                    ty,
+                    crate::runtime::json_decode(s, path, inner, self.analysis),
+                )
             }
             ("asciiLower", [Value::String(text)]) => Ok(Value::String(text.to_ascii_lowercase())),
             ("asciiUpper", [Value::String(text)]) => Ok(Value::String(text.to_ascii_uppercase())),

@@ -238,6 +238,24 @@ pairs. Options and enums use the tagged host representation in
 [SPEC.md](../SPEC.md). `jsonEncode(value)` returns `Option<string>`.
 Both directions enforce resource limits, including 4 MiB of JSON text.
 
+### Read one field from a changing response (0.4 development)
+
+Use `jsonDecodeAt` when you know the type of a field but the surrounding
+response may change. For example, given `{"users":[{"name":"Jo","age":28}]}`,
+this function returns `Option.Some("Jo")` when called with `"name"`.
+
+```ubi
+fn firstUserField(body: string, field: string) -> Option<string> {
+    jsonDecodeAt(body, ["users", "0", field])
+}
+```
+
+Each path segment is a literal key or a zero-based array index. Use `"0"`
+for the first element. An empty path reads the whole document. Missing
+fields, malformed JSON and type mismatches return `Option.None`, so asking
+for `"age"` here returns `None`. The decoder checks the entire document on
+each call. Use `jsonDecode` for a known record you need in full.
+
 `await httpRequest(client, method, url, headersJson, body)` requires an
 `Http` capability and `effects(http)`. It returns a Result containing a
 tuple of status, response headers encoded as JSON, and response text.

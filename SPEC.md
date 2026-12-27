@@ -1053,6 +1053,13 @@ arithmetic constraints remain deferred.
   Use exact record shapes, tagged options/enums, arrays for tuples/lists/maps.
   Object order and numeric spelling are not contracts. Text limit 4 MiB,
   100,000 values and existing aggregate depth limits apply.
+- `jsonDecodeAt(text: string, path: List<string>)` uses the same concrete
+  `Option<T>` context and validates the entire JSON document against the same
+  limits. Each segment selects an exact object key or a zero-based array
+  index written in ASCII decimal without signs or leading zeros. An empty
+  path selects the root. Only the selected value must match T. Invalid JSON,
+  missing keys, invalid indices, traversal through a scalar and incompatible
+  values return None.
 - await httpRequest(Http, method, url, headersJson, body) requires the http
   effect and returns Result<(int, string, string), HostError> for HTTP status,
   response headers as JSON and response text. All four input arguments after

@@ -1106,7 +1106,7 @@ function $ubi_decode(data, type, depth) {
   if (!valid) throw new TypeError("Invalid aggregate element type");
   return type === "int" && data === 0 ? 0 : data;
 }
-function $ubi_json(value, target) {
+function $ubi_json(value, target, path = []) {
   const limit = 4194304, encoder = new TextEncoder();
   let remaining = 100000, bytes = limit;
   function check(v, depth) {
@@ -1120,8 +1120,14 @@ function $ubi_json(value, target) {
   try {
     if (target !== undefined) {
       if (value.length > limit || encoder.encode(value).length > limit) return $ubi_none;
-      const data = JSON.parse(value);
+      let data = JSON.parse(value);
       check(data,0);
+      for (const key of path) {
+        if (data === null || typeof data !== "object" ||
+            (Array.isArray(data) && !/^(0|[1-9][0-9]*)$/.test(key)) ||
+            !Object.prototype.hasOwnProperty.call(data, key)) return $ubi_none;
+        data = data[key];
+      }
       return $ubi_some($ubi_decode(data, target, 0));
     }
     check(value,0);
@@ -1196,7 +1202,7 @@ function $ubi_builtin(name, args, budget, type) {
     case "startsWith": return a.startsWith(b);
     case "endsWith": return a.endsWith(b);
     case "jsonEncode": return $ubi_json(a);
-    case "jsonDecode": return $ubi_json(a, $ubi_types[type[1]]);
+    case "jsonDecode": case "jsonDecodeAt": return $ubi_json(a, $ubi_types[type[1]], b);
     case "asciiLower": return a.replace(/[A-Z]/g, ch => ch.toLowerCase());
     case "asciiUpper": return a.replace(/[a-z]/g, ch => ch.toUpperCase());
     case "reverseString": return Array.from(a).reverse().join("");

@@ -69,10 +69,13 @@ impl Emitter<'_> {
                 }
                 "let mut w=Writer::default();a0.write_json(&mut w).and_then(|_|w.finish())"
             }
-            "jsonDecode" => {
+            "jsonDecode" | "jsonDecodeAt" => {
                 let V::Option(id)=expr.ty else{unreachable!()};
                 let TypeInfo::Option(t)=self.program.types[id] else{unreachable!()};
                 let f=self.codec(t,&expr.span);
+                if name == "jsonDecodeAt" {
+                    return Ok(format!("{out}J::parse(&a0).and_then(|j|{f}_read(j.at(&a1)?,1))"))
+                }
                 if matches!(t,V::List(id) if matches!(self.program.types[id], TypeInfo::List(V::Int))) {
                     return Ok(format!("{out}J::integers(&a0).or_else(||J::parse(&a0).and_then(|j|{f}_read(&j,1)))"))
                 }

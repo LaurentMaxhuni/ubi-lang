@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Read nested JSON without declaring the entire response",
+      "detail": "0.4 development. Verified jsonDecodeAt with runtime keys and array indices in the interpreter, JavaScript and generated Rust.",
+      "category": "Language",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
       "title": "Infer list types from later elements",
       "detail": "0.4 development. Leading empty lists and callbacks can use a later element's type. Verified source order, mismatches and missing context.",
       "category": "Language",

@@ -1741,6 +1741,9 @@ export fn roundTrip(s: string) -> Option<string> {
     match(data) { Option.Some(v) => jsonEncode(v), Option.None => Option.None }
 }
 export fn readText(s: string) -> Option<string> { jsonDecode(s) }
+export fn lookup(s: string, key: string) -> Option<string> {
+    jsonDecodeAt(s, ["users", key, "name"])
+}
 export fn readNumbers(s: string) -> Option<List<int>> { jsonDecode(s) }
 export fn floats(x: float) -> Option<string> { jsonEncode(x) }
 export fn text(x: string) -> Option<string> { jsonEncode(x) }
@@ -1756,6 +1759,11 @@ use std::{future::{Future,ready},rc::Rc,task::{Context,Waker,Poll}};
 fn main(){
     let input=r#"{"events":[{"tag":"Add","values":[2]},{"tag":"Stop","values":[]}],"meta":[["a",[3,{"tag":"Some","value":false}]]]}"#;
     assert_eq!(api::ubi_roundTrip(input.into()).unwrap().as_deref(),Some(input));
+    let users = r#"{"users":[{"name":"Jo","extra":1}]}"#;
+    assert_eq!(api::ubi_lookup(users.into(),"0".into()).unwrap().as_deref(),Some("Jo"));
+    for key in ["00","+0","1","-1",""] {
+        assert!(api::ubi_lookup(users.into(),key.into()).unwrap().is_none());
+    }
     for s in [input.replace("false","1"),input.replace("Add","Missing"),input.replace("[2]","[]"),
               r#"{"events":[],"meta":[["x",[1,{"tag":"None"}]],["x",[2,{"tag":"None"}]]]}"#.into()] {
         assert!(api::ubi_roundTrip(s).unwrap().is_none());
