@@ -1,8 +1,8 @@
 //! Turns what is missing and what was chosen into a list of actions. No I/O.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use super::detect::{Found, Machine};
+use super::detect::{home, Found, Machine};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Choices {
@@ -23,6 +23,39 @@ pub enum Action {
     Rust,
     VsCode,
     Starter(PathBuf),
+}
+
+impl Action {
+    pub fn title(&self) -> &'static str {
+        match self {
+            Self::InstallUbi => "Ubi",
+            Self::AddPath => "PATH entry",
+            Self::Jdk => "JDK 21",
+            Self::Gradle => "Gradle 9.7.1",
+            Self::AndroidSdk => "Android SDK",
+            Self::Rust => "Rust",
+            Self::VsCode => "VS Code extension",
+            Self::Starter(_) => "Starter project",
+        }
+    }
+
+    /// Where it comes from and where it goes.
+    pub fn target(&self, dir: &Path) -> String {
+        let tools = home().join("tools");
+        let from = |source: &str, to: &Path| format!("{source} → {}", to.display());
+        match self {
+            Self::InstallUbi | Self::AddPath => dir.display().to_string(),
+            Self::Jdk => from("adoptium.net", &tools.join("jdk")),
+            Self::Gradle => from("gradle.org", &tools.join("gradle")),
+            Self::AndroidSdk => {
+                let sdk = crate::dev::android_sdk_dir().unwrap_or_default();
+                from("dl.google.com", &sdk)
+            }
+            Self::Rust => "rust-lang.org, through rustup".into(),
+            Self::VsCode => "from this Ubi release".into(),
+            Self::Starter(folder) => folder.display().to_string(),
+        }
+    }
 }
 
 /// Tools that already work are skipped. The order respects dependencies:

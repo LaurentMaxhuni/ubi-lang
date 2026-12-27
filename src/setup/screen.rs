@@ -1,16 +1,18 @@
-//! The setup menu: terminal handling, state and drawing.
+//! Runs the menu in a real terminal and gives the terminal back afterwards.
 
 use std::io::{self, IsTerminal, Stdout};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Once;
+use std::time::Duration;
 
 use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
 };
 use ratatui::crossterm::{cursor, execute};
-use ratatui::text::Line;
-use ratatui::widgets::Paragraph;
+
+use super::menu::{Board, Menu, Outcome, Progress};
 
 /// Owns the screen. Dropping it gives the user their terminal back.
 pub struct Terminal {
@@ -59,7 +61,6 @@ impl Terminal {
     }
 
     /// Hands the terminal to another program, then takes it back.
-    #[allow(dead_code)]
     pub fn suspend<T>(&mut self, run: impl FnOnce() -> T) -> io::Result<T> {
         leave();
         let result = run();
@@ -75,29 +76,153 @@ impl Drop for Terminal {
     }
 }
 
-pub fn spike(terminal: &mut Terminal) -> io::Result<Option<usize>> {
-    let mut row = 0;
+fn is_stop(key: &KeyEvent) -> bool {
+    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+/// The next key press within `wait`. Windows also reports releases.
+fn next_key(wait: Duration) -> io::Result<Option<KeyEvent>> {
+    if !event::poll(wait)? {
+        return Ok(None);
+    }
+    Ok(match event::read()? {
+        Event::Key(key) if key.kind != KeyEventKind::Release => Some(key),
+        _ => None,
+    })
+}
+
+pub fn choose(terminal: &mut Terminal, mut menu: Menu) -> io::Result<Outcome> {
     loop {
-        terminal.inner.draw(|frame| {
-            let lines: Vec<Line> = (0..3)
-                .map(|i| Line::raw(format!("{} row {i}", if i == row { ">" } else { " " })))
-                .collect();
-            frame.render_widget(Paragraph::new(lines), frame.area());
-        })?;
-        if let Event::Key(key) = event::read()? {
-            if key.kind != KeyEventKind::Press {
-                continue;
-            }
-            match key.code {
-                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                    return Ok(None)
-                }
-                KeyCode::Esc => return Ok(None),
-                KeyCode::Enter => return Ok(Some(row)),
-                KeyCode::Up => row = row.saturating_sub(1),
-                KeyCode::Down => row = (row + 1).min(2),
-                _ => {}
+        terminal.inner.draw(|frame| menu.draw(frame))?;
+        let Some(key) = next_key(Duration::from_secs(60))? else {
+            continue;
+        };
+        if is_stop(&key) {
+            return Ok(Outcome::Cancel);
+        }
+        if let Some(outcome) = menu.key(key.code) {
+            return Ok(outcome);
+        }
+    }
+}
+
+enum Message {
+    Progress(Progress),
+    /// Leave the screen, reply, and wait until the other end is dropped.
+    Aside(Sender<()>, Receiver<()>),
+}
+
+/// How running actions report back, with or without a menu.
+#[derive(Clone)]
+pub struct Stage {
+    sender: Sender<Message>,
+    /// Whether someone is there to answer another program's questions.
+    pub interactive: bool,
+}
+
+impl Stage {
+    pub fn report(&self, progress: Progress) {
+        let _ = self.sender.send(Message::Progress(progress));
+    }
+
+    /// Runs something that needs the terminal for itself.
+    pub fn aside<T>(&self, run: impl FnOnce() -> T) -> T {
+        let (left, ready) = mpsc::channel();
+        let (_back, done) = mpsc::channel();
+        if self.sender.send(Message::Aside(left, done)).is_ok() {
+            let _ = ready.recv();
+        }
+        run()
+    }
+}
+
+/// Runs `work` on another thread while the board shows its progress, then
+/// waits on the finish screen.
+pub fn watch(
+    terminal: &mut Terminal,
+    mut board: Board,
+    work: impl FnOnce(&Stage) + Send,
+) -> io::Result<Board> {
+    let (sender, messages) = mpsc::channel();
+    let stage = Stage {
+        sender,
+        interactive: true,
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(move || work(&stage));
+        let result = follow(terminal, &mut board, &messages);
+        if result.is_err() {
+            super::stop();
+        }
+        result
+    })?;
+    loop {
+        terminal.inner.draw(|frame| board.draw(frame, true))?;
+        if let Some(key) = next_key(Duration::from_secs(60))? {
+            if is_stop(&key) || matches!(key.code, KeyCode::Enter | KeyCode::Esc) {
+                return Ok(board);
             }
         }
     }
+}
+
+fn follow(
+    terminal: &mut Terminal,
+    board: &mut Board,
+    messages: &Receiver<Message>,
+) -> io::Result<()> {
+    loop {
+        terminal.inner.draw(|frame| board.draw(frame, false))?;
+        match messages.recv_timeout(Duration::from_millis(80)) {
+            Ok(Message::Progress(progress)) => {
+                board.apply(progress);
+                while let Ok(message) = messages.try_recv() {
+                    match message {
+                        Message::Progress(progress) => board.apply(progress),
+                        Message::Aside(left, done) => step_aside(terminal, &left, &done)?,
+                    }
+                }
+            }
+            Ok(Message::Aside(left, done)) => step_aside(terminal, &left, &done)?,
+            Err(RecvTimeoutError::Timeout) => board.tick += 1,
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+        if next_key(Duration::ZERO)?.is_some_and(|key| is_stop(&key)) {
+            super::stop();
+        }
+    }
+}
+
+fn step_aside(terminal: &mut Terminal, left: &Sender<()>, done: &Receiver<()>) -> io::Result<()> {
+    terminal.suspend(|| {
+        let _ = left.send(());
+        let _ = done.recv();
+    })
+}
+
+/// Runs `work` without a menu, printing one line per step.
+pub fn print(mut board: Board, work: impl FnOnce(&Stage) + Send) -> Board {
+    let (sender, messages) = mpsc::channel();
+    let stage = Stage {
+        sender,
+        interactive: false,
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(move || work(&stage));
+        for message in messages {
+            match message {
+                Message::Progress(progress) => {
+                    if let Progress::Started(index) = progress {
+                        println!("{}", board.title(index));
+                    }
+                    board.apply(progress);
+                }
+                Message::Aside(left, done) => {
+                    let _ = left.send(());
+                    let _ = done.recv();
+                }
+            }
+        }
+    });
+    board
 }
