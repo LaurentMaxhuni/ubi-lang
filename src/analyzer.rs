@@ -183,6 +183,7 @@ pub const BUILTINS: &[&str] = &[
     "jsonEncode",
     "jsonDecode",
     "jsonDecodeAt",
+    "refine",
     "asciiLower",
     "asciiUpper",
     "reverseString",
@@ -228,6 +229,7 @@ pub(crate) struct Analysis {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RecordInfo {
+    pub(crate) bounds: Option<crate::parser::Bounds>,
     pub(crate) key: FunctionKey,
     pub(crate) exported: bool,
     pub(crate) arguments: Vec<ValueType>,
@@ -899,6 +901,7 @@ fn collect_records(
                     generic_parameters(&key, &record.type_parameters, types, diagnostics);
                 keys.insert(key.clone(), records.len());
                 records.push(RecordInfo {
+                    bounds: record.bounds,
                     key: key.clone(),
                     exported: record.exported,
                     arguments,
@@ -1741,6 +1744,7 @@ fn substitute_inner(
             }
             let id = records.len();
             records.push(RecordInfo {
+                bounds: record.bounds,
                 key: record.key,
                 exported: record.exported,
                 arguments,
@@ -3374,6 +3378,24 @@ impl FunctionChecker<'_> {
             return Some(ValueType::Error);
         };
         let record = self.records[id].clone();
+        if let Some(bounds) = record.bounds {
+            for (_, value) in fields {
+                let measure = if record.fields["value"] == ValueType::String {
+                    "length"
+                } else {
+                    "value"
+                };
+                match bounds.literal(value) {
+                    Some(true) => {}
+                    Some(false) => self.error(&value.span, &format!(
+                        "{} {measure} must be between {} and {}", name.name, bounds.min, bounds.max
+                    )),
+                    None => self.error(&value.span, &format!(
+                        "Expected a literal for {}. For runtime input use let checked: Option<{}> = refine(input)", name.name, name.name
+                    )),
+                }
+            }
+        }
         let mut mapping = BTreeMap::new();
         if let Some(expected) = expected {
             if !infer_type_arguments(
@@ -4363,6 +4385,19 @@ impl FunctionChecker<'_> {
                 check(self, 1, String);
                 Bool
             }
+            "refine" => match expected.and_then(|ty| self.option_inner(ty)) {
+                Some(ValueType::Record(id)) if self.records[id].bounds.is_some() => {
+                    check(self, 0, self.records[id].fields["value"]);
+                    expected.unwrap()
+                }
+                _ => {
+                    self.error(
+                        &call.span,
+                        "refine requires an expected Option<T> where T is a refined type",
+                    );
+                    Error
+                }
+            },
             "jsonEncode" => {
                 if !is_equatable(a, self.records, self.types) {
                     self.error(&arguments[0].span, "JSON requires a data value");

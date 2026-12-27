@@ -237,9 +237,9 @@
       "phase": "Roadmap"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Explore refinement types",
-      "detail": "Prototype validated values and diagnostics on a small application before committing to syntax.",
+      "detail": "0.4 development. Verified literal diagnostics, runtime bounds, Unicode lengths, nested JSON and host input in the profile example across the interpreter, JavaScript and Rust.",
       "category": "Language",
       "phase": "Roadmap"
     },

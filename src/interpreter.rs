@@ -430,6 +430,18 @@ fn valid_arguments(
             })
 }
 
+fn within_bounds(bounds: crate::parser::Bounds, value: &Value) -> bool {
+    let n = match value {
+        Value::Int(n) => *n,
+        Value::String(s) => match i32::try_from(s.chars().count()) {
+            Ok(n) => n,
+            Err(_) => return false,
+        },
+        _ => return false,
+    };
+    (bounds.min..=bounds.max).contains(&n)
+}
+
 fn valid_value(
     value: &Value,
     ty: ValueType,
@@ -445,6 +457,9 @@ fn valid_value(
             depth < 32
                 && analysis.records.get(*type_id).is_some_and(|record| {
                     fields.len() == record.fields.len()
+                        && record.bounds.is_none_or(|b| {
+                            fields.get("value").is_some_and(|v| within_bounds(b, v))
+                        })
                         && record.fields.iter().all(|(name, ty)| {
                             fields.get(name).is_some_and(|value| {
                                 valid_value(value, *ty, analysis, depth + 1, host)
@@ -620,7 +635,13 @@ pub(crate) fn decode_host_value(
                         decode_host_value(object.get(name)?, *ty, analysis, depth + 1)?,
                     ))
                 })
-                .collect::<Option<_>>()?;
+                .collect::<Option<BTreeMap<_, _>>>()?;
+            if record
+                .bounds
+                .is_some_and(|b| !within_bounds(b, &fields["value"]))
+            {
+                return None;
+            }
             Value::Record {
                 type_id,
                 fields: Rc::new(fields),
@@ -1829,6 +1850,24 @@ impl Interpreter<'_> {
             }
             ("endsWith", [Value::String(text), Value::String(search)]) => {
                 Ok(Value::Bool(text.ends_with(search)))
+            }
+            ("refine", [v]) => {
+                let ValueType::Option(id) = ty else {
+                    return Err(invariant_error());
+                };
+                let TypeInfo::Option(ValueType::Record(type_id)) = self.analysis.types[id] else {
+                    return Err(invariant_error());
+                };
+                let bounds = self.analysis.records[type_id]
+                    .bounds
+                    .ok_or_else(invariant_error)?;
+                self.option(
+                    ty,
+                    within_bounds(bounds, v).then(|| Value::Record {
+                        type_id,
+                        fields: Rc::new(BTreeMap::from([("value".into(), v.clone())])),
+                    }),
+                )
             }
             ("jsonEncode", [v]) => {
                 self.option(ty, crate::runtime::json_encode(v).map(Value::String))

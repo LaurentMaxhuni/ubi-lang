@@ -1,0 +1,30 @@
+export type Age = int where 0 <= value && value <= 150
+export type Username = string where length(value) >= 3 && length(value) <= 24
+export record Profile {
+    name: Username,
+    age: Age
+}
+export fn profile(name: string, years: int) -> Option<Profile> {
+    let username: Option<Username> = refine(name)
+    let age: Option<Age> = refine(years)
+    Option.Some(Profile {
+        name: username?,
+        age: age?
+    })
+}
+export fn readProfile(body: string) -> Option<Profile> {
+    jsonDecode(body)
+}
+export fn years(age: Age) -> int {
+    age.value
+}
+export fn main() -> Profile {
+    Profile {
+        name: Username {
+            value: "Ada"
+        },
+        age: Age {
+            value: 36
+        }
+    }
+}

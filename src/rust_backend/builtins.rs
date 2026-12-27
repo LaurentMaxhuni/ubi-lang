@@ -62,6 +62,11 @@ impl Emitter<'_> {
         }
         let first = args.first().map(|a| a.ty);
         let body = match name {
+            "refine" => {
+                let V::Option(id)=expr.ty else{unreachable!()};
+                let TypeInfo::Option(t)=self.program.types[id] else{unreachable!()};
+                return Ok(format!("{out}{}::try_new(a0)", self.ty(t)))
+            }
             "jsonEncode" => {
                 self.writes_json.set(true);
                 if matches!(first,Some(V::List(id)) if matches!(self.program.types[id], TypeInfo::List(V::Int))) {

@@ -1446,3 +1446,22 @@ additional arguments. `x |> f(a, b)` means `f(x, a, b)`, with the input
 evaluated once as the first positional argument. Ordinary call rules for
 types, labels, defaults and evaluation order apply. `x |> f()` means
 `f(x)`. Use `(x |> f)(a)` to invoke a function returned by a stage.
+
+## Refinement types (0.4 development)
+
+`type Age = int where 0 <= value && value <= 150` declares a nominal
+type with one immutable field, `value: int`. For a string, compare
+`length(value)` in Unicode scalar values. Each constraint compares the
+subject and a signed 32-bit integer literal using `<`, `<=`, `>` or `>=`
+in either order. Combine constraints with `&&`. Empty ranges, other
+predicates and other base types are errors. Bounds are inclusive after
+normalizing strict comparisons. There is no implicit conversion.
+
+Construction and record updates require a literal in range. Other inputs
+use `refine(input)` with an expected `Option<T>` for a concrete refined T.
+The input must have the base type. Evaluation returns `Some` with the
+wrapped value on success or `None` otherwise. JSON and host inputs use
+the same one-field record shape, including inside aggregates. Decoding
+rejects violations. Generated Rust exposes a checked `try_new` constructor
+and a read-only `value()` accessor. Inspection reports the base and
+normalized minimum and maximum.

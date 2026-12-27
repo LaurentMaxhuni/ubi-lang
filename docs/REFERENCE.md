@@ -115,6 +115,41 @@ evaluation has a one-million-step budget and the normal compiler source
 and JSON limits. Use `ubi run` with an exported function for imports,
 named declarations, arguments or explicit file access.
 
+## Validate values with refinement types (0.4 development)
+
+Use a refinement to keep invalid values out of a function or record.
+
+```ubi
+export type Age = int where 0 <= value && value <= 150
+export type Username = string where length(value) >= 3
+
+export fn readAge(years: int) -> Option<Age> {
+    refine(years)
+}
+
+export fn main() -> int {
+    let age = Age { value: 36 }
+    age.value
+}
+```
+
+Change `36` to `-5` to get a compile-time error. For a calculation or user
+input, use `let age: Option<Age> = refine(years)`. Check for `Option.None`
+before using the value. Age and other integer refinements are distinct
+types, even when they share the same bounds.
+
+Try [the profile example](../examples/refinements.ubi) from the checkout.
+
+```sh
+ubi run examples/refinements.ubi --engine interpreter --function profile --args '["Ada",36]'
+```
+
+The profile contains `{"age":{"value":36},"name":{"value":"Ada"}}`.
+JSON decoding checks each wrapper. For a flat response, use
+`jsonDecodeAt` to read the primitive and then call `refine`.
+String length counts Unicode scalar values. This preview supports ranges
+and lengths combined with `&&`. It does not evaluate arbitrary predicates.
+
 ## Develop with hot reload
 
 Build this checkout with `cargo build --locked --features native-ui --bin ubi`.

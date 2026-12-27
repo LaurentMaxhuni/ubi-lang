@@ -92,6 +92,14 @@ fn emit_module(
             .collect::<Vec<_>>()
             .join(", ");
         output.push_str(&format!("\nconst $ubi_record_types = [{records}];\n"));
+        let bounds = program
+            .records
+            .iter()
+            .enumerate()
+            .filter_map(|(id, record)| record.bounds.map(|b| format!("{id}:[{},{}]", b.min, b.max)))
+            .collect::<Vec<_>>()
+            .join(",");
+        output.push_str(&format!("const $ubi_bounds = {{{bounds}}};\n"));
         let types = program
             .types
             .iter()
@@ -973,6 +981,11 @@ function $ubi_freeze(value, children) {
   Object.defineProperty(value, $ubi_aggregate_depth, { value: depth });
   return Object.freeze(value);
 }
+function $ubi_in_bounds(id, value) {
+  const [min, max] = $ubi_bounds[id];
+  const n = typeof value === "string" ? Array.from(value).length : value;
+  return min <= n && n <= max;
+}
 function $ubi_make_record(entries) {
   const value = Object.fromEntries(entries);
   return $ubi_freeze(value, Object.values(value));
@@ -1088,10 +1101,12 @@ function $ubi_decode(data, type, depth) {
     }
     const fields = $ubi_record_types[id];
     if (Object.keys(data).length !== fields.length) throw new TypeError("Invalid record fields");
-    return $ubi_make_record(fields.map(([name, fieldType]) => {
+    const record = $ubi_make_record(fields.map(([name, fieldType]) => {
       if (!Object.prototype.hasOwnProperty.call(data, name)) throw new TypeError("Missing record field");
       return [name, $ubi_decode(data[name], fieldType, depth + 1)];
     }));
+    if ($ubi_bounds[id] && !$ubi_in_bounds(id, record.value)) throw new TypeError("Refinement out of bounds");
+    return record;
   }
   if (type === "unit" && data === null) data = undefined;
   if (type === "float" && typeof data === "string") {
@@ -1201,6 +1216,7 @@ function $ubi_builtin(name, args, budget, type) {
     case "contains": return a.includes(b);
     case "startsWith": return a.startsWith(b);
     case "endsWith": return a.endsWith(b);
+    case "refine": return $ubi_in_bounds($ubi_types[type[1]][1], a) ? $ubi_some($ubi_make_record([["value", a]])) : $ubi_none;
     case "jsonEncode": return $ubi_json(a);
     case "jsonDecode": case "jsonDecodeAt": return $ubi_json(a, $ubi_types[type[1]], b);
     case "asciiLower": return a.replace(/[A-Z]/g, ch => ch.toLowerCase());
