@@ -1,6 +1,6 @@
 [package]
 name = "ubi-lang"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "A general-purpose, statically typed programming language for web, desktop, mobile, servers and CLI tools"
 license = "MIT OR Apache-2.0"

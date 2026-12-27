@@ -93,9 +93,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "blocked",
+      "state": "done",
       "title": "Verify SwiftUI reload on iOS",
-      "detail": "Run 51980264753 stopped before simulator launch. The local fix resolves the macOS temporary path. Retry awaits push approval.",
+      "detail": "SwiftUI reload passed on the iPhone simulator in run 51980799748 at 3babafb. Physical hardware remains separate.",
       "category": "Mobile",
       "phase": "0.3 preview"
     },
@@ -115,9 +115,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "next",
+      "state": "blocked",
       "title": "Ship the 0.3 preview",
-      "detail": "All 7 CI jobs and 4 extracted CLI archive checks passed on c925021 (Actions 51976176899 and 51976180708). Still version 0.2.0. Publishing skipped.",
+      "detail": "0.3.0 Windows x64 archive and license checks passed locally. CI and four archives passed on earlier c925021 (51976176899 and 51976180708). Candidate CI and publication pending.",
       "category": "Releases",
       "phase": "0.3 preview"
     },
@@ -160,9 +160,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "blocked",
+      "state": "done",
       "title": "Check reload on Linux and macOS",
-      "detail": "Run 51980264753 stopped before focus checks. X11 keyboard and macOS path fixes prepared locally. Retry awaits push approval.",
+      "detail": "Linux and macOS window focus and reload passed in run 51980799748 at 3babafb.",
       "category": "Desktop",
       "phase": "0.3 preview"
     },
