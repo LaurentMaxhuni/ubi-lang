@@ -3,6 +3,7 @@
 #![allow(dead_code)] // Removed once every module is wired in.
 
 mod detect;
+mod fetch;
 mod menu;
 mod plan;
 mod screen;
