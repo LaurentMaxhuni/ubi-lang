@@ -341,6 +341,109 @@ fn sqlite_tasks_preserve_cached_data_on_failed_refresh() {
 }
 
 #[test]
+fn record_generators() {
+    let p = Project::new("record-generators");
+    fs::create_dir(p.0.join("src")).unwrap();
+    let model = "src/model.ubi";
+    fs::write(p.0.join(model), "export record Task { title: string, done: bool, count: int, price: float }\nrecord Hidden { n: int }\nexport record Group { tasks: List<Task> }").unwrap();
+    for name in ["Missing", "Hidden", "../Task"] {
+        p.refuses(&["generate", "json", model, name]);
+    }
+    p.refuses(&["generate", "json", "../model.ubi", "Task"]);
+    p.refuses(&["generate", "cli", model, "Group"]);
+    p.refuses(&["generate", "http", model, "Task"]);
+    assert!(!p.0.join("src/Task_http.ubi").exists());
+    p.ubi(&["add", "@ubi/server"]);
+    for kind in ["json", "cli", "http"] {
+        let file = format!("src/Task_{kind}.ubi");
+        let path = p.0.join(&file);
+        assert_eq!(
+            p.ubi(&["generate", kind, model, "Task", "--dry-run"]),
+            format!("{file}\n").as_bytes()
+        );
+        assert!(!path.exists());
+        p.ubi(&["generate", kind, model, "Task"]);
+        p.ubi(&["check", &file]);
+        let old = fs::read(&path).unwrap();
+        p.refuses(&["generate", kind, model, "Task"]);
+        assert_eq!(fs::read(path).unwrap(), old);
+    }
+    let invoke = |kind: &str, function: &str, args: Value| -> Value {
+        let bytes = p.ubi(&[
+            "run",
+            &format!("src/Task_{kind}.ubi"),
+            "--engine",
+            "interpreter",
+            "--function",
+            function,
+            "--args",
+            &args.to_string(),
+        ]);
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    let task = json!({"title":"Buy tea","done":false,"count":3,"price":2.5});
+    let some = json!({"tag":"Some","value":task});
+    let none = json!({"tag":"None"});
+    let encoded = invoke("json", "encodeTask", json!([task]));
+    assert_eq!(
+        invoke("json", "decodeTask", json!([encoded["value"]])),
+        some
+    );
+    assert_eq!(invoke("json", "decodeTask", json!(["{}"])), none);
+    let args = json!(["--count", "3", "--done", "false", "--title", "Buy tea", "--price", "2.5"]);
+    assert_eq!(invoke("cli", "parseTask", json!([args])), some);
+    assert_eq!(invoke("cli", "main", json!([args])), task);
+    for (index, value) in [
+        (0, "--title"),
+        (0, "--unknown"),
+        (1, "3.5"),
+        (3, "yes"),
+        (7, "oops"),
+    ] {
+        let mut bad = args.clone();
+        bad[index] = json!(value);
+        assert_eq!(invoke("cli", "parseTask", json!([bad])), none);
+    }
+    assert_eq!(invoke("cli", "parseTask", json!([["--title"]])), none);
+    let request = |method: &str, path: &str, body: &str| {
+        invoke(
+            "http",
+            "handle",
+            json!([{
+                "method":method,"path":path,"body":body,"headers":[],"query":[],"params":[]
+            }]),
+        )
+    };
+    let response = request("POST", "/task", &task.to_string());
+    assert_eq!(response["status"], 200);
+    assert_eq!(
+        serde_json::from_str::<Value>(response["body"].as_str().unwrap()).unwrap(),
+        task
+    );
+    assert_eq!(request("POST", "/task", "{}")["status"], 400);
+    assert_eq!(request("GET", "/task", "")["status"], 405);
+    assert_eq!(request("POST", "/other", "")["status"], 404);
+    p.node(
+        r#"import { Task } from "./src/model.ubi";
+import { postTask } from "./src/Task_http.ubi";
+export async fn send(client: Http) -> Result<(int, string, string), HostError> effects(http) {
+    await postTask(client, "https://example.test/task", Task { title: "Tea", done: false, count: 3, price: 2.5 })
+}"#,
+        r#"import assert from "node:assert/strict";
+import {send} from "./.ubi-build/main.mjs";
+import {createHttpCapability} from "./.ubi-build/.ubi-host.mjs";
+const client = createHttpCapability(async () => "", {request: async (method, url, headers, body) => {
+    assert.equal(method, "POST");
+    assert.equal(url, "https://example.test/task");
+    assert.equal(JSON.parse(headers)["Content-Type"], "application/json");
+    assert.deepEqual(JSON.parse(body), {title:"Tea", done:false, count:3, price:2.5});
+    return JSON.stringify({tag:"Ok",values:[[201,"{}","created"]]});
+}});
+assert.deepEqual(await send(client), {tag:"Ok",values:[[201,"{}","created"]]});"#,
+    );
+}
+
+#[test]
 fn bundled_packages_and_generators_work_offline() {
     let parent = Project::new("catalog");
     parent.ubi(&["new", "app"]);

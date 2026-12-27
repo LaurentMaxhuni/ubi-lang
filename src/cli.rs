@@ -1415,10 +1415,22 @@ fn edit_project(
 }
 
 pub(crate) fn load_compiler(root: &Path, entry: &str) -> Result<Compiler, String> {
-    let mut compiler = Compiler::new();
     let mut budget = SourceBudget::default();
     let bytes = load_source(root, entry, true, &mut budget)?
         .ok_or_else(|| format!("entry source not found within project root: {entry}"))?;
+    compiler_from_entry(root, entry, bytes)
+}
+
+pub(crate) fn compiler_from_entry(
+    root: &Path,
+    entry: &str,
+    bytes: Vec<u8>,
+) -> Result<Compiler, String> {
+    let mut compiler = Compiler::new();
+    let mut budget = SourceBudget {
+        bytes: bytes.len(),
+        modules: 1,
+    };
     add_source(&mut compiler, entry, bytes)?;
     load_import_graph(root, &mut compiler, &mut budget)?;
     Ok(compiler)

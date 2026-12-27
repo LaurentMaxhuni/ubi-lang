@@ -6,6 +6,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use ubi_lang::{Compiler, Severity, MAX_MODULES, MAX_PROJECT_BYTES};
 
+#[path = "generate.rs"]
+mod generate;
 #[path = "git_source.rs"]
 mod git_source;
 #[path = "registry.rs"]
@@ -289,18 +291,26 @@ pub(crate) fn run(
             }
             return Ok(0);
         }
-        ("generate", [key]) | ("generate", [key, _])
-            if args.len() == 1 || args[1] == "--dry-run" =>
-        {
-            let mut matches = lock
-                .dependencies
-                .values()
-                .filter_map(|p| p.manifest.as_ref())
-                .filter_map(|m| m.generators.get(key));
-            let files = matches.next().ok_or("unknown generator")?;
-            if matches.next().is_some() {
-                return Err("ambiguous generator name".into());
-            }
+        ("generate", _) => {
+            let dry = args.last().is_some_and(|s| s == "--dry-run");
+            let generated;
+            let files = match &args[..args.len() - usize::from(dry)] {
+                [key] => {
+                    let mut matches = lock.dependencies.values()
+                        .filter_map(|p| p.manifest.as_ref())
+                        .filter_map(|m| m.generators.get(key));
+                    let files = matches.next().ok_or("unknown generator")?;
+                    if matches.next().is_some() {
+                        return Err("ambiguous generator name".into());
+                    }
+                    files
+                }
+                [kind, source, name] if matches!(kind.as_str(), "json" | "http" | "cli") => {
+                    generated = generate::record(root, kind, source, name)?;
+                    &generated
+                }
+                _ => return Err("expected ubi generate NAME or ubi generate <json|http|cli> <source.ubi> <Record> [--dry-run]".into()),
+            };
             for id in files.keys() {
                 let path = inspect_components(root, Path::new(id))?;
                 crate::package::check_parents(&path)?;
@@ -309,7 +319,7 @@ pub(crate) fn run(
                 }
                 writeln!(stdout, "{id}").map_err(|e| e.to_string())?;
             }
-            if args.len() == 1 {
+            if !dry {
                 for (id, text) in files {
                     create(root, Path::new(id), text.as_bytes())?;
                 }

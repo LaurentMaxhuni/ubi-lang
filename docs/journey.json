@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Generate JSON, HTTP and CLI code from records",
+      "detail": "0.4 development. Verified generated JSON codecs, a live client and server round trip, standalone Windows CLI flags, dry runs and overwrite protection.",
+      "category": "Tooling",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
       "title": "Run Ubi scripts and interactive sessions",
       "detail": "0.4 development. Verified interactive input, multiline closures, error recovery, script files and pipes with the native interpreter.",
       "category": "Tooling",

@@ -255,6 +255,49 @@ ubi test tests/date.ubi
 
 Import `{ validDate }` from `"@ubi/date"` anywhere in the project.
 
+### Generate code from a record (0.4 development)
+
+Save an exported record in `model.ubi`.
+
+```ubi
+export record Task { title: string, done: bool }
+```
+
+Run any generator independently. Only HTTP needs the bundled server package.
+
+```sh
+ubi generate json model.ubi Task --dry-run
+ubi generate json model.ubi Task
+ubi generate cli model.ubi Task
+ubi add @ubi/server
+ubi generate http model.ubi Task
+```
+
+| Generated file | What you can use |
+| --- | --- |
+| `Task_json.ubi` | `encodeTask(value)` returns `Option<string>` and `decodeTask(body)` returns `Option<Task>`. |
+| `Task_cli.ubi` | `parseTask(args)` returns `Option<Task>`. The standalone `main` prints JSON on success or usage text for invalid arguments. |
+| `Task_http.ubi` | `handle(req)` validates and echoes a `POST /task` body. `postTask(client, url, value)` uses an explicit HTTP capability and returns the status, headers and body or a host error. |
+
+Try `ubi serve Task_http.ubi` and send `{"title":"Buy tea","done":false}`
+to `/task` at the printed address. Replace the echo with your application logic.
+Build and run the CLI on Windows with these commands.
+
+```powershell
+ubi package Task_cli.ubi --target cli --standalone --out-dir out
+.\out\ubi-app.exe --done false --title "Buy tea"
+```
+
+Each CLI field takes one flag and one value, in any order. The supported
+field types are `string`, `int`, `float` and `bool` (`true` or `false`).
+JSON and HTTP also support nested JSON-compatible records.
+
+Use a project-relative source path and a non-generic record. The generator
+checks the new module before writing it beside the source. `--dry-run`
+checks and lists the destination without writing. Generated files are yours
+to edit. The generator refuses to overwrite them, so after a schema change
+review and update the generated code or move it aside before regenerating.
+
 ### Utility packages
 
 Use `ubi add @ubi/text` to install a package from the compiler's bundled
