@@ -60,7 +60,7 @@ The maintainer chose the terminal. Approach 1 within it is the builder's call.
 - **Existing settings** `UBI_VERSION`, `UBI_INSTALL_DIR` and `UBI_NO_MODIFY_PATH` keep their meaning.
 - **PATH:** Windows edits the raw user value as today. The script updates the calling session. macOS and Linux add one marked block to the shell profile, only when chosen in the menu.
 - **Android** covers `ubi dev --android --native`. The row says a device or emulator is still needed. JDK 21 (Temurin) and Gradle 9.7.1 go in Ubi's own tools folder. The SDK goes where Ubi already looks for it. Global `JAVA_HOME` is untouched.
-- **Licenses:** the menu steps aside while `sdkmanager --licenses` runs, and the user answers. Unattended Android setup fails with instructions if licenses are not yet accepted.
+- **Licenses:** Google's current tools install without asking (`sdkmanager --licenses` is a no-op since 24.0). Before downloading anything from Google, the menu steps aside, setup shows the license text from Google's package index and the user must type `accept`. Unattended Android setup fails with instructions if no acceptance is recorded.
 - **Rust:** the menu steps aside for the official `rustup-init`. Setup then builds a tiny program to prove the linker works. The row does not promise compiled desktop builds, which need a source checkout.
 - **VS Code:** installs the `.vsix` published with the same release. Unavailable if that release has none or VS Code is absent.
 - **Starter:** asks for a folder and uses the existing universal template.

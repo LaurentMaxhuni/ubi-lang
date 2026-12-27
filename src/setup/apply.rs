@@ -10,8 +10,10 @@ use super::fetch;
 use super::menu::Progress;
 use super::plan::Action;
 use super::screen::Stage;
+use super::tools;
 
-const REPO: &str = "https://github.com/LaurentMaxhuni/ubi-lang";
+const FEED: &str = "https://github.com/LaurentMaxhuni/ubi-lang/releases.atom";
+pub const DOWNLOADS: &str = "https://github.com/LaurentMaxhuni/ubi-lang/releases/download";
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -68,23 +70,45 @@ pub fn default_dir() -> PathBuf {
     }
 }
 
-/// Runs the actions in order. A failed extra does not stop the others.
+/// Runs the actions, saving what was done after each one.
 pub fn run(actions: &[Action], dir: &Path, stage: &Stage) {
     let mut state = State::load().unwrap_or_default();
-    let mut ubi = true;
-    for (index, action) in actions.iter().enumerate() {
-        let result = if super::stopped() {
-            Err("stopped".to_owned())
-        } else if !ubi {
-            Err("skipped, because Ubi was not installed".to_owned())
-        } else {
+    sequence(
+        actions,
+        &mut |index, action| {
+            if super::stopped() {
+                return Err("stopped".to_owned());
+            }
             stage.report(Progress::Started(index));
             perform(action, index, dir, &mut state, stage).and_then(|()| state.save())
+        },
+        &mut |index, result| stage.report(Progress::Finished(index, result)),
+    );
+}
+
+/// A failed extra does not stop the others, unless they are built on it.
+fn sequence(
+    actions: &[Action],
+    perform: &mut dyn FnMut(usize, &Action) -> Result<(), String>,
+    finished: &mut dyn FnMut(usize, Result<(), String>),
+) {
+    let (mut ubi, mut jdk) = (true, true);
+    for (index, action) in actions.iter().enumerate() {
+        let result = if !ubi {
+            Err("skipped, because Ubi was not installed".to_owned())
+        } else if !jdk && *action == Action::AndroidSdk {
+            Err("skipped, because it needs the JDK".to_owned())
+        } else {
+            perform(index, action)
         };
-        if result.is_err() && matches!(action, Action::InstallUbi | Action::UpdateUbi) {
-            ubi = false;
+        if result.is_err() {
+            match action {
+                Action::InstallUbi | Action::UpdateUbi => ubi = false,
+                Action::Jdk => jdk = false,
+                _ => {}
+            }
         }
-        stage.report(Progress::Finished(index, result));
+        finished(index, result);
     }
 }
 
@@ -107,7 +131,13 @@ fn perform(
             state.dir = dir.to_owned();
         }
         Action::AddPath => add_path(dir, state)?,
-        _ => return Err("not available yet".into()),
+        action => {
+            if let Some(tool) = tools::install(action, index, stage)? {
+                if !state.tools.iter().any(|known| known == tool) {
+                    state.tools.push(tool.to_owned());
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -208,7 +238,7 @@ pub fn release_file(
     to: &Path,
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<(), String> {
-    let url = format!("{REPO}/releases/download/{tag}/{name}");
+    let url = format!("{DOWNLOADS}/{tag}/{name}");
     let sums = fetch::text(&format!("{url}.sha256"))?;
     let sum = sums.split_whitespace().next().unwrap_or_default();
     fetch::download(&url, sum, to, progress)
@@ -220,7 +250,7 @@ pub fn downloads() -> PathBuf {
 
 /// Installs the newest release and returns the version now in place.
 pub fn update(dir: &Path, progress: &dyn Fn(u64, Option<u64>)) -> Result<String, String> {
-    let feed = fetch::text(&format!("{REPO}/releases.atom"))?;
+    let feed = fetch::text(FEED)?;
     let tag = newest_tag(&feed).ok_or("no release found")?;
     let current = env!("CARGO_PKG_VERSION");
     if !is_newer(&tag, current) {
@@ -256,10 +286,14 @@ pub fn uninstall(state: &State) -> Vec<String> {
     for tool in &state.tools {
         check(match tool.as_str() {
             "jdk" | "gradle" => remove(&home().join("tools").join(tool)),
+            "vscode" => tools::remove_extension(),
             _ => Ok(()),
         });
     }
     check(remove(&downloads()));
+    for file in ["setup.log", "android-sdk-license.txt"] {
+        let _ = fs::remove_file(home().join(file));
+    }
     if state.path_added {
         check(match &state.profile {
             Some(profile) => remove_block(profile),
@@ -547,6 +581,50 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn outcomes(actions: &[Action], failing: &[Action]) -> Vec<Result<(), String>> {
+        let mut seen = Vec::new();
+        sequence(
+            actions,
+            &mut |_, action| {
+                if failing.contains(action) {
+                    Err("broken".into())
+                } else {
+                    Ok(())
+                }
+            },
+            &mut |_, result| seen.push(result),
+        );
+        seen
+    }
+
+    #[test]
+    fn a_failed_extra_does_not_stop_the_next_one() {
+        let actions = [Action::InstallUbi, Action::Gradle, Action::Rust];
+        let results = outcomes(&actions, &[Action::Gradle]);
+        assert_eq!(results, [Ok(()), Err("broken".into()), Ok(())]);
+    }
+
+    #[test]
+    fn nothing_follows_a_failed_ubi() {
+        let actions = [Action::InstallUbi, Action::Gradle];
+        let results = outcomes(&actions, &[Action::InstallUbi]);
+        assert!(results[1].as_ref().unwrap_err().contains("skipped"));
+    }
+
+    #[test]
+    fn the_android_sdk_waits_for_a_working_jdk() {
+        let actions = [
+            Action::InstallUbi,
+            Action::Jdk,
+            Action::Gradle,
+            Action::AndroidSdk,
+            Action::Rust,
+        ];
+        let results = outcomes(&actions, &[Action::Jdk]);
+        assert!(results[2].is_ok() && results[4].is_ok());
+        assert!(results[3].as_ref().unwrap_err().contains("JDK"));
     }
 
     #[test]

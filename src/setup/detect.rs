@@ -110,7 +110,7 @@ fn gradle_works(output: &str) -> bool {
         .is_some_and(|(major, minor)| major == 9 && minor >= 7)
 }
 
-fn sdk_complete(sdk: &Path) -> bool {
+pub fn sdk_complete(sdk: &Path) -> bool {
     sdk.join("platform-tools").join(exe("adb")).is_file()
         && sdk.join("platforms/android-36/android.jar").is_file()
 }
@@ -209,7 +209,7 @@ pub fn cargo() -> Option<PathBuf> {
     Some(cargo)
 }
 
-fn vscode() -> Option<PathBuf> {
+pub fn vscode() -> Option<PathBuf> {
     let mut candidates: Vec<_> = on_path("code").into_iter().collect();
     if cfg!(target_os = "macos") {
         let app = "Applications/Visual Studio Code.app/Contents/Resources/app/bin/code";

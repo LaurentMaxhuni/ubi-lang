@@ -319,7 +319,7 @@ impl Menu {
         lines.push(Line::raw(""));
         if actions.contains(&Action::AndroidSdk) {
             lines.push(Line::styled(
-                "  Google will ask you to accept its licenses.",
+                "  You will be asked to read and accept Google's license.",
                 dim(),
             ));
         }
@@ -740,7 +740,7 @@ mod tests {
             "JDK 21",
             "Gradle 9.7.1",
             "Android SDK",
-            "licenses",
+            "license",
             "phone or emulator",
         ] {
             assert!(text.contains(wanted), "{wanted}");

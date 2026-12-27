@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -55,8 +55,17 @@ fn get(url: &str, stop: &dyn Fn() -> bool, each: Bytes) -> Result<(), String> {
 }
 
 pub fn text(url: &str) -> Result<String, String> {
+    text_until(&super::stopped, url)
+}
+
+pub fn text_within(url: &str, limit: Duration) -> Result<String, String> {
+    let deadline = Instant::now() + limit;
+    text_until(&|| Instant::now() > deadline, url)
+}
+
+fn text_until(stop: &dyn Fn() -> bool, url: &str) -> Result<String, String> {
     let mut bytes = Vec::new();
-    get(url, &super::stopped, &mut |chunk, _| {
+    get(url, stop, &mut |chunk, _| {
         bytes.extend_from_slice(chunk);
         if bytes.len() > 8 << 20 {
             return Err(format!("{url} is unexpectedly large"));

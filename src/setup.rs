@@ -1,5 +1,4 @@
 //! `ubi setup`: installs Ubi and the tools it can use.
-#![allow(dead_code)] // Removed once every module is wired in.
 
 mod apply;
 mod detect;
@@ -7,11 +6,14 @@ mod fetch;
 mod menu;
 mod plan;
 mod screen;
+mod tools;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+pub(crate) use detect::{managed_gradle, managed_jdk};
 
 use apply::State;
 use menu::{Board, Installed, Menu, Outcome};
@@ -140,7 +142,12 @@ fn installed(dir: Option<PathBuf>) -> Option<State> {
 }
 
 fn with_menu(options: &Options, installed: Option<State>, dir: PathBuf) -> std::io::Result<u8> {
-    let machine = detect::detect(&dir);
+    // The network check shares the wait with the tools.
+    let (mut machine, published) = std::thread::scope(|scope| {
+        let published = scope.spawn(tools::extension_published);
+        (detect::detect(&dir), published.join().unwrap_or(false))
+    });
+    machine.vsix_available = published;
     let defaults = Choices {
         android: options.android,
         rust: options.rust,
@@ -186,7 +193,8 @@ fn runs_from(dir: &std::path::Path) -> bool {
 }
 
 fn without_menu(options: &Options, dir: PathBuf) -> u8 {
-    let machine = detect::detect(&dir);
+    let mut machine = detect::detect(&dir);
+    machine.vsix_available = options.vscode && tools::extension_published();
     let choices = Choices {
         android: options.android,
         rust: options.rust,
