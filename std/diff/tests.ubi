@@ -5,3 +5,13 @@ export fn test_diff() bool {
     delta.start == 1 && delta.removed == ["b"] && delta.inserted == ["x","y"] &&
     lineDiff("", "a").inserted == ["a"] && length(lineDiff("a","a").removed) == 0
 }
+
+export fn test_insert_first_line() bool {
+    let delta = lineDiff("b\nc", "a\nb\nc");
+    delta.start == 0 && length(delta.removed) == 0 && delta.inserted == ["a"]
+}
+
+export fn test_delete_final_line() bool {
+    let delta = lineDiff("a\nb\nc", "a\nb");
+    delta.start == 2 && delta.removed == ["c"] && length(delta.inserted) == 0
+}
