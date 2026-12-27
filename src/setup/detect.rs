@@ -63,14 +63,21 @@ pub fn managed_gradle() -> Option<PathBuf> {
     Some(home().join("tools/gradle/bin").join(name)).filter(|path| path.is_file())
 }
 
+/// Windows programs show up on PATH inside WSL. Running `code` there would
+/// download the VS Code server.
+fn is_foreign(dir: &Path, wsl: bool) -> bool {
+    wsl && dir.starts_with("/mnt")
+}
+
 fn on_path(name: &str) -> Option<PathBuf> {
     let extensions: &[&str] = if cfg!(windows) {
         &[".exe", ".cmd", ".bat"]
     } else {
         &[""]
     };
+    let wsl = env::var_os("WSL_DISTRO_NAME").is_some();
     env::split_paths(&env::var_os("PATH")?)
-        .filter(|dir| dir.is_absolute())
+        .filter(|dir| dir.is_absolute() && !is_foreign(dir, wsl))
         .flat_map(|dir| {
             extensions
                 .iter()
@@ -257,6 +264,13 @@ mod tests {
     #[ignore = "prints this machine's tools"]
     fn show_this_machine() {
         println!("{:#?}", detect(Path::new("nowhere")));
+    }
+
+    #[test]
+    fn windows_programs_are_ignored_inside_wsl() {
+        assert!(is_foreign(Path::new("/mnt/c/Programs/Code/bin"), true));
+        assert!(!is_foreign(Path::new("/mnt/c/tools"), false));
+        assert!(!is_foreign(Path::new("/usr/bin"), true));
     }
 
     #[test]

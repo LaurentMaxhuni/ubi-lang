@@ -8,7 +8,7 @@ use std::time::Duration;
 use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+    disable_raw_mode, enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen,
 };
 use ratatui::crossterm::{cursor, execute};
 
@@ -25,7 +25,12 @@ pub fn available() -> bool {
 
 fn enter() -> io::Result<()> {
     enable_raw_mode()?;
-    execute!(io::stdout(), EnterAlternateScreen, cursor::Hide)
+    execute!(
+        io::stdout(),
+        EnterAlternateScreen,
+        Clear(ClearType::All),
+        cursor::Hide
+    )
 }
 
 fn leave() {
@@ -48,11 +53,7 @@ impl Terminal {
             return Err(error);
         }
         match ratatui::Terminal::new(CrosstermBackend::new(io::stdout())) {
-            Ok(inner) => {
-                let mut terminal = Self { inner };
-                terminal.inner.clear()?;
-                Ok(terminal)
-            }
+            Ok(inner) => Ok(Self { inner }),
             Err(error) => {
                 leave();
                 Err(error)
@@ -65,7 +66,9 @@ impl Terminal {
         leave();
         let result = run();
         enter()?;
-        self.inner.clear()?;
+        // A new one draws everything again. Its own clear() would ask the
+        // terminal for the cursor position, which not every terminal answers.
+        self.inner = ratatui::Terminal::new(CrosstermBackend::new(io::stdout()))?;
         Ok(result)
     }
 }

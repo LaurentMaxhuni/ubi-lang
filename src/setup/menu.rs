@@ -467,10 +467,11 @@ impl Board {
                 if !self.failures().is_empty() {
                     lines.push(Line::raw("  Run ubi setup to try again."));
                 }
-                lines.push(Line::from(vec![
-                    Span::styled("  Next: ", dim()),
-                    Span::styled(self.next_command(), accent()),
-                ]));
+                // One span, so a long command wraps instead of being shortened.
+                lines.push(Line::styled(
+                    format!("  Next: {}", self.next_command()),
+                    accent(),
+                ));
             }
         }
         page(
@@ -551,8 +552,30 @@ fn page(frame: &mut Frame, lines: Vec<Line>, keys: &str) {
     ]);
     frame.render_widget(brand, left);
     frame.render_widget(Line::styled(system(), dim()).right_aligned(), right);
+    let lines: Vec<_> = lines
+        .into_iter()
+        .map(|line| fit(line, body.width.into()))
+        .collect();
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), body);
     frame.render_widget(Line::styled(format!("  {keys}"), dim()), foot);
+}
+
+/// Shortens the note at the end of a row, keeping both of its ends. Plain
+/// messages have one span and wrap instead.
+fn fit(mut line: Line, width: usize) -> Line {
+    let over = line.width().saturating_sub(width);
+    if over == 0 || line.spans.len() < 2 {
+        return line;
+    }
+    if let Some(note) = line.spans.last_mut() {
+        let text: Vec<char> = note.content.chars().collect();
+        let keep = text.len().saturating_sub(over + 1);
+        let start = keep / 3;
+        let end = text.len() - (keep - start);
+        let short = text[..start].iter().chain(&['…']).chain(&text[end..]);
+        note.content = short.collect::<String>().into();
+    }
+    line
 }
 
 fn heading(text: impl Into<String>) -> Line<'static> {
@@ -815,6 +838,19 @@ mod tests {
         press(&mut menu, &[Enter]);
         let text = show(60, 20, |frame| menu.draw(frame));
         assert!(text.contains("Starter") && text.contains("enter"));
+    }
+
+    #[test]
+    fn a_long_folder_stays_on_one_line_and_keeps_its_end() {
+        let dir = format!("C:/{}/the-end", "long/".repeat(30));
+        let mut menu = Menu::new(Machine::default(), Choices::default(), None, dir.into());
+        press(&mut menu, &[Enter]);
+        let text = show(60, 20, |frame| menu.draw(frame));
+        let row = line(&text, "+ Ubi");
+        assert!(
+            row.contains("C:/") && row.contains('…') && row.ends_with("the-end"),
+            "{row}"
+        );
     }
 
     fn board() -> Board {

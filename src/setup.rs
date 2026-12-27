@@ -223,6 +223,7 @@ fn report(board: &Board, dir: &std::path::Path) -> u8 {
         let version = State::load().map(|state| state.version).unwrap_or_default();
         println!("Ubi {version} is installed in {}", dir.display());
         println!("Next: {}", board.next_command());
+        println!("If `ubi` is not found, open a new terminal.");
         0
     } else if stopped() {
         CANCELLED
