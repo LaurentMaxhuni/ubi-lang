@@ -94,6 +94,24 @@ fn pipes() {
 }
 
 #[test]
+fn list_inference_from_later_elements() {
+    check(
+        r#"export fn main() bool {
+            let rows = [[], [], [1], []];
+            let ops = [x => x + 1, (x: int) => x * 2];
+            rows == [[], [], [1], []] && ops.map(f => f(3)) == [4, 6]
+        }"#,
+        true,
+    );
+    check("fn bad() int { let xs = [[], []]; 0 }", false);
+    check("fn bad() int { let xs = [[], [1], [true]]; 0 }", false);
+    check(
+        "fn bad() int { let fs = [x => true, (x: int) => x]; 0 }",
+        false,
+    );
+}
+
+#[test]
 fn inferred_arrow_parameters() {
     let source = r#"
         record User { name: string, active: bool }

@@ -3762,7 +3762,22 @@ impl FunctionChecker<'_> {
     ) -> Option<ValueType> {
         let mut inner = expected.and_then(|ty| self.list_inner(ty));
         let mut completes = true;
-        for value in values {
+        // Delay only elements that cannot supply their own type. The AST
+        // stays in source order for evaluation and code generation.
+        let first = if inner.is_some() {
+            0
+        } else {
+            values
+                .iter()
+                .position(|value| match &value.kind {
+                    ExprKind::List(items) => !items.is_empty(),
+                    ExprKind::Arrow { .. } => !needs_context(value),
+                    _ => true,
+                })
+                .unwrap_or(0)
+        };
+        let (deferred, rest) = values.split_at(first);
+        for value in rest.iter().chain(deferred) {
             let actual = self.check_expr_expected(value, inner);
             if let Some(actual) = actual {
                 self.aggregate_allowed(actual, &value.span);

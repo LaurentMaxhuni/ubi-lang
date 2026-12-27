@@ -56,7 +56,8 @@ if_expr      = "if", "(", expression, ")", block, [ "else", ( block | if_expr ) 
 record_value = name, "{", [ record_items ], "}" ;
 record_items = [ "...", expression, "," ], field_value, { ",", field_value }, [ "," ] ;
 field_value  = name, ":", expression ;
-arrow        = "(", [ parameters ], ")", "=>", ( expression | block ) ;
+arrow        = ( name | "(", [ arrowParam, { ",", arrowParam }, [ "," ] ], ")" ), "=>", ( expression | block ) ;
+arrowParam   = name, [ ":", type ] ;
 match_expr   = "match", "(", expression, ")", "{", arm, { ",", arm }, [ "," ], "}" ;
 arm          = pattern, [ "if", "(", expression, ")" ], "=>", expression ;
 pattern      = "_" | name | INT | "-", INT | STRING | "true" | "false"
@@ -917,6 +918,13 @@ the parameters or the binding. Arrows keep inferred results and snapshot capture
 expected types may establish generic named-function instantiations using existing
 inference. Unresolved generic function values remain errors. Function-containing
 types participate in ordinary generic substitution and existing resource limits.
+
+Without an expected list type, the checker skips leading empty lists and
+arrows with omitted parameter types to find the first element that can
+provide context. For example, `[[], [1]]` has type `List<List<int>>` and
+`[x => x + 1, (x: int) => x * 2]` contains two `fn(int) -> int` values.
+All elements must agree. `[[], []]` still needs an annotation. Evaluation
+always follows source order.
 
 Only pure synchronous named functions and arrows form function values. Existing
 `UBI0040` effect/authority checks and `UBI0041` async restrictions remain in force,

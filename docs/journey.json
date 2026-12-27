@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Infer list types from later elements",
+      "detail": "0.4 development. Leading empty lists and callbacks can use a later element's type. Verified source order, mismatches and missing context.",
+      "category": "Language",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
       "title": "Prepare the public Ubi launch kit",
       "detail": "Verified four gallery screenshots, the v0.2.0 counter tutorial and campaign links. Social posts remain drafts.",
       "category": "Tooling",

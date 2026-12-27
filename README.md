@@ -20,7 +20,7 @@ export fn main() -> int {
         Task { title: "Write a test", done: true },
         Task { title: "Ship the app", done: false }
     ]
-    length(filter(tasks, (task: Task) => !task.done))
+    length(filter(tasks, task => !task.done))
 }
 ```
 
