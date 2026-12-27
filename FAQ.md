@@ -2,7 +2,7 @@
 
 ## What is Ubi for?
 
-Ubi is a typed language for small desktop apps and HTTP APIs that ship as one executable. It aims to keep that path short without giving up static types.
+Ubi is a statically typed language for websites, desktop apps, HTTP APIs and command-line tools. Mobile support is in preview. Desktop apps and HTTP APIs can ship as a single executable.
 
 ## Is Ubi production ready?
 
