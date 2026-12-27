@@ -164,9 +164,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Ship the 0.3 preview",
-      "detail": "release-0.3.0 at 7ba7244 verified. Tagging and publication on hold.",
+      "detail": "Published v0.3.0 as a GitHub prerelease from 7ba7244 in run 52140817126. Verified all four public archive checksums and the Windows CLI version.",
       "category": "Releases",
       "phase": "0.3 preview"
     },
