@@ -1,4 +1,4 @@
-import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
+import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 record Step { id: string, title: string, body: List<Element> }
@@ -193,15 +193,12 @@ export fn getStartedPage() List<Element> {
         el("main", [attr("id", "guide")], [
             el("div", [attr("class", "switcher"), attr("role", "group"), attr("aria-label", "Operating system")], [
                 el("a", [attr("href", "?os=windows"), attr("data-os", "windows")], [
-                    icon("monitor"),
                     text("Windows")
                 ]),
                 el("a", [attr("href", "?os=macos"), attr("data-os", "macos")], [
-                    icon("laptop"),
                     text("macOS")
                 ]),
                 el("a", [attr("href", "?os=linux"), attr("data-os", "linux")], [
-                    icon("terminal"),
                     text("Linux")
                 ])
             ]),
