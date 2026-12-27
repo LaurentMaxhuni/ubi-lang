@@ -26,6 +26,21 @@ jobs:
           cd "$(mktemp -d)"
           ubi new my-api --template api
           ubi test --root my-api
+      - name: Install a release that has no menu
+        run: |
+          UBI_VERSION=v0.3.0 UBI_NO_MENU=1 UBI_INSTALL_DIR="$RUNNER_TEMP/old ubi" sh < scripts/install.sh 2>errors.txt
+          test ! -s errors.txt
+          # A terminal and no CI variable, so the script asks for the menu.
+          cat > menu.py <<'EOF'
+          import os, pty, sys
+          env = {**os.environ, 'UBI_VERSION': 'v0.3.0', 'UBI_INSTALL_DIR': os.environ['RUNNER_TEMP'] + '/tty ubi'}
+          env.pop('CI', None)
+          os.environ.clear(); os.environ.update(env)
+          sys.exit(os.waitstatus_to_exitcode(pty.spawn(['sh', '-c', 'cat scripts/install.sh | sh'])))
+          EOF
+          python3 menu.py < /dev/null | tee output.txt
+          grep "Installed ubi 0.3.0" output.txt
+          ! grep -i "expected\|error" output.txt
 
   windows:
     runs-on: windows-latest
@@ -53,4 +68,15 @@ jobs:
           ubi new my-api --template api
           if ($LASTEXITCODE) { exit 1 }
           ubi test --root my-api
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Install a release that has no menu
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:UBI_VERSION = 'v0.3.0'
+          $env:UBI_NO_MODIFY_PATH = '1'
+          $env:UBI_WITH = 'rust'
+          $env:UBI_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'old ubi'
+          $output = (Get-Content scripts/install.ps1 -Raw | Invoke-Expression) *>&1 | Out-String
+          if ($output -match 'expected|error') { throw $output }
+          & "$env:UBI_INSTALL_DIR\ubi.exe" --version
           if ($LASTEXITCODE) { exit 1 }
