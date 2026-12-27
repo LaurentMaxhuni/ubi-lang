@@ -10,6 +10,10 @@ export fn splitUrl(raw: string) -> Reference {
     Reference { path: slice(base, 0, cut), query: slice(base, cut + 1, end), fragment: slice(raw, end + 1, length(raw)) }
 }
 
+/// Collect every value for `key` in order. Escaped octets are preserved
+/// verbatim (e.g. `?a=%2F` yields "%2F", never decoded to "/"), a
+/// present-but-empty value (`?a=`) yields "", and a bare flag (`?a`)
+/// or a missing key yields nothing for that key.
 export fn queryValues(raw: string, key: string) -> List<string> {
     let mut found: List<string> = [];
     for (part in split(splitUrl(raw).query, "&")) {
