@@ -6,3 +6,13 @@ export fn test_page() bool {
     paginate(items, 0, 2) == Option.None && paginate(items, 3, 2) == Option.None &&
     paginate(empty, 1, 2147483647)?.pages == Option.Some(1)
 }
+
+export fn test_exact_page_boundaries() bool {
+    let items = ["one", "two", "three", "four"];
+    let first = paginate(items, 1, 2);
+    let second = paginate(items, 2, 2);
+    first?.pages == Option.Some(2) && second?.pages == Option.Some(2) &&
+    first?.more == Option.Some(true) && first?.previous == Option.Some(false) &&
+    second?.more == Option.Some(false) && second?.previous == Option.Some(true) &&
+    paginate(items, 3, 2) == Option.None
+}
