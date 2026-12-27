@@ -3,6 +3,13 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Build a terminal installer with tool setup",
+      "detail": "0.4 development. Design and plan written. Implementation waits for plan review.",
+      "category": "Tooling",
+      "phase": "Roadmap"
+    },
+    {
       "state": "done",
       "title": "Join async calls into a list",
       "detail": "0.4 development. Verified ordered list joins, JavaScript cancellation, concurrent Rust polling and native HTTP pair dispatch.",
