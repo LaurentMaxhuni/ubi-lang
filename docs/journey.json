@@ -157,9 +157,16 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "active",
+      "state": "done",
+      "title": "Verify the 0.3 release candidate",
+      "detail": "All 13 checks passed on 7ba7244 after macOS runner retries. Compiler and mobile 52133870220, four CLI archives 52133873820, live reload 52133876973.",
+      "category": "Releases",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "next",
       "title": "Ship the 0.3 preview",
-      "detail": "release-0.3.0 at 7ba7244 pushed. Checking compiler and mobile (52133870220), archives (52133873820) and live reload (52133876973). Publication on hold.",
+      "detail": "release-0.3.0 at 7ba7244 verified. Tagging and publication on hold.",
       "category": "Releases",
       "phase": "0.3 preview"
     },
