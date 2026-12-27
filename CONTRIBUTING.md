@@ -14,12 +14,16 @@ You can make a first contribution entirely in Ubi. Pick a [good first issue](htt
 
 Please follow the [code of conduct](CODE_OF_CONDUCT.md) in issues, discussions and reviews.
 
-Fork the repository on GitHub. Clone your fork, replacing YOUR-USERNAME with your handle. Use `main` unless the issue names a preview branch. Target that same branch in your PR.
+Create a short-lived branch from `dev` for each change. Open your PR against `dev` unless the issue names another base branch. Maintainers open a PR from `dev` to `main` when the combined changes are ready for release.
+
+Fork the repository on GitHub. Clone your fork, replacing YOUR-USERNAME with your handle, then fetch the latest `dev` from Ubi.
 
 ```sh
 git clone https://github.com/YOUR-USERNAME/ubi-lang.git
 cd ubi-lang
-git switch -c test-slug
+git remote add upstream https://github.com/LaurentMaxhuni/ubi-lang.git
+git fetch upstream dev
+git switch --no-track -c test-slug upstream/dev
 ```
 
 For a library test, use an installed Ubi CLI or build from source with stable Rust and Cargo. From the repository root, try this small test.
