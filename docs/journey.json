@@ -157,9 +157,9 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "blocked",
+      "state": "active",
       "title": "Ship the 0.3 preview",
-      "detail": "0.3.0 Windows x64 archive and license checks passed locally. CI and four archives passed on earlier c925021 (51976176899 and 51976180708). Candidate CI and publication pending.",
+      "detail": "release-0.3.0 at 7ba7244 pushed. Checking compiler and mobile (52133870220), archives (52133873820) and live reload (52133876973). Publication on hold.",
       "category": "Releases",
       "phase": "0.3 preview"
     },
