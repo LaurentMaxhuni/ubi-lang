@@ -341,6 +341,48 @@ fn sqlite_tasks_preserve_cached_data_on_failed_refresh() {
 }
 
 #[test]
+fn generated_cli_checks_refined_fields() {
+    let p = Project::new("refined-flags");
+    fs::write(
+        p.0.join("model.ubi"),
+        include_str!("../examples/refinements.ubi"),
+    )
+    .unwrap();
+    p.ubi(&["generate", "cli", "model.ubi", "Profile"]);
+    let help = String::from_utf8(p.ubi(&[
+        "run",
+        "Profile_cli.ubi",
+        "--engine",
+        "interpreter",
+        "--args",
+        "[[]]",
+    ]))
+    .unwrap();
+    assert!(help.contains("Age: 0..=150") && help.contains("Username: 3..=24 characters"));
+    let parse = |name: &str, age: &str| -> Value {
+        let args = json!([["--age", age, "--name", name]]);
+        serde_json::from_slice(&p.ubi(&[
+            "run",
+            "Profile_cli.ubi",
+            "--engine",
+            "interpreter",
+            "--function",
+            "parseProfile",
+            "--args",
+            &args.to_string(),
+        ]))
+        .unwrap()
+    };
+    assert_eq!(
+        parse("Ada", "150"),
+        json!({"tag":"Some","value":{"age":{"value":150},"name":{"value":"Ada"}}})
+    );
+    for (name, age) in [("A💧", "10"), ("Ada", "151"), ("Ada", "-1"), ("Ada", "bad")] {
+        assert_eq!(parse(name, age), json!({"tag":"None"}));
+    }
+}
+
+#[test]
 fn record_generators() {
     let p = Project::new("record-generators");
     fs::create_dir(p.0.join("src")).unwrap();

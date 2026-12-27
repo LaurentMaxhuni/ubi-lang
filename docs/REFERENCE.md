@@ -325,6 +325,9 @@ ubi package Task_cli.ubi --target cli --standalone --out-dir out
 
 Each CLI field takes one flag and one value, in any order. The supported
 field types are `string`, `int`, `float` and `bool` (`true` or `false`).
+The CLI also validates integer and string refinements exported by the
+same module as the record. Pass the raw flag value, for example
+`--age 36`. Invalid input prints usage with the allowed ranges.
 JSON and HTTP also support nested JSON-compatible records.
 
 Use a project-relative source path and a non-generic record. The generator

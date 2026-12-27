@@ -1,7 +1,7 @@
 use crate::cli::{compiler_from_entry, load_compiler, valid_source_id};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use ubi_lang::{DeclarationSummary, Diagnostic, ParameterSummary};
+use ubi_lang::{DeclarationSummary, Diagnostic, ModuleSummary, ParameterSummary};
 
 fn errors(diagnostics: Vec<Diagnostic>) -> String {
     diagnostics
@@ -27,11 +27,15 @@ pub(super) fn record(
     }
     super::inspect_components(root, Path::new(source))?;
     let inspection = load_compiler(root, source)?.inspect().map_err(errors)?;
-    let fields = inspection
+    let module = inspection
         .modules
         .iter()
         .find(|m| m.id == source)
-        .and_then(|m| m.exports.iter().find(|e| e.name == name))
+        .ok_or("missing source module")?;
+    let fields = module
+        .exports
+        .iter()
+        .find(|e| e.name == name)
         .and_then(|e| match &e.declaration {
             DeclarationSummary::Record { fields } if e.type_parameters.is_empty() => Some(fields),
             _ => None,
@@ -39,8 +43,8 @@ pub(super) fn record(
         .ok_or_else(|| format!("expected an exported, non-generic record {name} in {source}"))?;
     let (dir, file) = source.split_at(source.rfind('/').map_or(0, |i| i + 1));
     let id = format!("{dir}{name}_{kind}.ubi");
-    let mut code = format!("import {{ {name} }} from \"./{file}\";\n");
-    code.push_str(&match kind {
+    let mut imports = BTreeSet::from([name.to_string()]);
+    let body = match kind {
         "json" => format!(
             r#"
 export fn encode{name}(value: {name}) -> Option<string> {{
@@ -53,9 +57,11 @@ export fn decode{name}(body: string) -> Option<{name}> {{
 "#
         ),
         "http" => http(name),
-        "cli" => cli(name, fields)?,
+        "cli" => cli(name, fields, module, &mut imports)?,
         _ => unreachable!(),
-    });
+    };
+    let imports = imports.into_iter().collect::<Vec<_>>().join(", ");
+    let code = format!("import {{ {imports} }} from \"./{file}\";\n{body}");
     let compiler = compiler_from_entry(root, &id, code.as_bytes().to_vec())?;
     compiler.inspect().map_err(|ds| {
         let hint = if kind == "http" && !compiler.contains_source("ubi_modules/@ubi/server/lib.ubi")
@@ -94,14 +100,38 @@ export async fn post{name}(client: Http, url: string, value: {name}) -> Result<(
     )
 }
 
-fn cli(name: &str, fields: &[ParameterSummary]) -> Result<String, String> {
+fn cli(
+    name: &str,
+    fields: &[ParameterSummary],
+    module: &ModuleSummary,
+    imports: &mut BTreeSet<String>,
+) -> Result<String, String> {
     let mut bindings = String::new();
     let mut members = Vec::new();
     let mut usage = String::new();
     for (i, field) in fields.iter().enumerate() {
         let key = &field.name;
-        let ty = &field.ty;
-        let parse = match ty.as_str() {
+        let (ty, base) = match field.ty.rsplit_once("::") {
+            Some((source, local)) if source == module.id => {
+                let Some(DeclarationSummary::Refinement { base, min, max }) = module
+                    .exports
+                    .iter()
+                    .find(|e| e.name == local)
+                    .map(|e| &e.declaration)
+                else {
+                    return Err(format!("unsupported CLI field {key}: {}", field.ty));
+                };
+                imports.insert(local.to_string());
+                let unit = if base == "string" { " characters" } else { "" };
+                usage.push_str(&format!(" --{key} <{local}: {min}..={max}{unit}>"));
+                (local, base.as_str())
+            }
+            _ => {
+                usage.push_str(&format!(" --{key} <{}>", field.ty));
+                (field.ty.as_str(), field.ty.as_str())
+            }
+        };
+        let mut parse = match base {
             "string" => format!("mapGet(flags, \"--{key}\")"),
             "int" => format!("parseInt(mapGet(flags, \"--{key}\")?)"),
             "float" => format!("parseFloat(mapGet(flags, \"--{key}\")?)"),
@@ -112,9 +142,11 @@ fn cli(name: &str, fields: &[ParameterSummary]) -> Result<String, String> {
                 ))
             }
         };
+        if ty != base {
+            parse = format!("refine({parse}?)");
+        }
         bindings.push_str(&format!("    let v{i}: Option<{ty}> = {parse};\n"));
         members.push(format!("{key}: v{i}?"));
-        usage.push_str(&format!(" --{key} <{ty}>"));
     }
     let count = fields.len() * 2;
     let members = members.join(", ");
