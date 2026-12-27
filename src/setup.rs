@@ -1,5 +1,9 @@
 //! `ubi setup`: installs Ubi and the tools it can use.
 
+#![allow(dead_code)] // Removed once every module is wired in.
+
+mod detect;
+mod plan;
 mod screen;
 
 use std::ffi::OsString;

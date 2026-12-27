@@ -8,7 +8,8 @@ pub(super) struct Target {
     pub sdk: Option<PathBuf>,
 }
 
-fn android_sdk() -> Option<PathBuf> {
+/// Where the Android SDK is, or where Android Studio would put it.
+pub(crate) fn android_sdk_dir() -> Option<PathBuf> {
     let root = |key| {
         env::var_os(key)
             .map(PathBuf::from)
@@ -17,19 +18,21 @@ fn android_sdk() -> Option<PathBuf> {
     root("ANDROID_HOME")
         .or_else(|| root("ANDROID_SDK_ROOT"))
         .or_else(|| {
-            let home = root(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
-            let path = if cfg!(windows) {
+            let home = root(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+            if cfg!(windows) {
                 root("LOCALAPPDATA")
+                    .or_else(|| Some(home?.join("AppData/Local")))
                     .map(|p| p.join("Android/Sdk"))
-                    .filter(|p| p.is_dir())
-                    .unwrap_or_else(|| home.join("AppData/Local/Android/Sdk"))
             } else if cfg!(target_os = "macos") {
-                home.join("Library/Android/sdk")
+                Some(home?.join("Library/Android/sdk"))
             } else {
-                home.join("Android/Sdk")
-            };
-            path.is_dir().then_some(path)
+                Some(home?.join("Android/Sdk"))
+            }
         })
+}
+
+fn android_sdk() -> Option<PathBuf> {
+    android_sdk_dir().filter(|path| path.is_dir())
 }
 
 fn output(command: &mut Command, tool: &str) -> Result<String, String> {
