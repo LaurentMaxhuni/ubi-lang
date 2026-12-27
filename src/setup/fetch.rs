@@ -75,7 +75,7 @@ fn text_until(stop: &dyn Fn() -> bool, url: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| format!("{url} is not text"))
 }
 
-fn beside(path: &Path, suffix: &str) -> PathBuf {
+pub fn beside(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().map_or_else(OsString::new, OsString::from);
     name.push(suffix);
     path.with_file_name(name)

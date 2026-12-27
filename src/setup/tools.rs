@@ -42,7 +42,7 @@ pub fn install(
             android(stage, &progress, &working).map(|()| None)
         }
         Action::Rust => rust(stage, &progress).map(|()| None),
-        Action::VsCode => extension(&progress).map(|()| Some("vscode")),
+        Action::VsCode => extension(&progress).map(|ours| ours.then_some("vscode")),
         Action::Starter(folder) => starter(folder).map(|()| None),
         Action::InstallUbi | Action::UpdateUbi | Action::AddPath => Ok(None),
     };
@@ -259,6 +259,18 @@ fn quietly(command: &mut Command) -> Result<(), String> {
     }
 }
 
+/// Without options rustup asks first, and puts Rust on PATH.
+fn rustup_options(interactive: bool, keep_path: bool) -> Vec<&'static str> {
+    let mut options = Vec::new();
+    if !interactive {
+        options.push("-y");
+    }
+    if keep_path {
+        options.push("--no-modify-path");
+    }
+    options
+}
+
 fn rust(stage: &Stage, progress: Bytes) -> Result<(), String> {
     let system = match env::consts::OS {
         "windows" => "pc-windows-msvc",
@@ -280,13 +292,14 @@ fn rust(stage: &Stage, progress: Bytes) -> Result<(), String> {
         fs::set_permissions(&installer, fs::Permissions::from_mode(0o755))
             .map_err(|error| error.to_string())?;
     }
+    let options = rustup_options(stage.interactive, super::keeps_path());
     if stage.interactive {
-        let status = stage.aside(|| Command::new(&installer).status());
+        let status = stage.aside(|| Command::new(&installer).args(options).status());
         if !status.is_ok_and(|status| status.success()) {
             return Err("the Rust installer did not finish".into());
         }
     } else {
-        quietly(Command::new(&installer).arg("-y"))?;
+        quietly(Command::new(&installer).args(options))?;
     }
     let cargo = detect::cargo().ok_or("the Rust installer finished without a working Rust")?;
     links(&cargo.with_file_name(exe("rustc")))
@@ -326,9 +339,25 @@ pub fn extension_published() -> bool {
     fetch::text_within(&url, Duration::from_secs(4)).is_ok()
 }
 
-fn extension(progress: Bytes) -> Result<(), String> {
+fn lists_extension(output: &str) -> bool {
+    output
+        .lines()
+        .any(|line| line.trim().eq_ignore_ascii_case(EXTENSION))
+}
+
+/// Whether the editor has the extension, if it answers.
+fn has_extension(code: &Path) -> Option<bool> {
+    let limit = Duration::from_secs(20);
+    let output = detect::probe(Command::new(code).arg("--list-extensions"), limit)?;
+    Some(lists_extension(&output))
+}
+
+/// Returns whether setup added it. A copy the user already had is updated but
+/// stays theirs, and so does one that cannot be ruled out.
+fn extension(progress: Bytes) -> Result<bool, String> {
     let tag = concat!("v", env!("CARGO_PKG_VERSION"));
     let code = detect::vscode().ok_or("VS Code was not found")?;
+    let ours = has_extension(&code) == Some(false);
     let file = downloads().join(extension_name());
     release_file(tag, &extension_name(), &file, progress)?;
     quietly(
@@ -336,14 +365,29 @@ fn extension(progress: Bytes) -> Result<(), String> {
             .arg("--install-extension")
             .arg(&file)
             .arg("--force"),
-    )
+    )?;
+    Ok(ours)
 }
 
 pub fn remove_extension() -> Result<(), String> {
     match detect::vscode() {
+        // Removed by hand already.
+        Some(code) if has_extension(&code) == Some(false) => Ok(()),
         Some(code) => quietly(Command::new(code).args(["--uninstall-extension", EXTENSION])),
         None => Ok(()),
     }
+}
+
+/// Ends the background Gradle that keeps the JDK's files open on Windows.
+pub fn stop_gradle() {
+    let Some(gradle) = detect::managed_gradle() else {
+        return;
+    };
+    let mut command = Command::new(gradle);
+    if let Some(jdk) = detect::managed_jdk() {
+        command.env("JAVA_HOME", jdk);
+    }
+    let _ = detect::probe(command.arg("--stop"), Duration::from_secs(30));
 }
 
 fn empty_folder(folder: &Path) -> Result<(), String> {
@@ -387,7 +431,28 @@ mod tests {
     #[test]
     #[ignore = "needs Rust and a linker"]
     fn a_working_rust_links() {
+        // Setup's own folder belongs to the real installation. This test runs
+        // alone, because it is ignored.
+        let home = folder("rust");
+        env::set_var("UBI_HOME", &home);
         links(&detect::cargo().unwrap().with_file_name(exe("rustc"))).unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn rustup_leaves_path_alone_when_asked() {
+        assert!(rustup_options(true, false).is_empty());
+        assert_eq!(rustup_options(false, false), ["-y"]);
+        assert_eq!(rustup_options(false, true), ["-y", "--no-modify-path"]);
+        assert_eq!(rustup_options(true, true), ["--no-modify-path"]);
+    }
+
+    #[test]
+    fn an_extension_the_user_had_is_recognised() {
+        assert!(lists_extension("ms-python.python\r\nUbi-Lang.ubi-lang\r\n"));
+        assert!(!lists_extension(
+            "ms-python.python\nubi-lang.ubi-lang-extra\n"
+        ));
     }
 
     #[test]

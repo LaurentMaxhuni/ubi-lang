@@ -47,7 +47,7 @@ def run(home, keys):
 with tempfile.TemporaryDirectory() as home:
     _, wait_for, rest = run(home, [(b'continue', b'\x1b')])
     wait_for(b'code=130')
-    wait_for(b'icanon')
+    wait_for(b' icanon')  # `-icanon` would mean a raw terminal
     assert not os.path.exists(home + '/bin'), 'cancelling installed something'
 
     _, wait_for, rest = run(home, [(b'continue', b'\r'), (b'install', b'\r'), (b'close', b'\r')])

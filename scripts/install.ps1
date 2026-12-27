@@ -9,6 +9,8 @@
 
     $repo = 'https://github.com/LaurentMaxhuni/ubi-lang'
     $dir = if ($env:UBI_INSTALL_DIR) { $env:UBI_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\ubi' }
+    # PowerShell 5.1 reads a quoted folder's last \ as part of the next option.
+    if ($dir -match '[^:\\/][\\/]+$') { $dir = $dir.TrimEnd('\', '/') }
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Ubi needs 64-bit Windows.' }
 
     $tag = $env:UBI_VERSION

@@ -23,6 +23,7 @@ pub struct Machine {
     pub rust: Found,
     pub vscode: Found,
     pub xcode: Found,
+    /// Whether new terminals find the folder, not only this one.
     pub on_path: bool,
     pub vsix_available: bool,
 }
@@ -86,10 +87,13 @@ fn on_path(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// The major version `javac -version` or `java -version` printed.
 fn java_major(output: &str) -> Option<u32> {
-    let version = output
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("javac "))?;
+    let version = output.lines().find_map(|line| {
+        let line = line.trim();
+        line.strip_prefix("javac ")
+            .or_else(|| Some(line.split_once(" version \"")?.1))
+    })?;
     let mut numbers = version
         .split(|c: char| !c.is_ascii_digit())
         .map(|n| n.parse().ok());
@@ -116,7 +120,7 @@ pub fn sdk_complete(sdk: &Path) -> bool {
 }
 
 /// Runs a tool and returns what it printed, or `None` if it failed or hung.
-fn probe(command: &mut Command, limit: Duration) -> Option<String> {
+pub fn probe(command: &mut Command, limit: Duration) -> Option<String> {
     let deadline = Instant::now() + limit;
     let mut child = command
         .stdin(Stdio::null())
@@ -169,22 +173,23 @@ fn jdk() -> Option<PathBuf> {
         return Some(home);
     }
     // Gradle follows JAVA_HOME before PATH, so an old one there wins.
+    let supported = |tool: &Path| {
+        probe(Command::new(tool).arg("-version"), LIMIT)
+            .and_then(|output| java_major(&output))
+            .is_some_and(|major| (17..=21).contains(&major))
+    };
     let home = match env::var_os("JAVA_HOME") {
         Some(home) => PathBuf::from(home),
         None => {
+            // Gradle runs this `java`, which can be older than the compiler.
+            supported(&on_path("java")?).then_some(())?;
             let javac = std::fs::canonicalize(on_path("javac")?).ok()?;
             javac.parent()?.parent()?.to_owned()
         }
     };
     // Launchers outside a JDK have no release file beside them.
     home.join("release").is_file().then_some(())?;
-    let output = probe(
-        Command::new(home.join("bin").join(exe("javac"))).arg("-version"),
-        LIMIT,
-    )?;
-    java_major(&output)
-        .is_some_and(|major| (17..=21).contains(&major))
-        .then_some(home)
+    supported(&home.join("bin").join(exe("javac"))).then_some(home)
 }
 
 fn gradle() -> Option<PathBuf> {
@@ -195,12 +200,15 @@ fn gradle() -> Option<PathBuf> {
     })
 }
 
+pub fn user_home() -> Option<PathBuf> {
+    env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
 /// Cargo, from PATH or the folder rustup uses before PATH is refreshed.
 pub fn cargo() -> Option<PathBuf> {
-    let home = env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| {
-        let home = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
-        Some(PathBuf::from(home).join(".cargo"))
-    });
+    let home = env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(user_home()?.join(".cargo")));
     let cargo = on_path("cargo").or_else(|| Some(home?.join("bin").join(exe("cargo"))))?;
     let rustc = cargo.with_file_name(exe("rustc"));
     for tool in [&cargo, &rustc] {
@@ -249,8 +257,7 @@ pub fn detect(dir: &Path) -> Machine {
             rust: get(rust),
             vscode: get(vscode),
             xcode: get(xcode),
-            on_path: env::var_os("PATH")
-                .is_some_and(|path| env::split_paths(&path).any(|entry| entry == dir)),
+            on_path: super::apply::path_saved(dir),
             vsix_available: false,
         }
     })
@@ -278,6 +285,8 @@ mod tests {
         assert_eq!(java_major("javac 21.0.13"), Some(21));
         assert_eq!(java_major("javac 1.8.0_401"), Some(8));
         assert_eq!(java_major("javac 22-ea"), Some(22));
+        assert_eq!(java_major("java version \"1.8.0_401\"\nJava(TM)"), Some(8));
+        assert_eq!(java_major("openjdk version \"21.0.5\" 2024"), Some(21));
         assert_eq!(
             java_major("The operation couldn’t be completed. Unable to locate a Java Runtime."),
             None

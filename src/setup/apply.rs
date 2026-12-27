@@ -15,6 +15,7 @@ use super::tools;
 const FEED: &str = "https://github.com/LaurentMaxhuni/ubi-lang/releases.atom";
 pub const DOWNLOADS: &str = "https://github.com/LaurentMaxhuni/ubi-lang/releases/download";
 
+/// One installation of Ubi.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct State {
@@ -23,24 +24,108 @@ pub struct State {
     pub path_added: bool,
     /// The shell profile holding the PATH block, outside Windows.
     pub profile: Option<PathBuf>,
+    /// Setup's own tools that go with this installation.
+    #[serde(skip)]
     pub tools: Vec<String>,
 }
 
-impl State {
+/// Everything setup has done. Installations share the tools.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Record {
+    /// The latest one is last.
+    installations: Vec<State>,
+    tools: Vec<String>,
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+    a == b || cfg!(windows) && lower(a) == lower(b)
+}
+
+impl Record {
     fn file() -> PathBuf {
         home().join("setup.json")
     }
 
-    pub fn load() -> Option<Self> {
+    fn load() -> Option<Self> {
         serde_json::from_slice(&fs::read(Self::file()).ok()?).ok()
     }
 
-    fn save(&self) -> Result<(), String> {
+    fn write(&self) -> Result<(), String> {
         let failed =
             |error: std::io::Error| format!("cannot save {}: {error}", Self::file().display());
         fs::create_dir_all(home()).map_err(failed)?;
         let text = serde_json::to_string_pretty(self).map_err(|error| error.to_string())?;
         fs::write(Self::file(), text).map_err(failed)
+    }
+
+    /// The tools go with the last installation that still exists.
+    fn state(&self, index: usize) -> State {
+        let mut state = self.installations[index].clone();
+        let mut others = self.installations.iter().filter(|s| s.dir != state.dir);
+        if !others.any(|other| other.dir.join(exe("ubi")).exists()) {
+            state.tools.clone_from(&self.tools);
+        }
+        state
+    }
+}
+
+impl State {
+    /// The recorded installation in `dir`, or the latest one.
+    pub fn load(dir: Option<&Path>) -> Option<Self> {
+        let record = Record::load()?;
+        let index = match dir {
+            Some(dir) => record
+                .installations
+                .iter()
+                .position(|state| same_dir(&state.dir, dir))?,
+            None => record.installations.len().checked_sub(1)?,
+        };
+        Some(record.state(index))
+    }
+
+    /// What is known about `dir`, which may be nothing yet.
+    pub fn of(dir: &Path) -> Self {
+        Self::load(Some(dir)).unwrap_or_else(|| Self {
+            dir: dir.to_owned(),
+            ..Self::default()
+        })
+    }
+
+    fn save(&self) -> Result<(), String> {
+        let mut record = Record::load().unwrap_or_default();
+        record
+            .installations
+            .retain(|other| !same_dir(&other.dir, &self.dir));
+        for other in &mut record.installations {
+            // A profile has one block, which now names this folder.
+            if self.path_added && self.profile.is_some() && other.profile == self.profile {
+                other.path_added = false;
+                other.profile = None;
+            }
+        }
+        record.installations.push(self.clone());
+        for tool in &self.tools {
+            if !record.tools.contains(tool) {
+                record.tools.push(tool.clone());
+            }
+        }
+        record.write()
+    }
+
+    /// Drops this installation from the record. Returns whether none is left.
+    fn forget(&self) -> Result<bool, String> {
+        let mut record = Record::load().unwrap_or_default();
+        record
+            .installations
+            .retain(|other| !same_dir(&other.dir, &self.dir));
+        record.tools.retain(|tool| !self.tools.contains(tool));
+        if !record.installations.is_empty() {
+            return record.write().map(|()| false);
+        }
+        let _ = fs::remove_file(Record::file());
+        Ok(true)
     }
 
     /// What uninstalling removes, for the user to read.
@@ -72,7 +157,7 @@ pub fn default_dir() -> PathBuf {
 
 /// Runs the actions, saving what was done after each one.
 pub fn run(actions: &[Action], dir: &Path, stage: &Stage) {
-    let mut state = State::load().unwrap_or_default();
+    let mut state = State::of(dir);
     sequence(
         actions,
         &mut |index, action| {
@@ -273,39 +358,74 @@ pub fn update(dir: &Path, progress: &dyn Fn(u64, Option<u64>)) -> Result<String,
     result.map(|()| tag.trim_start_matches('v').to_owned())
 }
 
-/// Removes what `state` records. Returns what could not be removed.
+/// Deletes a folder. Windows can hold files open briefly after a program ends.
+fn remove_folder(path: &Path) -> Result<(), String> {
+    patiently(path, |path| fs::remove_dir_all(path))
+}
+
+fn patiently(path: &Path, act: impl Fn(&Path) -> std::io::Result<()>) -> Result<(), String> {
+    let mut tries = if cfg!(windows) { 20 } else { 1 };
+    loop {
+        tries -= 1;
+        match act(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(_) if tries > 0 => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(error) => return Err(format!("cannot remove {}: {error}", path.display())),
+            Ok(()) => return Ok(()),
+        }
+    }
+}
+
+/// Moves the tool aside first, so a folder in use stays whole.
+fn remove_tool(tool: &str) -> Result<(), String> {
+    let folder = home().join("tools").join(tool);
+    let old = fetch::beside(&folder, ".old");
+    remove_folder(&fetch::beside(&folder, ".part"))?;
+    remove_folder(&old)?;
+    patiently(&folder, |folder| fs::rename(folder, &old))?;
+    remove_folder(&old)
+}
+
+/// Removes what `state` records. Returns what could not be removed. The
+/// program goes last, so it can try again.
 pub fn uninstall(state: &State) -> Vec<String> {
     let mut problems = Vec::new();
-    let mut check = |result: Result<(), String>| problems.extend(result.err());
-    let remove = |path: &Path| match fs::remove_dir_all(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("cannot remove {}: {error}", path.display()))
-        }
-        _ => Ok(()),
-    };
+    if state.tools.iter().any(|tool| tool == "jdk") {
+        tools::stop_gradle();
+    }
     for tool in &state.tools {
-        check(match tool.as_str() {
-            "jdk" | "gradle" => remove(&home().join("tools").join(tool)),
+        let result = match tool.as_str() {
+            "jdk" | "gradle" => remove_tool(tool),
             "vscode" => tools::remove_extension(),
             _ => Ok(()),
-        });
+        };
+        problems.extend(result.err());
     }
-    check(remove(&downloads()));
-    for file in ["setup.log", "android-sdk-license.txt"] {
-        let _ = fs::remove_file(home().join(file));
+    if !problems.is_empty() {
+        return problems;
     }
-    if state.path_added {
-        check(match &state.profile {
+    let result = if state.path_added {
+        match &state.profile {
             Some(profile) => remove_block(profile),
             None => remove_user_path(&state.dir),
-        });
+        }
+    } else {
+        Ok(())
     }
-    check(remove_binary(&state.dir));
-    if problems.is_empty() {
-        let _ = fs::remove_file(State::file());
-        // These only succeed when nothing else is inside.
-        let _ = fs::remove_dir(home().join("tools"));
-        let _ = fs::remove_dir(home());
+    .and_then(|()| remove_binary(&state.dir))
+    .and_then(|()| state.forget());
+    match result {
+        Ok(true) => {
+            for file in ["setup.log", "android-sdk-license.txt"] {
+                let _ = fs::remove_file(home().join(file));
+            }
+            problems.extend(remove_folder(&downloads()).err());
+            // These only succeed when nothing else is inside.
+            let _ = fs::remove_dir(home().join("tools"));
+            let _ = fs::remove_dir(home());
+        }
+        Ok(false) => {}
+        Err(problem) => problems.push(problem),
     }
     problems
 }
@@ -369,6 +489,48 @@ fn add_path(dir: &Path, state: &mut State) -> Result<(), String> {
     state.path_added = true;
     state.profile = Some(profile);
     Ok(())
+}
+
+/// Whether new terminals will have `dir` on PATH.
+#[cfg(windows)]
+pub fn path_saved(dir: &Path) -> bool {
+    registry::saved(dir)
+}
+
+/// Whether new terminals will have `dir` on PATH. A folder only this terminal
+/// knows is not enough, so a system folder or a profile has to name it.
+#[cfg(not(windows))]
+pub fn path_saved(dir: &Path) -> bool {
+    let known = env::var_os("PATH")
+        .is_some_and(|path| env::split_paths(&path).any(|entry| same_dir(&entry, dir)));
+    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+    known && (dir.starts_with("/usr") || profile_names(&home, dir))
+}
+
+#[cfg(any(not(windows), test))]
+fn profile_names(home: &Path, dir: &Path) -> bool {
+    let mut names = vec![dir.display().to_string()];
+    if let Ok(rest) = dir.strip_prefix(home) {
+        for start in ["$HOME", "${HOME}", "~"] {
+            names.push(format!("{start}/{}", rest.display()));
+        }
+    }
+    [
+        ".profile",
+        ".bashrc",
+        ".bash_profile",
+        ".zshrc",
+        ".zprofile",
+        ".zshenv",
+        ".config/fish/config.fish",
+    ]
+    .iter()
+    .filter_map(|file| fs::read(home.join(file)).ok())
+    .any(|text| {
+        let text = String::from_utf8_lossy(&text);
+        let mut lines = text.lines().filter(|l| !l.trim_start().starts_with('#'));
+        lines.any(|line| names.iter().any(|name| line.contains(name.as_str())))
+    })
 }
 
 fn profile_for(shell: &str, home: &Path, macos: bool) -> Option<PathBuf> {
@@ -479,7 +641,7 @@ mod registry {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
     };
-    use winreg::enums::{HKEY_CURRENT_USER, REG_EXPAND_SZ};
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_EXPAND_SZ};
     use winreg::{RegKey, RegValue};
 
     fn failed(error: std::io::Error) -> String {
@@ -547,10 +709,40 @@ mod registry {
         entry.trim_end_matches('\\').to_lowercase() == dir.trim_end_matches('\\').to_lowercase()
     }
 
+    /// `%NAME%` replaced by its value, as Windows does for new programs.
+    fn expand(entry: &str) -> String {
+        let mut parts = entry.split('%');
+        let mut text = parts.next().unwrap_or_default().to_owned();
+        while let Some(name) = parts.next() {
+            match (std::env::var(name), parts.next()) {
+                (Ok(value), Some(after)) => text += &(value + after),
+                (_, Some(after)) => text += &format!("%{name}%{after}"),
+                (_, None) => text += &format!("%{name}"),
+            }
+        }
+        text
+    }
+
+    fn holds(path: &str, dir: &str) -> bool {
+        path.split(';').any(|entry| same(&expand(entry), dir))
+    }
+
+    pub fn saved(dir: &Path) -> bool {
+        const MACHINE: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+        let dir = dir.to_string_lossy();
+        let keys = [
+            RegKey::predef(HKEY_CURRENT_USER).open_subkey("Environment"),
+            RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(MACHINE),
+        ];
+        keys.iter()
+            .flatten()
+            .any(|key| read(key).is_ok_and(|path| holds(&path, &dir)))
+    }
+
     pub fn add_to(key: &RegKey, dir: &Path) -> Result<bool, String> {
         let dir = dir.to_str().ok_or("the folder name is not valid Unicode")?;
         let path = read(key)?;
-        if path.split(';').any(|entry| same(entry, dir)) {
+        if holds(&path, dir) {
             return Ok(false);
         }
         let path = path.trim_end_matches(';');
@@ -653,6 +845,23 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_that_names_the_folder_puts_it_on_path() {
+        let home = folder("names");
+        let bin = home.join(".local/bin");
+        assert!(!profile_names(&home, &bin));
+        fs::write(home.join(".profile"), "# PATH=\"$HOME/.local/bin:$PATH\"\n").unwrap();
+        assert!(!profile_names(&home, &bin));
+        fs::write(home.join(".profile"), "  PATH=\"$HOME/.local/bin:$PATH\"\n").unwrap();
+        assert!(profile_names(&home, &bin));
+        fs::remove_file(home.join(".profile")).unwrap();
+        add_block(&home.join(".zshrc"), &bin).unwrap();
+        assert!(profile_names(&home, &bin));
+        remove_block(&home.join(".zshrc")).unwrap();
+        assert!(!profile_names(&home, &bin));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn fish_gets_its_own_syntax() {
         let dir = folder("fish");
         let profile = dir.join("fish/config.fish");
@@ -718,6 +927,11 @@ mod tests {
         assert_eq!(text(), "%USERPROFILE%\\bin;C:\\x;C:\\Ubi Tëst");
         assert_eq!(read().vtype, winreg::enums::REG_EXPAND_SZ);
         assert!(!registry::add_to(&key, Path::new("c:\\ubi tëst")).unwrap());
+        let temp = std::env::var("TEMP").unwrap();
+        key.set_value("Path", &format!("{};%TEMP%\\x", text()))
+            .unwrap();
+        assert!(!registry::add_to(&key, &Path::new(&temp).join("x")).unwrap());
+        registry::remove_from(&key, Path::new("%TEMP%\\x")).unwrap();
         registry::remove_from(&key, Path::new("C:\\Ubi Tëst")).unwrap();
         assert_eq!(text(), "%USERPROFILE%\\bin;C:\\x");
         RegKey::predef(HKEY_CURRENT_USER)

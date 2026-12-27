@@ -30,6 +30,13 @@ fn stop() {
     STOPPED.store(true, Ordering::Relaxed);
 }
 
+/// Set when PATH is off limits, for tools with installers of their own.
+static KEEP_PATH: AtomicBool = AtomicBool::new(false);
+
+fn keeps_path() -> bool {
+    KEEP_PATH.load(Ordering::Relaxed)
+}
+
 fn stopped() -> bool {
     STOPPED.load(Ordering::Relaxed)
 }
@@ -94,7 +101,12 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
             return ExitCode::from(BAD_ARGUMENTS);
         }
     };
-    let installed = installed(options.dir.clone());
+    KEEP_PATH.store(options.no_path, Ordering::Relaxed);
+    let mut installed = installed(options.dir.clone());
+    if options.uninstall && installed.is_none() {
+        // The program may be gone while its tools and PATH entry remain.
+        installed = State::load(options.dir.as_deref());
+    }
     let dir = options
         .dir
         .clone()
@@ -123,9 +135,8 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
 
 /// The recorded installation, or one made by a script before setup existed.
 fn installed(dir: Option<PathBuf>) -> Option<State> {
-    let recorded = State::load();
     let dir = dir
-        .or_else(|| Some(recorded.as_ref()?.dir.clone()))
+        .or_else(|| Some(State::load(None)?.dir))
         .unwrap_or_else(apply::default_dir);
     let output = Command::new(dir.join(detect::exe("ubi")))
         .arg("--version")
@@ -133,11 +144,8 @@ fn installed(dir: Option<PathBuf>) -> Option<State> {
         .ok()?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let version = text.trim().strip_prefix("ubi ")?.to_owned();
-    let mut state = recorded
-        .filter(|state| state.dir == dir)
-        .unwrap_or_default();
+    let mut state = State::of(&dir);
     state.version = version;
-    state.dir = dir;
     Some(state)
 }
 
@@ -209,9 +217,11 @@ fn without_menu(options: &Options, dir: PathBuf) -> u8 {
         for index in 0..actions.len() {
             println!("{}", board.title(index));
         }
+        report_extension(options, &machine);
         return 0;
     }
     let board = screen::print(board, |stage| apply::run(&actions, &dir, stage));
+    report_extension(options, &machine);
     let code = report(&board, &dir);
     if code == 0 && !cfg!(windows) && !machine.on_path {
         println!(
@@ -222,13 +232,26 @@ fn without_menu(options: &Options, dir: PathBuf) -> u8 {
     code
 }
 
+/// Says why an extension someone asked for is not among the actions.
+fn report_extension(options: &Options, machine: &detect::Machine) {
+    let name = Action::VsCode.title();
+    if !options.vscode {
+    } else if machine.vscode == detect::Found::Missing {
+        eprintln!("{name}: VS Code was not found");
+    } else if !machine.vsix_available {
+        eprintln!("{name}: this release has none, or GitHub did not answer");
+    }
+}
+
 /// Leaves the outcome in the terminal once the menu is gone.
 fn report(board: &Board, dir: &std::path::Path) -> u8 {
     for failure in board.failures() {
         eprintln!("{failure}");
     }
     if board.ubi_installed() {
-        let version = State::load().map(|state| state.version).unwrap_or_default();
+        let version = State::load(Some(dir))
+            .map(|state| state.version)
+            .unwrap_or_default();
         println!("Ubi {version} is installed in {}", dir.display());
         println!("Next: {}", board.next_command());
         println!("If `ubi` is not found, open a new terminal.");

@@ -168,3 +168,147 @@ fn unknown_extras_are_rejected() {
     assert_eq!(code, Some(2));
     assert!(text.contains("ruby"));
 }
+
+impl Sandbox {
+    /// Runs setup for a folder of its own choosing, seeing only `path`.
+    fn at(&self, dir: &str, path: &[std::path::PathBuf], args: &[&str]) -> (Option<i32>, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_ubi"))
+            .arg("setup")
+            .args(args)
+            .arg("--dir")
+            .arg(self.0.join(dir))
+            .env("UBI_HOME", self.0.join("home"))
+            .env("ANDROID_HOME", self.0.join("sdk"))
+            .env("PATH", std::env::join_paths(path).unwrap())
+            .env_remove("JAVA_HOME")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let text = [output.stdout, output.stderr].concat();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&text).into_owned(),
+        )
+    }
+
+    /// Records a JDK as setup's own, as installing Android tools would.
+    fn own_jdk(&self) -> std::path::PathBuf {
+        let jdk = self.0.join("home/tools/jdk");
+        std::fs::create_dir_all(jdk.join("bin")).unwrap();
+        std::fs::write(jdk.join("bin/lib.txt"), "x").unwrap();
+        let file = self.0.join("home/setup.json");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\"tools\": []"), "{text}");
+        std::fs::write(file, text.replace("\"tools\": []", "\"tools\": [\"jdk\"]")).unwrap();
+        jdk
+    }
+}
+
+#[test]
+fn each_folder_keeps_its_own_record() {
+    let sandbox = Sandbox::new("folders");
+    for dir in ["one", "two"] {
+        let (code, text) = sandbox.at(dir, &[], &["--yes", "--no-path"]);
+        assert_eq!(code, Some(0), "{text}");
+    }
+    let jdk = sandbox.own_jdk();
+    let (code, text) = sandbox.at("two", &[], &["--uninstall", "--yes"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(jdk.exists(), "the other installation still uses it");
+    let (code, text) = sandbox.at("one", &[], &["--uninstall", "--yes"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!jdk.exists());
+    assert!(!sandbox.0.join("home/setup.json").exists());
+}
+
+#[test]
+fn uninstall_works_when_the_program_is_already_gone() {
+    let sandbox = Sandbox::new("gone");
+    sandbox.install();
+    let jdk = sandbox.own_jdk();
+    std::fs::remove_file(sandbox.ubi()).unwrap();
+    let (code, text) = sandbox.at("bin", &[], &["--uninstall", "--yes"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!jdk.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_blocked_uninstall_changes_nothing_and_can_be_repeated() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let sandbox = Sandbox::new("blocked");
+    sandbox.install();
+    let jdk = sandbox.own_jdk();
+    std::fs::write(jdk.join("a.txt"), "deleted first").unwrap();
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(jdk.join("bin/lib.txt"))
+        .unwrap();
+    let (code, text) = sandbox.at("bin", &[], &["--uninstall", "--yes"]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(sandbox.ubi().exists(), "{text}");
+    assert!(jdk.join("a.txt").exists(), "half a JDK was left");
+    drop(held);
+    let (code, text) = sandbox.at("bin", &[], &["--uninstall", "--yes"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!jdk.exists());
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn an_extension_that_cannot_be_installed_is_reported() {
+    let sandbox = Sandbox::new("editor");
+    let (code, text) = sandbox.at("bin", &[], &["--yes", "--dry-run", "--with", "vscode"]);
+    assert_eq!(code, Some(0));
+    assert!(text.contains("VS Code extension: "), "{text}");
+}
+
+/// A program that only prints `text`.
+#[cfg(unix)]
+fn prints(folder: &std::path::Path, name: &str, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(folder).unwrap();
+    let program = folder.join(name);
+    std::fs::write(&program, format!("#!/bin/sh\necho '{text}'\n")).unwrap();
+    std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A program that only prints `text`. Windows needs a real one.
+#[cfg(windows)]
+fn prints(folder: &std::path::Path, name: &str, text: &str) {
+    std::fs::create_dir_all(folder).unwrap();
+    let source = folder.join(format!("{name}.rs"));
+    std::fs::write(&source, format!("fn main() {{ println!({text:?}) }}")).unwrap();
+    let program = folder.join(format!("{name}.exe"));
+    let status = Command::new("rustc")
+        .arg(source)
+        .arg("-o")
+        .arg(program)
+        .status();
+    assert!(status.unwrap().success());
+}
+
+#[test]
+fn an_old_java_first_on_path_is_not_a_working_jdk() {
+    let sandbox = Sandbox::new("java");
+    let (old, new) = (sandbox.0.join("old"), sandbox.0.join("jdk/bin"));
+    prints(&old, "java", "java version \"1.8.0_401\"");
+    prints(&new, "java", "openjdk version \"21.0.5\" 2024-10-15");
+    prints(&new, "javac", "javac 21.0.5");
+    std::fs::write(sandbox.0.join("jdk/release"), "").unwrap();
+    let args = ["--yes", "--dry-run", "--with", "android"];
+    let (_, text) = sandbox.at("bin", &[new.clone(), old.clone()], &args);
+    assert!(!text.contains("JDK 21"), "a good JDK is reused: {text}");
+    let (_, text) = sandbox.at("bin", &[old, new], &args);
+    assert!(text.contains("JDK 21"), "{text}");
+}
+
+/// The terminal may still know a folder that was removed from the saved PATH.
+#[cfg(windows)]
+#[test]
+fn path_is_judged_by_what_new_terminals_get() {
+    let sandbox = Sandbox::new("path");
+    let (_, text) = sandbox.at("bin", &[sandbox.bin()], &["--yes", "--dry-run"]);
+    assert!(text.contains("PATH entry"), "{text}");
+}

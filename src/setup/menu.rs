@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use ratatui::Frame;
 
-use super::detect::{Found, Machine};
+use super::detect::{user_home, Found, Machine};
 use super::plan::{plan, Action, Choices};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -67,6 +67,19 @@ const JOBS: [(&str, &str); 3] = [
     ("Add tools", "Android, Rust, VS Code, a starter project"),
     ("Uninstall", "remove what setup installed"),
 ];
+
+/// Shells replace `~` with the home folder, so people expect it here too.
+fn expand_home(folder: &str) -> PathBuf {
+    let rest = match folder.strip_prefix('~') {
+        Some("") => Some(""),
+        Some(rest) => rest
+            .strip_prefix('/')
+            .or_else(|| rest.strip_prefix('\\').filter(|_| cfg!(windows))),
+        None => None,
+    };
+    rest.and_then(|rest| Some(user_home()?.join(rest)))
+        .unwrap_or_else(|| folder.into())
+}
 
 impl Menu {
     pub fn new(
@@ -199,7 +212,7 @@ impl Menu {
                     self.hint = Some("Type a folder name, or press esc to skip.");
                 }
                 KeyCode::Enter => {
-                    self.choices.starter = Some(self.folder.trim().into());
+                    self.choices.starter = Some(expand_home(self.folder.trim()));
                     self.page = Page::Choose;
                 }
                 KeyCode::Esc => self.page = Page::Choose,
@@ -433,7 +446,8 @@ impl Board {
     pub fn next_command(&self) -> String {
         for (action, state) in self.actions.iter().zip(&self.states) {
             if let (Action::Starter(folder), State::Done) = (action, state) {
-                return format!("cd \"{}\" && ubi dev --web", folder.display());
+                // One command, because shells disagree on how to join two.
+                return format!("ubi dev --web --root \"{}\"", folder.display());
             }
         }
         format!("ubi new {STARTER} --template universal")
@@ -760,6 +774,21 @@ mod tests {
     #[test]
     fn escape_on_the_first_screen_cancels() {
         assert_eq!(menu(Machine::default()).key(Esc), Some(Outcome::Cancel));
+    }
+
+    #[test]
+    fn a_tilde_means_the_home_folder() {
+        let home = user_home().unwrap();
+        assert_eq!(expand_home("~/my app"), home.join("my app"));
+        assert_eq!(expand_home("~"), home);
+        assert_eq!(expand_home("a~/b"), PathBuf::from("a~/b"));
+    }
+
+    #[test]
+    fn the_next_command_works_in_every_shell() {
+        let mut board = Board::new(vec![Action::Starter("a b".into())], "bin".into());
+        board.apply(Progress::Finished(0, Ok(())));
+        assert_eq!(board.next_command(), "ubi dev --web --root \"a b\"");
     }
 
     #[test]

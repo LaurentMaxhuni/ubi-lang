@@ -83,7 +83,7 @@ elsewhere. Set `UBI_HOME` to move it. Your `JAVA_HOME` does not change.
 | `--yes` | Install without the menu. |
 | `--with android,rust,vscode` | Preselect extras. |
 | `--dir <folder>` | Install Ubi there. |
-| `--no-path` | Leave PATH alone. |
+| `--no-path` | Leave PATH alone, for Rust too. Otherwise its installer puts Rust on PATH. |
 | `--dry-run` | List what would happen and change nothing. |
 | `--uninstall` | Remove what setup installed. Add `--yes` to skip the menu. |
 
