@@ -4,8 +4,9 @@ Ubi is a small language for building user interfaces, with a command line tool, 
 
 ## Building Ubi fails
 
+- If you do not have a checkout yet, clone the repository first with `git clone https://github.com/LaurentMaxhuni/ubi-lang.git`, then run the commands below from the repository root.
 - Confirm that Rust 1.85 or newer is installed with `rustc --version`.
-- Build from the repository root with `cargo build --release`.
+- Build from the repository root with `cargo build --release`. To build and install Ubi from source, the README uses `cargo install --locked --path . --features native-ui` from the repository root.
 - If a crate download fails, check your network connection and retry. A partial download can leave the build cache incomplete.
 - Keep the first compiler error, because later errors often follow from it.
 
