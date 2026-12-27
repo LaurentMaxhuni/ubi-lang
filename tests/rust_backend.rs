@@ -1422,6 +1422,9 @@ fn joined_http_polls_both_branches_before_waiting() {
         export async fn pair(h: Http) (Result<string, HostError>, Result<string, HostError>) effects(http) {
             await (httpGet(h, "https://example.test/a"), httpGet(h, "https://example.test/b"))
         }
+        export async fn batch(h: Http) List<Result<string, HostError>> effects(http) {
+            await [httpGet(h, "https://example.test/a"), httpGet(h, "https://example.test/b")]
+        }
     "#).unwrap();
     success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
     p.verify_rust(r#"
@@ -1448,11 +1451,16 @@ fn joined_http_polls_both_branches_before_waiting() {
                 }))
             });
             let mut ctx = Context::from_waker(Waker::noop());
-            let mut pair = Box::pin(api::ubi_pair(http));
+            let mut pair = Box::pin(api::ubi_pair(http.clone()));
             assert!(pair.as_mut().poll(&mut ctx).is_pending());
             assert_eq!(*polls.borrow(), ["a","b"]);
             assert!(matches!(pair.as_mut().poll(&mut ctx), Poll::Ready(Ok((Ok(a),Ok(b)))) if a=="a" && b=="b"));
             assert_eq!(*polls.borrow(), ["a","b","a"]);
+            polls.borrow_mut().clear();
+            let mut batch = Box::pin(api::ubi_batch(http));
+            assert!(batch.as_mut().poll(&mut ctx).is_pending());
+            assert_eq!(*polls.borrow(), ["a","b"]);
+            assert!(matches!(batch.as_mut().poll(&mut ctx), Poll::Ready(Ok(v)) if v == [Ok("a".into()), Ok("b".into())]));
         }
     "#);
 }

@@ -421,6 +421,21 @@ order. All calls settle before the first thrown fault in source order escapes.
 Each Result stays available for separate handling. Use separate awaits for
 dependent operations. Interpreter fixtures run sequentially.
 
+In 0.4 development, use a list when each call returns the same type.
+
+```ubi
+export async fn fetchBoth(client: Http, a: string, b: string) -> List<Result<string, HostError>> effects(http) {
+    await [httpGet(client, a), httpGet(client, b)]
+}
+```
+
+The first result belongs to `a`, even if `b` finishes first. A cancelled
+request returns its own `HostError.Cancelled`. Completed results stay
+available. The list literal must contain at least one direct async call
+and every element must be a direct async call. JavaScript and generated
+Rust can overlap the calls. The interpreter can overlap two direct HTTP
+requests on a shared client when the host supplies paired dispatch.
+
 In VS Code, open Outline or press Ctrl+Shift+O to jump to a declaration.
 The language server uses the open buffer, including unsaved changes.
 

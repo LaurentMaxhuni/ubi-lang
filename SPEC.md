@@ -1130,6 +1130,14 @@ waits for all branches and reports the first thrown fault in source order.
 Result errors remain values. No sibling cancellation. Interpreter fixtures
 execute sequentially with ordinary fault handling. Separate awaits stay sequential.
 
+The 0.4 development syntax `await [a(), b()]` joins a nonempty list literal
+of direct async calls returning the same T and produces `List<T>` in source
+order. Each call requires its usual capabilities and effects. The same
+settlement and cancellation rules apply as for tuple joins. Generated Rust
+polls pending branches together. A native interpreter host may dispatch a
+pair of direct HTTP calls on one client together when their other arguments
+are string literals or local strings.
+
 LSP document symbols list top-level declarations in source order with UTF-16
 declaration and name ranges. Completion includes the new declaration spellings.
 

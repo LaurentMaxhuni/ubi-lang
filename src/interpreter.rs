@@ -1144,7 +1144,7 @@ impl Interpreter<'_> {
         while let ExprKind::Await(operand) = &expression.kind {
             self.step()?;
             expression = operand;
-            if let ExprKind::Tuple(items) = &operand.kind {
+            if let ExprKind::Tuple(items) | ExprKind::List(items) = &operand.kind {
                 if let Some(pair) = self.http_pair(operand, items)? {
                     return Ok(Completion::Value(pair));
                 }
@@ -1573,7 +1573,7 @@ impl Interpreter<'_> {
 
     // Only overlap independent calls with already evaluated values. Other
     // expressions retain normal evaluation order and fault propagation.
-    fn http_pair(&mut self, tuple: &Expr, items: &[Expr]) -> Result<Option<Value>, EvalError> {
+    fn http_pair(&mut self, group: &Expr, items: &[Expr]) -> Result<Option<Value>, EvalError> {
         let [a, b] = items else { return Ok(None) };
         let direct = |expr: &Expr| {
             let ExprKind::Call {
@@ -1623,17 +1623,16 @@ impl Interpreter<'_> {
         for _ in 0..(4 + x.len() + y.len()) {
             self.step()?;
         }
-        let ValueType::Tuple(type_id) = self.expression_type(tuple)? else {
-            return Err(invariant_error());
-        };
+        let ty = self.expression_type(group)?;
         let [one, two] = client.pair.as_ref().unwrap()([(&left, &x), (&right, &y)]);
-        let values = vec![
+        let elements = Rc::new(vec![
             self.decode_reply(&one, self.expression_type(a)?)?,
             self.decode_reply(&two, self.expression_type(b)?)?,
-        ];
-        bounded(Value::Tuple {
-            type_id,
-            elements: Rc::new(values),
+        ]);
+        bounded(match ty {
+            ValueType::Tuple(type_id) => Value::Tuple { type_id, elements },
+            ValueType::List(type_id) => Value::List { type_id, elements },
+            _ => return Err(invariant_error()),
         })
         .map(Some)
     }

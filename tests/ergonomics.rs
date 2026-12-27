@@ -58,6 +58,11 @@ fn interfaces_require_callbacks_and_joins_require_async_calls() {
         "interface Empty {}",
         "interface Bad<T> { map: fn(T) -> T, value: T }",
         "async fn one() int = 1; async fn bad() (int, int) = await (one(), 2)",
+        "async fn one() int = 1; async fn bad() List<int> = await [one(), 2]",
+        "async fn bad() List<int> = await []",
+        "async fn one() int = 1; async fn two() bool = true; async fn bad() List<int> = await [one(), two()]",
+        "async fn bad(h: Http) List<Result<string, HostError>> = await [httpGet(h, \"url\")]",
+        "async fn one() int = 1; fn bad() List<int> = await [one()]",
     ] {
         let p = Project::new("invalid", source);
         assert!(!p.ubi("check", 1).stderr.is_empty(), "{source}");
@@ -70,6 +75,9 @@ fn joined_calls_overlap_and_return_in_source_order() {
         "join",
         r#"
 async fn answer() int = 42
+export async fn batch(h: Http) List<Result<string, HostError>> effects(http) {
+    await [httpGet(h, "https://example.test/a"), httpGet(h, "https://example.test/b")]
+}
 export async fn pair(h: Http) (Result<string, HostError>, int, Result<string, HostError>) effects(http) {
     await (httpGet(h, "https://example.test/a"), answer(), httpGet(h, "https://example.test/b"))
 }
@@ -80,7 +88,7 @@ export async fn pair(h: Http) (Result<string, HostError>, int, Result<string, Ho
         p.0.join("probe.mjs"),
         r#"
 import assert from "node:assert/strict";
-import {pair} from "./.ubi-build/main.mjs";
+import {pair, batch} from "./.ubi-build/main.mjs";
 import {createHttpCapability} from "./.ubi-build/.ubi-host.mjs";
 const ok = value => ({tag:"Ok", values:[value]});
 const events = [];
@@ -96,6 +104,24 @@ const host = createHttpCapability(async url => {
 });
 assert.deepEqual(await pair(host), [ok("a"), 42, ok("b")]);
 assert.deepEqual(events, ["a", "b", "done b", "done a"]);
+events.length = 0;
+let finish;
+const blocked = new Promise(resolve => { finish = resolve; });
+const controller = new AbortController();
+const client = createHttpCapability(async url => {
+    events.push(url.at(-1));
+    if (url.endsWith("/a")) await blocked;
+    return JSON.stringify(ok(url.at(-1)));
+}, {signal: controller.signal});
+const pending = batch(client);
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(events, ["a", "b"]);
+controller.abort();
+const results = await pending;
+finish();
+assert.equal(results[0].values[0].tag, "Cancelled");
+assert.deepEqual(results[1], ok("b"));
+assert.ok(Object.isFrozen(results));
 "#,
     )
     .unwrap();

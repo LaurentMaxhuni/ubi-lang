@@ -461,7 +461,7 @@ impl Emitter<'_> {
 
     // Retain each completed result until every sibling finishes, then
     // propagate faults in order.
-    fn join(&self, branches: &[ExprIr]) -> Result<String, Diagnostic> {
+    fn join(&self, branches: &[ExprIr], list: bool) -> Result<String, Diagnostic> {
         let mut code = String::from("use std::task::Poll;use std::future::Future;");
         let mut polls = String::new();
         let mut values = String::new();
@@ -475,7 +475,12 @@ impl Emitter<'_> {
             writeln!(polls,"if done{i}.is_none() {{match future{i}.as_mut().poll(cx) {{ Poll::Ready(v)=>done{i}=Some(v),Poll::Pending=>ready=false }} }}").unwrap();
             write!(values, "done{i}.unwrap()?,").unwrap();
         }
-        write!(code,"std::future::poll_fn(|cx|{{let mut ready=true;{polls} if ready {{Poll::Ready(())}} else {{Poll::Pending}}}}).await;({values})").unwrap();
+        let result = if list {
+            format!("vec![{values}]")
+        } else {
+            format!("({values})")
+        };
+        write!(code,"std::future::poll_fn(|cx|{{let mut ready=true;{polls} if ready {{Poll::Ready(())}} else {{Poll::Pending}}}}).await;{result}").unwrap();
         Ok(code)
     }
 
@@ -615,7 +620,8 @@ impl Emitter<'_> {
             E::Some(v) => format!("Some({})", self.expr(v)?),
             E::None => "None".into(),
             E::Await(v) => match &v.kind {
-                E::Tuple(branches) => self.join(branches)?,
+                E::Tuple(branches) => self.join(branches, false)?,
+                E::List(branches) => self.join(branches, true)?,
                 _ => self.expr(v)?,
             },
             E::Propagate(v) if matches!(v.ty, ValueType::Option(_)) => format!(

@@ -403,7 +403,7 @@ impl<'a> FunctionEmitter<'a> {
         let value = match &expression.kind {
             ExprKind::Await(operand) => {
                 self.awaits += 1;
-                if let ExprKind::Tuple(branches) = &operand.kind {
+                if let ExprKind::Tuple(branches) | ExprKind::List(branches) = &operand.kind {
                     // Capture even synchronous argument faults so every branch is joined.
                     let calls = branches
                         .iter()
@@ -412,7 +412,12 @@ impl<'a> FunctionEmitter<'a> {
                                 .map(|call| format!("(async () => {call})()"))
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    format!("(await $ubi_join([{}]))", calls.join(", "))
+                    let make = if matches!(operand.kind, ExprKind::List(_)) {
+                        "$ubi_make_list"
+                    } else {
+                        "$ubi_make_tuple"
+                    };
+                    format!("(await $ubi_join([{}], {make}))", calls.join(", "))
                 } else {
                     format!("(await {})", self.expression(operand, indent)?)
                 }
@@ -995,9 +1000,9 @@ function $ubi_make_list(values) {
   if (values.length > 2147483647) $ubi_fault("UBI-R0003", "List length limit exceeded");
   return $ubi_freeze(values, values);
 }
-async function $ubi_join(calls) {
+async function $ubi_join(calls, make) {
   const results = await Promise.allSettled(calls);
-  return $ubi_make_tuple(results.map(result => {
+  return make(results.map(result => {
     if (result.status === "rejected") throw result.reason;
     return result.value;
   }));

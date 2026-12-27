@@ -4,6 +4,13 @@
   "items": [
     {
       "state": "done",
+      "title": "Join async calls into a list",
+      "detail": "0.4 development. Verified ordered list joins, JavaScript cancellation, concurrent Rust polling and native HTTP pair dispatch.",
+      "category": "Language",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
       "title": "Validate refined fields in generated CLIs",
       "detail": "0.4 development. Verified generated Profile flags, invalid ages and short names, including a standalone Windows CLI.",
       "category": "Tooling",
