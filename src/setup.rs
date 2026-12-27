@@ -1,7 +1,7 @@
 //! `ubi setup`: installs Ubi and the tools it can use.
-
 #![allow(dead_code)] // Removed once every module is wired in.
 
+mod apply;
 mod detect;
 mod fetch;
 mod menu;
@@ -9,46 +9,17 @@ mod plan;
 mod screen;
 
 use std::ffi::OsString;
-use std::process::ExitCode;
+use std::path::PathBuf;
+use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use apply::State;
+use menu::{Board, Installed, Menu, Outcome};
+use plan::{Action, Choices};
+
+const FAILED: u8 = 1;
 const BAD_ARGUMENTS: u8 = 2;
 const CANCELLED: u8 = 130;
-
-pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
-    let args: Vec<_> = args.map(|a| a.to_string_lossy().into_owned()).collect();
-    if args == ["--probe"] {
-        return ExitCode::SUCCESS;
-    }
-    if let Some(unknown) = args.first() {
-        eprintln!("ubi setup: unknown argument `{unknown}`");
-        return ExitCode::from(BAD_ARGUMENTS);
-    }
-    if !screen::available() {
-        eprintln!("ubi setup: the menu needs a terminal. Use `ubi setup --yes` without one.");
-        return ExitCode::from(BAD_ARGUMENTS);
-    }
-    let dir = std::path::PathBuf::from("target/setup-demo");
-    let machine = detect::detect(&dir);
-    let choices = plan::Choices {
-        path: true,
-        ..Default::default()
-    };
-    let menu = menu::Menu::new(machine, choices, None, dir);
-    let picked =
-        screen::Terminal::open().and_then(|mut terminal| screen::choose(&mut terminal, menu));
-    match picked {
-        Ok(menu::Outcome::Cancel) => ExitCode::from(CANCELLED),
-        Ok(outcome) => {
-            println!("{outcome:?}");
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            eprintln!("ubi setup: {error}");
-            ExitCode::FAILURE
-        }
-    }
-}
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
@@ -59,4 +30,226 @@ fn stop() {
 
 fn stopped() -> bool {
     STOPPED.load(Ordering::Relaxed)
+}
+
+#[derive(Default)]
+struct Options {
+    dir: Option<PathBuf>,
+    yes: bool,
+    android: bool,
+    rust: bool,
+    vscode: bool,
+    no_path: bool,
+    dry_run: bool,
+    uninstall: bool,
+}
+
+fn parse(args: impl Iterator<Item = OsString>) -> Result<Options, String> {
+    let mut options = Options::default();
+    let mut args = args;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--yes") => options.yes = true,
+            Some("--no-path") => options.no_path = true,
+            Some("--dry-run") => options.dry_run = true,
+            Some("--uninstall") => options.uninstall = true,
+            Some("--dir") => {
+                let dir = args.next().filter(|dir| !dir.is_empty());
+                let dir = dir.ok_or("`--dir` needs a folder")?;
+                options.dir = Some(std::path::absolute(dir).map_err(|e| e.to_string())?);
+            }
+            Some("--with") => {
+                let list = args.next().ok_or("`--with` needs a list of extras")?;
+                let list = list.to_string_lossy();
+                for extra in list.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+                    match extra {
+                        "android" => options.android = true,
+                        "rust" => options.rust = true,
+                        "vscode" => options.vscode = true,
+                        _ => {
+                            return Err(format!(
+                                "unknown extra `{extra}`. Choose from android, rust, vscode"
+                            ))
+                        }
+                    }
+                }
+            }
+            _ => return Err(format!("unknown argument `{}`", arg.to_string_lossy())),
+        }
+    }
+    Ok(options)
+}
+
+pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
+    let mut args = args.peekable();
+    if args.peek().is_some_and(|arg| arg == "--probe") {
+        return ExitCode::SUCCESS;
+    }
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(error) => {
+            eprintln!("ubi setup: {error}");
+            return ExitCode::from(BAD_ARGUMENTS);
+        }
+    };
+    let installed = installed(options.dir.clone());
+    let dir = options
+        .dir
+        .clone()
+        .or_else(|| Some(installed.as_ref()?.dir.clone()))
+        .unwrap_or_else(apply::default_dir);
+    let unattended = options.yes || options.dry_run;
+    if !unattended && !screen::available() {
+        eprintln!("ubi setup: the menu needs a terminal. Use `ubi setup --yes` without one.");
+        return ExitCode::from(BAD_ARGUMENTS);
+    }
+    let code = if !unattended {
+        with_menu(&options, installed, dir)
+    } else if options.uninstall {
+        Ok(remove(installed, options.dry_run))
+    } else {
+        Ok(without_menu(&options, dir))
+    };
+    code.map_or_else(
+        |error| {
+            eprintln!("ubi setup: {error}");
+            ExitCode::from(FAILED)
+        },
+        ExitCode::from,
+    )
+}
+
+/// The recorded installation, or one made by a script before setup existed.
+fn installed(dir: Option<PathBuf>) -> Option<State> {
+    let recorded = State::load();
+    let dir = dir
+        .or_else(|| Some(recorded.as_ref()?.dir.clone()))
+        .unwrap_or_else(apply::default_dir);
+    let output = Command::new(dir.join(detect::exe("ubi")))
+        .arg("--version")
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let version = text.trim().strip_prefix("ubi ")?.to_owned();
+    let mut state = recorded
+        .filter(|state| state.dir == dir)
+        .unwrap_or_default();
+    state.version = version;
+    state.dir = dir;
+    Some(state)
+}
+
+fn with_menu(options: &Options, installed: Option<State>, dir: PathBuf) -> std::io::Result<u8> {
+    let machine = detect::detect(&dir);
+    let defaults = Choices {
+        android: options.android,
+        rust: options.rust,
+        path: !options.no_path && !machine.on_path,
+        vscode: true,
+        starter: None,
+    };
+    let known = installed.as_ref().map(|state| Installed {
+        version: state.version.clone(),
+        items: state.items(),
+    });
+    let mut menu = Menu::new(machine.clone(), defaults, known, dir.clone());
+    if options.uninstall {
+        if installed.is_none() {
+            return Ok(remove(None, false));
+        }
+        menu = menu.uninstalling();
+    }
+    let mut terminal = screen::Terminal::open()?;
+    let actions = match screen::choose(&mut terminal, menu)? {
+        Outcome::Cancel => return Ok(CANCELLED),
+        Outcome::Uninstall => {
+            drop(terminal);
+            return Ok(remove(installed, false));
+        }
+        Outcome::Update if runs_from(&dir) => vec![Action::UpdateUbi],
+        // The install script already fetched this newer copy.
+        Outcome::Update => vec![Action::InstallUbi],
+        Outcome::Install(choices) => plan::plan(&machine, &choices),
+    };
+    let board = Board::new(actions.clone(), dir.clone());
+    let board = screen::watch(&mut terminal, board, |stage| {
+        apply::run(&actions, &dir, stage)
+    })?;
+    drop(terminal);
+    Ok(report(&board, &dir))
+}
+
+fn runs_from(dir: &std::path::Path) -> bool {
+    let real = |path: PathBuf| std::fs::canonicalize(path).ok();
+    let this = std::env::current_exe().ok().and_then(real);
+    this.is_some() && this == real(dir.join(detect::exe("ubi")))
+}
+
+fn without_menu(options: &Options, dir: PathBuf) -> u8 {
+    let machine = detect::detect(&dir);
+    let choices = Choices {
+        android: options.android,
+        rust: options.rust,
+        // Shell profiles are only edited when someone chose it in the menu.
+        path: cfg!(windows) && !options.no_path,
+        vscode: options.vscode,
+        starter: None,
+    };
+    let actions = plan::plan(&machine, &choices);
+    let board = Board::new(actions.clone(), dir.clone());
+    if options.dry_run {
+        for index in 0..actions.len() {
+            println!("{}", board.title(index));
+        }
+        return 0;
+    }
+    let board = screen::print(board, |stage| apply::run(&actions, &dir, stage));
+    let code = report(&board, &dir);
+    if code == 0 && !cfg!(windows) && !machine.on_path {
+        println!(
+            "Add this line to your shell profile:\n  {}",
+            apply::export_line(&dir)
+        );
+    }
+    code
+}
+
+/// Leaves the outcome in the terminal once the menu is gone.
+fn report(board: &Board, dir: &std::path::Path) -> u8 {
+    for failure in board.failures() {
+        eprintln!("{failure}");
+    }
+    if board.ubi_installed() {
+        let version = State::load().map(|state| state.version).unwrap_or_default();
+        println!("Ubi {version} is installed in {}", dir.display());
+        println!("Next: {}", board.next_command());
+        0
+    } else if stopped() {
+        CANCELLED
+    } else {
+        FAILED
+    }
+}
+
+fn remove(installed: Option<State>, dry_run: bool) -> u8 {
+    let Some(state) = installed else {
+        eprintln!("ubi setup: Ubi is not installed there");
+        return FAILED;
+    };
+    for item in state.items() {
+        println!("Remove {item}");
+    }
+    if dry_run {
+        return 0;
+    }
+    let problems = apply::uninstall(&state);
+    for problem in &problems {
+        eprintln!("{problem}");
+    }
+    if problems.is_empty() {
+        println!("Ubi was removed. The Android SDK and Rust were left alone.");
+        0
+    } else {
+        FAILED
+    }
 }

@@ -16,6 +16,7 @@ pub struct Choices {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     InstallUbi,
+    UpdateUbi,
     AddPath,
     Jdk,
     Gradle,
@@ -28,7 +29,7 @@ pub enum Action {
 impl Action {
     pub fn title(&self) -> &'static str {
         match self {
-            Self::InstallUbi => "Ubi",
+            Self::InstallUbi | Self::UpdateUbi => "Ubi",
             Self::AddPath => "PATH entry",
             Self::Jdk => "JDK 21",
             Self::Gradle => "Gradle 9.7.1",
@@ -44,7 +45,7 @@ impl Action {
         let tools = home().join("tools");
         let from = |source: &str, to: &Path| format!("{source} → {}", to.display());
         match self {
-            Self::InstallUbi | Self::AddPath => dir.display().to_string(),
+            Self::InstallUbi | Self::UpdateUbi | Self::AddPath => dir.display().to_string(),
             Self::Jdk => from("adoptium.net", &tools.join("jdk")),
             Self::Gradle => from("gradle.org", &tools.join("gradle")),
             Self::AndroidSdk => {

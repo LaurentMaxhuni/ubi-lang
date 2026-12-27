@@ -286,11 +286,13 @@ windows-numerics 0.3.1: MIT OR Apache-2.0 https://github.com/microsoft/windows-r
 windows-result 0.4.1: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
 windows-strings 0.5.1: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
 windows-sys 0.52.0: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
+windows-sys 0.59.0: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
 windows-sys 0.61.2: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
 windows-targets 0.52.6: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
 windows-threading 0.2.1: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
 windows_x86_64_msvc 0.52.6: MIT OR Apache-2.0 https://github.com/microsoft/windows-rs
 winit 0.30.13: Apache-2.0 https://github.com/rust-windowing/winit
+winreg 0.55.0: MIT https://github.com/gentoo90/winreg-rs
 writeable 0.6.4: Unicode-3.0 https://github.com/unicode-org/icu4x
 x11-dl 2.21.0: MIT https://github.com/AltF02/x11-rs.git
 x11rb 0.13.2: MIT OR Apache-2.0 https://github.com/psychon/x11rb
@@ -10666,7 +10668,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-==== windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6 ====
+==== windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.59.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6 ====
 
 Apache License
                            Version 2.0, January 2004
@@ -10870,7 +10872,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-==== windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6 ====
+==== windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.59.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6 ====
 
 MIT License
 
@@ -10893,6 +10895,28 @@ MIT License
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+
+==== winreg 0.55.0 ====
+
+Copyright (c) 2015 Igor Shaula
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ==== x11rb 0.13.2, x11rb-protocol 0.13.2 ====
 

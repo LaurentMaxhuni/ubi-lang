@@ -92,6 +92,12 @@ impl Menu {
         }
     }
 
+    /// Opens on the uninstall page.
+    pub fn uninstalling(mut self) -> Self {
+        self.page = Page::Uninstall;
+        self
+    }
+
     fn rows(&self) -> Vec<Row> {
         let mut rows = vec![Row::Core, Row::Android, Row::Rust];
         if cfg!(target_os = "macos") {
@@ -404,7 +410,10 @@ impl Board {
         self.actions
             .iter()
             .zip(&self.states)
-            .any(|(action, state)| *action == Action::InstallUbi && matches!(state, State::Done))
+            .any(|(action, state)| {
+                matches!(action, Action::InstallUbi | Action::UpdateUbi)
+                    && matches!(state, State::Done)
+            })
     }
 
     /// What went wrong, as `title: reason`.
