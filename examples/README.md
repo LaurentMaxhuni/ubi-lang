@@ -18,6 +18,8 @@ cargo run --locked -- run main.ubi --root examples/tuples --engine interpreter
 
 Output: `tuples: quotient=3, remainder=2, swapped=right, count=3`
 
+See [passing arguments without Node.js](node-free/README.md) for an interpreter example that takes a list of strings.
+
 ## Public conformance fixtures (historical)
 
 The [Ubi UI foundation](ui/README.md) is a separate executable example/library:
