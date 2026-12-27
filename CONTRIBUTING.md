@@ -10,11 +10,15 @@ You can make a first contribution entirely in Ubi. Pick a [good first issue](htt
 | Suggest a language change | [Read the roadmap](ROADMAP.md) and [propose an RFC](rfcs/README.md) |
 | Ask for help or show an app | [GitHub Discussions](https://github.com/LaurentMaxhuni/ubi-lang/discussions) |
 
+## DEV FIRST
+
+Create a short-lived branch from `dev` and open your pull request against `dev`. This applies even if an older issue or GitHub's default base points to `main`.
+
+Maintainers retarget contributor PRs to `dev`, review the updated diff and wait for CI before merging. Only a separate, approved promotion PR from this repository's `dev` branch may merge into `main`.
+
 ## Make your first change
 
 Please follow the [code of conduct](CODE_OF_CONDUCT.md) in issues, discussions and reviews.
-
-Create a short-lived branch from `dev` for each change. Open your PR against `dev` unless the issue names another base branch. Maintainers open a PR from `dev` to `main` when the combined changes are ready for release.
 
 Fork the repository on GitHub. Clone your fork, replacing YOUR-USERNAME with your handle, then fetch the latest `dev` from Ubi.
 
@@ -59,6 +63,6 @@ git commit -m "Cover separators in slug tests"
 git push -u origin test-slug
 ```
 
-Open a PR from your fork. Link the issue, explain the behavior and list the checks you ran, including anything you couldn't verify. Keep generated builds, local databases and credentials out of the diff. A draft PR is fine if you want feedback.
+Open a PR from your fork and verify that the base is `LaurentMaxhuni/ubi-lang:dev`. Link the issue, explain the behavior and list the checks you ran, including anything you couldn't verify. Keep generated builds, local databases and credentials out of the diff. A draft PR is fine if you want feedback.
 
 Use [issues](https://github.com/LaurentMaxhuni/ubi-lang/issues/new/choose) for reproducible bugs and scoped improvements. Remove secrets and private data from all examples. For security concerns, follow the [private reporting instructions](SECURITY.md).
