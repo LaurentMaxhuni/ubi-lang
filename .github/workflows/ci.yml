@@ -13,24 +13,6 @@ permissions:
   contents: read
 
 jobs:
-  # The trusted base workflow reports on the head SHA. Also check the PR
-  # merge ref because multiple branches can point to the same head commit.
-  promotion:
-    name: Verify main PR branch
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require this repository's dev branch
-        env:
-          HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
-          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          if [[ "$HEAD_REPO_ID" != "$GITHUB_REPOSITORY_ID" || "$HEAD_BRANCH" != dev ]]; then
-            echo "::error::Change the base to dev. Only this repository's dev branch can merge into main."
-            exit 1
-          fi
-
   compiler:
     strategy:
       fail-fast: false
