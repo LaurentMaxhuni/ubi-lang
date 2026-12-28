@@ -7,12 +7,12 @@
 
 **Build anything. In Ubi.**
 
-Ubi is a general-purpose, statically typed programming language. Write websites, desktop apps, HTTP APIs and command-line tools. Mobile support is in preview.
+Ubi is a general-purpose, statically typed programming language. Write websites, desktop apps, HTTP APIs and command-line tools. Preview the same UI on the web, desktop, Android and iOS.
 
 [Try Ubi in your browser](https://ubi-lang.vercel.app/playground.html) · [Language tour](docs/TOUR.md) · [Documentation](https://ubi-lang.vercel.app/docs.html) · [AI agent guide](docs/AI.md) · [Contribute](#contribute-to-ubi)
 
-> **[Download Ubi v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0)** · CLI for Windows, macOS and Linux<br>
-> Earlier previews · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
+> **[Download Ubi v0.3.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.3.0)** · CLI for Windows, macOS and Linux<br>
+> Earlier previews · [v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0) · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
 
 ## See Ubi in action
 
@@ -42,10 +42,10 @@ The result is **1**. Ubi infers the list type, checks the predicate and returns 
 
 - **Model missing data explicitly.** Indexing a list gives you an `Option`. An exhaustive `match` makes you decide what happens when the item is missing.
 - **Keep logic easy to test.** Pass storage and network capabilities to the functions that need them. Test the rest with plain values.
-- **Build a UI.** Define initial state, handle events and render a view. Test the state transitions without opening a window.
+- **Share a UI.** Write the initial state, event handler and view once. Preview the same counter in a browser or a native window.
 - **Ship a single executable.** Package a desktop app or HTTP server for the same OS and CPU. Users can run it without installing Ubi.
 
-Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.2.0 release.
+Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.3.0 release.
 
 ## Install
 
@@ -75,20 +75,18 @@ ubi run main.ubi --engine interpreter
 
 ## Build something
 
-### A desktop counter
-
-Start in an empty folder with the v0.2.0 CLI.
+### A counter for web and desktop
 
 ```sh
-ubi add @ubi/ui
-ubi generate counter
-ubi test tests/counter.ubi
-ubi ui src/counter.ubi
+ubi new my-counter --template universal
+cd my-counter
+ubi test
+ubi dev --web
 ```
 
-Click the button and close the window. In `src/counter.ubi`, change `model + 1` to `model + 2`. Run `ubi test tests/counter.ubi` again to see which expectation changed. Restore the increment or update the test to match your design.
+Open the printed URL and click the button. In `src/counter.ubi`, change `model + 1` to `model + 2`. Run `ubi test` again to see which expectation changed. Restore the increment or update the test to match your design.
 
-For the newer web, desktop and mobile workflow, see the [0.3 development branch](https://github.com/LaurentMaxhuni/ubi-lang/blob/ubi-0.3-dev/docs/universal-starter.md).
+Stop the server with Ctrl+C. Run `ubi dev --desktop` with native UI enabled, or follow the [Android and iOS preview guide](docs/universal-starter.md).
 
 ### An HTTP API with SQLite
 

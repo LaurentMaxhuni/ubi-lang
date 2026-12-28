@@ -1,0 +1,19 @@
+# Ubi programming language
+
+> Ubi is a statically typed language for desktop, web, CLI and server applications with mobile previews. Check the project's compiler version and target before editing.
+
+## Start here
+
+- [Coding agent guide](https://ubi-lang.vercel.app/AI.md) — Inspect modules, change a counter and verify behavior.
+- [Language tour](https://ubi-lang.vercel.app/TOUR.md) — Learn records, lists, Option, matching and tests through a task list.
+- [Reference](https://ubi-lang.vercel.app/REFERENCE.md) — CLI commands, packages, language features and target limits.
+
+## Applications
+
+- [Documentation](https://ubi-lang.vercel.app/docs.html) — Installation, syntax and project workflow.
+- [Platform guides](https://ubi-lang.vercel.app/platforms.html) — Choose a target and check prerequisites.
+- [Examples](https://ubi-lang.vercel.app/examples.html) — Browse application examples.
+- [Community](https://ubi-lang.vercel.app/community.html) — Contribution guides and discussions.
+- [Showcase](https://ubi-lang.vercel.app/showcase.html) — Runnable Ubi projects.
+- [Roadmap](https://ubi-lang.vercel.app/roadmap.html) — Released, preview and proposed features.
+- [Source repository](https://github.com/LaurentMaxhuni/ubi-lang) — Match SPEC.md and examples to the compiler revision.

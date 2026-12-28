@@ -1,5 +1,5 @@
 import { storage } from './storage.js';
-const domain = await import('/__ubi/modules/src/main.mjs').catch(cause => {
+let domain = await import('/__ubi/modules/src/main.mjs').catch(cause => {
   const message = document.querySelector('#error');
   message.hidden = false;
   message.textContent = `Cannot load task rules: ${cause.message ?? cause}`;
@@ -88,4 +88,14 @@ selection.addEventListener('change', render);
 document.querySelector('#reload').addEventListener('click', () => void load());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
 window.addEventListener('pageshow', () => void load());
+window.ubiHotReload = next => {
+  for (const name of ['filterTasks', 'decodeTasks', 'create', 'nextId', 'complete', 'deleteTask']) {
+    if (typeof next[name] !== 'function') throw new Error('Missing task export ' + name);
+  }
+  unwrap(next.decodeTasks(JSON.stringify(tasks)));
+  const previous = domain;
+  domain = next;
+  try { render(); }
+  catch (error) { domain = previous; render(); throw error; }
+};
 await load();

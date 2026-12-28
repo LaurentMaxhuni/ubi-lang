@@ -57,8 +57,10 @@ tests. Combining it with `--list` exits 2.
 
 ## Packages and generators
 
-Use `ubi new NAME --template KIND` to choose `app` (the default four hosts),
-`cli`, `mobile` (mobile and web), or `library`. The library starter includes
+Use `ubi new NAME --template KIND` to choose `app` (web, CLI and mobile by default),
+`api`, [`desktop`](REFERENCE.md#start-a-desktop-app),
+[`universal`](universal-starter.md) (desktop, web and mobile), `cli`, `mobile` (mobile and web),
+or `library`. The library starter includes
 a manifest, a pure function, tests and a generator. Try both sides from an
 empty directory with the freshly built CLI on PATH.
 
@@ -609,10 +611,12 @@ compilation. No speed comparison or full backend parity is claimed.
 
 ## CLI releases
 
-Run `cargo build --locked --release --bin ubi` and then
+Run `cargo build --locked --release --features native-ui --bin ubi` and then
 `node scripts/package-cli.mjs` from the repository root with Node 22 and
 system tar. The script extracts the archive in a temporary directory and
 runs the starter checks, tests, web build and dev server with an empty PATH.
+It also creates a universal counter, tests it, checks desktop, web and mobile
+targets and runs the counter's initial state through the interpreter.
 Verified archives and SHA-256 files land in `target/cli-release/`.
 
 Run **CLI release** manually in GitHub Actions to test all four platforms
@@ -620,3 +624,17 @@ without publishing. For a prerelease, push a tag matching the root Cargo
 version prefixed with `v` (for example, `v0.1.0`). Only tag pushes publish.
 All four packages must pass and their checksums must verify before the
 workflow creates a GitHub prerelease. Existing releases are never overwritten.
+
+## Measure preview rebuilds
+
+Run `cargo test --release --bin ubi benchmark_preview_rebuild -- --ignored --nocapture`.
+The test reports medians over seven fresh preview states and seven edits.
+It times source loading through JavaScript generation and UI validation,
+excluding file writes, watcher delays and browser rendering.
+
+On Windows the universal counter's median edit took 674 ms before analysis
+reuse and 596 and 578 ms in two runs afterward. Fresh builds took 685 ms
+before and 622 and 573 ms afterward. The single-file sample stayed below
+1 ms with no consistent improvement. Filesystem caches can affect both.
+Each edit still loads the import graph again. Checks, builds and inspection
+share analysis only within an unchanged compiler instance.

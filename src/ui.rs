@@ -35,6 +35,7 @@ impl NativeSession {
 /// Owns Ubi state and commits reducer/view results transactionally.
 pub struct NativeApplication {
     invoke: Box<Invoke>,
+    reload: Option<(String, std::sync::mpsc::Receiver<Runtime>)>,
     worker: Option<services::Worker>,
     model: Value,
     tree: Tree,
@@ -156,6 +157,7 @@ impl NativeApplication {
             style.apply(&mut view);
         }
         Ok(Self {
+            reload: None,
             state_file: None,
             style,
             invoke,
@@ -165,6 +167,43 @@ impl NativeApplication {
             view_evaluations: 1,
         })
     }
+    /// Development only. The watcher supplies checked runtimes, never UI state.
+    pub fn watch(
+        &mut self,
+        module: String,
+        updates: std::sync::mpsc::Receiver<Runtime>,
+    ) -> Result<(), Error> {
+        if self.worker.is_some() || self.state_file.is_some() {
+            return Err(
+                "Hot reload requires a pure UI without background services or a state file".into(),
+            );
+        }
+        self.reload = Some((module, updates));
+        Ok(())
+    }
+
+    fn replace_runtime(&mut self, runtime: Runtime, module: String) -> Result<Changes, Error> {
+        if runtime
+            .ui_grants(&module, false, false)
+            .map_err(|e| Error(e.to_string()))?
+            != (false, false)
+        {
+            return Err("Cannot enable background services during reload".into());
+        }
+        let invoke: Box<Invoke> = Box::new(move |name, args| {
+            runtime
+                .invoke(&module, name, args)
+                .map_err(|e| Error(e.to_string()))
+        });
+        let mut view = View::decode(invoke("view", std::slice::from_ref(&self.model))?)?;
+        if let Some(style) = &self.style {
+            style.apply(&mut view);
+        }
+        self.invoke = invoke;
+        self.view_evaluations += 1;
+        Ok(self.tree.reconcile(view))
+    }
+
     /// Load only after the generated reducer and view have validated the model.
     pub fn with_state_file(mut self, path: std::path::PathBuf) -> Result<Self, Error> {
         match std::fs::File::open(&path) {
@@ -250,7 +289,25 @@ impl Application for NativeApplication {
             .as_ref()
             .is_some_and(|w| w.busy || !w.queue.is_empty())
     }
+    fn poll_interval_ms(&self) -> Option<u64> {
+        if self.reload.is_some() {
+            Some(100)
+        } else {
+            self.pending().then_some(8)
+        }
+    }
     fn poll(&mut self) -> Result<Changes, Error> {
+        if let Some((module, updates)) = &self.reload {
+            if let Ok(runtime) = updates.try_recv() {
+                match self.replace_runtime(runtime, module.clone()) {
+                    Ok(changes) => {
+                        eprintln!("Ubi desktop reloaded");
+                        return Ok(changes);
+                    }
+                    Err(error) => eprintln!("Reload rejected, keeping current screen: {error}"),
+                }
+            }
+        }
         self.receive(false)
     }
     fn preview_style(&self) -> Option<&ubi_ui_platform::PreviewStyle> {

@@ -63,7 +63,7 @@ struct Api {
     entry: String,
     storage: Option<Arc<Mutex<store::Store>>>,
     /// Held for one handler's whole transaction on the shared connection.
-    transaction: Mutex<()>,
+    transaction: Arc<Mutex<()>>,
     port: u16,
 }
 
@@ -354,6 +354,49 @@ pub fn start(
     limits: Limits,
     shutdown_stdin: bool,
 ) -> Result<u8, String> {
+    listen(
+        compiler,
+        entry,
+        port,
+        database,
+        origins,
+        limits,
+        shutdown_stdin,
+        None,
+    )
+}
+
+/// Reload complete route tables for new requests, retaining the listener and database.
+pub fn develop(
+    compiler: &Compiler,
+    entry: &str,
+    port: u16,
+    database: Option<PathBuf>,
+    changes: impl FnMut() -> Option<Compiler> + Send + 'static,
+) -> Result<u8, String> {
+    listen(
+        compiler,
+        entry,
+        port,
+        database,
+        vec![],
+        Limits::default(),
+        false,
+        Some(Box::new(changes)),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn listen(
+    compiler: &Compiler,
+    entry: &str,
+    port: u16,
+    database: Option<PathBuf>,
+    origins: Vec<String>,
+    limits: Limits,
+    shutdown_stdin: bool,
+    changes: Option<Box<dyn FnMut() -> Option<Compiler> + Send>>,
+) -> Result<u8, String> {
     let Limits {
         max_body,
         max_steps,
@@ -422,10 +465,48 @@ pub fn start(
                 runtime,
                 entry: entry.to_owned(),
                 storage,
-                transaction: Mutex::new(()),
+                transaction: Arc::new(Mutex::new(())),
                 port,
             });
-            let app = Router::new().fallback(move |req| handle(api.clone(), req));
+            let app = if let Some(mut changes) = changes {
+                let (publish, current) = tokio::sync::watch::channel(api);
+                std::thread::spawn(move || {
+                    while !publish.is_closed() {
+                        std::thread::sleep(Duration::from_millis(350));
+                        let Some(compiler) = changes() else { continue };
+                        let previous = publish.borrow().clone();
+                        let next = match prepare(&compiler, &previous.entry, max_steps) {
+                            Ok(next) => next,
+                            Err(error) => {
+                                eprintln!("Reload rejected: {error}");
+                                continue;
+                            }
+                        };
+                        if next.routes.iter().any(|r| r.storage) && previous.storage.is_none() {
+                            eprintln!("Restart dev to enable API storage");
+                            continue;
+                        }
+                        publish.send_replace(Arc::new(Api {
+                            runtime: next.runtime,
+                            params: next.params,
+                            routes: next.routes,
+                            before: next.before,
+                            after: next.after,
+                            entry: previous.entry.clone(),
+                            storage: previous.storage.clone(),
+                            transaction: previous.transaction.clone(),
+                            draining: previous.draining.clone(),
+                            origins: previous.origins.clone(),
+                            max_body,
+                            port,
+                        }));
+                        eprintln!("Ubi server reloaded");
+                    }
+                });
+                Router::new().fallback(move |req| handle(current.borrow().clone(), req))
+            } else {
+                Router::new().fallback(move |req| handle(api.clone(), req))
+            };
             println!("Ubi listening on http://127.0.0.1:{port}/");
             axum::serve(listener, app)
                 .with_graceful_shutdown({

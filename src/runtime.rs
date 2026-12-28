@@ -7,7 +7,7 @@ use serde_json::{json, Value as Json};
 
 /// An immutable checked program. Calls own their evaluation scopes and budgets.
 pub struct Runtime {
-    analysis: Analysis,
+    analysis: std::sync::Arc<Analysis>,
     step_limit: Option<u64>,
 }
 
@@ -238,7 +238,7 @@ impl Runtime {
             .map_err(|error| CliInvocationError::Fault(error.0))
     }
 
-    pub(crate) fn new(analysis: Analysis) -> Self {
+    pub(crate) fn new(analysis: std::sync::Arc<Analysis>) -> Self {
         Self {
             analysis,
             step_limit: DEFAULT_STEPS,
