@@ -301,10 +301,13 @@ impl Application for NativeApplication {
             if let Ok(runtime) = updates.try_recv() {
                 match self.replace_runtime(runtime, module.clone()) {
                     Ok(changes) => {
-                        eprintln!("Ubi desktop reloaded");
+                        crate::terminal::report_done("Ubi desktop reloaded", "Reloaded");
                         return Ok(changes);
                     }
-                    Err(error) => eprintln!("Reload rejected, keeping current screen: {error}"),
+                    Err(error) => crate::terminal::report_failed(
+                        &format!("Reload rejected, keeping current screen: {error}"),
+                        &format!("{error}\n  Keeping the current screen."),
+                    ),
                 }
             }
         }

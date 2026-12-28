@@ -17,6 +17,9 @@ mod rust_backend;
 pub mod serve;
 mod source;
 mod span;
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub mod terminal;
 #[cfg(feature = "native-ui")]
 pub mod ui;
 

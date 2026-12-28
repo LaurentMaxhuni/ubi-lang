@@ -160,7 +160,8 @@ pub(crate) fn package(
     if built_in {
         crate::dev::check_ui(compiler, entry)?;
         if root.join("web").is_dir() {
-            eprintln!("ubi: using the built-in UI host; files in web/ are not packaged");
+            let text = "using the built-in UI host; files in web/ are not packaged";
+            ubi_lang::terminal::report_notice(&format!("ubi: {text}"), text);
         }
         let stem = entry_module.rsplit('/').next().unwrap();
         let title = crate::project::name(&root)?
@@ -318,7 +319,8 @@ fn collect(
             .to_owned();
         // Dotfiles such as .env can hold secrets. .well-known is public by design.
         if name.starts_with('.') && name != ".well-known" {
-            eprintln!("ubi: not packaging dotfile {}", entry.path().display());
+            let text = format!("not packaging dotfile {}", entry.path().display());
+            ubi_lang::terminal::report_notice(&format!("ubi: {text}"), &text);
             continue;
         }
         if source == root.join("mobile")

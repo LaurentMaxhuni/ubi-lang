@@ -1,3 +1,4 @@
+use crate::terminal::{report_done, report_failed, report_notice};
 use crate::{Compiler, DeclarationSummary, Runtime};
 use axum::{
     body::{to_bytes, Body},
@@ -468,6 +469,7 @@ fn listen(
                 transaction: Arc::new(Mutex::new(())),
                 port,
             });
+            let watching = changes.is_some();
             let app = if let Some(mut changes) = changes {
                 let (publish, current) = tokio::sync::watch::channel(api);
                 std::thread::spawn(move || {
@@ -478,12 +480,18 @@ fn listen(
                         let next = match prepare(&compiler, &previous.entry, max_steps) {
                             Ok(next) => next,
                             Err(error) => {
-                                eprintln!("Reload rejected: {error}");
+                                report_failed(
+                                    &format!("Reload rejected: {error}"),
+                                    &format!("{error}\n  Keeping the previous version."),
+                                );
                                 continue;
                             }
                         };
                         if next.routes.iter().any(|r| r.storage) && previous.storage.is_none() {
-                            eprintln!("Restart dev to enable API storage");
+                            report_notice(
+                                "Restart dev to enable API storage",
+                                "Restart dev to enable API storage",
+                            );
                             continue;
                         }
                         publish.send_replace(Arc::new(Api {
@@ -500,14 +508,26 @@ fn listen(
                             max_body,
                             port,
                         }));
-                        eprintln!("Ubi server reloaded");
+                        report_done("Ubi server reloaded", "Reloaded");
                     }
                 });
                 Router::new().fallback(move |req| handle(current.borrow().clone(), req))
             } else {
                 Router::new().fallback(move |req| handle(api.clone(), req))
             };
-            println!("Ubi listening on http://127.0.0.1:{port}/");
+            let url = format!("http://127.0.0.1:{port}/");
+            let style = crate::terminal::stdout();
+            if style.pretty() {
+                let hint = if watching {
+                    "Save a file to reload. Press Ctrl+C to stop."
+                } else {
+                    "Press Ctrl+C to stop."
+                };
+                let rows = [("Local", url.as_str()), ("Entry", entry)];
+                println!("{}", style.banner("API server", &rows, hint));
+            } else {
+                println!("Ubi listening on {url}");
+            }
             axum::serve(listener, app)
                 .with_graceful_shutdown({
                     let signal = draining.clone();

@@ -5,6 +5,8 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use ubi_lang::terminal;
+
 // Check only compiler inputs, including unresolved imports. Keep unrelated trees
 // (documentation, asset caches, etc.) out of native and embedded UI watches.
 #[derive(Default)]
@@ -61,7 +63,7 @@ pub(crate) fn changes(
         let compiler = loaded
             .map_err(|e| {
                 inputs = Inputs::default();
-                eprintln!("ubi: {e}");
+                terminal::report_failed(&format!("ubi: {e}"), &e);
             })
             .ok()?;
         let checked = compiler.check();
@@ -69,11 +71,15 @@ pub(crate) fn changes(
         let mut valid = true;
         for d in checked.diagnostics {
             if d.severity == ubi_lang::Severity::Error {
+                valid = false;
+                if terminal::stderr().pretty() {
+                    let _ = crate::cli::write_diagnostic(&mut std::io::stderr(), &d, &compiler);
+                    continue;
+                }
                 eprintln!(
                     "{}:{} [{}] {}",
                     d.primary.source_id, d.primary.start, d.code, d.message
                 );
-                valid = false;
             }
         }
         valid.then_some(compiler)
@@ -96,6 +102,8 @@ impl State {
         self.revision += 1;
         self.modules.clear();
         self.errors.clear();
+        // The caller shows a returned error in a terminal.
+        let pretty = terminal::stderr().pretty();
         match crate::cli::load_compiler(root, entry) {
             Ok(compiler) => {
                 let result = compiler.build();
@@ -112,14 +120,20 @@ impl State {
                         diagnostic.code,
                         diagnostic.message
                     );
-                    let _ = writeln!(stderr, "{message}");
+                    let _ = if pretty {
+                        crate::cli::write_diagnostic(stderr, &diagnostic, &compiler)
+                    } else {
+                        writeln!(stderr, "{message}")
+                    };
                     if diagnostic.severity == ubi_lang::Severity::Error {
                         self.errors.push(message);
                     }
                 }
                 if self.errors.is_empty() && self.embedded {
                     if let Err(error) = check_ui(&compiler, entry) {
-                        let _ = writeln!(stderr, "{error}");
+                        if !pretty {
+                            let _ = writeln!(stderr, "{error}");
+                        }
                         self.errors.push(error.clone());
                         return Err(error);
                     }
@@ -129,7 +143,9 @@ impl State {
                 }
             }
             Err(error) => {
-                let _ = writeln!(stderr, "ubi: {error}");
+                if !pretty {
+                    let _ = writeln!(stderr, "ubi: {error}");
+                }
                 self.errors.push(error.clone());
                 return Err(error);
             }
@@ -158,6 +174,12 @@ pub(crate) fn check_ui(compiler: &ubi_lang::Compiler, entry: &str) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// The folder's name, which is what `ubi new` was given.
+pub(crate) fn project_title(root: &Path) -> String {
+    root.file_name()
+        .map_or("Ubi app".into(), |name| name.to_string_lossy().into_owned())
 }
 
 pub(crate) fn serve(
@@ -189,6 +211,7 @@ pub(crate) fn serve(
         entry: format!("{}.mjs", entry.strip_suffix(".ubi").unwrap()),
         ..Default::default()
     };
+    let started = Instant::now();
     state.rebuild(root, entry, stderr)?;
     if !state.errors.is_empty() {
         return Ok(1);
@@ -202,9 +225,25 @@ pub(crate) fn serve(
         .local_addr()
         .map_err(|error| error.to_string())?
         .port();
-    writeln!(stdout, "http://127.0.0.1:{port}/")
-        .and_then(|()| stdout.flush())
-        .map_err(|error| error.to_string())?;
+    let url = format!("http://127.0.0.1:{port}/");
+    let style = terminal::stdout();
+    if style.pretty() {
+        let text = style.banner(
+            &project_title(root),
+            &[
+                ("Local", &url),
+                ("Entry", entry),
+                ("Target", platform),
+                ("Ready", &format!("in {}", terminal::elapsed(started))),
+            ],
+            "Save a file to reload. Press Ctrl+C to stop.",
+        );
+        writeln!(stdout, "{text}")
+    } else {
+        writeln!(stdout, "{url}")
+    }
+    .and_then(|()| stdout.flush())
+    .map_err(|error| error.to_string())?;
     let preview = open_preview(platform, port, stderr)?;
     let mut checked = Instant::now();
     let mut watch_failed = false;
@@ -254,7 +293,23 @@ pub(crate) fn serve(
                     let (root, entry) = (root.to_owned(), entry.to_owned());
                     pending = Some(std::thread::spawn(move || {
                         let mut diagnostics = Vec::new();
-                        let _ = candidate.rebuild(&root, &entry, &mut diagnostics);
+                        let started = Instant::now();
+                        let rebuilt = candidate.rebuild(&root, &entry, &mut diagnostics);
+                        let style = terminal::stderr();
+                        if style.pretty() {
+                            let _ = match rebuilt {
+                                Err(error) => writeln!(diagnostics, "{}", style.failed(&error)),
+                                Ok(()) if !candidate.errors.is_empty() => Ok(()),
+                                Ok(()) => writeln!(
+                                    diagnostics,
+                                    "{}",
+                                    style.done(&format!(
+                                        "Rebuilt in {}",
+                                        terminal::elapsed(started)
+                                    ))
+                                ),
+                            };
+                        }
                         (candidate, diagnostics)
                     }));
                 }
@@ -265,7 +320,12 @@ pub(crate) fn serve(
                         state.revision += 1;
                         state.modules.clear();
                         state.errors = vec![error.clone()];
-                        let _ = writeln!(stderr, "ubi: {error}");
+                        let style = terminal::stderr();
+                        let _ = if style.pretty() {
+                            writeln!(stderr, "{}", style.failed(&error))
+                        } else {
+                            writeln!(stderr, "ubi: {error}")
+                        };
                     }
                 }
             }
@@ -379,7 +439,13 @@ fn open_preview(
         }
         _ => return Ok(None),
     };
-    let _ = writeln!(stderr, "Opening {platform} browser preview (web renderer)");
+    let opening = format!("Opening {platform} browser preview (web renderer)");
+    let style = terminal::stderr();
+    let _ = if style.pretty() {
+        writeln!(stderr, "{}", style.dim(&opening))
+    } else {
+        writeln!(stderr, "{opening}")
+    };
     if !launch
         .status()
         .map_err(|e| format!("cannot launch {platform} preview: {e}"))?
