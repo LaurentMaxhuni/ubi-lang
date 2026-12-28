@@ -7,6 +7,7 @@ mod project;
 #[cfg(feature = "native-ui")]
 mod setup;
 mod standalone;
+mod web_host;
 mod web_imports;
 
 use std::io;

@@ -74,6 +74,15 @@ pub(crate) fn entry(root: &Path) -> Result<String, String> {
     Ok(load(root)?.entry)
 }
 
+/// The configured name, if this root has a project file.
+pub(crate) fn name(root: &Path) -> Result<Option<String>, String> {
+    match fs::symlink_metadata(root.join("ubi.json")) {
+        Ok(_) => Ok(Some(load(root)?.name)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("cannot inspect ubi.json: {error}")),
+    }
+}
+
 pub(crate) fn development(root: &Path, target: Option<&str>) -> Result<(String, String), String> {
     let project = load(root)?;
     let target = target.unwrap_or_else(|| {

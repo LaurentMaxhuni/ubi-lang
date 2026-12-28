@@ -578,6 +578,7 @@ fn run_inner(
                 .ok_or_else(|| "compiler produced no JavaScript output".to_owned())?;
             if arguments.command == Command::Package {
                 crate::package::package(
+                    &compiler,
                     &root,
                     &entry,
                     target.as_deref().unwrap(),

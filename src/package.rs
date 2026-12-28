@@ -127,6 +127,7 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
 
 /// Package already checked, freshly generated modules with the project's hosts.
 pub(crate) fn package(
+    compiler: &ubi_lang::Compiler,
     root: &Path,
     entry: &str,
     target: &str,
@@ -155,13 +156,31 @@ pub(crate) fn package(
             contents.as_bytes().to_vec(),
         );
     }
-    if target != "cli" {
+    let built_in = target == "web" && !has_web_host(&root)?;
+    if built_in {
+        crate::dev::check_ui(compiler, entry)?;
+        if root.join("web").is_dir() {
+            eprintln!("ubi: using the built-in UI host; files in web/ are not packaged");
+        }
+        let stem = entry_module.rsplit('/').next().unwrap();
+        let title = crate::project::name(&root)?
+            .unwrap_or_else(|| stem.trim_end_matches(".mjs").to_owned());
+        merge(&mut files, crate::web_host::package(&title, &module_url))?;
+    } else if target != "cli" {
         collect(&root, &root.join("web"), prefix, &mut files)?;
-        for name in ["index.html", "app.js", "style.css", "storage.js"] {
-            let key = format!("{prefix}{name}");
-            if !files.contains_key(&key) {
-                return Err(format!("missing web package asset: web/{name}"));
+        let missing: Vec<_> = WEB_HOST
+            .iter()
+            .filter(|name| !files.contains_key(&format!("{prefix}{name}")))
+            .map(|name| format!("web/{name}"))
+            .collect();
+        if !missing.is_empty() {
+            let mut error = format!("incomplete custom web host; missing {}", missing.join(", "));
+            if target == "web" {
+                error.push_str(
+                    ". Add them, or remove the other host files from web/ to use the built-in UI host",
+                );
             }
+            return Err(error);
         }
     }
     match target {
@@ -200,7 +219,7 @@ pub(crate) fn package(
         }
         _ => {}
     }
-    if target != "cli" {
+    if target != "cli" && !built_in {
         // Without src/main.ubi, the starter's default import means the entry.
         let entry_url = (!modules.contains_key("src/main.mjs")).then_some(module_url.as_str());
         for (key, contents) in &mut files {
@@ -247,6 +266,21 @@ pub(crate) fn package(
         crate::cli::replace_artifact(&path, &contents)?;
     }
     Ok(())
+}
+
+const WEB_HOST: [&str; 4] = ["index.html", "app.js", "style.css", "storage.js"];
+
+/// Any required host file means the project supplies its own web host.
+fn has_web_host(root: &Path) -> Result<bool, String> {
+    for name in WEB_HOST {
+        let path = root.join("web").join(name);
+        match fs::symlink_metadata(&path) {
+            Ok(_) => return Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot inspect {}: {error}", path.display())),
+        }
+    }
+    Ok(false)
 }
 
 fn merge(
