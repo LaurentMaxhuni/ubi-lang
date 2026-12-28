@@ -60,12 +60,43 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 #[test]
-fn new_and_init_create_identical_complete_starters_and_next_steps() {
+fn new_and_init_default_to_ubi_source() {
+    let project = Project::new();
+    for command in ["new", "init"] {
+        let output = project.run(&[command, command]);
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("ubi dev --web"));
+        let snapshot = files(&project.0.join(command));
+        for path in [
+            "src/counter.ubi",
+            "tests/main.ubi",
+            "ubi_modules/@ubi/ui/lib.ubi",
+        ] {
+            assert!(snapshot.contains_key(Path::new(path)), "missing {path}");
+        }
+        for path in snapshot.keys() {
+            assert!(
+                path.ends_with("README.md")
+                    || path.ends_with(".gitignore")
+                    || matches!(
+                        path.extension().and_then(|s| s.to_str()),
+                        Some("ubi" | "json")
+                    ),
+                "unexpected file {path:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_app_template_creates_identical_complete_starters_and_next_steps() {
     let project = Project::new();
     let destinations = ["new app & data; keep", "init app & data; keep"];
     let mut snapshots = Vec::new();
     for (command, destination) in ["new", "init"].into_iter().zip(destinations) {
-        let output = project.run(&[command, destination]);
+        let output = project.run(&[command, destination, "--template", "app"]);
         assert_eq!(output.status.code(), Some(0), "{command}: {output:?}");
         assert!(output.stderr.is_empty());
         let instructions = String::from_utf8(output.stdout).unwrap();
@@ -143,7 +174,7 @@ fn both_aliases_refuse_late_template_collisions_without_clobber_or_partial_creat
         )
         .unwrap();
         let before = files(&project.0);
-        let output = project.run(&[command, "existing app"]);
+        let output = project.run(&[command, "existing app", "--template", "app"]);
         assert_eq!(output.status.code(), Some(2), "{command}: {output:?}");
         assert!(output.stdout.is_empty());
         assert!(!output.stderr.is_empty());

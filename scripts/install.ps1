@@ -1,6 +1,7 @@
 # Installs the Ubi CLI: irm <url>/install.ps1 | iex
 # UBI_VERSION picks a release tag. UBI_INSTALL_DIR picks the folder.
-# UBI_NO_MODIFY_PATH=1 leaves the user PATH alone.
+# UBI_NO_MODIFY_PATH=1 leaves the user PATH alone. UBI_NO_MENU=1 skips the menu.
+# UBI_WITH=android,rust,vscode adds extras without the menu.
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -8,6 +9,8 @@
 
     $repo = 'https://github.com/LaurentMaxhuni/ubi-lang'
     $dir = if ($env:UBI_INSTALL_DIR) { $env:UBI_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\ubi' }
+    # PowerShell 5.1 reads a quoted folder's last \ as part of the next option.
+    if ($dir -match '[^:\\/][\\/]+$') { $dir = $dir.TrimEnd('\', '/') }
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Ubi needs 64-bit Windows.' }
 
     $tag = $env:UBI_VERSION
@@ -32,6 +35,35 @@
         Expand-Archive $zip $tmp
         $version = & (Join-Path $tmp 'ubi.exe') --version
         if ($LASTEXITCODE -ne 0) { throw 'This build does not run on your system.' }
+
+        $menu = -not ($env:CI -or $env:UBI_NO_MENU -or [Console]::IsInputRedirected -or [Console]::IsOutputRedirected)
+        if ($menu -or $env:UBI_WITH) {
+            # Releases up to 0.3.0 have no setup command and print an error.
+            $able = & {
+                $ErrorActionPreference = 'SilentlyContinue'
+                & (Join-Path $tmp 'ubi.exe') setup --probe 2>&1 | Out-Null
+                $LASTEXITCODE -eq 0
+            }
+            if ($able) {
+                $options = @('setup')
+                if ($env:UBI_INSTALL_DIR) { $options += '--dir', $dir }
+                if ($env:UBI_NO_MODIFY_PATH) { $options += '--no-path' }
+                if ($env:UBI_WITH) { $options += '--yes', '--with', $env:UBI_WITH }
+                & (Join-Path $tmp 'ubi.exe') @options
+                if ($LASTEXITCODE -eq 130) { Write-Host 'Nothing was installed.'; return }
+                if ($LASTEXITCODE -ne 0) { throw 'Ubi was not installed.' }
+                # Setup cannot change the PATH of this session, so do it here.
+                foreach ($entry in [Environment]::GetEnvironmentVariable('Path', 'User') -split ';') {
+                    if ($entry -and ($env:Path -split ';') -notcontains $entry -and (Test-Path -LiteralPath "$entry\ubi.exe")) {
+                        $env:Path = "$env:Path;$entry"
+                    }
+                }
+                return
+            }
+            $global:LASTEXITCODE = 0
+            if ($env:UBI_WITH) { Write-Host "Ubi $tag cannot add extras. Installing Ubi only." }
+        }
+
         New-Item -ItemType Directory -Force $dir | Out-Null
         $dir = (Resolve-Path $dir).ProviderPath
         # Fails if ubi.exe is running. Close it and run the installer again.

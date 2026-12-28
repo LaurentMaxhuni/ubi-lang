@@ -285,6 +285,8 @@ pub(crate) fn serve(
 
 #[path = "dev_target.rs"]
 mod target;
+#[cfg(feature = "native-ui")]
+pub(crate) use target::android_sdk_dir;
 use target::Target;
 
 // Allocate a separate device port. Never replace a user's existing reverse rule.

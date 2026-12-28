@@ -94,6 +94,76 @@ fn pipes() {
 }
 
 #[test]
+fn refinement_literals_and_constraints() {
+    let mut compiler = Compiler::new();
+    compiler
+        .add_source(
+            "age.ubi",
+            "export type Age = int where 0 <= value && value <= 150",
+        )
+        .unwrap();
+    compiler
+        .add_source(
+            "main.ubi",
+            r#"import { Age } from "./age.ubi";
+        export fn main() -> Age { Age { value: -5 } }"#,
+        )
+        .unwrap();
+    assert!(compiler
+        .check()
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "UBI0020" && d.message.contains("Age value must be between 0 and 150")));
+    check("type Small = int where -4 < value && value < 2\nexport fn main() bool { Small { value: -3 }.value == -3 }",true);
+    check(
+        "type Name = string where length(value) >= 3\nfn bad() Name { Name { value: \"a💧\" } }",
+        false,
+    );
+    for predicate in [
+        "value > 0 && value < 1",
+        "value > 2147483647",
+        "value < -2147483648",
+        "value >= 1 || value < 0",
+        "length(value) > 0",
+        "other > 0",
+        "1 < 2",
+    ] {
+        check(&format!("type Bad = int where {predicate}"), false);
+    }
+    for body in [
+        "fn bad(n: int) Age { Age { value: n } }",
+        "fn bad(x: Age) Age { Age { ...x, value: -1 } }",
+        "fn bad() Option<Age> { refine(true) }",
+        "fn bad() Option<int> { refine(2) }",
+        "fn bad() Age { 3 }",
+        "fn bad() Age { Other { value: 1 } }",
+    ] {
+        check(
+            &format!("type Age = int where value >= 0\ntype Other = int where value >= 0\n{body}"),
+            false,
+        );
+    }
+}
+
+#[test]
+fn list_inference_from_later_elements() {
+    check(
+        r#"export fn main() bool {
+            let rows = [[], [], [1], []];
+            let ops = [x => x + 1, (x: int) => x * 2];
+            rows == [[], [], [1], []] && ops.map(f => f(3)) == [4, 6]
+        }"#,
+        true,
+    );
+    check("fn bad() int { let xs = [[], []]; 0 }", false);
+    check("fn bad() int { let xs = [[], [1], [true]]; 0 }", false);
+    check(
+        "fn bad() int { let fs = [x => true, (x: int) => x]; 0 }",
+        false,
+    );
+}
+
+#[test]
 fn inferred_arrow_parameters() {
     let source = r#"
         record User { name: string, active: bool }

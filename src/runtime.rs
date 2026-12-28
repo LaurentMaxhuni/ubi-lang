@@ -345,6 +345,7 @@ pub(crate) fn json_encode(value: &Value) -> Option<String> {
 
 pub(crate) fn json_decode(
     text: &str,
+    path: &[Value],
     ty: crate::analyzer::ValueType,
     analysis: &Analysis,
 ) -> Option<Value> {
@@ -353,8 +354,25 @@ pub(crate) fn json_decode(
     }
     let data = serde_json::from_str(text).ok()?;
     BoundaryBudget::default().check(&data, 0).ok()?;
+    let mut selected = &data;
+    for segment in path {
+        let Value::String(key) = segment else {
+            return None;
+        };
+        selected = match selected {
+            serde_json::Value::Object(fields) => fields.get(key.as_str())?,
+            serde_json::Value::Array(items) => {
+                let index = key.parse::<usize>().ok()?;
+                if index.to_string() != key.as_str() {
+                    return None;
+                }
+                items.get(index)?
+            }
+            _ => return None,
+        };
+    }
     // Reserve one aggregate level for the returned Option.
-    decode_host_value(&data, ty, analysis, 1)
+    decode_host_value(selected, ty, analysis, 1)
 }
 
 #[derive(Default)]

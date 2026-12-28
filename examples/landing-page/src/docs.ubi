@@ -31,25 +31,22 @@ export fn docsPage() List<Element> {
                     paragraph([
                         text("Follow the "),
                         link("/get-started.html", "step-by-step setup guide"),
-                        text(" for Windows, macOS or Linux, or start here with Git and Cargo installed. From a directory where you keep projects, build the CLI from the main branch.")
+                        text(" for the published release or use the "),
+                        link("/REFERENCE.md#terminal-installer-preview", "terminal installer preview"),
+                        text(". Open a new terminal and check the installed version.")
                     ]),
-                    snippet("Terminal", "git clone --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version"),
-                    paragraph([
-                        text("If your shell can’t find "),
-                        inlineCode("ubi"),
-                        text(", check that Cargo’s "),
-                        inlineCode("bin"),
-                        text(" directory is on your PATH and reopen the terminal.")
-                    ])
+                    snippet("Terminal", "ubi --version")
                 ]),
                 topic("Getting started", "first-app", "Your first app", [
                     paragraph([
-                        text("Run these commands beside the compiler checkout. The default template creates a working task list with web, CLI, and mobile hosts.")
+                        text("This tutorial uses the task list with editable web, CLI and mobile hosts. For a shared UI written entirely in Ubi, choose "),
+                        inlineCode("--template universal"),
+                        text(" instead. The universal counter is the default in 0.4 development builds.")
                     ]),
-                    snippet("Terminal", "ubi new my-app\ncd my-app\nubi test\nubi dev"),
+                    snippet("Terminal", "ubi new my-app --template app\ncd my-app\nubi test\nubi dev --web"),
                     paragraph([
                         text("Expect two passing tests. Open the local URL printed by "),
-                        inlineCode("ubi dev"),
+                        inlineCode("ubi dev --web"),
                         text(" and add a task. Stop the server with "),
                         el("kbd", [], [text("Ctrl")]),
                         text(" + "),
@@ -266,9 +263,11 @@ export fn docsPage() List<Element> {
                 ]),
                 topic("Tooling", "agents", "Using Ubi with an AI coding agent", [
                     paragraph([
-                        text("Give your agent the entry file, target and one observable outcome. For the universal starter, ask it to change the counter to advance by two and prove that two clicks produce four.")
+                        text("Give your agent the starter type, target and one observable outcome. For a complete project, start with the "),
+                        link("/AI.md#build-a-first-app", "app-building workflow"),
+                        text(". The commands below use the universal counter. For the task list, inspect src/main.ubi instead.")
                     ]),
-                    snippet("Terminal", "ubi inspect src/counter.ubi --json\nubi check --target web\nubi test"),
+                    snippet("Terminal", "ubi new counter --template universal\ncd counter\nubi inspect src/counter.ubi --json\nubi check --target web\nubi test"),
                     paragraph([
                         text("Inspect the exported types before editing. Run tests before and after the change, then click the button in the requested preview. See the "),
                         link("https://ubi-lang.vercel.app/AI.md", "agent guide"), text(", "),
@@ -278,9 +277,9 @@ export fn docsPage() List<Element> {
                 ]),
                 topic("Tooling", "build", "Build and package", [
                     paragraph([
-                        text("Return to "),
+                        text("Run these commands in the task list project "),
                         inlineCode("my-app"),
-                        text(". Check the web target, compile it, then package the browser and terminal hosts.")
+                        text(". Web and mobile packaging still require host files. The universal counter supports browser preview but does not include those files.")
                     ]),
                     snippet("Terminal", "ubi check --target web\nubi build --target web\nubi package --target web\nubi package --target cli\nnode .ubi-dist/cli/run.mjs list active"),
                     paragraph([

@@ -31,7 +31,10 @@ try {
   const ubi = join(dir, binary);
   const options = { cwd: dir, env: { ...process.env, PATH: '' }, encoding: 'utf8', timeout: 30000 };
   assert.equal(execFileSync(ubi, ['--version'], options).trim(), 'ubi ' + version);
-  execFileSync(ubi, ['new', 'counter', '--template', 'universal'], options);
+  // The install scripts ask for the menu with --probe before opening it.
+  assert.equal(execFileSync(ubi, ['setup', '--probe'], options), '');
+  assert.match(execFileSync(ubi, ['setup', '--yes', '--dry-run'], options), /^Ubi {2}/);
+  execFileSync(ubi, ['new', 'counter'], options);
   const counter = { ...options, cwd: join(dir, 'counter') };
   execFileSync(ubi, ['test'], counter);
   for (const target of ['desktop', 'web', 'mobile']) {
@@ -71,7 +74,7 @@ try {
     api.stdin.end();
     await stopped;
   }
-  execFileSync(ubi, ['new', 'starter'], options);
+  execFileSync(ubi, ['new', 'starter', '--template', 'app'], options);
   options.cwd = join(dir, 'starter');
   for (const args of [['check', '--target', 'web'], ['test'], ['build', '--target', 'web']]) {
     execFileSync(ubi, args, { ...options, stdio: 'inherit' });

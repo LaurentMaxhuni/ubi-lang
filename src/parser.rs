@@ -2,6 +2,9 @@ use crate::lexer::{lex, Comment, LexError, Symbol, Token, TokenKind};
 use crate::source::{MAX_NESTING, MAX_SOURCE_BYTES, MAX_TOKENS};
 use crate::span::Span;
 
+mod refinement;
+pub(crate) use refinement::Bounds;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ParseError {
     pub(crate) code: String,
@@ -49,6 +52,7 @@ pub(crate) struct Variant {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Record {
+    pub(crate) bounds: Option<Bounds>,
     pub(crate) interface: bool,
     pub(crate) exported: bool,
     pub(crate) name: Identifier,
@@ -369,12 +373,40 @@ impl Parser<'_> {
         }
         let interface =
             matches!(&self.current().kind, TokenKind::Identifier(s) if s == "interface");
-        if self.at_keyword("record")
-            || interface
-            || matches!(&self.current().kind, TokenKind::Identifier(s) if s == "type")
-        {
+        let alias = self.word("type");
+        if self.at_keyword("record") || interface || alias {
             let start = self.advance().span.clone();
             let name = self.parse_identifier()?;
+            if alias && self.eat_symbol(Symbol::Equal).is_some() {
+                let ty = self.parse_type()?;
+                if !matches!(ty.name.as_str(), "int" | "string")
+                    || !ty.arguments.is_empty()
+                    || !self.word("where")
+                {
+                    return Err(self.error("Expected int or string followed by where and a range"));
+                }
+                self.advance();
+                let predicate = self.parse_expression(0)?;
+                let bounds = Bounds::parse(&predicate, ty.name == "string")?;
+                let end = self.statement_end()?;
+                let span = ty.span.clone();
+                return Ok(Declaration::Record(Record {
+                    bounds: Some(bounds),
+                    interface: false,
+                    exported,
+                    name,
+                    type_parameters: vec![],
+                    fields: vec![Parameter {
+                        name: Identifier {
+                            name: "value".into(),
+                            span: span.clone(),
+                        },
+                        ty,
+                        span,
+                    }],
+                    span: cover(export_span.as_ref().unwrap_or(&start), &end),
+                }));
+            }
             let type_parameters = self.parse_generics()?;
             self.expect_symbol(Symbol::LBrace)?;
             let mut fields = Vec::new();
@@ -403,6 +435,7 @@ impl Parser<'_> {
             }
             let end = self.expect_symbol(Symbol::RBrace)?.span;
             return Ok(Declaration::Record(Record {
+                bounds: None,
                 interface,
                 exported,
                 name,

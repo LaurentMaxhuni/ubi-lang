@@ -76,6 +76,11 @@ pub enum DeclarationSummary {
     Record {
         fields: Vec<ParameterSummary>,
     },
+    Refinement {
+        base: String,
+        min: i32,
+        max: i32,
+    },
     Enum {
         variants: Vec<VariantSummary>,
     },
@@ -152,7 +157,15 @@ pub(crate) fn inspect(
                         &record.name.name,
                         &record.span,
                         &record.type_parameters,
-                        DeclarationSummary::Record { fields },
+                        if let Some(bounds) = record.bounds {
+                            DeclarationSummary::Refinement {
+                                base: record.fields[0].ty.name.clone(),
+                                min: bounds.min,
+                                max: bounds.max,
+                            }
+                        } else {
+                            DeclarationSummary::Record { fields }
+                        },
                     )
                 }
                 Declaration::Enum(enumeration) if enumeration.exported => {

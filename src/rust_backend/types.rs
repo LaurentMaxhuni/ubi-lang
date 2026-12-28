@@ -208,10 +208,42 @@ impl Emitter<'_> {
             for (name, t) in &r.fields {
                 if self.desktop {
                     writeln!(out, "#[serde(rename={name:?})]").unwrap();
+                    if r.bounds.is_some() {
+                        writeln!(out, "#[serde(deserialize_with=\"read_refined_{id}\")]").unwrap();
+                    }
                 }
-                writeln!(out, "pub v_{name}: {},", self.ty(*t)).unwrap();
+                let visibility = if r.bounds.is_some() { "" } else { "pub " };
+                writeln!(out, "{visibility}v_{name}: {},", self.ty(*t)).unwrap();
             }
             out.push_str("}\n");
+            if let Some(bounds) = r.bounds {
+                let ty = self.ty(V::Record(id));
+                let base = r.fields["value"];
+                let inner = self.ty(base);
+                let measure = if base == V::String {
+                    "i32::try_from(value.chars().count()).ok()?"
+                } else {
+                    "value"
+                };
+                writeln!(
+                    out,
+                    "impl {ty} {{
+                    pub fn try_new(value: {inner}) -> Option<Self> {{
+                        let n = {measure};
+                        ({}..={}).contains(&n).then_some(Self {{ v_value: value }})
+                    }}
+                    pub fn value(&self) -> &{inner} {{ &self.v_value }}
+                }}",
+                    bounds.min, bounds.max
+                )
+                .unwrap();
+                if self.desktop {
+                    writeln!(out, "fn read_refined_{id}<'de,D:serde::Deserializer<'de>>(d:D)->Result<{inner},D::Error> {{
+                        {ty}::try_new(serde::Deserialize::deserialize(d)?).map(|v|v.v_value)
+                            .ok_or_else(||serde::de::Error::custom(\"Refinement out of bounds\"))
+                    }}").unwrap();
+                }
+            }
             write!(
                 out,
                 "impl{} Aggregate for {} {{ fn fits(&self,n:u8)->bool {{ n>0",

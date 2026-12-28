@@ -430,6 +430,18 @@ fn valid_arguments(
             })
 }
 
+fn within_bounds(bounds: crate::parser::Bounds, value: &Value) -> bool {
+    let n = match value {
+        Value::Int(n) => *n,
+        Value::String(s) => match i32::try_from(s.chars().count()) {
+            Ok(n) => n,
+            Err(_) => return false,
+        },
+        _ => return false,
+    };
+    (bounds.min..=bounds.max).contains(&n)
+}
+
 fn valid_value(
     value: &Value,
     ty: ValueType,
@@ -445,6 +457,9 @@ fn valid_value(
             depth < 32
                 && analysis.records.get(*type_id).is_some_and(|record| {
                     fields.len() == record.fields.len()
+                        && record.bounds.is_none_or(|b| {
+                            fields.get("value").is_some_and(|v| within_bounds(b, v))
+                        })
                         && record.fields.iter().all(|(name, ty)| {
                             fields.get(name).is_some_and(|value| {
                                 valid_value(value, *ty, analysis, depth + 1, host)
@@ -620,7 +635,13 @@ pub(crate) fn decode_host_value(
                         decode_host_value(object.get(name)?, *ty, analysis, depth + 1)?,
                     ))
                 })
-                .collect::<Option<_>>()?;
+                .collect::<Option<BTreeMap<_, _>>>()?;
+            if record
+                .bounds
+                .is_some_and(|b| !within_bounds(b, &fields["value"]))
+            {
+                return None;
+            }
             Value::Record {
                 type_id,
                 fields: Rc::new(fields),
@@ -1123,7 +1144,7 @@ impl Interpreter<'_> {
         while let ExprKind::Await(operand) = &expression.kind {
             self.step()?;
             expression = operand;
-            if let ExprKind::Tuple(items) = &operand.kind {
+            if let ExprKind::Tuple(items) | ExprKind::List(items) = &operand.kind {
                 if let Some(pair) = self.http_pair(operand, items)? {
                     return Ok(Completion::Value(pair));
                 }
@@ -1552,7 +1573,7 @@ impl Interpreter<'_> {
 
     // Only overlap independent calls with already evaluated values. Other
     // expressions retain normal evaluation order and fault propagation.
-    fn http_pair(&mut self, tuple: &Expr, items: &[Expr]) -> Result<Option<Value>, EvalError> {
+    fn http_pair(&mut self, group: &Expr, items: &[Expr]) -> Result<Option<Value>, EvalError> {
         let [a, b] = items else { return Ok(None) };
         let direct = |expr: &Expr| {
             let ExprKind::Call {
@@ -1602,17 +1623,16 @@ impl Interpreter<'_> {
         for _ in 0..(4 + x.len() + y.len()) {
             self.step()?;
         }
-        let ValueType::Tuple(type_id) = self.expression_type(tuple)? else {
-            return Err(invariant_error());
-        };
+        let ty = self.expression_type(group)?;
         let [one, two] = client.pair.as_ref().unwrap()([(&left, &x), (&right, &y)]);
-        let values = vec![
+        let elements = Rc::new(vec![
             self.decode_reply(&one, self.expression_type(a)?)?,
             self.decode_reply(&two, self.expression_type(b)?)?,
-        ];
-        bounded(Value::Tuple {
-            type_id,
-            elements: Rc::new(values),
+        ]);
+        bounded(match ty {
+            ValueType::Tuple(type_id) => Value::Tuple { type_id, elements },
+            ValueType::List(type_id) => Value::List { type_id, elements },
+            _ => return Err(invariant_error()),
         })
         .map(Some)
     }
@@ -1830,17 +1850,43 @@ impl Interpreter<'_> {
             ("endsWith", [Value::String(text), Value::String(search)]) => {
                 Ok(Value::Bool(text.ends_with(search)))
             }
+            ("refine", [v]) => {
+                let ValueType::Option(id) = ty else {
+                    return Err(invariant_error());
+                };
+                let TypeInfo::Option(ValueType::Record(type_id)) = self.analysis.types[id] else {
+                    return Err(invariant_error());
+                };
+                let bounds = self.analysis.records[type_id]
+                    .bounds
+                    .ok_or_else(invariant_error)?;
+                self.option(
+                    ty,
+                    within_bounds(bounds, v).then(|| Value::Record {
+                        type_id,
+                        fields: Rc::new(BTreeMap::from([("value".into(), v.clone())])),
+                    }),
+                )
+            }
             ("jsonEncode", [v]) => {
                 self.option(ty, crate::runtime::json_encode(v).map(Value::String))
             }
-            ("jsonDecode", [Value::String(s)]) => {
+            ("jsonDecode" | "jsonDecodeAt", [Value::String(s), rest @ ..]) => {
+                let path: &[Value] = match rest {
+                    [] => &[],
+                    [Value::List { elements, .. }] => elements,
+                    _ => return Err(invariant_error()),
+                };
                 let ValueType::Option(id) = ty else {
                     return Err(invariant_error());
                 };
                 let TypeInfo::Option(inner) = self.analysis.types[id] else {
                     return Err(invariant_error());
                 };
-                self.option(ty, crate::runtime::json_decode(s, inner, self.analysis))
+                self.option(
+                    ty,
+                    crate::runtime::json_decode(s, path, inner, self.analysis),
+                )
             }
             ("asciiLower", [Value::String(text)]) => Ok(Value::String(text.to_ascii_lowercase())),
             ("asciiUpper", [Value::String(text)]) => Ok(Value::String(text.to_ascii_uppercase())),

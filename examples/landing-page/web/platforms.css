@@ -29,6 +29,17 @@
     color 0.2s,
     scale 0.2s;
 }
+.switcher [data-os="windows"] { --logo: url("/os/windows.svg"); }
+.switcher [data-os="macos"] { --logo: url("/os/apple.svg"); }
+.switcher [data-os="linux"] { --logo: url("/os/linux.svg"); }
+.switcher [data-os]::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: var(--logo) center / contain no-repeat;
+  forced-color-adjust: none;
+}
 .switcher svg {
   width: 22px;
   height: 22px;

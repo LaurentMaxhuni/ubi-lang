@@ -1,9 +1,16 @@
 #!/bin/sh
 # Installs the Ubi CLI: curl -fsSL <url>/install.sh | sh
 # UBI_VERSION picks a release tag. UBI_INSTALL_DIR picks the folder.
+# UBI_NO_MENU=1 skips the menu. UBI_NO_MODIFY_PATH=1 leaves PATH unticked in it.
+# UBI_WITH=android,rust,vscode adds extras without the menu.
 set -eu
 
 fail() { echo "ubi install: $1" >&2; exit 1; }
+
+# Whether someone can use the menu. A piped script's own stdin is the pipe.
+can_ask() {
+  [ -z "${CI:-}" ] && [ -z "${UBI_NO_MENU:-}" ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null
+}
 
 # Everything runs from main so a truncated download cannot run half a script.
 main() {
@@ -39,6 +46,25 @@ main() {
 
   tar -xzf "$tmp/$name" -C "$tmp"
   version=$("$tmp/ubi" --version) || fail "this build does not run on your system"
+
+  if [ -n "${UBI_WITH:-}" ] || can_ask; then
+    # Releases up to 0.3.0 have no setup command.
+    if "$tmp/ubi" setup --probe </dev/null >/dev/null 2>&1; then
+      set -- setup
+      [ -z "${UBI_INSTALL_DIR:-}" ] || set -- "$@" --dir "$dir"
+      [ -z "${UBI_NO_MODIFY_PATH:-}" ] || set -- "$@" --no-path
+      code=0
+      if [ -n "${UBI_WITH:-}" ]; then
+        "$tmp/ubi" "$@" --yes --with "$UBI_WITH" </dev/null || code=$?
+      else
+        "$tmp/ubi" "$@" </dev/tty || code=$?
+      fi
+      [ "$code" -ne 130 ] || echo "Nothing was installed."
+      exit "$code"
+    fi
+    [ -z "${UBI_WITH:-}" ] || echo "Ubi $tag cannot add extras. Installing Ubi only."
+  fi
+
   mkdir -p "$dir"
   # Copy then rename, so a running ubi is replaced safely.
   cp "$tmp/ubi" "$dir/.ubi-new"

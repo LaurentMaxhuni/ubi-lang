@@ -83,11 +83,13 @@ export fn platformsPage() List<Element> {
                         el("li", [], [
                             heading(3, "Create the starter app"),
                             paragraph([
-                                text("Run this once from your projects folder. If you already created the starter, open "),
+                                text("Run this once from your projects folder. If you already created the task list with "),
+                                inlineCode("--template app"),
+                                text(", open "),
                                 inlineCode("my-app"),
                                 text(" and skip to step 2.")
                             ]),
-                            snippet("Projects", "ubi new my-app\ncd my-app\nubi test"),
+                            snippet("Projects", "ubi new my-app --template app\ncd my-app\nubi test"),
                             paragraph([
                                 text("Both tests should pass. The web, mobile and CLI apps share the task rules in "),
                                 inlineCode("src/main.ubi"),
@@ -103,7 +105,7 @@ export fn platformsPage() List<Element> {
                                 el("kbd", [], [text("C")]),
                                 text(" in the terminal to stop the server.")
                             ]),
-                            snippet("my-app", "ubi check --target web\nubi dev --target web")
+                            snippet("my-app", "ubi check --target web\nubi dev --web")
                         ]),
                         el("li", [attr("data-on", "web")], [
                             heading(3, "Build a static site"),

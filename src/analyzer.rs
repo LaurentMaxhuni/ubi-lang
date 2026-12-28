@@ -182,6 +182,8 @@ pub const BUILTINS: &[&str] = &[
     "toString",
     "jsonEncode",
     "jsonDecode",
+    "jsonDecodeAt",
+    "refine",
     "asciiLower",
     "asciiUpper",
     "reverseString",
@@ -227,6 +229,7 @@ pub(crate) struct Analysis {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RecordInfo {
+    pub(crate) bounds: Option<crate::parser::Bounds>,
     pub(crate) key: FunctionKey,
     pub(crate) exported: bool,
     pub(crate) arguments: Vec<ValueType>,
@@ -898,6 +901,7 @@ fn collect_records(
                     generic_parameters(&key, &record.type_parameters, types, diagnostics);
                 keys.insert(key.clone(), records.len());
                 records.push(RecordInfo {
+                    bounds: record.bounds,
                     key: key.clone(),
                     exported: record.exported,
                     arguments,
@@ -1740,6 +1744,7 @@ fn substitute_inner(
             }
             let id = records.len();
             records.push(RecordInfo {
+                bounds: record.bounds,
                 key: record.key,
                 exported: record.exported,
                 arguments,
@@ -3373,6 +3378,24 @@ impl FunctionChecker<'_> {
             return Some(ValueType::Error);
         };
         let record = self.records[id].clone();
+        if let Some(bounds) = record.bounds {
+            for (_, value) in fields {
+                let measure = if record.fields["value"] == ValueType::String {
+                    "length"
+                } else {
+                    "value"
+                };
+                match bounds.literal(value) {
+                    Some(true) => {}
+                    Some(false) => self.error(&value.span, &format!(
+                        "{} {measure} must be between {} and {}", name.name, bounds.min, bounds.max
+                    )),
+                    None => self.error(&value.span, &format!(
+                        "Expected a literal for {}. For runtime input use let checked: Option<{}> = refine(input)", name.name, name.name
+                    )),
+                }
+            }
+        }
         let mut mapping = BTreeMap::new();
         if let Some(expected) = expected {
             if !infer_type_arguments(
@@ -3762,7 +3785,22 @@ impl FunctionChecker<'_> {
     ) -> Option<ValueType> {
         let mut inner = expected.and_then(|ty| self.list_inner(ty));
         let mut completes = true;
-        for value in values {
+        // Delay only elements that cannot supply their own type. The AST
+        // stays in source order for evaluation and code generation.
+        let first = if inner.is_some() {
+            0
+        } else {
+            values
+                .iter()
+                .position(|value| match &value.kind {
+                    ExprKind::List(items) => !items.is_empty(),
+                    ExprKind::Arrow { .. } => !needs_context(value),
+                    _ => true,
+                })
+                .unwrap_or(0)
+        };
+        let (deferred, rest) = values.split_at(first);
+        for value in rest.iter().chain(deferred) {
             let actual = self.check_expr_expected(value, inner);
             if let Some(actual) = actual {
                 self.aggregate_allowed(actual, &value.span);
@@ -4151,7 +4189,7 @@ impl FunctionChecker<'_> {
             "range" | "append" | "map" | "filter" | "find" | "contains" | "startsWith"
             | "endsWith" | "split" | "join" | "min" | "max" | "pow" | "indexOf" | "lastIndexOf"
             | "daysInMonth" | "anyMatch" | "allMatch" | "countWhere" | "findIndex"
-            | "concatLists" => 2,
+            | "concatLists" | "jsonDecodeAt" => 2,
             "set" | "fold" | "replace" | "slice" | "sliceList" | "clamp" => 3,
             _ => 1,
         };
@@ -4181,6 +4219,8 @@ impl FunctionChecker<'_> {
         for (index, arg) in arguments.iter().enumerate() {
             let hint = if index == 0 {
                 list_expected
+            } else if name == "jsonDecodeAt" {
+                Some(intern_type(self.types, TypeInfo::List(String)))
             } else if name == "concatLists" {
                 checked.first().copied()
             } else if name == "append" || (name == "set" && index == 2) {
@@ -4345,14 +4385,31 @@ impl FunctionChecker<'_> {
                 check(self, 1, String);
                 Bool
             }
+            "refine" => match expected.and_then(|ty| self.option_inner(ty)) {
+                Some(ValueType::Record(id)) if self.records[id].bounds.is_some() => {
+                    check(self, 0, self.records[id].fields["value"]);
+                    expected.unwrap()
+                }
+                _ => {
+                    self.error(
+                        &call.span,
+                        "refine requires an expected Option<T> where T is a refined type",
+                    );
+                    Error
+                }
+            },
             "jsonEncode" => {
                 if !is_equatable(a, self.records, self.types) {
                     self.error(&arguments[0].span, "JSON requires a data value");
                 }
                 intern_type(self.types, TypeInfo::Option(String))
             }
-            "jsonDecode" => {
+            "jsonDecode" | "jsonDecodeAt" => {
                 check(self, 0, String);
+                if name == "jsonDecodeAt" {
+                    let path = intern_type(self.types, TypeInfo::List(String));
+                    check(self, 1, path);
+                }
                 // The JS backend erases generic parameters, even with Equatable.
                 let parameters = self
                     .type_parameters
@@ -4371,7 +4428,7 @@ impl FunctionChecker<'_> {
                 } else {
                     self.error(
                         &call.span,
-                        "jsonDecode requires an expected Option<T> with a concrete data type",
+                        &format!("{name} requires an expected Option<T> with a concrete data type"),
                     );
                     Error
                 }

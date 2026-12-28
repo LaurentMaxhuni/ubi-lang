@@ -84,26 +84,34 @@ fn showcase() List<Element> {
     ]
 }
 
-fn goal(stage: string, title: string, detail: string, url: string, label: string) Element {
-    el("details", [attr("data-stage", stage)], [
-        el("summary", [], [el("small", [], [text(stage)]), text(title)]),
-        paragraph([text(detail)]), link(url, label)
+fn goal(version: string, stage: string, title: string, detail: string, check: string, url: string, label: string) Element {
+    el("details", [attr("data-stage", stage), attr("id", "v" + version)], [
+        el("summary", [], [
+            el("strong", [], [text(version)]), el("span", [], [text(title)]), el("small", [], [text(stage)])
+        ]),
+        paragraph([text(detail)]),
+        paragraph([el("strong", [], [text(if (stage == "Released") { "Try it. " } else { "How to verify. " })]), text(check)]),
+        box("inline-links", [link(repo(url), label), link("#v" + version, "Link to milestone")])
     ])
 }
 
 fn roadmap() List<Element> {
     [
-        heading(2, "Where Ubi is heading"),
-        paragraph([text("Open a milestone for the details. Preview work can change before release. Proposals have no promised delivery date.")]),
+        heading(2, "The path to Ubi 1.0"),
+        paragraph([text("Ubi 0.3 is the latest preview. We’re working on 0.4. Open a milestone to see what changes and how to test it. Versions after 0.4 are proposals and may move.")]),
         el("div", [attr("class", "filters"), attr("role", "group"), attr("aria-label", "Filter roadmap"), attr("hidden", "")],
-            map(["All", "Released", "Preview", "Proposed"], (stage: string) => el("button", [attr("aria-pressed", toString(stage == "All"))], [text(stage)]))),
+            map(["All", "Released", "In development", "Proposed", "Research"], (stage: string) => el("button", [attr("aria-pressed", toString(stage == "All"))], [text(stage)]))),
         el("div", [attr("id", "count"), attr("aria-live", "polite")], []),
-        goal("Released", "Ubi v0.2.0 CLI", "Download the CLI for Windows, Linux or macOS. Generate a desktop counter or run an HTTP API with SQLite.", repo("/releases/tag/v0.2.0"), "View the release"),
-        goal("Released", "Reusable Ubi libraries", "Create a library, test an export and install it in a separate project from a local path.", repo("/blob/main/docs/PACKAGES.md"), "Follow the package tutorial"),
-        goal("Preview", "One counter across four targets", "The 0.3 branch shares one screen across web, desktop, Android and iOS. Physical device coverage and store distribution still need verification.", repo("/blob/ubi-0.3-dev/docs/universal-starter.md"), "Try the preview starter"),
-        goal("Preview", "Keep state across code changes", "Development reload should preserve user input after a valid edit and keep the working view when a change fails. Focus and recovery still need checks across platforms.", repo("/blob/ubi-0.3-dev/docs/DEVELOPER.md"), "Read the development guide"),
-        goal("Proposed", "Structured concurrency", "How should a group of async operations handle cancellation or failure? Share an example of work that needs to run concurrently.", repo("/discussions/categories/ideas"), "Discuss an example"),
-        goal("Proposed", "Native library interoperability", "Help define how Ubi could call native libraries, transfer data and report errors safely. Start with a library you want to use.", repo("/blob/main/rfcs/README.md"), "Read the proposal guide"),
+        goal("0.2", "Released", "Build a first application", "The CLI brought together a typed language, reusable libraries, desktop windows and HTTP services backed by SQLite.", "Create a project, test a library and run it from a second project.", "/releases/tag/v0.2.0", "Release notes"),
+        goal("0.3", "Released", "Share one screen across four platforms", "The 0.3 preview shipped a shared starter and development reload for web, desktop, Android and iOS. Device and store checks remain open.", "Run the counter on each target. Edit its view, introduce an error and recover without losing the count.", "/releases/tag/v0.3.0", "Preview release"),
+        goal("0.4", "In development", "Go from install to a running program", "Try expressions in the REPL, run scripts and derive JSON, HTTP and CLI code from records. Work on the terminal installer and concurrent calls is underway.", "Test a clean install on Windows, Linux and macOS. Build a CLI and API from one record and check that both reject invalid input.", "/blob/dev/docs/REFERENCE.md", "Language reference"),
+        goal("0.5", "Proposed", "Specify how Ubi programs behave", "Document syntax, inference, generics, pattern matching, errors and evaluation order. Lower checked functions to a shared intermediate representation (IR) that preserves source locations.", "Run the same programs through the interpreter and compiled backends. Compare values, side effects and diagnostics for invalid programs.", "/blob/main/ROADMAP.md", "Compiler priorities"),
+        goal("0.6", "Proposed", "Test a direct LLVM backend", "Today compiled native functions go through Rust. Try translating Ubi IR directly to LLVM for arithmetic, branches and function calls. Define how strings, collections and errors cross the runtime boundary.", "Compare output, build time, runtime, peak memory and binary size against the Rust path on x64 and ARM64. Keep the experiment optional until it earns wider support.", "/tree/main/benchmarks", "Browse benchmarks"),
+        goal("0.7", "Proposed", "Make libraries safe to combine", "Define cancellation and timeouts, review the standard library and specify how native calls handle ownership and errors. Test package upgrades with locked dependencies.", "Restore a project on a clean machine, upgrade a dependency and roll back. Cancel an in-flight request and verify that its resources are released.", "/blob/main/docs/PACKAGES.md", "Package guide"),
+        goal("0.8", "Proposed", "Ship one product across targets", "Share a model between a CLI, a persistent server, a website and native clients. Test offline recovery, keyboard access, screen readers and touch. Label platform-specific APIs.", "Package the app, test real Android and iOS devices and record distribution results. Publish which features work on each supported target.", "/blob/main/docs/PLATFORMS.md", "Platform evidence"),
+        goal("0.9", "Proposed", "Rehearse the upgrade to stable", "Freeze candidate syntax and library APIs. Check formatting, editor diagnostics, debugging and migration tools on existing projects. Test minimum toolchains and installation from release artifacts.", "Migrate real projects from the preview, rerun their tests and reproduce release builds. Document every breaking change and resolve release blockers.", "/releases", "Published builds"),
+        goal("1.0", "Proposed", "Publish the compatibility promise", "List the language rules, library APIs, package formats and targets covered by 1.x. Define deprecation windows, security support and how future changes are reviewed.", "Publish the specification, conformance results, platform matrix and upgrade guide alongside verified downloads. Mark experimental backends separately.", "/blob/main/rfcs/README.md", "Propose a change"),
+        goal("Beyond", "Research", "Explore a compiler written in Ubi", "Self-hosting means writing the compiler in Ubi. It can use either native backend and is independent of the 1.0 release decision.", "Start with a parser written in Ubi. Eventually build the compiler twice and compare the programs each generation produces.", "/discussions", "Join the discussion"),
         box("inline-links", [link(repo("/blob/main/ROADMAP.md"), "Full roadmap"), link(repo("/contribute"), "Find a first issue")])
     ]
 }
