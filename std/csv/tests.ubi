@@ -7,3 +7,7 @@ export fn test_round_trip() bool {
 export fn test_quotes() bool {
     parseCsv("\"open") == Option.None && parseCsv("\"a\"b") == Option.None
 }
+
+export fn test_parse_crlf_with_trailing_empty_field() bool {
+    parseCsv("a,b\r\nc,\r\n") == Option.Some([["a", "b"], ["c", ""]])
+}
