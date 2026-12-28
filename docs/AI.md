@@ -89,7 +89,7 @@ This fails on the original starter. Change `model + 1` to `model + 2` in `src/co
 1. Read local instructions, `ubi.json`, the entry module and the nearest test. Use the declared entry and targets. A standalone file can have no manifest.
 2. Run `ubi --version`. Use the project’s pinned compiler when available. For a source build, [build from the checkout](../README.md#install). Record the Git revision too. Different builds can share the same version.
 3. In a cloned project with missing locked dependencies, run `ubi install`. Edit application sources. Leave installed copies in `ubi_modules/` and generated output in `.ubi-build/` and `.ubi-dist/` alone.
-4. Run the relevant checks before editing. Record existing failures. A fresh universal starter can pass its tests while `ubi fmt --check` reports differences. In v0.3.0, `ubi fmt` also rewrites installed packages, which makes `ubi verify` fail. To restore them, delete `ubi_modules` and run `ubi install`. 0.4 development builds format only your own files.
+4. Run the relevant checks before editing. Record existing failures. A fresh universal starter can pass its tests while `ubi fmt --check` reports differences. In v0.3.0, `ubi fmt` also rewrites installed packages, which makes `ubi verify` fail. To restore them, delete `ubi_modules` and run `ubi install`. 0.4 development builds format only your own files. They also space types, lists and negation differently (`List<int>`, `-x`), so code formatted with v0.3.0 can fail `ubi fmt --check` until you run `ubi fmt` once.
 
 ## Read types before generating code
 

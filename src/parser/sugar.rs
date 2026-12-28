@@ -401,6 +401,8 @@ impl Parser<'_> {
                     let mut parser = Parser {
                         source: self.source,
                         breaks: vec![],
+                        type_brackets: vec![],
+                        negations: vec![],
                         header: false,
                         tokens: inner.tokens,
                         comments: vec![],
