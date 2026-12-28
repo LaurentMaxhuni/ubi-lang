@@ -288,6 +288,11 @@ export fn docsPage() List<Element> {
                         text(" over HTTP. The starter CLI runs with Node.js. Use Node 22.12 or later and npm 10 or later for host tooling.")
                     ]),
                     paragraph([
+                        text("With v0.3.0, import only the entry module, and only from "),
+                        inlineCode("web/app.js"),
+                        text(". The development version packages generated-module imports from every script.")
+                    ]),
+                    paragraph([
                         text("Run "),
                         inlineCode("ubi package --target mobile"),
                         text(" for a Capacitor project. Desktop apps are native executables built from a Ubi UI screen. Follow the "),

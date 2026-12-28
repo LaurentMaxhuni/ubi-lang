@@ -873,7 +873,10 @@ symlink protections apply to both aliases; unrelated existing files are preserve
 `ubi package [entry] --target <target>` checks/builds fresh code and
 produces a self-contained target directory in `.ubi-dist/<target>` by default;
 an output override follows build semantics. Web includes public assets and
-compiled modules; CLI includes its Node host; desktop always writes the
+compiled modules. Web and mobile packaging rewrites `/__ubi/modules/` import
+specifiers to relative URLs in every `.js` and `.mjs` web asset. This covers static
+imports, re-exports and dynamic imports whose argument starts with a literal. Other
+strings, inline HTML scripts and computed specifiers are unchanged. CLI includes its Node host; desktop always writes the
 native executable from section 31; mobile includes Capacitor configuration and native
 project-generation commands. Native packaging is a separate explicit step,
 with precise prerequisites and failure exit codes. Asset paths/symlinks must

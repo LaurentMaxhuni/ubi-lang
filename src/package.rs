@@ -163,19 +163,6 @@ pub(crate) fn package(
                 return Err(format!("missing web package asset: web/{name}"));
             }
         }
-        let key = format!("{prefix}app.js");
-        let app = String::from_utf8(files[&key].clone())
-            .map_err(|_| "web/app.js must be UTF-8".to_owned())?;
-        let app = app
-            .replace(
-                &format!("/__ubi/modules/{module_url}"),
-                &format!("./modules/{module_url}"),
-            )
-            .replace(
-                "/__ubi/modules/src/main.mjs",
-                &format!("./modules/{module_url}"),
-            );
-        files.insert(key, app.into_bytes());
     }
     match target {
         "cli" => {
@@ -212,6 +199,27 @@ pub(crate) fn package(
             merge(&mut files, host)?;
         }
         _ => {}
+    }
+    if target != "cli" {
+        // Without src/main.ubi, the starter's default import means the entry.
+        let entry_url = (!modules.contains_key("src/main.mjs")).then_some(module_url.as_str());
+        for (key, contents) in &mut files {
+            let Some(name) = key.strip_prefix(prefix) else {
+                continue;
+            };
+            let generated = name
+                .strip_prefix("modules/")
+                .is_some_and(|module| modules.contains_key(module));
+            if generated || !(name.ends_with(".js") || name.ends_with(".mjs")) {
+                continue;
+            }
+            let base = match name.matches('/').count() {
+                0 => "./".to_owned(),
+                depth => "../".repeat(depth),
+            };
+            *contents =
+                crate::web_imports::rewrite(contents, &format!("{base}modules/"), entry_url);
+        }
     }
     let out_dir = output_directory(out_dir)?;
     // Complete input and destination validation before touching existing outputs.

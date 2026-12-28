@@ -582,3 +582,53 @@ fn standalone_desktop_services_run_from_one_file() {
     assert!(notices.contains("SIL OPEN FONT LICENSE"));
     assert!(notices.contains("Rust crates linked into Ubi"));
 }
+
+#[test]
+fn web_package_rewrites_imports_in_every_script_and_leaves_data_alone() {
+    let p = Project::new();
+    let write = |name: &str, text: &str| {
+        let path = p.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    write("main.ubi", "export fn main() -> int { 42 }\n");
+    write(
+        "web/index.html",
+        "<script type=\"module\" src=\"./app.js\"></script>",
+    );
+    write("web/style.css", "");
+    write("web/storage.js", "");
+    write(
+        "web/app.js",
+        "import './helper.js';\nawait import('./nested/deep/lazy.mjs');\nconsole.log('/__ubi/modules/main.mjs');\n",
+    );
+    write(
+        "web/helper.js",
+        "import { main } from \"/__ubi/modules/main.mjs\";\nconsole.log('helper', main());\n",
+    );
+    write(
+        "web/nested/deep/lazy.mjs",
+        "const { main } = await import('/__ubi/modules/main.mjs');\nconsole.log('lazy', main());\n",
+    );
+    let packaged = p.run(&["package", "main.ubi", "--target", "web"]);
+    assert!(
+        packaged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packaged.stderr)
+    );
+    let web = p.0.join(".ubi-dist/web");
+    fs::write(web.join("package.json"), "{\"type\":\"module\"}").unwrap();
+    let ran = Command::new("node")
+        .arg(web.join("app.js"))
+        .output()
+        .unwrap();
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout).replace("\r\n", "\n"),
+        "helper 42\nlazy 42\n/__ubi/modules/main.mjs\n"
+    );
+}
