@@ -149,17 +149,19 @@ installation method.
 If no matching release is available, build from this checkout with
 `cargo install --locked --path . --features native-ui` for a CLI with setup.
 
-Create a project with the installed CLI:
+Create a project with a 0.4 development build. On 0.3, use
+`ubi new my-app --template universal` for the same starter.
 
 ```powershell
 ubi --version
 ubi new my-app
 cd my-app
-ubi dev
+ubi dev --web
 ```
 
-This scaffolds Ubi source, project configuration, web assets and CLI/mobile
-hosts, then prints next steps. Existing template files are never overwritten.
+Edit `src/counter.ubi` for web, desktop and mobile. Ubi serves the browser
+runtime automatically. Choose `--template app` for the older task list with
+editable platform hosts. Existing template files are never overwritten.
 `ubi init my-app` remains an alias. Run `ubi test` in the new directory for
 the starter tests. See the [developer guide](DEVELOPER.md) for local packages,
 typed JSON, HTTP requests, file storage and the VS Code extension.

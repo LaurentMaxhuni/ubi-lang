@@ -19,7 +19,7 @@ Reuse an existing project. If starting from an empty parent directory, choose on
 | Starter | Create once | Source and runtime |
 | --- | --- | --- |
 | Shared UI | `ubi new packing --template universal` | Setup's starter. Edit `src/counter.ubi`. The same model and view run with `ubi dev --web` or `ubi dev --desktop`. |
-| Task list | `ubi new packing` | Edit rules in `src/main.ubi` and browser behavior in `web/`. Run `ubi dev --web`. Inspect the host before changing how data is stored. |
+| Custom web host | `ubi new packing --template app` | Edit rules in `src/main.ubi` and browser behavior in `web/`. Run `ubi dev --web`. Inspect the host before changing how data is stored. |
 | Local API | `ubi new packing-api --template api` | The entry is `main.ubi` at the root. This starter can lack `ubi.json`. Run `ubi serve --db tasks.sqlite` for local persistence. |
 
 ### Build one feature at a time

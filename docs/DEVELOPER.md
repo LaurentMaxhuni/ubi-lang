@@ -57,7 +57,11 @@ tests. Combining it with `--list` exits 2.
 
 ## Packages and generators
 
-Use `ubi new NAME --template KIND` to choose `app` (web, CLI and mobile by default),
+In 0.4 development builds, `ubi new NAME` and `ubi init NAME` default to
+[`universal`](universal-starter.md). Write the shared UI and logic in
+`src/counter.ubi`. On 0.3, specify `--template universal`.
+
+Use `ubi new NAME --template KIND` to choose `app` (custom web, CLI and mobile hosts),
 `api`, [`desktop`](REFERENCE.md#start-a-desktop-app),
 [`universal`](universal-starter.md) (desktop, web and mobile), `cli`, `mobile` (mobile and web),
 or `library`. The library starter includes

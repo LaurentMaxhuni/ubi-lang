@@ -177,7 +177,7 @@ fn run_inner(
         .map_err(|error| format!("cannot read current working directory: {error}"))?;
     if arguments.command == Command::Init {
         let destination = working_directory.join(arguments.entry.as_deref().unwrap());
-        let template = arguments.operands.first().map_or("app", String::as_str);
+        let template = arguments.operands.first().map_or("universal", String::as_str);
         crate::package::init(&destination, template)?;
         let steps = match template {
             "api" => "ubi serve --db tasks.sqlite",

@@ -1,5 +1,15 @@
 # Ubi decisions and milestone evidence
 
+## Ubi-only development by v1
+
+Developers should be able to build, style, test and package websites, desktop
+apps, mobile apps, CLI tools, APIs and libraries by writing only `.ubi` files.
+Ubi should generate required platform code and configuration automatically.
+Each v1 starter must demonstrate this workflow from creation through packaging.
+
+For 0.4, `new` and `init` default to the same universal starter as setup.
+The previous mixed-language starter remains available with `--template app`.
+
 ## Project scaffolding command, 2026-10-29
 
 User requested project scaffolding. The existing `init` generator already creates

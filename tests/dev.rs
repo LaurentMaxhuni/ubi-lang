@@ -565,7 +565,7 @@ fn api_dev_reloads_without_losing_in_memory_storage() {
 #[test]
 fn universal_starter_serves_the_counter_without_node() {
     let project = Project::new();
-    let made = bounded_command(&project.0, &["new", "counter", "--template", "universal"]);
+    let made = bounded_command(&project.0, &["new", "counter"]);
     assert!(made.status.success(), "{made:?}");
     let server = Server::start(&project, &["--root", "counter", "--web"], true);
     assert_eq!(server.request("GET", "/__ubi/ui/renderer.mjs").status, 200);

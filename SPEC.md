@@ -860,13 +860,13 @@ visible data on failed writes or corrupt reads. Web/mobile controls
 support keyboard, accessible labels, touch, and narrow screens. Reload and
 mobile suspend/resume preserve data through the host storage adapter.
 
-`ubi new <directory>` (alias `ubi init <directory>`) creates a runnable web, CLI and mobile
+`ubi new <directory>` (alias `ubi init <directory>`) creates a desktop, web and mobile
 app without replacing existing files. Both commands use the same starter and
 accept exactly one directory, relative to the process working directory or
 absolute, optionally followed by `--template app|api|desktop|universal|cli|mobile|library` (section 29). Missing/extra arguments or unsupported options exit 2.
-On success they exit 0 and print the created directory plus template-specific next steps. For the default app these are commands to
-run from that directory: `ubi dev`, `ubi check --target web`,
-`ubi package --target cli`. They do not run those commands, fetch dependencies,
+On success they exit 0 and print the created directory plus template-specific next steps.
+The default lists `ubi test` and preview commands for desktop, web, Android and iOS.
+They do not run those commands, fetch dependencies,
 initialize Git or open applications. Existing generator preflight, no-clobber and
 symlink protections apply to both aliases; unrelated existing files are preserved.
 
@@ -1205,7 +1205,9 @@ any module. Both components use ASCII letters, digits, underscores and hyphens,
 cannot start with a hyphen and exclude Windows device names. Resolution is
 case-sensitive. The compiler never reads a lockfile or fetches dependencies.
 
-The `app` template preserves the default. `mobile` includes mobile and web,
+The default `universal` template shares `src/counter.ubi` across desktop, web and mobile
+and bundles `@ubi/ui`. The `app` template preserves the previous web, CLI and mobile
+hosts. `mobile` includes mobile and web,
 `cli` includes a CLI host, and `library` creates `@local/NAME` with tests,
 `lib.ubi` and a manifest. The `api` starter includes the bundled server and storage
 packages. The `desktop` starter includes the bundled UI package, its editable

@@ -83,7 +83,7 @@ impl Project {
             .unwrap()
     }
     fn init(&self) {
-        let out = self.run(&["init", "app"]);
+        let out = self.run(&["init", "app", "--template", "app"]);
         assert!(
             out.status.success(),
             "{}",

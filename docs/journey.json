@@ -4,6 +4,22 @@
   "items": [
     {
       "state": "done",
+      "title": "Default to Ubi source for new apps",
+      "detail": "Verified both commands create universal projects with only .ubi source. Web preview ran without Node. All 53 focused tests passed.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "next",
+      "title": "Require only .ubi source for app development",
+      "detail": "Cover web, desktop, mobile, CLI, APIs, libraries and tests. Generate platform glue and configuration automatically. Verify each starter through packaging without editing other languages.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "1.0"
+    },
+    {
+      "state": "done",
       "title": "Open Windows setup from Get Started",
       "detail": "Published the Windows preview. Verified live Copy, PowerShell menu and isolated install without user PATH edits. Both starter tests passed and a browser task survived reload.",
       "category": "Tooling",
