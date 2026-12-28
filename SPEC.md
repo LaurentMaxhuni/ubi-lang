@@ -246,6 +246,8 @@ tags. Runtime faults print their stable code/message on stderr and exit 1.
 Malformed arguments, missing/non-function exports, host argument validation
 failures, missing Node, and other operational errors exit 2 with stderr diagnostics.
 Compiler errors retain exit 1 and existing human diagnostic formatting.
+In 0.4 development builds, a stream attached to a terminal gets a separate layout
+that is not a stable format. Pipes, files and `--json` keep the documented text.
 
 The development command accepts one target. Short forms are `--web`, `--desktop`,
 `--android`, `--ios`, `--cli` and `--server`. Config mode prefers web then the

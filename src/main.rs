@@ -52,6 +52,7 @@ fn main() -> ExitCode {
             }
         };
     }
+    ubi_lang::terminal::detect();
     let status = cli::run(
         std::env::args_os().skip(1),
         &mut io::stdout().lock(),

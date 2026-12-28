@@ -3,11 +3,12 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::Instant;
 
 use ubi_lang::{
-    format_source, BuildResult, CheckResult, CliInvocationError, Compiler, Diagnostic, EditError,
-    FunctionBodyEdit, RustTarget, Severity, SourceError, Span, MAX_MODULES, MAX_PROJECT_BYTES,
-    MAX_SOURCE_BYTES,
+    format_source, terminal, BuildResult, CheckResult, CliInvocationError, Compiler, Diagnostic,
+    EditError, FunctionBodyEdit, RustTarget, Severity, SourceError, Span, MAX_MODULES,
+    MAX_PROJECT_BYTES, MAX_SOURCE_BYTES,
 };
 
 #[cfg(test)]
@@ -27,6 +28,8 @@ pub(crate) use deps::desktop_starter;
 mod cli_files;
 #[path = "repl.rs"]
 mod repl;
+#[path = "screens.rs"]
+mod screens;
 
 #[path = "mobile/profile.rs"]
 mod mobile_profile;
@@ -99,7 +102,12 @@ pub(crate) fn run(
     match run_inner(arguments, stdout, stderr) {
         Ok(status) => status,
         Err(message) => {
-            let _ = writeln!(stderr, "[error: Ubi CLI]\n{message}");
+            let style = terminal::stderr();
+            let _ = if style.pretty() {
+                writeln!(stderr, "{}", style.failed(&message))
+            } else {
+                writeln!(stderr, "[error: Ubi CLI]\n{message}")
+            };
             2
         }
     }
@@ -111,6 +119,15 @@ fn run_inner(
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
     let mut args = arguments.into_iter().peekable();
+    let started = Instant::now();
+    if terminal::stderr().pretty()
+        && args
+            .peek()
+            .is_none_or(|a| matches!(a.to_str(), Some("help" | "--help" | "-h")))
+    {
+        write!(stderr, "{}", screens::help(terminal::stderr())).map_err(|e| e.to_string())?;
+        return Ok(2);
+    }
     if matches!(
         args.peek().and_then(|s| s.to_str()),
         Some("repl" | "script")
@@ -153,6 +170,9 @@ fn run_inner(
         .collect();
         if arguments.json {
             writeln!(stdout,"{}",serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"tools":tools})).map_err(|e|e.to_string())?;
+        } else if terminal::stdout().pretty() {
+            write!(stdout, "{}", screens::doctor(terminal::stdout(), tools))
+                .map_err(|e| e.to_string())?;
         } else {
             writeln!(
                 stdout,
@@ -191,6 +211,17 @@ fn run_inner(
             "mobile" => "ubi check --target mobile\n  ubi package --target mobile",
             _ => "ubi dev\n  ubi check --target web\n  ubi package --target cli",
         };
+        let style = terminal::stdout();
+        if style.pretty() {
+            let folder = arguments.entry.as_deref().unwrap();
+            write!(
+                stdout,
+                "{}",
+                screens::created(style, folder, template, steps)
+            )
+            .map_err(|error| format!("cannot write project instructions: {error}"))?;
+            return Ok(0);
+        }
         writeln!(
             stdout,
             "Created Ubi project: {}\nFrom that directory:\n  ubi test\n  {steps}",
@@ -213,7 +244,19 @@ fn run_inner(
         ));
     }
     if let Command::Dependencies(command) = arguments.command {
-        return deps::run(&root, command, &arguments.operands, stdout);
+        let status = deps::run(&root, command, &arguments.operands, stdout)?;
+        let name = arguments.operands.first().map_or("", String::as_str);
+        let dry = arguments.operands.last().is_some_and(|s| s == "--dry-run");
+        let text = match command {
+            "add" => format!("Added {name}"),
+            "remove" => format!("Removed {name}"),
+            "install" => "Installed locked packages".into(),
+            "generate" if !dry => "Generated the files above".into(),
+            "verify" => "Packages match ubi.lock".into(),
+            _ => return Ok(status),
+        };
+        finish(stderr, status, false, started, &text)?;
+        return Ok(status);
     }
     let (entry, target) = match &arguments.entry {
         None if arguments.command == Command::Dev => {
@@ -321,15 +364,20 @@ fn run_inner(
                             stdout,
                             stderr,
                         ) {
-                            writeln!(stderr, "{error}").map_err(|e| e.to_string())?;
+                            write_failure(stderr, &error)?;
                         }
                     }
                     Ok(c) => {
                         run_tests(&c, &entry, &arguments, stdout, stderr)?;
                     }
-                    Err(error) => writeln!(stderr, "{error}").map_err(|e| e.to_string())?,
+                    Err(error) => write_failure(stderr, &error)?,
                 }
                 stdout.flush().map_err(|e| e.to_string())?;
+                let style = terminal::stderr();
+                if style.pretty() {
+                    let text = "Watching for changes. Press Ctrl+C to stop.";
+                    writeln!(stderr, "\n{}", style.dim(text)).map_err(|e| e.to_string())?;
+                }
             }
             std::thread::sleep(std::time::Duration::from_millis(500));
         }
@@ -377,11 +425,23 @@ fn run_inner(
                 let (send, updates) = std::sync::mpsc::sync_channel(1);
                 app.watch(entry.clone(), updates)
                     .map_err(|e| e.to_string())?;
+                let style = terminal::stdout();
+                if style.pretty() {
+                    let text = style.banner(
+                        &crate::dev::project_title(&root),
+                        &[("Entry", &entry), ("Target", "desktop")],
+                        "Save a file to reload. Close the window to stop.",
+                    );
+                    writeln!(stdout, "{text}").map_err(|e| e.to_string())?;
+                }
                 std::thread::spawn(move || loop {
                     std::thread::sleep(std::time::Duration::from_millis(350));
                     if let Some(c) = changes() {
                         if let Err(e) = crate::dev::check_ui(&c, &entry) {
-                            eprintln!("Reload rejected: {e}");
+                            terminal::report_failed(
+                                &format!("Reload rejected: {e}"),
+                                &format!("{e}\n  Keeping the current screen."),
+                            );
                             continue;
                         }
                         if let Ok(runtime) = c.runtime() {
@@ -454,6 +514,8 @@ fn run_inner(
         Command::Check => {
             let check = compiler.check();
             let status = report_check(&compiler, &check, arguments.json, stdout, stderr)?;
+            let text = format!("Checked {}", sources_label(&compiler, &entry));
+            finish(stderr, status, arguments.json, started, &text)?;
             Ok(status)
         }
         Command::Dev | Command::Ui => unreachable!(),
@@ -500,13 +562,21 @@ fn run_inner(
                     None => root.join(".ubi-build"),
                 },
             };
+            let place = screens::shown(&out_dir, &working_directory);
+            let built = if arguments.command == Command::Package {
+                format!("Packaged {entry} into {place}")
+            } else {
+                format!("Built {entry} into {place}")
+            };
             if arguments.server_build {
                 let check = compiler.check();
                 if has_errors(&check.diagnostics) {
                     return report_check(&compiler, &check, arguments.json, stdout, stderr);
                 }
                 server_project(&compiler, &entry, &out_dir)?;
-                return report_check(&compiler, &check, arguments.json, stdout, stderr);
+                let status = report_check(&compiler, &check, arguments.json, stdout, stderr)?;
+                finish(stderr, status, arguments.json, started, &built)?;
+                return Ok(status);
             }
             if arguments.command == Command::Package {
                 if let Some(kind) = bundle_kind(target.as_deref(), &arguments)? {
@@ -514,7 +584,9 @@ fn run_inner(
                     if !has_errors(&check.diagnostics) {
                         package_bundle(&compiler, &entry, kind, &out_dir, &arguments)?;
                     }
-                    return report_check(&compiler, &check, arguments.json, stdout, stderr);
+                    let status = report_check(&compiler, &check, arguments.json, stdout, stderr)?;
+                    finish(stderr, status, arguments.json, started, &built)?;
+                    return Ok(status);
                 }
             }
             if let Some(backend) = arguments.rust_backend {
@@ -560,13 +632,15 @@ fn run_inner(
                         compile_platform(&out_dir, backend, &source, &arguments)?;
                     }
                 }
-                return report(
+                let status = report(
                     &compiler,
                     &checked.diagnostics,
                     arguments.json,
                     stdout,
                     stderr,
-                );
+                )?;
+                finish(stderr, status, arguments.json, started, &built)?;
+                return Ok(status);
             }
             let build = compiler.build();
             if has_errors(&build.diagnostics) {
@@ -616,8 +690,45 @@ fn run_inner(
                     _ => 2,
                 });
             }
-            report_build(&compiler, &build, arguments.json, stdout, stderr)
+            let status = report_build(&compiler, &build, arguments.json, stdout, stderr)?;
+            finish(stderr, status, arguments.json, started, &built)?;
+            Ok(status)
         }
+    }
+}
+
+/// Says that a quiet command worked. Pipes stay silent, as scripts expect.
+fn finish(
+    stderr: &mut impl Write,
+    status: u8,
+    json: bool,
+    started: Instant,
+    text: &str,
+) -> Result<(), String> {
+    let style = terminal::stderr();
+    if status != 0 || json || !style.pretty() {
+        return Ok(());
+    }
+    let time = style.dim(&format!("in {}", terminal::elapsed(started)));
+    writeln!(stderr, "{} {time}", style.done(text)).map_err(|e| e.to_string())
+}
+
+fn write_failure(stderr: &mut impl Write, error: &str) -> Result<(), String> {
+    let style = terminal::stderr();
+    if style.pretty() {
+        writeln!(stderr, "{}", style.failed(error))
+    } else {
+        writeln!(stderr, "{error}")
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// The entry and how many files it brings in.
+fn sources_label(compiler: &Compiler, entry: &str) -> String {
+    match compiler.source_revisions().len() - 1 {
+        0 => entry.to_owned(),
+        1 => format!("{entry} and 1 import"),
+        imports => format!("{entry} and {imports} imports"),
     }
 }
 
@@ -1185,8 +1296,13 @@ fn run_interpreter(
             Ok(1)
         }
         Err(CliInvocationError::Fault(error)) => {
-            writeln!(stderr, "[error: Ubi runtime]\n{error}")
-                .map_err(|error| format!("cannot write run errors: {error}"))?;
+            let style = terminal::stderr();
+            if style.pretty() {
+                writeln!(stderr, "{}", style.failed(&error.to_string()))
+            } else {
+                writeln!(stderr, "[error: Ubi runtime]\n{error}")
+            }
+            .map_err(|error| format!("cannot write run errors: {error}"))?;
             Ok(1)
         }
         Err(CliInvocationError::Invalid(error)) => Err(error),
@@ -1245,6 +1361,11 @@ fn run_tests(
     let runtime = compiler
         .runtime()
         .map_err(|_| "cannot prepare checked test module")?;
+    let style = terminal::stdout();
+    let started = Instant::now();
+    if style.pretty() && !json {
+        writeln!(stdout, "\n  {} {entry}\n", style.bold("Testing")).map_err(|e| e.to_string())?;
+    }
     let mut total = 0;
     let mut outcomes = Vec::new();
     let mut passed = 0;
@@ -1273,6 +1394,9 @@ fn run_tests(
         if json {
             outcomes
                 .push(serde_json::json!({"name":test.name,"passed":error.is_none(),"error":error}));
+        } else if style.pretty() {
+            let line = screens::test_line(style, &test.name, error.as_deref());
+            writeln!(stdout, "{line}").map_err(|e| e.to_string())?;
         } else {
             match error {
                 Some(reason) => writeln!(stdout, "FAIL {} — {reason}", test.name),
@@ -1298,6 +1422,10 @@ fn run_tests(
             Some(name) => writeln!(stdout, "No exported test named {name} in {entry}"),
             None => writeln!(stdout, "No exported test_ functions found in {entry}"),
         }
+    } else if style.pretty() {
+        let time = terminal::elapsed(started);
+        let summary = screens::test_summary(style, passed, failed, &time);
+        writeln!(stdout, "{summary}")
     } else {
         writeln!(stdout, "{passed} passed, {failed} failed")
     }
@@ -1467,6 +1595,7 @@ fn format_project(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
+    let started = Instant::now();
     let check = compiler.check();
     let mut diagnostics: Vec<_> = check
         .diagnostics
@@ -1541,10 +1670,35 @@ fn format_project(
     if formatted_bytes > MAX_PROJECT_BYTES {
         return Err("UBI0090: formatted project exceeds the project byte limit".to_owned());
     }
+    let style = terminal::stderr();
     if check_only {
+        if style.pretty() && !changes.is_empty() {
+            const SHOWN: usize = 10;
+            for path in changes.keys().take(SHOWN) {
+                let path = screens::shown(path, root);
+                writeln!(
+                    stderr,
+                    "{}",
+                    style.notice(&format!("{path} needs formatting"))
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            if changes.len() > SHOWN {
+                let more = format!("  and {} more", changes.len() - SHOWN);
+                writeln!(stderr, "{}", style.dim(&more)).map_err(|e| e.to_string())?;
+            }
+        } else {
+            finish(stderr, 0, false, started, "Formatting is clean")?;
+        }
         return Ok(u8::from(!changes.is_empty()));
     }
+    let text = match changes.len() {
+        0 => "Already formatted".to_owned(),
+        1 => "Formatted 1 file".to_owned(),
+        count => format!("Formatted {count} files"),
+    };
     replace_sources(&mut changes.into_values().collect::<Vec<_>>(), || Ok(()))?;
+    finish(stderr, 0, false, started, &text)?;
     Ok(0)
 }
 
@@ -1915,24 +2069,40 @@ fn report_sources(
                 if index != 0 {
                     writeln!(stderr)?;
                 }
-                write_terminal_problem(
-                    stderr,
-                    diagnostic.severity.as_str(),
-                    &diagnostic.code,
-                    &diagnostic.message,
-                    Some(&diagnostic.primary),
-                    compiler,
-                )?;
-                for related in &diagnostic.related {
-                    writeln!(stderr, "  note: {}", related.message)?;
-                    write_terminal_location(stderr, &related.span, compiler)?;
-                }
-                Ok::<_, std::io::Error>(())
+                write_diagnostic_from(stderr, diagnostic, compiler)
             })();
             result.map_err(|error| format!("cannot write diagnostics to stderr: {error}"))?;
         }
     }
     Ok(if has_errors(diagnostics) { 1 } else { 0 })
+}
+
+pub(crate) fn write_diagnostic(
+    stderr: &mut impl Write,
+    diagnostic: &Diagnostic,
+    compiler: &Compiler,
+) -> std::io::Result<()> {
+    write_diagnostic_from(stderr, diagnostic, Some(compiler))
+}
+
+fn write_diagnostic_from(
+    stderr: &mut impl Write,
+    diagnostic: &Diagnostic,
+    compiler: Option<&Compiler>,
+) -> std::io::Result<()> {
+    write_terminal_problem(
+        stderr,
+        diagnostic.severity.as_str(),
+        &diagnostic.code,
+        &diagnostic.message,
+        Some(&diagnostic.primary),
+        compiler,
+    )?;
+    for related in &diagnostic.related {
+        writeln!(stderr, "  note: {}", related.message)?;
+        write_terminal_location(stderr, &related.span, compiler)?;
+    }
+    Ok(())
 }
 
 fn terminal_error_name(code: &str) -> &'static str {
@@ -1972,8 +2142,23 @@ fn write_terminal_problem(
     span: Option<&Span>,
     compiler: Option<&Compiler>,
 ) -> std::io::Result<()> {
-    writeln!(stderr, "[{severity} {code}: {}]", terminal_error_name(code))?;
-    writeln!(stderr, "{message}")?;
+    let name = terminal_error_name(code);
+    let style = terminal::stderr();
+    if style.pretty() {
+        let heading = if severity == "error" {
+            style.bad("✗ error:")
+        } else {
+            style.warn(&format!("! {severity}:"))
+        };
+        let code = style.dim(&format!("({code})"));
+        writeln!(stderr, "{heading} {} {code}", style.bold(name))?;
+        for line in message.lines() {
+            writeln!(stderr, "  {line}")?;
+        }
+    } else {
+        writeln!(stderr, "[{severity} {code}: {name}]")?;
+        writeln!(stderr, "{message}")?;
+    }
     if let Some(span) = span {
         write_terminal_location(stderr, span, compiler)?;
     }
@@ -1995,7 +2180,19 @@ fn write_terminal_location(
             let column = 1 + String::from_utf8_lossy(&before[column_start..])
                 .chars()
                 .count();
-            return writeln!(stderr, "  --> {}:{line}:{column}", span.source_id);
+            let style = terminal::stderr();
+            writeln!(
+                stderr,
+                "  {} {}:{line}:{column}",
+                style.accent("-->"),
+                span.source_id
+            )?;
+            if style.pretty() {
+                if let Some(text) = terminal::excerpt(style, bytes, span.start, span.end) {
+                    write!(stderr, "\n{text}")?;
+                }
+            }
+            return Ok(());
         }
     }
     // A rejected edit may have been checked against an unsaved candidate. Do

@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
-use ubi_lang::{editor_tokens, Compiler, MAX_SOURCE_BYTES};
+use ubi_lang::{editor_tokens, terminal, Compiler, MAX_SOURCE_BYTES};
 
 const HELP: &str = "Enter Ubi expressions or statements. :cancel discards input, :reset clears the session, :quit exits.";
 const PREFIX: &str = "fn snippet() {\n";
@@ -59,12 +59,19 @@ fn session(
     let mut delimiters = Vec::new();
     let mut statement_end = 0;
     let mut returns = false;
+    let style = terminal::stderr();
     if interactive {
-        writeln!(err, "{HELP}")?;
+        if style.pretty() {
+            write!(err, "{}", style.banner("Try expressions", &[], HELP))?;
+            writeln!(err)?;
+        } else {
+            writeln!(err, "{HELP}")?;
+        }
     }
     loop {
         if interactive {
-            write!(err, "{} ", if entry.is_empty() { "ubi>" } else { "..." })?;
+            let prompt = if entry.is_empty() { "ubi>" } else { "..." };
+            write!(err, "{} ", style.accent(prompt))?;
             err.flush()?;
         }
         let start = entry.len();
@@ -165,6 +172,16 @@ fn evaluate(
                 let before = &body[..offset];
                 let line = before.bytes().filter(|b| *b == b'\n').count() + 1;
                 let column = before.rsplit('\n').next().unwrap().chars().count() + 1;
+                let style = terminal::stderr();
+                if style.pretty() {
+                    let code = style.dim(&format!("({})", d.code));
+                    writeln!(err, "{} {code}", style.failed(&d.message))?;
+                    let end = d.primary.end.saturating_sub(PREFIX.len());
+                    if let Some(text) = terminal::excerpt(style, body.as_bytes(), offset, end) {
+                        write!(err, "{text}")?;
+                    }
+                    continue;
+                }
                 writeln!(err, "{label}:{line}:{column}: {} {}", d.code, d.message)?;
             }
             return Ok(Outcome::Rejected);
@@ -176,7 +193,12 @@ fn evaluate(
     {
         Ok(value) => value,
         Err(e) => {
-            writeln!(err, "{e}")?;
+            let style = terminal::stderr();
+            if style.pretty() {
+                writeln!(err, "{}", style.failed(&e.to_string()))?;
+            } else {
+                writeln!(err, "{e}")?;
+            }
             return Ok(Outcome::Rejected);
         }
     };

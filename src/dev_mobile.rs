@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use ubi_lang::{Compiler, Runtime};
+use ubi_lang::{terminal, Compiler, Runtime};
 
 struct Session {
     entry: String,
@@ -161,13 +161,17 @@ pub(crate) fn run(root: &Path, entry: &str, platform: &str, port: u16) -> Result
             if let Some(compiler) = changes() {
                 let Ok(mut live) = session.lock() else { break };
                 match live.reload(&compiler) {
-                    Ok(()) => eprintln!("Native mobile preview reloaded"),
-                    Err(e) => eprintln!("Keeping previous screen: {e}"),
+                    Ok(()) => terminal::report_done("Native mobile preview reloaded", "Reloaded"),
+                    Err(e) => terminal::report_failed(
+                        &format!("Keeping previous screen: {e}"),
+                        &format!("{e}\n  Keeping the previous screen."),
+                    ),
                 }
             }
         }
     });
-    eprintln!("Native {platform} preview ready. Press Ctrl+C to stop.");
+    let ready = format!("Native {platform} preview ready. Press Ctrl+C to stop.");
+    terminal::report_done(&ready, &ready);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
