@@ -82,6 +82,35 @@ fn fmt_leaves_installed_packages_as_locked() {
 }
 
 #[test]
+fn fmt_counts_installed_packages_toward_the_project_limit() {
+    const SOURCE: usize = 1024 * 1024;
+    let p = Project::new();
+    let mut main = String::new();
+    for i in 0..4 {
+        main += &format!("import {{ f{i} }} from \"./ubi_modules/big/p{i}.ubi\";");
+    }
+    main += "export fn main()->int{f0()+f1()+f2()+f3()}";
+    for i in 0..4 {
+        let code = format!("export fn f{i}() -> int {{ {i} }}\n//");
+        // Leave room for the main module, but not for its formatted form.
+        let spare = if i == 0 { main.len() } else { 0 };
+        let padding = "x".repeat(SOURCE - code.len() - spare);
+        p.write(&format!("ubi_modules/big/p{i}.ubi"), &(code + &padding));
+    }
+    p.write("main.ubi", &main);
+    let loaded = p.run(&["check", "main.ubi"]);
+    assert!(
+        loaded.status.success(),
+        "{}",
+        String::from_utf8_lossy(&loaded.stderr)
+    );
+    let refused = p.run(&["fmt", "main.ubi"]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("UBI0090"));
+    assert_eq!(fs::read_to_string(p.0.join("main.ubi")).unwrap(), main);
+}
+
+#[test]
 fn fmt_checks_without_writes_then_formats_reachable_modules_idempotently() {
     let p = Project::new();
     let main = "import { value } from \"./lib.ubi\";export fn main()->int{value()}";
