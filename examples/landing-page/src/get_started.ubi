@@ -40,6 +40,20 @@ export fn updateProgress(ids: List<string>, saved: List<string>, toggle: string)
 fn tutorial() List<Step> {
     [
         step("install", "Install Ubi", [
+            el("details", [], [
+                el("summary", [], [text("Try the terminal installer preview")]),
+                paragraph([
+                    text("Sign in to GitHub and open the "),
+                    link("https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654", "preview downloads"),
+                    text(". The Apple silicon job was cancelled. Windows x64, Linux x64 and Intel Mac builds passed. Extract the GitHub ZIP, then follow the checksum and launch steps in the "),
+                    link("/REFERENCE.md#terminal-installer-preview", "setup preview guide"), text(".")
+                ]),
+                paragraph([
+                    text("Use the arrow keys to move, Space to select tools and Enter to review and install. Keep PATH enabled. Skip the counter starter for this task list tutorial. Open a fresh terminal and run the probe. A successful check prints nothing.")
+                ]),
+                snippet("Verify the preview", "ubi setup --probe"),
+                paragraph([text("Skip the published release command below. It would replace the preview with a CLI that lacks the menu.")])
+            ]),
             paragraph([
                 text("Run this command to install the latest release for your account. The installer checks the download’s SHA-256 checksum.")
             ]),
@@ -85,6 +99,9 @@ fn tutorial() List<Step> {
             ])
         ]),
         step("create", "Create a task list", [
+            paragraph([
+                text("If setup created a universal counter, keep it in its own folder. This tutorial uses the task list template. Start in a new terminal outside the counter project.")
+            ]),
             paragraph([
                 text("Choose a new folder name for your app. These commands create "),
                 inlineCode("my-app"),

@@ -69,7 +69,7 @@ writeFileSync(join(output, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${o
 // Keep downloadable guides in sync with this build, including repo links.
 for (const name of ['AI', 'TOUR', 'REFERENCE']) {
   const source = readFileSync(join(root, 'docs', name + '.md'), 'utf8');
-  const base = 'https://github.com/LaurentMaxhuni/ubi-lang/blob/ubi-0.3-dev/docs/';
+  const base = 'https://github.com/LaurentMaxhuni/ubi-lang/blob/512d08ef66d89c42a65b62c11dbf199cadf71f12/docs/';
   writeFileSync(join(output, name + '.md'), source.replace(/\]\((?!https?:|#)([^)]+)\)/g,
     (_, link) => '](' + new URL(link, /^(AI|TOUR|REFERENCE)\.md(#|$)/.test(link) ? origin : base).href + ')'));
 }

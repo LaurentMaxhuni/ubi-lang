@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Document preview setup and agent-led app development",
+      "detail": "Verified Windows preview menu, isolated install, starter tests, web response, desktop and API packaging, SQLite restart and static guides. Fresh-machine checks remain separate.",
+      "category": "Documentation",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Map the path to Ubi 1.0",
       "detail": "Built the public timeline and dashboard target filters. Verified the static build, milestone links, responsive layouts and card reassignment on a test board.",
       "category": "Tooling",

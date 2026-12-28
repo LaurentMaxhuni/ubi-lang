@@ -31,7 +31,9 @@ export fn docsPage() List<Element> {
                     paragraph([
                         text("Follow the "),
                         link("/get-started.html", "step-by-step setup guide"),
-                        text(" to install the latest release on Windows, macOS or Linux. Open a new terminal and check the installed version.")
+                        text(" for the published release or use the "),
+                        link("/REFERENCE.md#terminal-installer-preview", "terminal installer preview"),
+                        text(". Open a new terminal and check the installed version.")
                     ]),
                     snippet("Terminal", "ubi --version")
                 ]),
@@ -259,7 +261,9 @@ export fn docsPage() List<Element> {
                 ]),
                 topic("Tooling", "agents", "Using Ubi with an AI coding agent", [
                     paragraph([
-                        text("Give your agent the entry file, target and one observable outcome. For the universal starter, ask it to change the counter to advance by two and prove that two clicks produce four.")
+                        text("Give your agent the starter type, target and one observable outcome. For a complete project, start with the "),
+                        link("/AI.md#build-a-first-app", "app-building workflow"),
+                        text(". The commands below use the universal counter. For the task list, inspect src/main.ubi instead.")
                     ]),
                     snippet("Terminal", "ubi inspect src/counter.ubi --json\nubi check --target web\nubi test"),
                     paragraph([

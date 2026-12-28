@@ -34,6 +34,91 @@ IndexedDB and syncs them with a loopback SQLite server.
 
 ## Install the CLI
 
+### Terminal installer preview
+
+Use this route to try the setup menu on a fresh laptop. The published v0.3.0
+CLI lacks the menu. The development build at `512d08e` still prints the same
+version. Choose one installation route and keep the build ID for bug reports.
+
+Sign in to GitHub and download **one** unsigned build from
+[Actions run 52174940654](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654).
+The Windows, Linux and Intel Mac packaging jobs passed. The Apple silicon
+job was cancelled. These temporary artifacts expire on March 27, 2027.
+
+| Laptop | Download |
+| --- | --- |
+| Windows x64 | [cli-windows-latest](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654/artifacts/18001892251) |
+| Linux x64 | [cli-ubuntu-22.04](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654/artifacts/18002181390) |
+| Intel Mac | [cli-macos-15-intel](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654/artifacts/18002756134) |
+
+Extract the **outer** GitHub ZIP into an empty folder. Open a terminal in
+that folder, next to the Ubi archive and its `.sha256` file. Run the matching
+block as a regular user. Stop if verification fails.
+
+**Windows PowerShell**
+
+```powershell
+$zip = 'ubi-v0.3.0-windows-x64.zip'
+$expected = 'f48681995d6639972c72700e93ee913270a60dcf929a67e40ce0bc528d12a160'
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -eq $expected) {
+    Expand-Archive $zip -DestinationPath preview -ErrorAction Stop
+    .\preview\ubi.exe setup
+} else { throw 'Checksum mismatch' }
+```
+
+**Linux x64 or Intel Mac**
+
+```sh
+# On an Intel Mac, change linux to macos.
+archive=ubi-v0.3.0-linux-x64.tar.gz
+shasum -a 256 -c "$archive.sha256" &&
+  mkdir preview && tar -xzf "$archive" -C preview && ./preview/ubi setup
+```
+
+On Linux, use `sha256sum -c "$archive.sha256"` if `shasum` is unavailable.
+For Apple silicon or expired downloads, build from the
+[preview source](https://github.com/LaurentMaxhuni/ubi-lang/tree/512d08ef66d89c42a65b62c11dbf199cadf71f12)
+with Git, Rust and a system linker installed. Run these in a fresh directory.
+
+```sh
+git clone https://github.com/LaurentMaxhuni/ubi-lang.git ubi-preview
+cd ubi-preview
+git switch --detach 512d08ef66d89c42a65b62c11dbf199cadf71f12
+cargo run --locked --features native-ui --bin ubi -- setup
+```
+
+Use ↑/↓ to move, Space to toggle, Enter to review and Enter again to install.
+Keep PATH enabled. For a first web or desktop project, select **Create a
+starter project** and enter a new folder, preferably an absolute path outside
+Downloads. This creates the universal counter. Skip Android and compiled
+builds unless you need them. Skip the VS Code extension for this preview
+because setup looks for it on a published release. Check each result even
+when the installer exits successfully.
+
+Open a **new terminal** in the starter folder. If you skipped the starter,
+first run `ubi new my-app --template universal` and `cd my-app` from your
+projects directory.
+
+```sh
+ubi --version
+ubi setup --probe
+ubi check --target web
+ubi test
+ubi dev --web
+```
+
+The probe succeeds silently with exit code 0. If it fails, check
+`Get-Command ubi -All` in PowerShell or `type -a ubi` in Bash for a different
+installation. Open the printed URL, click **Count: 0** and check that it
+changes to **Count: 1**. Stop with Ctrl+C. Try `ubi dev --desktop` separately.
+Use **Add tools** in `ubi setup` to change options. Avoid **Update** while
+testing this build because it fetches a published release.
+See [building an app with an agent](AI.md#build-a-first-app) for next steps.
+
+### Published release
+
+These scripts install the latest published version. Use the [preview](#terminal-installer-preview) above for the development menu.
+
 Windows (PowerShell):
 
 ```powershell
@@ -99,13 +184,12 @@ macOS arm64 (Apple silicon) or x64 (Intel) (.tar.gz). Download the matching
 `.sha256` file and compare it with `Get-FileHash` on Windows or run
 `shasum -a 256 -c <archive>.sha256` on macOS or Linux. Extract the archive
 and put the directory containing `ubi` or `ubi.exe` on your PATH.
-Preview builds are unsigned and include native UI. If you downloaded with a
-browser, Windows may show a SmartScreen warning: choose **More info > Run
-anyway**. On macOS run `xattr -d com.apple.quarantine ubi` in the extracted
-folder.
+Preview builds are unsigned and include native UI. If your OS blocks an
+unsigned binary, review the source and build locally or use an approved
+installation method.
 
 If no matching release is available, build from this checkout with
-`cargo install --locked --path .`.
+`cargo install --locked --path . --features native-ui` for a CLI with setup.
 
 Create a project with the installed CLI:
 
