@@ -265,6 +265,31 @@ can assign a synchronous `window.ubiHotReload = next => { ... }` handler to vali
 and replace their module. Without that hook, or after web asset edits, the page
 reloads. Keep local changes outside the module if they need to survive a reload.
 
+### Terminal and piped output (0.4 development)
+
+In 0.4 development builds, commands lay out their output when they write to a
+terminal. `ubi dev --web` shows the project, address, entry and target, then
+reports each rebuild:
+
+```text
+  Local    http://127.0.0.1:3000/
+  Entry    src/counter.ubi
+  Target   web
+  Ready    in 326 ms
+
+  Save a file to reload. Press Ctrl+C to stop.
+
+✓ Rebuilt in 317 ms
+```
+
+`ubi check`, `ubi build`, `ubi package` and `ubi fmt` also confirm what they did.
+Set `NO_COLOR` to any nonempty value to remove color and keep the layout.
+
+Pipes and files keep the v0.3.0 text. The first line from `ubi dev --web` is
+still the address, tests still print `PASS` and `FAIL`, and successful checks and
+builds stay silent. Output from `ubi run` and `--json` never changes. Scripts
+that read a terminal through a pseudo-terminal should use a pipe or `--json`.
+
 ### Keep a draft in a custom web host
 
 In a new directory, save these two files and run `ubi dev main.ubi --web`.
@@ -1000,6 +1025,17 @@ Compiler errors include a short name, a stable code, and a source location:
 [error UBI0010: Unknown name]
 Unknown name: missing
   --> src/main.ubi:7:9
+```
+
+In a terminal, 0.4 development builds also show the source line:
+
+```text
+✗ error: Unknown name (UBI0010)
+  Unknown name: missing
+  --> src/main.ubi:7:17
+
+  7 │     let total = missing;
+    │                 ^^^^^^^
 ```
 
 Line and column start at 1. The built-in interpreter also shows the Ubi
