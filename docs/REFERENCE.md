@@ -84,6 +84,132 @@ typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
 
+## Develop with hot reload
+
+Build this checkout with `cargo build --locked --features native-ui --bin ubi`.
+Use that binary for these commands. The 0.2.0 release predates this workflow.
+
+| Command | Behavior on save |
+| --- | --- |
+| `ubi dev` | Uses web when declared, otherwise the first configured target. API starters use server. |
+| `ubi dev --desktop` | Keeps the current model and reconciles keyed controls in the native window. Requires a pure UI. |
+| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. |
+| `ubi dev --android` | Opens the web preview in a connected device browser via adb. Select one device with ANDROID_SERIAL. |
+| `ubi dev --ios` | Opens the web preview in a booted iOS Simulator with xcrun on macOS. |
+| `ubi dev --cli` | Reruns main in the interpreter when the entry or an import changes. |
+| `ubi dev --server` | Reloads handlers on the same port. Add `--db tasks.sqlite` to persist data between runs. |
+
+Use one target per process. Start from a desktop starter to try all four UI
+previews. Run `ubi dev examples/tasks.ubi --root ubi-ui --web` from the checkout
+to try a larger example. Use `--port 0` for an available loopback port.
+`--target mobile` starts the browser preview without launching a device.
+
+The embedded renderer keeps the live model. Fix a broken edit and save again.
+Refresh the page or restart desktop to rerun init after changing the model shape.
+Desktop dev does not grant service access. Use `ubi ui` for effects and background
+workers. Running API requests keep their original code. Restart to add storage to
+a server started without it. Config changes also require a restart.
+
+The default Tasks web host preserves its draft and filter. Other custom hosts
+can assign a synchronous `window.ubiHotReload = next => { ... }` handler to validate
+and replace their module. Without that hook, or after web asset edits, the page
+reloads. Keep local changes outside the module if they need to survive a reload.
+
+### Keep a draft in a custom web host
+
+In a new directory, save these two files and run `ubi dev main.ubi --web`.
+Open the printed URL. The dev server injects the reload client and calls
+the hook with the first successful build and each successful source edit.
+
+`main.ubi`
+
+```ubi
+export fn preview(draft: string) -> string { "Draft: " + draft }
+```
+
+`web/index.html`
+
+```html
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Live draft</title>
+<label>Draft <input id="draft"></label>
+<output for="draft"></output>
+<script>
+  const field = document.querySelector('#draft');
+  const result = document.querySelector('output');
+  let current;
+  function render(module) {
+    const text = module.preview(field.value);
+    if (typeof text !== 'string') throw new Error('Expected preview to return text');
+    result.textContent = text;
+  }
+  window.ubiHotReload = next => {
+    render(next);
+    current = next;
+  };
+  field.addEventListener('input', () => {
+    if (current) render(current);
+  });
+</script>
+</html>
+```
+
+Type a draft, then change `Draft: ` to `Note: ` in `main.ubi`. The output
+updates without replacing the input. Rename `preview` to `other` and save.
+The hook throws before changing the output or active module. Press Escape
+to dismiss the error and keep typing with the previous version. Restore
+`preview` to resume updates. This example relies on the development client.
+Editing the HTML itself reloads the page and clears the in-memory draft.
+
+### Native mobile hot reload
+
+From a desktop starter with a pure UI, run one of these commands.
+
+```sh
+ubi dev --android --native
+ubi dev --ios --native
+```
+
+These commands build, install and open a debug app named Ubi Preview
+(`dev.ubi.preview`). Later runs replace that preview app. Android needs a
+connected device or emulator, Gradle on PATH, a JDK and SDK 36.
+Browser and native previews look for adb under `ANDROID_HOME`, then
+`ANDROID_SDK_ROOT`, then the standard user SDK directory, falling back to PATH.
+On iOS, Xcode's active toolchain supplies the simulator SDK. If several iOS
+simulators are booted, set `UBI_IOS_UDID` to one of the listed IDs.
+The preview uses Android Gradle Plugin 9.4.1. On Windows it was tested with
+Gradle 9.7.1 and JDK 21. Select the device with `ANDROID_SERIAL` when several
+are connected. iOS needs Xcode on macOS and a booted simulator. The iOS
+preview project has been generated on Windows but still needs a Mac build check.
+
+Android widgets and SwiftUI controls render the screen. The development
+machine runs init, update and view. A loopback connection with a per-run
+token carries snapshots and control events. Android uses an adb reverse
+mapping. A valid edit updates the screen against the current model, without
+reinstalling. Invalid edits leave the previous controls and code active.
+The terminal reports errors. Stop with Ctrl+C. The preview app stays installed
+and the session ends. Use native builds for device services, persistence,
+offline operation and on-device performance testing.
+
+## Start a desktop app
+
+With a native UI build from this checkout, create a counter offline.
+
+```powershell
+ubi new my-counter --template desktop
+cd my-counter
+ubi test
+ubi ui src/counter.ubi
+ubi package --target desktop --services
+```
+
+Close the preview window before packaging. Edit `src/counter.ubi` and
+`tests/main.ubi`. The starter includes `@ubi/ui` and pins its sources in
+`ubi.lock.json`. After cloning the project, run `ubi install` to restore
+`ubi_modules`. See [standalone packaging](#package-a-standalone-app) for the output path.
+
 ## Install a library or generate editable code
 
 From a new app directory, try a bundled package offline.
@@ -306,7 +432,8 @@ serialized JSON; returned aggregates are frozen. See [host encoding](../SPEC.md#
 for validation and representation; [enum encoding](../SPEC.md#16-user-defined-enums-2026-10-04)
 uses exact `tag`/`values` envelopes. Console/storage host access uses opaque
 capabilities and checked function effects. Async functions support immediate
-await with checked storage/HTTP effects. Classes and tuples remain future slices.
+await with checked storage/HTTP effects. Immutable tuples support destructuring;
+see the [tuple example](../examples/tuples/README.md). Classes remain a future slice.
 
 ```powershell
 cargo run -- check main.ubi --root path/to/project

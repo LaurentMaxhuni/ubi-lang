@@ -7,6 +7,7 @@ fn byte(digits: string, i: int) -> Option<int> {
     if (a < 0 || b < 0) { Option.None } else { Option.Some(a * 16 + b) }
 }
 
+// Parses a hex color with a leading '#': either 3 digits ('#09F', expanded by doubling each digit to '#0099ff') or 6 digits ('#0099ff'). ASCII letters may be upper or lower case. A missing '#' or any other length (including an alpha channel) gives None.
 export fn parseHex(raw: string) -> Option<Rgb> {
     if (!startsWith(raw, "#")) { return Option.None; };
     let mut digits = asciiLower(slice(raw, 1, length(raw)));
@@ -23,6 +24,8 @@ fn hex(n: int) -> Option<string> {
     Option.Some(digits[n / 16]? + digits[n % 16]?)
 }
 
+// Formats a color as normalized lowercase '#rrggbb'.
+// Gives None when a channel is outside 0-255.
 export fn toHex(rgb: Rgb) -> Option<string> {
     Option.Some("#" + hex(rgb.red)? + hex(rgb.green)? + hex(rgb.blue)?)
 }

@@ -1,0 +1,493 @@
+{
+  "milestone": "Ubi 0.3",
+  "title": "Development journey",
+  "items": [
+    {
+      "state": "done",
+      "title": "Prepare the public Ubi launch kit",
+      "detail": "Verified four gallery screenshots, the v0.2.0 counter tutorial and campaign links. Social posts remain drafts.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Build the Ubi community and showcase pages",
+      "detail": "Verified 19 site tests, 11 live pages, three interactive projects, contributor links and roadmap filters on production.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Prepare the public GitHub repository for launch",
+      "detail": "Verified the v0.2.0 examples and public README, demo, credits, policies, 12 first issues and welcome discussion.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Open Ubi to community contributions",
+      "detail": "Published guides, templates, four first issues and Discussions. Verified package imports, all seven homepage links and the deployed site.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Document Ubi for developers and AI agents",
+      "detail": "Verified the tour, agent exercise, Windows packages, 18 site tests and eight prerendered pages with canonical URLs and a sitemap.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Organize the journey into Kanban boards",
+      "detail": "Verified filters, search, drag-and-drop, keyboard editing, saved changes and protection against conflicting edits in Chrome.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Start a desktop app offline",
+      "detail": "The desktop starter includes a counter, tests and a locked copy of Ubi UI.",
+      "commit": "6be5a38",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Unify development commands",
+      "detail": "One dev command selects web, desktop, mobile, CLI or API projects.",
+      "commit": "e64583b",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Keep browser state through edits",
+      "detail": "Chrome retained the model and draft across source edits. Custom web hosts need the reload hook.",
+      "commit": "65b3ac5",
+      "category": "Web",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Reload native desktop views",
+      "detail": "Windows kept the counter value and focused control after a label change.",
+      "commit": "e64583b",
+      "category": "Desktop",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Reload API handlers without losing data",
+      "detail": "The listener and in-memory SQLite database survived handler changes in the integration test.",
+      "commit": "e64583b",
+      "category": "Data & APIs",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Verify native Android reload",
+      "detail": "An emulator kept the same process and count through a bad edit, then picked up the new reducer.",
+      "commit": "a430740",
+      "category": "Mobile",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Verify SwiftUI reload on iOS",
+      "detail": "SwiftUI reload passed on the iPhone simulator in run 51980799748 at 3babafb. Physical hardware remains separate.",
+      "category": "Mobile",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Show the development journey",
+      "detail": "Desktop and phone layouts verified. Start and stop commands update the live status and reuse an open tab. Automatic launches require project hook trust.",
+      "category": "Tooling",
+      "phase": "0.3 preview",
+      "commit": "78a4b89"
+    },
+    {
+      "state": "done",
+      "title": "Discover SDKs and devices",
+      "detail": "Windows found adb outside PATH and reported no ready device. Android and iOS selection passed fixture tests. Live simulator checks remain separate.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "blocked",
+      "title": "Ship the 0.3 preview",
+      "detail": "0.3.0 Windows x64 archive and license checks passed locally. CI and four archives passed on earlier c925021 (51976176899 and 51976180708). Candidate CI and publication pending.",
+      "category": "Releases",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Rerun CLI programs on save",
+      "detail": "The watcher reruns main after edits to imported modules and recovers from invalid input.",
+      "commit": "e64583b",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Compare 84 web and native examples",
+      "detail": "The gallery and 83 catalog entries passed the initial view and controlled event parity test.",
+      "category": "Testing",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Keep the last good UI on bad edits",
+      "detail": "Desktop and browser regression tests cover rejected replacements. Android continued handling taps through a compiler error.",
+      "commit": "65b3ac5",
+      "category": "Testing",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Share event validation with preview clients",
+      "detail": "The preview and compiled mobile bridge use the same visibility, binding and snapshot rules.",
+      "commit": "d37716a",
+      "category": "Mobile",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Create one cross-platform starter",
+      "detail": "The universal counter passed project tests and desktop, web and mobile checks. Verified web preview delivery without Node.",
+      "category": "Tooling",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Check reload on Linux and macOS",
+      "detail": "Linux and macOS window focus and reload passed in run 51980799748 at 3babafb.",
+      "category": "Desktop",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Verify a fresh installation",
+      "detail": "Windows x64 archive verified outside the checkout with empty PATH. Universal starter, interpreter, desktop self-check, API health, web build and preview passed.",
+      "category": "Releases",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
+      "title": "Document custom host reload",
+      "detail": "Chrome verified the copyable host against ubi dev. The draft and focus survived a valid edit, rejected export and recovery.",
+      "category": "Web",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "blocked",
+      "title": "Check Android on physical hardware",
+      "detail": "Verify lifecycle, input and persistence on a real device. Current native reload evidence comes from an emulator.",
+      "category": "Mobile",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "blocked",
+      "title": "Check iOS on physical hardware",
+      "detail": "Needs a Mac, signing setup and a device. Verify startup, backgrounding and restoration separately from the simulator.",
+      "category": "Mobile",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "blocked",
+      "title": "Verify store distribution",
+      "detail": "Signing and store delivery require platform accounts and explicit release authorization. Track separately from local debug builds.",
+      "category": "Releases",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Expand async language support",
+      "detail": "Evaluate structured concurrency, cancellation and error propagation against the existing async APIs.",
+      "category": "Language",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Explore refinement types",
+      "detail": "Prototype validated values and diagnostics on a small application before committing to syntax.",
+      "category": "Language",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Evaluate compile-time derivation",
+      "detail": "Measure how much repetitive JSON, CLI and HTTP code can be removed without hiding side effects.",
+      "category": "Language",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
+      "title": "Measure incremental compilation",
+      "detail": "Seven-sample Windows UI edit median fell from 674 ms to 596 and 578 ms. Tiny app stayed under 1 ms. Analysis reused within each source snapshot.",
+      "category": "Compiler",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Compare performance with Blood",
+      "detail": "Use equivalent programs and publish build time, executable size, memory and throughput with reproducible commands.",
+      "category": "Compiler",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
+      "title": "Extend cross-backend parity",
+      "detail": "Interpreter, Node, Rust and Wasm agreed on generic results, Unicode lists, invalid integers and signed 32-bit limits.",
+      "category": "Compiler",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Evaluate native library interop",
+      "detail": "Define a small typed boundary and test data transfer, failures and ownership on supported hosts.",
+      "category": "Compiler",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
+      "title": "Improve accessibility across renderers",
+      "detail": "Fixed stale step names and clipped focus. Chrome keyboard and accessibility tree verified at 320px. 19 native input tests passed. No screen reader session.",
+      "category": "UI & design",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Build a live UI inspector",
+      "detail": "Inspect keyed controls, computed layout and input bindings in a running development view.",
+      "category": "UI & design",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
+      "title": "Check responsive layouts and gestures",
+      "detail": "24 Chrome checks passed at 320px and desktop width. Emulated touch taps survived rotation and a slider drag updated the model. Physical devices untested.",
+      "category": "UI & design",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Reload apps that use services",
+      "detail": "Design safe replacement for background work and stateful services. Current desktop reload supports pure UIs.",
+      "category": "Desktop",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Package a UI without custom host files",
+      "detail": "Turn the built-in preview workflow into a deployable offline web app with a reproducible asset build.",
+      "category": "Web",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Exercise device services in development",
+      "detail": "Explore preview support for camera, location, notifications and storage without widening permissions by default.",
+      "category": "Mobile",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Improve editor feedback",
+      "detail": "Surface precise diagnostics, quick fixes and navigation for cross-module changes.",
+      "category": "Tooling",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Generate complete features",
+      "detail": "Try editable forms or CRUD screens with tests, dependencies and configuration from one generator.",
+      "category": "Packages",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Expand the library catalog",
+      "detail": "Prioritize reusable charts, authentication adapters and device APIs against real app needs.",
+      "category": "Packages",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Test reproducible package upgrades",
+      "detail": "Verify pinning, offline restore and migration behavior across preview releases.",
+      "category": "Packages",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Build a shared full-stack showcase",
+      "detail": "Connect a real-time app, persistent API, desktop, phone, web and CLI clients through shared Ubi types.",
+      "category": "Data & APIs",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Exercise reconnection and offline sync",
+      "detail": "Specify conflict behavior and test disconnect, reconnect and retry with actual persisted records.",
+      "category": "Data & APIs",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Add property-based testing",
+      "detail": "Explore generated inputs and shrinking for reducers and standard-library functions.",
+      "category": "Testing",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Evaluate model checking",
+      "detail": "Test finite state transitions for a small application before deciding whether to integrate a verifier.",
+      "category": "Testing",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Test supported runtime floors",
+      "detail": "Record actual results on the oldest supported toolchains and operating systems.",
+      "category": "Testing",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Prepare migration tooling",
+      "detail": "Document breaking changes, upgrade steps and compatibility checks for projects and locked dependencies.",
+      "category": "Releases",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Define 1.0 readiness",
+      "detail": "Agree on stability, support and independent conformance criteria before setting a release date.",
+      "category": "Releases",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
+      "title": "Release Ubi 0.2.0",
+      "detail": "Published the pre-1.0 milestone recorded in repository history.",
+      "commit": "db436e2",
+      "category": "Releases",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Raise runtime limits",
+      "detail": "Increased supported nested calls and made interpreter work limits configurable. Phone and playground limits remain separate.",
+      "commit": "b361791",
+      "category": "Compiler",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Remove the Electron host",
+      "detail": "Switched desktop packaging to the native path.",
+      "commit": "2f0152a",
+      "category": "Desktop",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Add one-line installers",
+      "detail": "Added install scripts for Windows, macOS and Linux.",
+      "commit": "4b9a340",
+      "category": "Releases",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Refresh the playground compiler",
+      "detail": "Updated the website compiler and added website checks to CI.",
+      "commit": "f7ab05a",
+      "category": "Web",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Package standalone desktop apps",
+      "detail": "Ship desktop and API executables without requiring Rust or a checkout on the destination machine.",
+      "commit": "533c8b5",
+      "category": "Desktop",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Serve WebSocket sessions",
+      "detail": "Added text sessions and origin-scoped native exchanges.",
+      "commit": "ab8c6bf",
+      "category": "Data & APIs",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Compose route middleware",
+      "detail": "Combine request guards with response middleware for Ubi routes.",
+      "commit": "f064390",
+      "category": "Data & APIs",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Run native HTTP handlers with SQLite",
+      "detail": "The Rust server executes Ubi handlers with persistent storage.",
+      "commit": "55efb95",
+      "category": "Data & APIs",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Bundle API starter dependencies",
+      "detail": "Generate a task API and route tests with offline dependencies.",
+      "commit": "1bb9bed",
+      "category": "Packages",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Infer callback parameters",
+      "detail": "Support arrow parameters inferred from callback signatures.",
+      "commit": "89932c9",
+      "category": "Language",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Support dot chaining",
+      "detail": "Allow chaining built-ins and module functions in dot calls.",
+      "commit": "f0544e4",
+      "category": "Language",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Add generic numeric ordering",
+      "detail": "Enable ordered numeric comparisons through the Comparable constraint.",
+      "commit": "efc0e85",
+      "category": "Language",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Keep the UI responsive during startup",
+      "detail": "Render the initial model while asynchronous onStart fetches data.",
+      "commit": "314cec8",
+      "category": "UI & design",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
+      "title": "Check service parity across runtimes",
+      "detail": "Compare host behavior and reduce native refresh overhead.",
+      "commit": "3e954c5",
+      "category": "Testing",
+      "phase": "Foundations"
+    }
+  ]
+}

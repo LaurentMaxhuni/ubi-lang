@@ -1,14 +1,36 @@
 import { view, altitude } from "../src/main.ubi";
-import { Element } from "../src/dom.ubi";
+import { Element, Attribute } from "../src/dom.ubi";
 import { setup, updateProgress } from "../src/get_started.ubi";
 import { selectTarget } from "../src/platforms.ubi";
 
 export fn test_pages() bool {
-    let routes = ["index", "get-started", "docs", "platforms", "packages", "examples", "components", "playground"];
+    let routes = ["index", "get-started", "docs", "platforms", "packages", "examples", "components", "playground", "community", "showcase", "roadmap"];
     for (route in routes) {
         let nodes = view(route);
         if (length(filter(nodes, (node: Element) => node.tag == "main")) != 1) {
             return false;
+        }
+    }
+    true
+}
+
+fn countAttribute(node: Element, name: string) int {
+    let mut total = length(filter(node.attributes, (item: Attribute) => item.name == name));
+    for (child in node.children) {
+        total = total + countAttribute(child, name);
+    }
+    total
+}
+
+export fn test_community_pages() bool {
+    let routes = ["community", "showcase", "roadmap"];
+    for (route in routes) {
+        let content = filter(view(route), (node: Element) => node.tag == "main");
+        if (length(content) != 1) { return false; }
+        for (root in content) {
+            if (route == "community" && countAttribute(root, "referrerpolicy") < 2) { return false; }
+            if (route == "showcase" && countAttribute(root, "data-example") < 3) { return false; }
+            if (route == "roadmap" && countAttribute(root, "data-stage") < 6) { return false; }
         }
     }
     true

@@ -1,8 +1,8 @@
 [package]
 name = "ubi-lang"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-description = "A typed language for small desktop apps and HTTP APIs that ship as one executable"
+description = "A general-purpose, statically typed programming language for web, desktop, mobile, servers and CLI tools"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LaurentMaxhuni/ubi-lang"
 publish = false
@@ -23,6 +23,8 @@ ubi-ui-render = { path = "ubi-ui/crates/ubi-ui-render" }
 ubi-ui-platform = { path = "ubi-ui/crates/ubi-ui-platform" }
 
 [dependencies]
+ubi-ui-core = { workspace = true, optional = true }
+getrandom = { version = "0.3", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 ubi-ui-platform = { workspace = true, optional = true }
@@ -38,7 +40,7 @@ stacker = "0.1.25"
 tokio = { version = "1", features = ["rt", "time", "sync", "macros","net","signal"] }
 
 [features]
-native-ui = ["dep:ubi-ui-platform", "dep:reqwest", "dep:tokio-tungstenite", "dep:futures-util"]
+native-ui = ["dep:ubi-ui-platform", "dep:ubi-ui-core", "dep:getrandom", "dep:reqwest", "dep:tokio-tungstenite", "dep:futures-util"]
 
 [[bin]]
 name = "ubi"

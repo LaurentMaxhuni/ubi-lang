@@ -222,7 +222,7 @@ ubi init <directory>
 ubi inspect [entry.ubi] [--root <project-dir>] [--target <target>] [--json]
 ubi build [entry.ubi] [--root <project-dir>] [--target <target>] [--out-dir <directory>] [--json]
 ubi run [entry.ubi] [--root <project-dir>] [--target <target>] [--function <name>] [--args <JSON-array>]
-ubi dev [entry.ubi] [--root <project-dir>] [--target web] [--port <0-65535>]
+ubi dev [entry.ubi] [--root <project-dir>] [--target web|desktop|mobile|android|ios|cli|server] [--port <0-65535>] [--db <file>] [--native]
 ```
 
 `--root` defaults to the current working directory. The entry is a canonical root-relative source ID ending in `.ubi`, using `/` separators; absolute paths, empty segments, `.`/`..` segments, backslashes, and Unicode control characters are rejected. The CLI canonicalizes the root and each file it reads. Every resolved file must remain within the canonical root, including after symlink resolution. It loads only the transitive named-import graph reachable from the entry; unrelated files under the root are not inputs. Missing, nonportable, or out-of-root imported files are reported as `UBI0012` at the importing path. Other root/entry/read failures are operational errors.
@@ -246,11 +246,23 @@ Malformed arguments, missing/non-function exports, host argument validation
 failures, missing Node, and other operational errors exit 2 with stderr diagnostics.
 Compiler errors retain exit 1 and existing human diagnostic formatting.
 
-`dev` serves a web project on IPv4 loopback, port 3000 by default; port 0 selects
-an available port. Config mode selects the declared web target automatically.
-Other target kinds and run/build-only options are rejected. The project needs
-`web/index.html`. Initial compile errors exit 1; setup/I/O errors exit 2.
-The server prints its URL and runs until interrupted. It requires no Node.js.
+The development command accepts one target. Short forms are `--web`, `--desktop`,
+`--android`, `--ios`, `--cli` and `--server`. Config mode prefers web then the
+first declared target. A directory with main.ubi and no ubi.json defaults to server.
+An explicit entry defaults to web. Desktop projects can preview on web and mobile.
+Desktop keeps the live model when replacing a pure UI. CLI reruns main on edits.
+Server swaps validated routes between requests, keeping the listener and storage.
+Only server accepts `--db`. Desktop and CLI reject `--port`.
+For Android and iOS, `--native` builds and deploys a development client, using
+a free loopback port by default. The host keeps the model and runs pure UI code.
+Clients send registered events and display snapshots using native controls.
+Updates from a stale code revision cannot dispatch against a new binding.
+
+Browser previews bind IPv4 loopback, port 3000 by default or 0 for a free port.
+Android opens the browser through adb reverse and iOS opens the booted simulator.
+Without web/index.html, the embedded renderer requires pure init, view and update.
+Initial compilation errors exit 1 and setup errors exit 2. The server prints its
+URL and runs until interrupted. It requires no Node.js.
 
 Only public web assets under `<root>/web` and the current compiler's generated
 modules are served. Import generated modules from `/__ubi/modules/<source-path>.mjs`.
@@ -265,13 +277,17 @@ symlinks, and non-loopback Host headers. It never serves source/config files or
 arbitrary build-directory files. A developer script injected into index.html polls
 `/__ubi/status` for revision/error state; errors appear as text in an overlay.
 
-Every 500ms, the server checks regular .ubi files and public web assets for metadata
+Embedded UI and native preview watchers track imported source contents, including
+missing import targets. Every 350ms between builds, custom web hosts check regular
+.ubi files and public web assets for metadata
 changes, including creations/deletions, and rebuilds the reachable graph when
 changes occur. Watch traversal skips symlinks and hidden directories, target, and
 node_modules, with a 4096-entry limit. Config changes require restarting dev.
-Successful rebuilds reload the page; failed rebuilds keep the server alive, report
-diagnostics, and block generated-module requests with 503 until recovery. Web asset
-edits also reload the page. This initial reload resets in-memory browser state.
+Successful source edits replace the embedded UI against its current model.
+Custom hosts can register a synchronous `window.ubiHotReload(nextModule)` hook.
+Web assets and hosts without a hook trigger full-page reloads. Failed rebuilds
+preserve the running page and return 503 for generated modules until recovery.
+Versioned imports use `/__ubi/live/<revision>/<module>` and reject stale revisions.
 
 Exit status `0` means success, `1` means the reachable graph has compiler errors, and `2` means invalid command/input, root or entry access failure, other source I/O failure, or artifact write failure. The CLI enforces source-byte, project-byte, and module-count budgets before reading additional input; exceeding those filesystem input budgets is an operational error that mentions `UBI0090`, writes to stderr (even with `--json`), and exits `2`. Parser/token/nesting resource diagnostics use the schema-v1 envelope and exit `1`. With `--json`, successful checks/builds and compiler diagnostics use the schema-v1 envelope from section 9 on stdout, with no human text mixed in; a compiler-error result exits `1`. Usage and operational errors are human-readable on stderr (also when `--json` is present) and exit `2`. Without `--json`, diagnostics are written to stderr as `<sourceId>:<start>-<end>: <severity>[<code>]: <message>`.
 
@@ -846,10 +862,10 @@ mobile suspend/resume preserve data through the host storage adapter.
 `ubi new <directory>` (alias `ubi init <directory>`) creates a runnable web, CLI and mobile
 app without replacing existing files. Both commands use the same starter and
 accept exactly one directory, relative to the process working directory or
-absolute, optionally followed by `--template app|cli|mobile|library` (section 29). Missing/extra arguments or unsupported options exit 2.
+absolute, optionally followed by `--template app|api|desktop|universal|cli|mobile|library` (section 29). Missing/extra arguments or unsupported options exit 2.
 On success they exit 0 and print the created directory plus template-specific next steps. For the default app these are commands to
 run from that directory: `ubi dev`, `ubi check --target web`,
-`ubi package --target cli`. They do not run those commands, install dependencies,
+`ubi package --target cli`. They do not run those commands, fetch dependencies,
 initialize Git or open applications. Existing generator preflight, no-clobber and
 symlink protections apply to both aliases; unrelated existing files are preserved.
 
@@ -1168,7 +1184,10 @@ case-sensitive. The compiler never reads a lockfile or fetches dependencies.
 
 The `app` template preserves the default. `mobile` includes mobile and web,
 `cli` includes a CLI host, and `library` creates `@local/NAME` with tests,
-`lib.ubi` and a manifest. All templates preflight paths before creation.
+`lib.ubi` and a manifest. The `api` starter includes the bundled server and storage
+packages. The `desktop` starter includes the bundled UI package, its editable
+counter and a test at `tests/main.ubi`. Both include a lockfile for offline
+restoration. All templates preflight paths before creation.
 
 `ubi.package.json` declares name, numeric major.minor.patch version and
 `exports` equal to `lib.ubi`. Optional dependencies map scoped names to

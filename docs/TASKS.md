@@ -18,7 +18,7 @@ ubi build examples/tasks-mobile.ubi --root ubi-ui --backend ios --app --ui --mob
 
 The web packaging script needs Node and an esbuild executable on PATH or in `ESBUILD`. Open `target/tasks-web/Tasks.html` for a self-contained offline build. Browser storage follows the page origin. For stable persistence, serve the page at a consistent localhost URL. Storage for file URLs varies by browser.
 
-For browser development run `node scripts/tasks-watch.mjs` from the checkout and visit `http://127.0.0.1:43782/`. The script watches Ubi sources, validates the new view against the live model and remounts it without reloading the page. It uses `rtk`, esbuild and the CLI specified by `UBI` or found on PATH. A page refresh resets this development session.
+For hot reload with the current checkout, run `ubi dev examples/tasks.ubi --root ubi-ui --web` and visit the printed URL. Replace `--web` with `--desktop`, `--android --native` or `--ios --native` to use the same Ubi entry with native controls. See [development prerequisites](REFERENCE.md#native-mobile-hot-reload). Compatible source edits preserve the model. A page refresh or process restart resets it. Use the mobile build commands above to test the Tools actions.
 
 Desktop builds with `--state-key` store JSON in `.ubi-state/app-KEY.json` under LOCALAPPDATA on Windows or HOME on other desktop systems. Invalid files stop loading and remain untouched. Move the file aside or choose a new key when changing the model schema. Use one instance per key.
 

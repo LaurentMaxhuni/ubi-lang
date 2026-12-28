@@ -165,6 +165,8 @@
 [data-ubi-mount] .ubi-number-field button { flex:0 0 44px; height:44px; border:0; background:transparent; color:var(--ubi-fg); font-size:22px; cursor:pointer; }
 [data-ubi-mount] .ubi-number-field button:hover:not(:disabled) { background:var(--ubi-border); }
 [data-ubi-mount] .ubi-number-field button:disabled { opacity:.35; cursor:default; }
+[data-ubi-mount] .ubi-number-field button:focus-visible,
+[data-ubi-mount] .ubi-node .ubi-number-field input:focus-visible { outline:2px solid var(--ubi-fg); outline-offset:-3px; }
 [data-ubi-mount] .ubi-node[data-disabled="true"] input { cursor:not-allowed; }
 [data-ubi-mount] .ubi-node[data-ubi-search] { position:relative; }
 [data-ubi-mount] .ubi-node[data-ubi-search] input { padding-left:40px; }

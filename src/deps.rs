@@ -835,6 +835,33 @@ fn library(
     ))
 }
 
+pub(crate) fn desktop_starter(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let name = "@ubi/ui";
+    let mut lock = Lock::default();
+    let (package, compiler) = library(root, name, BUNDLED, &lock, None)?;
+    let mut files = package
+        .manifest
+        .as_ref()
+        .and_then(|manifest| manifest.generators.get("counter"))
+        .ok_or("missing bundled counter generator")?
+        .clone();
+    let test = files
+        .remove("tests/counter.ubi")
+        .ok_or("missing counter test")?;
+    files.insert("tests/main.ubi".into(), test);
+    for id in package.files.keys() {
+        let bytes = compiler.source_bytes(id).ok_or("missing UI source")?;
+        let source = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+        files.insert(format!("ubi_modules/{name}/{id}"), source.into());
+    }
+    lock.dependencies.insert(name.into(), package);
+    files.insert(
+        "ubi.lock.json".into(),
+        String::from_utf8(encode(&lock)?).map_err(|e| e.to_string())?,
+    );
+    Ok(files)
+}
+
 fn install(root: &Path, name: &str, compiler: &Compiler) -> Result<(), String> {
     let base = Path::new(name);
     let mut missing = Vec::new();

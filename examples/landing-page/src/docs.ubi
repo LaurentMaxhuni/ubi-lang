@@ -264,6 +264,18 @@ export fn docsPage() List<Element> {
                     ]),
                     snippet("Compiler checkout", "cargo run --locked --features native-ui -- ui examples/gallery.ubi --root ubi-ui")
                 ]),
+                topic("Tooling", "agents", "Using Ubi with an AI coding agent", [
+                    paragraph([
+                        text("Give your agent the entry file, target and one observable outcome. For the universal starter, ask it to change the counter to advance by two and prove that two clicks produce four.")
+                    ]),
+                    snippet("Terminal", "ubi inspect src/counter.ubi --json\nubi check --target web\nubi test"),
+                    paragraph([
+                        text("Inspect the exported types before editing. Run tests before and after the change, then click the button in the requested preview. See the "),
+                        link("https://ubi-lang.vercel.app/AI.md", "agent guide"), text(", "),
+                        link("https://ubi-lang.vercel.app/TOUR.md", "language tour"), text(" and "),
+                        link("/llms.txt", "Markdown documentation index"), text(".")
+                    ])
+                ]),
                 topic("Tooling", "build", "Build and package", [
                     paragraph([
                         text("Return to "),

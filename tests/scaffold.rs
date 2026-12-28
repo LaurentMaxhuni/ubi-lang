@@ -154,6 +154,54 @@ fn both_aliases_refuse_late_template_collisions_without_clobber_or_partial_creat
 }
 
 #[test]
+fn desktop_starter_runs_offline_and_restores_the_bundled_ui() {
+    let project = Project::new();
+    let made = project.run(&["new", "desktop", "--template", "desktop"]);
+    assert!(made.status.success(), "{made:?}");
+    assert!(
+        String::from_utf8_lossy(&made.stdout).contains("ubi package --target desktop --services")
+    );
+    let root = project.0.join("desktop");
+    for command in ["check", "test"] {
+        let output = run(&root, &[command]);
+        assert!(output.status.success(), "{output:?}");
+    }
+    let original = files(&root);
+    fs::rename(root.join("ubi_modules"), project.0.join("saved")).unwrap();
+    let installed = run(&root, &["install"]);
+    assert!(installed.status.success(), "{installed:?}");
+    assert_eq!(files(&root), original);
+
+    let other = project.0.join("existing");
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join("ubi.lock.json"), "keep").unwrap();
+    let before = files(&other);
+    let refused = project.run(&["init", "existing", "--template", "desktop"]);
+    assert!(!refused.status.success());
+    assert_eq!(files(&other), before);
+}
+
+#[test]
+#[cfg(feature = "native-ui")]
+fn desktop_starter_packages_from_project_config() {
+    let project = Project::new();
+    let made = project.run(&["init", "counter", "--template", "desktop"]);
+    assert!(made.status.success(), "{made:?}");
+    let root = project.0.join("counter");
+    let built = run(&root, &["package", "--target", "desktop", "--services"]);
+    assert!(built.status.success(), "{built:?}");
+    let checked = Command::new(
+        root.join(".ubi-dist/desktop/standalone/ubi-app")
+            .with_extension(std::env::consts::EXE_EXTENSION),
+    )
+    .current_dir(&project.0)
+    .arg("--check")
+    .output()
+    .unwrap();
+    assert!(checked.status.success(), "{checked:?}");
+}
+
+#[test]
 fn missing_extra_and_unsupported_scaffold_arguments_create_nothing() {
     for command in ["new", "init"] {
         let project = Project::new();
