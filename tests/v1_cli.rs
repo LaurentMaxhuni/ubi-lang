@@ -56,6 +56,32 @@ fn version_reports_crate_version_and_run_awaits_async_results_and_faults() {
 }
 
 #[test]
+fn fmt_leaves_installed_packages_as_locked() {
+    let p = Project::new();
+    assert!(p.run(&["new", "app"]).status.success());
+    let app = Project(p.0.join("app"));
+    app.write("src/counter.ubi", &{
+        let text = fs::read_to_string(app.0.join("src/counter.ubi")).unwrap();
+        text + "\nfn extra()->int{1}\n"
+    });
+    let formatted = app.run(&["fmt"]);
+    assert!(
+        formatted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&formatted.stderr)
+    );
+    let source = fs::read_to_string(app.0.join("src/counter.ubi")).unwrap();
+    assert!(source.contains("fn extra() -> int"), "{source}");
+    let verified = app.run(&["verify"]);
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+    assert!(app.run(&["fmt", "--check"]).status.success());
+}
+
+#[test]
 fn fmt_checks_without_writes_then_formats_reachable_modules_idempotently() {
     let p = Project::new();
     let main = "import { value } from \"./lib.ubi\";export fn main()->int{value()}";

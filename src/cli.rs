@@ -1626,6 +1626,10 @@ fn format_project(
         let bytes = load_source(root, &source.id, true, &mut budget)?
             .ok_or_else(|| format!("source disappeared before formatting: {}", source.id))?;
         add_source(&mut snapshot, &source.id, bytes.clone())?;
+        // Installed packages must keep the bytes recorded in the lock file.
+        if source.id.starts_with("ubi_modules/") {
+            continue;
+        }
         let text = std::str::from_utf8(&bytes).map_err(|error| {
             format!(
                 "source changed to invalid UTF-8 before formatting: {}: {error}",
