@@ -5,3 +5,17 @@ export fn test_math() bool {
     median([9,3,1,2]) == Option.Some(2.5) && median([5]) == Option.Some(5.0) &&
     roundNearest(-1.5) == Option.Some(-2)
 }
+
+export fn test_median_odd_unsorted_negative() bool {
+    let values = [4, -7, -3, 0, -5];
+    let result = median(values);
+    result == Option.Some(-3.0) && values == [4, -7, -3, 0, -5]
+}
+
+export fn test_median_duplicate_middle_values() bool {
+    median([9, 3, 1, 3]) == Option.Some(3.0)
+}
+
+export fn test_median_empty() bool {
+    median([]) == Option.None
+}
