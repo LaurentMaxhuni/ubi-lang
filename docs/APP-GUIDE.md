@@ -6,7 +6,8 @@ This guide targets the pre-1.0 Windows checkout at `C:\github-projects\ubi-lang`
 | --- | --- | --- |
 | Desktop app with UI and logic written in Ubi | Sections 1–4 | Ubi's native UI runtime |
 | Local JSON API with SQLite | Sections 1 and 5 | Native Ubi CLI |
-| Web or mobile app | Section 6 | Platform host files are still required |
+| Web app | Section 6 | Built-in browser host for a pure UI, or your own host files |
+| Mobile app | Section 6 | Platform host files are still required |
 
 ## 1. Select the current compiler
 

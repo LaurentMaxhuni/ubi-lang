@@ -471,6 +471,28 @@ cargo run -- fmt --root examples/v1 --check
 cargo run -- --version
 ```
 
+### Package a UI without web host files
+
+In 0.4 development builds, a UI that runs in `ubi dev --web` without `web/index.html`
+also packages for web. From the checkout, run
+
+```powershell
+cargo run -- package examples/tasks.ubi --root ubi-ui --target web
+python -m http.server 3046 --bind 127.0.0.1 --directory ubi-ui/.ubi-dist/web
+```
+
+Open http://127.0.0.1:3046/, add a task and mark it done. The package contains the page,
+renderer, styles and compiled modules, and loads nothing from other sites. Opening
+`index.html` as a file does not work because browsers block module imports there.
+The page title is the `ubi.json` name, or the entry name without a project file.
+
+The entry must export pure `init`, `view` and `update` functions. To control the page
+yourself, add all of `web/index.html`, `web/app.js`, `web/style.css` and `web/storage.js`.
+Packaging stops and names the missing files if you add only some of them. The v0.3.0
+CLI always requires all four.
+
+### Import generated modules in a custom host
+
 Web and mobile packages point `/__ubi/modules/` imports at the packaged modules in
 every `.js` and `.mjs` file under `web/`, including helpers in subdirectories. Write
 the path directly inside `import`, `export ... from` or `import(...)`. Paths held in

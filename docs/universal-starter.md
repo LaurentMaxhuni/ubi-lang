@@ -6,9 +6,12 @@ After cloning, run `ubi install` to restore it from the lockfile.
 
 Run one preview at a time. Press Ctrl+C to stop.
 
-The web preview supplies its own browser interface. Packaging for web or
-mobile still requires host files that this starter omits. To try those
-packaging commands, create a separate task list with
+The web preview supplies its own browser interface. In 0.4 development builds,
+`ubi package --target web` packages the same interface as a static site in
+`.ubi-dist/web`. Serve that folder over HTTP.
+
+Mobile packaging still requires host files that this starter omits, as does web
+packaging in v0.3.0. To try those commands, create a separate task list with
 `ubi new tasks --template app` and run them inside `tasks`.
 
 | Command | Requirements |

@@ -122,6 +122,7 @@ Run the matching command from the project directory after stopping the preview.
 | Project | Command | Output under `.ubi-dist/` |
 | --- | --- | --- |
 | Counter | `ubi package src/counter.ubi --target desktop --services` | `desktop/standalone/ubi-app` |
+| Counter as a website (0.4 development builds) | `ubi package --target web` | `web/`, to serve over HTTP |
 | API | `ubi package --target server --standalone` | `server/standalone/ubi-server` |
 
 Windows adds `.exe`. Store writable data such as `tasks.sqlite` separately. See [packaging options](docs/REFERENCE.md#package-a-standalone-app) and [platform verification](docs/PLATFORMS.md) for target requirements and test coverage.

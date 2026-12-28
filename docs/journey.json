@@ -412,9 +412,9 @@
       "target": "0.8"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Package a UI without custom host files",
-      "detail": "Turn the built-in preview workflow into a deployable offline web app with a reproducible asset build.",
+      "detail": "Pure UIs package for web with the built-in host. Added and completed a task in Chrome with the dev server stopped and outside networking blocked.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.8"
