@@ -306,7 +306,8 @@ serialized JSON; returned aggregates are frozen. See [host encoding](../SPEC.md#
 for validation and representation; [enum encoding](../SPEC.md#16-user-defined-enums-2026-10-04)
 uses exact `tag`/`values` envelopes. Console/storage host access uses opaque
 capabilities and checked function effects. Async functions support immediate
-await with checked storage/HTTP effects. Classes and tuples remain future slices.
+await with checked storage/HTTP effects. Immutable tuples support destructuring;
+see the [tuple example](../examples/tuples/README.md). Classes remain a future slice.
 
 ```powershell
 cargo run -- check main.ubi --root path/to/project
