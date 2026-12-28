@@ -65,7 +65,7 @@ Choose a starter with `ubi new NAME --template KIND`.
 
 | Template | What you get |
 | --- | --- |
-| `universal` | Shared Ubi UI for desktop, web and mobile previews. Web and mobile packaging still require separate host files. |
+| `universal` | Shared Ubi UI for desktop, web and mobile previews. 0.4 development builds also package it for web. Mobile packaging still requires separate host files. |
 | [`desktop`](REFERENCE.md#start-a-desktop-app) | Ubi counter with the bundled UI package. |
 | `api` | Ubi HTTP API with server and storage packages. |
 | `library` | Ubi library with tests and a package manifest. |

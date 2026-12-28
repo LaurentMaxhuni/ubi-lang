@@ -279,7 +279,7 @@ export fn docsPage() List<Element> {
                     paragraph([
                         text("Run these commands in the task list project "),
                         inlineCode("my-app"),
-                        text(". Web and mobile packaging still require host files. The universal counter supports browser preview but does not include those files.")
+                        text(". The development version can also package the universal counter for web. Mobile packaging, and web packaging in v0.3.0, still require host files that the counter does not include.")
                     ]),
                     snippet("Terminal", "ubi check --target web\nubi build --target web\nubi package --target web\nubi package --target cli\nnode .ubi-dist/cli/run.mjs list active"),
                     paragraph([

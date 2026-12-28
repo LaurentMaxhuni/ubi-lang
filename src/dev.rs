@@ -641,23 +641,16 @@ fn response(
 const RELOAD: &str = include_str!("dev.js");
 
 fn embedded_asset(path: &str) -> Option<(&'static str, &'static str)> {
-    let source = match path {
-        "/" | "/index.html" => return Some(("text/html; charset=utf-8", include_str!("dev.html"))),
-        "/__ubi/ui/renderer.css" => {
-            return Some(("text/css", include_str!("../ubi-ui/web/renderer.css")))
-        }
-        "/__ubi/ui/codec.mjs" => include_str!("../examples/ui/web/codec.mjs"),
-        "/__ubi/ui/renderer.mjs" => include_str!("../ubi-ui/web/renderer.mjs"),
-        "/__ubi/ui/effects.mjs" => include_str!("../ubi-ui/web/effects.mjs"),
-        "/__ubi/ui/sculpture.mjs" => include_str!("../ubi-ui/web/sculpture.mjs"),
-        "/__ubi/ui/icons.mjs" => include_str!("../ubi-ui/web/icons.mjs"),
-        "/__ubi/ui/motion.mjs" => include_str!("../ubi-ui/web/motion.mjs"),
-        "/__ubi/ui/overlays.mjs" => include_str!("../ubi-ui/web/overlays.mjs"),
-        "/__ubi/ui/presentation.mjs" => include_str!("../ubi-ui/web/presentation.mjs"),
-        "/__ubi/ui/validate.mjs" => include_str!("../ubi-ui/web/validate.mjs"),
-        _ => return None,
+    if matches!(path, "/" | "/index.html") {
+        return Some(("text/html; charset=utf-8", include_str!("dev.html")));
+    }
+    let name = path.strip_prefix("/__ubi/ui/")?;
+    let mime = if name.ends_with(".css") {
+        "text/css"
+    } else {
+        "text/javascript; charset=utf-8"
     };
-    Some(("text/javascript; charset=utf-8", source))
+    Some((mime, crate::web_host::runtime(name)?))
 }
 
 #[cfg(test)]

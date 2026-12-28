@@ -872,7 +872,12 @@ symlink protections apply to both aliases; unrelated existing files are preserve
 
 `ubi package [entry] --target <target>` checks/builds fresh code and
 produces a self-contained target directory in `.ubi-dist/<target>` by default;
-an output override follows build semantics. Web includes public assets and
+an output override follows build semantics. A web project with none of `index.html`,
+`app.js`, `style.css` and `storage.js` in `web/` uses the built-in host. It requires
+the same pure `init`, `view` and `update` exports as the preview, and includes the
+renderer. Other files in `web/` are then left out with a notice on stderr. A project
+with only some of the four files is rejected with the missing names. Custom web
+packages include public assets and
 compiled modules. Web and mobile packaging rewrites `/__ubi/modules/` import
 specifiers to relative URLs in every `.js` and `.mjs` web asset. This covers static
 imports, re-exports and dynamic imports whose argument starts with a literal. Other
