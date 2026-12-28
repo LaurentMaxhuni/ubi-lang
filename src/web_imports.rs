@@ -37,7 +37,11 @@ pub(crate) fn rewrite(source: &[u8], modules: &str, entry: Option<&str>) -> Vec<
         if !rest.starts_with(DEV) {
             continue;
         }
-        let end = rest.iter().position(|b| *b == quote).unwrap_or(rest.len());
+        // The path ends before any query, fragment or template substitution.
+        let end = rest
+            .iter()
+            .position(|b| *b == quote || matches!(b, b'?' | b'#' | b'$'))
+            .unwrap_or(rest.len());
         output.extend_from_slice(&source[copied..start]);
         output.extend_from_slice(modules.as_bytes());
         copied = start + DEV.len();
@@ -345,6 +349,26 @@ mod tests {
         ] {
             assert_eq!(run(source), source, "{source}");
         }
+    }
+
+    #[test]
+    fn resolves_the_entry_before_a_url_suffix() {
+        for suffix in ["?v=1", "#x", "?v=1#x", "${query}"] {
+            let import = |path: &str| format!("import(`{path}{suffix}`)");
+            assert_eq!(
+                rewrite(
+                    import("/__ubi/modules/src/main.mjs").as_bytes(),
+                    "./modules/",
+                    Some("app.mjs")
+                ),
+                import("./modules/app.mjs").as_bytes()
+            );
+        }
+        let other = b"import '/__ubi/modules/src/main.mjs.map'";
+        assert_eq!(
+            rewrite(other, "./modules/", Some("app.mjs")),
+            b"import './modules/src/main.mjs.map'"
+        );
     }
 
     #[test]
