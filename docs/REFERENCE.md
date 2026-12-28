@@ -36,55 +36,13 @@ IndexedDB and syncs them with a loopback SQLite server.
 
 ### Terminal installer preview
 
-Use this route to try the setup menu on a fresh laptop. The published v0.3.0
-CLI lacks the menu. The development build at `512d08e` still prints the same
-version. Choose one installation route and keep the build ID for bug reports.
-
-Sign in to GitHub and download **one** unsigned build from
-[Actions run 52174940654](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654).
-The Windows, Linux and Intel Mac packaging jobs passed. The Apple silicon
-job was cancelled. These temporary artifacts expire on March 27, 2027.
-
-| Laptop | Download |
-| --- | --- |
-| Windows x64 | [cli-windows-latest](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654/artifacts/18001892251) |
-| Linux x64 | [cli-ubuntu-22.04](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654/artifacts/18002181390) |
-| Intel Mac | [cli-macos-15-intel](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654/artifacts/18002756134) |
-
-Extract the **outer** GitHub ZIP into an empty folder. Open a terminal in
-that folder, next to the Ubi archive and its `.sha256` file. Run the matching
-block as a regular user. Stop if verification fails.
-
-**Windows PowerShell**
+On Windows x64, open PowerShell and paste the command from
+[Get Started](https://ubi-lang.vercel.app/get-started.html?os=windows).
+It downloads the unsigned preview, checks its SHA-256 digest and opens
+the menu. No GitHub account or development tools are required.
 
 ```powershell
-$zip = 'ubi-v0.3.0-windows-x64.zip'
-$expected = 'f48681995d6639972c72700e93ee913270a60dcf929a67e40ce0bc528d12a160'
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -eq $expected) {
-    Expand-Archive $zip -DestinationPath preview -ErrorAction Stop
-    .\preview\ubi.exe setup
-} else { throw 'Checksum mismatch' }
-```
-
-**Linux x64 or Intel Mac**
-
-```sh
-# On an Intel Mac, change linux to macos.
-archive=ubi-v0.3.0-linux-x64.tar.gz
-shasum -a 256 -c "$archive.sha256" &&
-  mkdir preview && tar -xzf "$archive" -C preview && ./preview/ubi setup
-```
-
-On Linux, use `sha256sum -c "$archive.sha256"` if `shasum` is unavailable.
-For Apple silicon or expired downloads, build from the
-[preview source](https://github.com/LaurentMaxhuni/ubi-lang/tree/512d08ef66d89c42a65b62c11dbf199cadf71f12)
-with Git, Rust and a system linker installed. Run these in a fresh directory.
-
-```sh
-git clone https://github.com/LaurentMaxhuni/ubi-lang.git ubi-preview
-cd ubi-preview
-git switch --detach 512d08ef66d89c42a65b62c11dbf199cadf71f12
-cargo run --locked --features native-ui --bin ubi -- setup
+irm https://ubi-lang.vercel.app/install.ps1 | iex
 ```
 
 Use ↑/↓ to move, Space to toggle, Enter to review and Enter again to install.

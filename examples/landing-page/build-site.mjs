@@ -1,5 +1,6 @@
 // Produce a fresh static site without requiring a running Ubi dev server.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -43,6 +44,20 @@ function html({ tag, attributes, children, content }) {
 }
 
 const origin = 'https://ubi-lang.vercel.app';
+// Keep the menu preview available across deploys until the CLI release includes setup.
+const installer = readFileSync(join(output, 'install.ps1'), 'utf8');
+const [, archive] = installer.match(/https:\/\/ubi-lang\.vercel\.app\/(ubi-[a-f0-9]+-windows-x64\.zip)/);
+const [, checksum] = installer.match(/\$expected = '([a-f0-9]{64})'/);
+async function fetchPreview() {
+  const response = await fetch(origin + '/' + archive, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error(`Windows preview HTTP ${response.status}. Set UBI_WINDOWS_PREVIEW to the verified ZIP.`);
+  return Buffer.from(await response.arrayBuffer());
+}
+const preview = process.env.UBI_WINDOWS_PREVIEW ? readFileSync(process.env.UBI_WINDOWS_PREVIEW) : await fetchPreview();
+if (createHash('sha256').update(preview).digest('hex') !== checksum) {
+  throw new Error('Invalid Windows setup archive. Set UBI_WINDOWS_PREVIEW to the verified ZIP.');
+}
+writeFileSync(join(output, archive), preview);
 const urls = [];
 for (const file of readdirSync(output).filter((name) => name.endsWith('.html'))) {
   const path = join(output, file);

@@ -40,27 +40,13 @@ export fn updateProgress(ids: List<string>, saved: List<string>, toggle: string)
 fn tutorial() List<Step> {
     [
         step("install", "Install Ubi", [
-            el("details", [], [
-                el("summary", [], [text("Try the terminal installer preview")]),
-                paragraph([
-                    text("Sign in to GitHub and open the "),
-                    link("https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654", "preview downloads"),
-                    text(". The Apple silicon job was cancelled. Windows x64, Linux x64 and Intel Mac builds passed. Extract the GitHub ZIP, then follow the checksum and launch steps in the "),
-                    link("/REFERENCE.md#terminal-installer-preview", "setup preview guide"), text(".")
-                ]),
-                paragraph([
-                    text("Use the arrow keys to move, Space to select tools and Enter to review and install. Keep PATH enabled. Skip the counter starter for this task list tutorial. Open a fresh terminal and run the probe. A successful check prints nothing.")
-                ]),
-                snippet("Verify the preview", "ubi setup --probe"),
-                paragraph([text("Skip the published release command below. It would replace the preview with a CLI that lacks the menu.")])
-            ]),
-            paragraph([
-                text("Run this command to install the latest release for your account. The installer checks the download’s SHA-256 checksum.")
-            ]),
             el("div", [attr("data-for", "windows")], [
-                snippet("PowerShell · Windows x64", "irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex")
+                paragraph([text("Open PowerShell and paste this command. It checks the download and opens the terminal installer for your account. This Windows x64 preview is unsigned.")]),
+                snippet("PowerShell · Windows x64", "irm https://ubi-lang.vercel.app/install.ps1 | iex"),
+                paragraph([text("Use the arrow keys to move and Space to select tools. Keep PATH enabled. For this tutorial, leave the optional starter unchecked. Press Enter to review, then Enter to install.")])
             ]),
             el("div", [attr("data-for", "macos linux")], [
+                paragraph([text("Run this command to install the latest published release for your account. The installer checks the download’s SHA-256 checksum.")]),
                 snippet("Terminal", "curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh"),
                 paragraph([text("Supports Apple silicon and Intel Macs, and x64 Linux. If the installer prints a PATH command, add it to your shell profile.")])
             ]),

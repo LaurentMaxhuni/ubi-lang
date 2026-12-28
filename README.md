@@ -37,7 +37,11 @@ Ubi is **pre-1.0**. Syntax and tooling can change. This branch tracks the 0.3 pr
 
 ## Install
 
-**Want the terminal menu today?** Follow the [setup preview instructions](docs/REFERENCE.md#terminal-installer-preview) for Windows x64, Linux x64 or Intel Mac. The preview can install Ubi and create a starter without a Rust toolchain. The published v0.3.0 CLI does not include this menu.
+**Windows x64 terminal installer** · Open PowerShell and paste the command from [Get Started](https://ubi-lang.vercel.app/get-started.html?os=windows). This unsigned preview verifies the archive before launching [setup](docs/REFERENCE.md#terminal-installer-preview).
+
+```powershell
+irm https://ubi-lang.vercel.app/install.ps1 | iex
+```
 
 ### Published release
 
