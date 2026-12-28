@@ -16,7 +16,7 @@ export fn main() -> int {
         Task { title: "Write a test", done: true },
         Task { title: "Ship the app", done: false }
     ]
-    length(filter(tasks, (task: Task) => !task.done))
+    length(filter(tasks, task => !task.done))
 }
 ```
 
@@ -29,7 +29,7 @@ Expect **1**. Change the `false` value to `true` and run again. Now both tasks a
 
 - A `record` names the fields each task must supply. Try replacing `false` with `"false"`. The checker catches the string before the program runs. Undo that edit.
 - `let` binds a value. Ubi infers `List<Task>` from the two records.
-- `filter` calls the function after the comma for each task. The expression `!task.done` keeps unfinished tasks. The original list stays intact.
+- `filter` passes each item to `task => !task.done`. Ubi infers that `task` is a `Task` from the list. The result contains only unfinished tasks. The original list stays intact.
 - `main` returns its last expression. The CLI displays that value. The function itself needs no console access.
 
 ## Handle an empty list
@@ -40,7 +40,7 @@ Replace `main.ubi` with the following program. The new function accepts any task
 export record Task { title: string, done: bool }
 
 export fn nextTitle(tasks: List<Task>) -> string {
-    let open = filter(tasks, (task: Task) => !task.done)
+    let open = filter(tasks, task => !task.done)
     match (open[0]) {
         Option.Some(task) => task.title,
         Option.None => "All done",

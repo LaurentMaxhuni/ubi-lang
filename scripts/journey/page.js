@@ -10,7 +10,7 @@ const el = (name,text='',cls='') => {
 const states={next:'Up next',active:'In progress',blocked:'Blocked',done:'Done'};
 const phases=['All work','0.3 preview','Roadmap','Foundations'];
 const fields=id('form').elements;
-let phase=phases[0], data, drag, editing, saving=false, timer, reveal;
+let target='', phase=phases[0], data, drag, editing, saving=false, timer, reveal;
 for(const label of phases.slice(1)) fields.phase.add(new Option(label,label));
 for(const [key,label] of Object.entries(states)) fields.state.add(new Option(label,key));
 for(const label of phases){
@@ -28,6 +28,7 @@ function edit(index,state='next'){
   id('editTitle').textContent=index===null?'New card':'Edit card';
   id('commit').textContent=card.commit??'';
   id('error').textContent='';
+  fields.namedItem('target').value=card.target??(data.items[index]?'':target);
   for(const key of ['title','detail','category','phase','state']) fields[key].value=card[key];
   id('editor').showModal();
 }
@@ -46,7 +47,7 @@ async function save(change,modal=false){
     if(response.status===409)throw Error('The board changed. Reopen the card to use the latest version.');
     if(!response.ok)throw Error('Could not save. Check the card fields and connection.');
     if(modal)id('editor').close();
-    const hidden=(phase!==phases[0]&&phase!==change.card.phase)||
+    const hidden=(target&&target!==change.card.target)||(phase!==phases[0]&&phase!==change.card.phase)||
       (id('category').value&&id('category').value!==change.card.category)||
       !Object.values(change.card).join(' ').toLowerCase().includes(id('search').value.trim().toLowerCase());
     notify(hidden?'Saved outside this view.':'Saved · '+states[change.card.state]);
@@ -73,7 +74,7 @@ function tile(item,index){
   const meta=el('span','','meta');
   const color=['Tooling','Mobile','Desktop','Data & APIs','Releases','Web','Compiler','Language','Testing','Packages','UI & design'].indexOf(item.category);
   const tone=color<0?0:color%6;
-  meta.append(el('span',item.category,'tag c'+tone),el('small',item.phase));
+  meta.append(el('span',item.category,'tag c'+tone),el('small',item.target || item.phase));
   button.append(meta,el('strong',item.title),el('span',item.detail,'detail'));
   if(item.commit)button.append(el('code',item.commit));
   button.onclick=()=>edit(index);
@@ -120,10 +121,34 @@ function lane(state,label,cards){
   return column;
 }
 
+function drawPath(){
+  const nav=id('path');
+  if(!nav.childElementCount){
+    for(const [version,label] of Object.entries({'':'Path to 1.0',...data.targets})){
+      const button=el('button',version || 'All');
+      button.value=version;
+      button.append(el('span',label),el('small'));
+      button.onclick=()=>{
+        target=version;
+        phase=phases[0];
+        draw();
+      };
+      nav.append(button);
+      if(version)fields.namedItem('target').add(new Option(version+' · '+label,version));
+    }
+  }
+  for(const button of nav.children){
+    const cards=data.items.filter(item=>!button.value || item.target===button.value);
+    button.setAttribute('aria-pressed',button.value===target);
+    button.lastElementChild.textContent=cards.filter(item=>item.state==='done').length+'/'+cards.length+' done';
+  }
+}
 function draw(){
   if(!data)return;
+  drawPath();
   const category=id('category').value, query=id('search').value.trim().toLowerCase();
   const matches=data.items.map((item,index)=>({item,index})).filter(({item})=>
+    (!target||item.target===target) &&
     (!category||item.category===category) &&
     [item.title,item.category,item.detail,item.commit].join(' ').toLowerCase().includes(query));
   const subset=name=>name===phases[0]?matches:matches.filter(({item})=>item.phase===name);
@@ -133,7 +158,7 @@ function draw(){
     button.setAttribute('aria-pressed',phases[i]===phase);
     button.firstElementChild.textContent=subset(phases[i]).length;
   });
-  id('release').textContent=category || ['Ubi journey','Ubi 0.3','Proposed roadmap','Foundations'][phases.indexOf(phase)];
+  id('release').textContent=target ? (target==='Beyond'?'Research':'Ubi '+target) : category || ['Ubi journey','Ubi 0.3','Proposed roadmap','Foundations'][phases.indexOf(phase)];
   id('progress').max=visible.length||1;
   id('progress').value=count;
   id('total').textContent=visible.length?count+' of '+visible.length+' complete':'No matching cards';

@@ -92,6 +92,14 @@ fn emit_module(
             .collect::<Vec<_>>()
             .join(", ");
         output.push_str(&format!("\nconst $ubi_record_types = [{records}];\n"));
+        let bounds = program
+            .records
+            .iter()
+            .enumerate()
+            .filter_map(|(id, record)| record.bounds.map(|b| format!("{id}:[{},{}]", b.min, b.max)))
+            .collect::<Vec<_>>()
+            .join(",");
+        output.push_str(&format!("const $ubi_bounds = {{{bounds}}};\n"));
         let types = program
             .types
             .iter()
@@ -395,7 +403,7 @@ impl<'a> FunctionEmitter<'a> {
         let value = match &expression.kind {
             ExprKind::Await(operand) => {
                 self.awaits += 1;
-                if let ExprKind::Tuple(branches) = &operand.kind {
+                if let ExprKind::Tuple(branches) | ExprKind::List(branches) = &operand.kind {
                     // Capture even synchronous argument faults so every branch is joined.
                     let calls = branches
                         .iter()
@@ -404,7 +412,12 @@ impl<'a> FunctionEmitter<'a> {
                                 .map(|call| format!("(async () => {call})()"))
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    format!("(await $ubi_join([{}]))", calls.join(", "))
+                    let make = if matches!(operand.kind, ExprKind::List(_)) {
+                        "$ubi_make_list"
+                    } else {
+                        "$ubi_make_tuple"
+                    };
+                    format!("(await $ubi_join([{}], {make}))", calls.join(", "))
                 } else {
                     format!("(await {})", self.expression(operand, indent)?)
                 }
@@ -973,6 +986,11 @@ function $ubi_freeze(value, children) {
   Object.defineProperty(value, $ubi_aggregate_depth, { value: depth });
   return Object.freeze(value);
 }
+function $ubi_in_bounds(id, value) {
+  const [min, max] = $ubi_bounds[id];
+  const n = typeof value === "string" ? Array.from(value).length : value;
+  return min <= n && n <= max;
+}
 function $ubi_make_record(entries) {
   const value = Object.fromEntries(entries);
   return $ubi_freeze(value, Object.values(value));
@@ -982,9 +1000,9 @@ function $ubi_make_list(values) {
   if (values.length > 2147483647) $ubi_fault("UBI-R0003", "List length limit exceeded");
   return $ubi_freeze(values, values);
 }
-async function $ubi_join(calls) {
+async function $ubi_join(calls, make) {
   const results = await Promise.allSettled(calls);
-  return $ubi_make_tuple(results.map(result => {
+  return make(results.map(result => {
     if (result.status === "rejected") throw result.reason;
     return result.value;
   }));
@@ -1088,10 +1106,12 @@ function $ubi_decode(data, type, depth) {
     }
     const fields = $ubi_record_types[id];
     if (Object.keys(data).length !== fields.length) throw new TypeError("Invalid record fields");
-    return $ubi_make_record(fields.map(([name, fieldType]) => {
+    const record = $ubi_make_record(fields.map(([name, fieldType]) => {
       if (!Object.prototype.hasOwnProperty.call(data, name)) throw new TypeError("Missing record field");
       return [name, $ubi_decode(data[name], fieldType, depth + 1)];
     }));
+    if ($ubi_bounds[id] && !$ubi_in_bounds(id, record.value)) throw new TypeError("Refinement out of bounds");
+    return record;
   }
   if (type === "unit" && data === null) data = undefined;
   if (type === "float" && typeof data === "string") {
@@ -1106,7 +1126,7 @@ function $ubi_decode(data, type, depth) {
   if (!valid) throw new TypeError("Invalid aggregate element type");
   return type === "int" && data === 0 ? 0 : data;
 }
-function $ubi_json(value, target) {
+function $ubi_json(value, target, path = []) {
   const limit = 4194304, encoder = new TextEncoder();
   let remaining = 100000, bytes = limit;
   function check(v, depth) {
@@ -1120,8 +1140,14 @@ function $ubi_json(value, target) {
   try {
     if (target !== undefined) {
       if (value.length > limit || encoder.encode(value).length > limit) return $ubi_none;
-      const data = JSON.parse(value);
+      let data = JSON.parse(value);
       check(data,0);
+      for (const key of path) {
+        if (data === null || typeof data !== "object" ||
+            (Array.isArray(data) && !/^(0|[1-9][0-9]*)$/.test(key)) ||
+            !Object.prototype.hasOwnProperty.call(data, key)) return $ubi_none;
+        data = data[key];
+      }
       return $ubi_some($ubi_decode(data, target, 0));
     }
     check(value,0);
@@ -1195,8 +1221,9 @@ function $ubi_builtin(name, args, budget, type) {
     case "contains": return a.includes(b);
     case "startsWith": return a.startsWith(b);
     case "endsWith": return a.endsWith(b);
+    case "refine": return $ubi_in_bounds($ubi_types[type[1]][1], a) ? $ubi_some($ubi_make_record([["value", a]])) : $ubi_none;
     case "jsonEncode": return $ubi_json(a);
-    case "jsonDecode": return $ubi_json(a, $ubi_types[type[1]]);
+    case "jsonDecode": case "jsonDecodeAt": return $ubi_json(a, $ubi_types[type[1]], b);
     case "asciiLower": return a.replace(/[A-Z]/g, ch => ch.toLowerCase());
     case "asciiUpper": return a.replace(/[a-z]/g, ch => ch.toUpperCase());
     case "reverseString": return Array.from(a).reverse().join("");

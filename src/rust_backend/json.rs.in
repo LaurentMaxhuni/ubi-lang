@@ -12,6 +12,24 @@ mod wire {
         Object(BTreeMap<String, J>),
     }
     impl J {
+        pub fn at(&self, path: &[String]) -> Option<&Self> {
+            let mut selected = self;
+            for key in path {
+                selected = match selected {
+                    J::Object(fields) => fields.get(key)?,
+                    J::Array(items) => {
+                        let index = key.parse::<usize>().ok()?;
+                        if index.to_string() != *key {
+                            return None;
+                        }
+                        items.get(index)?
+                    }
+                    _ => return None,
+                };
+            }
+            Some(selected)
+        }
+
         // Compact integer arrays need no intermediate tree. Leave whitespace,
         // exponent notation and noncanonical inputs to the full parser.
         pub fn integers(text: &str) -> Option<Vec<i32>> {

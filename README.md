@@ -32,7 +32,7 @@ export fn main() -> int {
         Task { title: "Write a test", done: true },
         Task { title: "Ship the app", done: false }
     ]
-    length(filter(tasks, (task: Task) => !task.done))
+    length(filter(tasks, task => !task.done))
 }
 ```
 
@@ -49,6 +49,14 @@ Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0
 
 ## Install
 
+**Windows x64 terminal installer** · Open PowerShell and paste the command from [Get Started](https://ubi-lang.vercel.app/get-started.html?os=windows). This unsigned preview verifies the archive before launching [setup](docs/REFERENCE.md#terminal-installer-preview).
+
+```powershell
+irm https://ubi-lang.vercel.app/install.ps1 | iex
+```
+
+### Published release
+
 [Download a release](https://github.com/LaurentMaxhuni/ubi-lang/releases) or use a per-user installer. The scripts verify the archive checksum. Preview builds are unsigned.
 
 **Windows PowerShell**
@@ -62,6 +70,12 @@ irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/insta
 ```sh
 curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
 ```
+
+These commands download a published release. Once a release includes setup, the scripts can open its menu in an interactive terminal.
+
+![The Ubi setup menu, with choices for Android apps, compiled builds, PATH, VS Code and a starter project](docs/setup-menu.png)
+
+With the preview, run `ubi setup` again to add tools or uninstall. See [setup options](docs/REFERENCE.md#ubi-setup) for scripts and CI.
 
 For the exact version in a local checkout, run `cargo install --locked --path . --features native-ui` from its root with Rust installed. See [manual setup](docs/REFERENCE.md#install-the-cli).
 

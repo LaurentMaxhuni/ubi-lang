@@ -34,6 +34,49 @@ IndexedDB and syncs them with a loopback SQLite server.
 
 ## Install the CLI
 
+### Terminal installer preview
+
+On Windows x64, open PowerShell and paste the command from
+[Get Started](https://ubi-lang.vercel.app/get-started.html?os=windows).
+It downloads the unsigned preview, checks its SHA-256 digest and opens
+the menu. No GitHub account or development tools are required.
+
+```powershell
+irm https://ubi-lang.vercel.app/install.ps1 | iex
+```
+
+Use ↑/↓ to move, Space to toggle, Enter to review and Enter again to install.
+Keep PATH enabled. For a first web or desktop project, select **Create a
+starter project** and enter a new folder, preferably an absolute path outside
+Downloads. This creates the universal counter. Skip Android and compiled
+builds unless you need them. Skip the VS Code extension for this preview
+because setup looks for it on a published release. Check each result even
+when the installer exits successfully.
+
+Open a **new terminal** in the starter folder. If you skipped the starter,
+first run `ubi new my-app --template universal` and `cd my-app` from your
+projects directory.
+
+```sh
+ubi --version
+ubi setup --probe
+ubi check --target web
+ubi test
+ubi dev --web
+```
+
+The probe succeeds silently with exit code 0. If it fails, check
+`Get-Command ubi -All` in PowerShell or `type -a ubi` in Bash for a different
+installation. Open the printed URL, click **Count: 0** and check that it
+changes to **Count: 1**. Stop with Ctrl+C. Try `ubi dev --desktop` separately.
+Use **Add tools** in `ubi setup` to change options. Avoid **Update** while
+testing this build because it fetches a published release.
+See [building an app with an agent](AI.md#build-a-first-app) for next steps.
+
+### Published release
+
+These scripts install the latest published version. Use the [preview](#terminal-installer-preview) above for the development menu.
+
 Windows (PowerShell):
 
 ```powershell
@@ -47,11 +90,51 @@ curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/script
 ```
 
 The scripts install the newest release to `%LOCALAPPDATA%\Programs\ubi` on
-Windows or `~/.local/bin` elsewhere. Set `UBI_INSTALL_DIR` to change the folder
-or `UBI_VERSION` to pick a release tag such as `v0.1.0`. Windows adds the folder
-to your user PATH unless `UBI_NO_MODIFY_PATH=1` is set. On macOS and Linux the
-script prints the line to add if one is needed. To uninstall, delete `ubi` from
-that folder.
+Windows or `~/.local/bin` elsewhere. From Ubi 0.4 they open the setup menu when
+run in a terminal. Without one, or with an older release, they install Ubi only.
+Windows then adds the folder to your user PATH. On macOS and Linux the script
+prints the line to add if one is needed.
+
+| Variable | Effect |
+| --- | --- |
+| `UBI_VERSION` | Install a release tag such as `v0.3.0`. |
+| `UBI_INSTALL_DIR` | Use another folder. |
+| `UBI_NO_MODIFY_PATH=1` | Leave the user PATH alone. |
+| `UBI_NO_MENU=1` | Skip the menu. A `CI` variable does the same. |
+| `UBI_WITH=android,rust,vscode` | Add extras without the menu, from Ubi 0.4. |
+
+### `ubi setup`
+
+Opens the menu again to update Ubi, add tools or uninstall. Working tools are
+left alone. Every download is checked against its published SHA-256.
+
+| Choice | What it installs |
+| --- | --- |
+| Android apps | JDK 21 (Temurin) and Gradle 9.7.1 in Ubi's own folder, and the Android SDK in `ANDROID_HOME` or its usual place. For `ubi dev --android --native`, which also needs a phone or emulator. |
+| Compiled builds | Rust, through its own installer. It still needs a system linker, and setup tells you when one is missing. |
+| VS Code extension | The extension published with the same release. |
+| Starter project | The universal counter, in a folder you name. |
+
+Setup shows Google's Android SDK license before downloading the SDK. Type
+`accept` to accept it. iPhone apps need Xcode from the App Store.
+
+Ubi's own folder is `%LOCALAPPDATA%\ubi` on Windows and `~/.local/share/ubi`
+elsewhere. Set `UBI_HOME` to move it. Your `JAVA_HOME` does not change.
+
+| Option | Effect |
+| --- | --- |
+| `--yes` | Install without the menu. |
+| `--with android,rust,vscode` | Preselect extras. |
+| `--dir <folder>` | Install Ubi there. |
+| `--no-path` | Leave PATH alone, for Rust too. Otherwise its installer puts Rust on PATH. |
+| `--dry-run` | List what would happen and change nothing. |
+| `--uninstall` | Remove what setup installed. Add `--yes` to skip the menu. |
+
+Setup exits with 0 once Ubi is installed, even if an extra failed, 1 if Ubi was
+not installed, 2 for bad options and 130 if you cancelled.
+
+Uninstalling keeps the Android SDK and Rust, because other programs may use
+them. To remove Ubi 0.3 or older, delete `ubi` from its folder.
 
 To install by hand, check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 for a prebuilt CLI. Choose Windows x64 (.zip), Linux x64 (.tar.gz), or
@@ -59,30 +142,97 @@ macOS arm64 (Apple silicon) or x64 (Intel) (.tar.gz). Download the matching
 `.sha256` file and compare it with `Get-FileHash` on Windows or run
 `shasum -a 256 -c <archive>.sha256` on macOS or Linux. Extract the archive
 and put the directory containing `ubi` or `ubi.exe` on your PATH.
-Preview builds are unsigned and include native UI. If you downloaded with a
-browser, Windows may show a SmartScreen warning: choose **More info > Run
-anyway**. On macOS run `xattr -d com.apple.quarantine ubi` in the extracted
-folder.
+Preview builds are unsigned and include native UI. If your OS blocks an
+unsigned binary, review the source and build locally or use an approved
+installation method.
 
 If no matching release is available, build from this checkout with
-`cargo install --locked --path .`.
+`cargo install --locked --path . --features native-ui` for a CLI with setup.
 
-Create a project with the installed CLI:
+Create a project with a 0.4 development build. On 0.3, use
+`ubi new my-app --template universal` for the same starter.
 
 ```powershell
 ubi --version
 ubi new my-app
 cd my-app
-ubi dev
+ubi dev --web
 ```
 
-This scaffolds Ubi source, project configuration, web assets and CLI/mobile
-hosts, then prints next steps. Existing template files are never overwritten.
+Edit `src/counter.ubi` for web, desktop and mobile. Ubi serves the browser
+runtime automatically. Choose `--template app` for the older task list with
+editable platform hosts. Existing template files are never overwritten.
 `ubi init my-app` remains an alias. Run `ubi test` in the new directory for
 the starter tests. See the [developer guide](DEVELOPER.md) for local packages,
 typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
+
+## Try expressions and scripts (0.4 development)
+
+Run `ubi repl` from a development build. Enter a binding, then use it in
+another expression.
+
+```text
+ubi> let scores = [2, 4, 6]
+ubi> scores.map(x => x * 2)
+[4,8,12]
+```
+
+Open parentheses, brackets or braces continue input on the next line.
+Use `:cancel` to discard unfinished input, `:reset` to clear bindings,
+`:help` for a reminder and `:quit` to exit. Failed submissions leave the
+last successful state in place. The interpreter replays saved statements
+for each submission, so long sessions can slow down.
+
+Save the following as `scores.ubi` and run `ubi script scores.ubi`.
+Use `ubi script -` to read the whole script from standard input.
+
+```ubi
+let scores = [2, 4, 6]
+scores.fold(0, (sum, score) => sum + score)
+```
+
+The result is `12`. Both commands accept a pure Ubi function body. They
+print the final data value as JSON and leave unit results silent. Each
+evaluation has a one-million-step budget and the normal compiler source
+and JSON limits. Use `ubi run` with an exported function for imports,
+named declarations, arguments or explicit file access.
+
+## Validate values with refinement types (0.4 development)
+
+Use a refinement to keep invalid values out of a function or record.
+
+```ubi
+export type Age = int where 0 <= value && value <= 150
+export type Username = string where length(value) >= 3
+
+export fn readAge(years: int) -> Option<Age> {
+    refine(years)
+}
+
+export fn main() -> int {
+    let age = Age { value: 36 }
+    age.value
+}
+```
+
+Change `36` to `-5` to get a compile-time error. For a calculation or user
+input, use `let age: Option<Age> = refine(years)`. Check for `Option.None`
+before using the value. Age and other integer refinements are distinct
+types, even when they share the same bounds.
+
+Try [the profile example](../examples/refinements.ubi) from the checkout.
+
+```sh
+ubi run examples/refinements.ubi --engine interpreter --function profile --args '["Ada",36]'
+```
+
+The profile contains `{"age":{"value":36},"name":{"value":"Ada"}}`.
+JSON decoding checks each wrapper. For a flat response, use
+`jsonDecodeAt` to read the primitive and then call `refine`.
+String length counts Unicode scalar values. This preview supports ranges
+and lengths combined with `&&`. It does not evaluate arbitrary predicates.
 
 ## Develop with hot reload
 
@@ -223,6 +373,52 @@ ubi test tests/date.ubi
 ```
 
 Import `{ validDate }` from `"@ubi/date"` anywhere in the project.
+
+### Generate code from a record (0.4 development)
+
+Save an exported record in `model.ubi`.
+
+```ubi
+export record Task { title: string, done: bool }
+```
+
+Run any generator independently. Only HTTP needs the bundled server package.
+
+```sh
+ubi generate json model.ubi Task --dry-run
+ubi generate json model.ubi Task
+ubi generate cli model.ubi Task
+ubi add @ubi/server
+ubi generate http model.ubi Task
+```
+
+| Generated file | What you can use |
+| --- | --- |
+| `Task_json.ubi` | `encodeTask(value)` returns `Option<string>` and `decodeTask(body)` returns `Option<Task>`. |
+| `Task_cli.ubi` | `parseTask(args)` returns `Option<Task>`. The standalone `main` prints JSON on success or usage text for invalid arguments. |
+| `Task_http.ubi` | `handle(req)` validates and echoes a `POST /task` body. `postTask(client, url, value)` uses an explicit HTTP capability and returns the status, headers and body or a host error. |
+
+Try `ubi serve Task_http.ubi` and send `{"title":"Buy tea","done":false}`
+to `/task` at the printed address. Replace the echo with your application logic.
+Build and run the CLI on Windows with these commands.
+
+```powershell
+ubi package Task_cli.ubi --target cli --standalone --out-dir out
+.\out\ubi-app.exe --done false --title "Buy tea"
+```
+
+Each CLI field takes one flag and one value, in any order. The supported
+field types are `string`, `int`, `float` and `bool` (`true` or `false`).
+The CLI also validates integer and string refinements exported by the
+same module as the record. Pass the raw flag value, for example
+`--age 36`. Invalid input prints usage with the allowed ranges.
+JSON and HTTP also support nested JSON-compatible records.
+
+Use a project-relative source path and a non-generic record. The generator
+checks the new module before writing it beside the source. `--dry-run`
+checks and lists the destination without writing. Generated files are yours
+to edit. The generator refuses to overwrite them, so after a schema change
+review and update the generated code or move it aside before regenerating.
 
 ### Utility packages
 

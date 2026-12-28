@@ -45,6 +45,14 @@ pub(super) fn render(summary: &ModuleInspection) -> String {
                     }
                 ),
                 Decl::Record { fields: f } => format!("record {name} {{ {} }}", fields(f)),
+                Decl::Refinement { base, min, max } => {
+                    let subject = if base == "string" {
+                        "length(value)"
+                    } else {
+                        "value"
+                    };
+                    format!("type {name} = {base} where {min} <= {subject} && {subject} <= {max}")
+                }
                 Decl::Enum { variants } => format!(
                     "enum {name} {{ {} }}",
                     variants

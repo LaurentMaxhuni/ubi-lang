@@ -25,6 +25,8 @@ pub(crate) use deps::desktop_starter;
 
 #[path = "cli_files.rs"]
 mod cli_files;
+#[path = "repl.rs"]
+mod repl;
 
 #[path = "mobile/profile.rs"]
 mod mobile_profile;
@@ -108,7 +110,14 @@ fn run_inner(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
-    let mut arguments = parse_arguments(arguments)?;
+    let mut args = arguments.into_iter().peekable();
+    if matches!(
+        args.peek().and_then(|s| s.to_str()),
+        Some("repl" | "script")
+    ) {
+        return repl::run(args, stdout, stderr).map_err(|e| e.to_string());
+    }
+    let mut arguments = parse_arguments(args)?;
     if arguments.command == Command::Dependencies("doctor") {
         if !arguments.operands.is_empty() {
             return Err("doctor accepts only --json".into());
@@ -168,7 +177,10 @@ fn run_inner(
         .map_err(|error| format!("cannot read current working directory: {error}"))?;
     if arguments.command == Command::Init {
         let destination = working_directory.join(arguments.entry.as_deref().unwrap());
-        let template = arguments.operands.first().map_or("app", String::as_str);
+        let template = arguments
+            .operands
+            .first()
+            .map_or("universal", String::as_str);
         crate::package::init(&destination, template)?;
         let steps = match template {
             "api" => "ubi serve --db tasks.sqlite",
@@ -648,7 +660,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
+                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `repl`, `script`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };
@@ -1406,10 +1418,22 @@ fn edit_project(
 }
 
 pub(crate) fn load_compiler(root: &Path, entry: &str) -> Result<Compiler, String> {
-    let mut compiler = Compiler::new();
     let mut budget = SourceBudget::default();
     let bytes = load_source(root, entry, true, &mut budget)?
         .ok_or_else(|| format!("entry source not found within project root: {entry}"))?;
+    compiler_from_entry(root, entry, bytes)
+}
+
+pub(crate) fn compiler_from_entry(
+    root: &Path,
+    entry: &str,
+    bytes: Vec<u8>,
+) -> Result<Compiler, String> {
+    let mut compiler = Compiler::new();
+    let mut budget = SourceBudget {
+        bytes: bytes.len(),
+        modules: 1,
+    };
     add_source(&mut compiler, entry, bytes)?;
     load_import_graph(root, &mut compiler, &mut budget)?;
     Ok(compiler)

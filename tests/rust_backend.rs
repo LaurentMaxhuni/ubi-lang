@@ -52,6 +52,82 @@ fn success(output: Output) {
 }
 
 #[test]
+fn refinement_boundaries() {
+    use serde_json::json;
+    let p = Project::new("refinements");
+    let source = include_str!("../examples/refinements.ubi");
+    let mut compiler = ubi_lang::Compiler::new();
+    compiler.add_source("main.ubi", source).unwrap();
+    let rt = compiler.runtime().unwrap();
+    let valid = json!({"name":{"value":"A💧B"},"age":{"value":150}});
+    let invalid = json!({"name":{"value":"A💧B"},"age":{"value":151}});
+    let none = json!({"tag":"None"});
+    let some = json!({"tag":"Some","value":valid});
+    assert!(rt
+        .invoke("main.ubi", "years", &[json!({"value":151})])
+        .is_err());
+    assert_eq!(
+        rt.invoke("main.ubi", "years", &[json!({"value":0})])
+            .unwrap(),
+        json!(0)
+    );
+    assert_eq!(
+        rt.invoke("main.ubi", "profile", &[json!("A💧B"), json!(150)])
+            .unwrap(),
+        some
+    );
+    assert_eq!(
+        rt.invoke("main.ubi", "profile", &[json!("A💧"), json!(0)])
+            .unwrap(),
+        none
+    );
+    assert_eq!(
+        rt.invoke("main.ubi", "profile", &[json!("Ada"), json!(-1)])
+            .unwrap(),
+        none
+    );
+    assert_eq!(
+        rt.invoke("main.ubi", "readProfile", &[json!(invalid.to_string())])
+            .unwrap(),
+        none
+    );
+    let formatted = ubi_lang::format_source(source).unwrap();
+    fs::write(p.0.join("main.ubi"), formatted).unwrap();
+    success(p.ubi(&["build", "main.ubi"]));
+    fs::write(
+        p.0.join("check.mjs"),
+        r#"
+import assert from "node:assert/strict";
+import {profile, readProfile, years} from "./.ubi-build/main.mjs";
+assert.throws(() => years('{"value":-1}'));
+assert.equal(years('{"value":150}'),150);
+const value = {name:{value:"A💧B"},age:{value:150}};
+assert.deepEqual(profile("A💧B",150),{tag:"Some",value});
+assert.equal(profile("A💧",1).tag,"None");
+assert.equal(profile("Ada",151).tag,"None");
+assert.equal(readProfile(JSON.stringify(value)).tag,"Some");
+value.age.value=-1;
+assert.equal(readProfile(JSON.stringify(value)).tag,"None");
+"#,
+    )
+    .unwrap();
+    p.run("node", &["check.mjs"]);
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    p.verify_rust(r##"
+#[path=".ubi-build/ubi.rs"] mod api;
+fn main() {
+    assert!(api::ubi_profile("A💧B".into(),150).unwrap().is_some());
+    assert!(api::ubi_profile("A💧".into(),0).unwrap().is_none());
+    assert!(api::ubi_profile("Ada".into(),-1).unwrap().is_none());
+    assert!(api::U0_Age::try_new(151).is_none());
+    assert_eq!(api::ubi_years(api::U0_Age::try_new(150).unwrap()).unwrap(),150);
+    assert!(api::ubi_readProfile(r#"{"name":{"value":"Ada"},"age":{"value":0}}"#.into()).unwrap().is_some());
+    assert!(api::ubi_readProfile(r#"{"name":{"value":"Ada"},"age":{"value":151}}"#.into()).unwrap().is_none());
+}
+"##);
+}
+
+#[test]
 fn rust_and_javascript_obey_scalar_and_fault_contracts() {
     let p = Project::new("scalar");
     fs::write(
@@ -1346,6 +1422,9 @@ fn joined_http_polls_both_branches_before_waiting() {
         export async fn pair(h: Http) (Result<string, HostError>, Result<string, HostError>) effects(http) {
             await (httpGet(h, "https://example.test/a"), httpGet(h, "https://example.test/b"))
         }
+        export async fn batch(h: Http) List<Result<string, HostError>> effects(http) {
+            await [httpGet(h, "https://example.test/a"), httpGet(h, "https://example.test/b")]
+        }
     "#).unwrap();
     success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
     p.verify_rust(r#"
@@ -1372,11 +1451,16 @@ fn joined_http_polls_both_branches_before_waiting() {
                 }))
             });
             let mut ctx = Context::from_waker(Waker::noop());
-            let mut pair = Box::pin(api::ubi_pair(http));
+            let mut pair = Box::pin(api::ubi_pair(http.clone()));
             assert!(pair.as_mut().poll(&mut ctx).is_pending());
             assert_eq!(*polls.borrow(), ["a","b"]);
             assert!(matches!(pair.as_mut().poll(&mut ctx), Poll::Ready(Ok((Ok(a),Ok(b)))) if a=="a" && b=="b"));
             assert_eq!(*polls.borrow(), ["a","b","a"]);
+            polls.borrow_mut().clear();
+            let mut batch = Box::pin(api::ubi_batch(http));
+            assert!(batch.as_mut().poll(&mut ctx).is_pending());
+            assert_eq!(*polls.borrow(), ["a","b"]);
+            assert!(matches!(batch.as_mut().poll(&mut ctx), Poll::Ready(Ok(v)) if v == [Ok("a".into()), Ok("b".into())]));
         }
     "#);
 }
@@ -1741,6 +1825,9 @@ export fn roundTrip(s: string) -> Option<string> {
     match(data) { Option.Some(v) => jsonEncode(v), Option.None => Option.None }
 }
 export fn readText(s: string) -> Option<string> { jsonDecode(s) }
+export fn lookup(s: string, key: string) -> Option<string> {
+    jsonDecodeAt(s, ["users", key, "name"])
+}
 export fn readNumbers(s: string) -> Option<List<int>> { jsonDecode(s) }
 export fn floats(x: float) -> Option<string> { jsonEncode(x) }
 export fn text(x: string) -> Option<string> { jsonEncode(x) }
@@ -1756,6 +1843,11 @@ use std::{future::{Future,ready},rc::Rc,task::{Context,Waker,Poll}};
 fn main(){
     let input=r#"{"events":[{"tag":"Add","values":[2]},{"tag":"Stop","values":[]}],"meta":[["a",[3,{"tag":"Some","value":false}]]]}"#;
     assert_eq!(api::ubi_roundTrip(input.into()).unwrap().as_deref(),Some(input));
+    let users = r#"{"users":[{"name":"Jo","extra":1}]}"#;
+    assert_eq!(api::ubi_lookup(users.into(),"0".into()).unwrap().as_deref(),Some("Jo"));
+    for key in ["00","+0","1","-1",""] {
+        assert!(api::ubi_lookup(users.into(),key.into()).unwrap().is_none());
+    }
     for s in [input.replace("false","1"),input.replace("Add","Missing"),input.replace("[2]","[]"),
               r#"{"events":[],"meta":[["x",[1,{"tag":"None"}]],["x",[2,{"tag":"None"}]]]}"#.into()] {
         assert!(api::ubi_roundTrip(s).unwrap().is_none());

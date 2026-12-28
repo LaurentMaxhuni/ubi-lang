@@ -6,6 +6,46 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 #[test]
+fn joined_lists_feed_collection_operations() {
+    let a = checked(&[(
+        "main.ubi",
+        r#"
+        async fn value(x: int) int = x
+        export async fn main() int {
+            let xs = await [value(1), value(2), value(3)]
+            xs.fold(0, (n, x) => n * 10 + x)
+        }
+    "#,
+    )]);
+    assert_eq!(run(&a, "main", vec![]), Ok(Value::Int(123)));
+}
+
+#[test]
+fn joined_list_uses_the_native_http_pair_when_available() {
+    let a = checked(&[(
+        "main.ubi",
+        r#"
+        export async fn main(h: Http) List<Result<string, HostError>> effects(http) {
+            await [httpGet(h, "a"), httpGet(h, "b")]
+        }
+    "#,
+    )]);
+    let mut client = HostCapability::new(CapabilityKind::Http, |_, _| panic!("expected pair"));
+    client.pair = Some(Box::new(|calls| {
+        calls.map(|(op, args)| {
+            assert_eq!(op, "httpGet");
+            serde_json::json!({"tag":"Ok","values":[args[0]]}).to_string()
+        })
+    }));
+    let value = run(&a, "main", vec![Value::Capability(Rc::new(client))]).unwrap();
+    assert!(matches!(value, Value::List { .. }));
+    assert_eq!(
+        crate::runtime::json_encode(&value).unwrap(),
+        r#"[{"tag":"Ok","values":["a"]},{"tag":"Ok","values":["b"]}]"#
+    );
+}
+
+#[test]
 fn application_api_callbacks_run_in_the_interpreter() {
     let modules = [
         (

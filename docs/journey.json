@@ -4,6 +4,110 @@
   "items": [
     {
       "state": "done",
+      "title": "Keep starter documentation aligned with releases",
+      "detail": "Checked seven starters, tested the title rule on both CLI versions and documented packaging limits. Six website tests passed. Publication remains separate.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Default to Ubi source for new apps",
+      "detail": "Verified both commands create universal projects with only .ubi source. Web preview ran without Node. All 53 focused tests passed.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "next",
+      "title": "Require only .ubi source for app development",
+      "detail": "Cover web, desktop, mobile, CLI, APIs, libraries and tests. Generate platform glue and configuration automatically. Verify each starter through packaging without editing other languages.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "1.0"
+    },
+    {
+      "state": "done",
+      "title": "Open Windows setup from Get Started",
+      "detail": "Published the Windows preview. Verified live Copy, PowerShell menu and isolated install without user PATH edits. Both starter tests passed and a browser task survived reload.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Document preview setup and agent-led app development",
+      "detail": "Verified Windows preview menu, isolated install, starter tests, web response, desktop and API packaging, SQLite restart and static guides. Fresh-machine checks remain separate.",
+      "category": "Documentation",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Map the path to Ubi 1.0",
+      "detail": "Built the public timeline and dashboard target filters. Verified the static build, milestone links, responsive layouts and card reassignment on a test board.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "blocked",
+      "title": "Build a terminal installer with tool setup",
+      "detail": "0.4 development. Built, reviewed and tested on Windows and Linux, including a real Android tool install. macOS and the release workflow still need a CI run.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Join async calls into a list",
+      "detail": "0.4 development. Verified ordered list joins, JavaScript cancellation, concurrent Rust polling and native HTTP pair dispatch.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Validate refined fields in generated CLIs",
+      "detail": "0.4 development. Verified generated Profile flags, invalid ages and short names, including a standalone Windows CLI.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Generate JSON, HTTP and CLI code from records",
+      "detail": "0.4 development. Verified generated JSON codecs, a live client and server round trip, standalone Windows CLI flags, dry runs and overwrite protection.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Run Ubi scripts and interactive sessions",
+      "detail": "0.4 development. Verified interactive input, multiline closures, error recovery, script files and pipes with the native interpreter.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Read nested JSON without declaring the entire response",
+      "detail": "0.4 development. Verified jsonDecodeAt with runtime keys and array indices in the interpreter, JavaScript and generated Rust.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
+      "title": "Infer list types from later elements",
+      "detail": "0.4 development. Leading empty lists and callbacks can use a later element's type. Verified source order, mismatches and missing context.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Prepare the public Ubi launch kit",
       "detail": "Verified four gallery screenshots, the v0.2.0 counter tutorial and campaign links. Social posts remain drafts.",
       "category": "Tooling",
@@ -115,9 +219,16 @@
       "phase": "0.3 preview"
     },
     {
-      "state": "blocked",
+      "state": "done",
+      "title": "Verify the 0.3 release candidate",
+      "detail": "All 13 checks passed on 7ba7244 after macOS runner retries. Compiler and mobile 52133870220, four CLI archives 52133873820, live reload 52133876973.",
+      "category": "Releases",
+      "phase": "0.3 preview"
+    },
+    {
+      "state": "done",
       "title": "Ship the 0.3 preview",
-      "detail": "0.3.0 Windows x64 archive and license checks passed locally. CI and four archives passed on earlier c925021 (51976176899 and 51976180708). Candidate CI and publication pending.",
+      "detail": "Published v0.3.0 as a GitHub prerelease from 7ba7244 in run 52140817126. Verified all four public archive checksums and the Windows CLI version.",
       "category": "Releases",
       "phase": "0.3 preview"
     },
@@ -185,189 +296,344 @@
       "title": "Check Android on physical hardware",
       "detail": "Verify lifecycle, input and persistence on a real device. Current native reload evidence comes from an emulator.",
       "category": "Mobile",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "blocked",
       "title": "Check iOS on physical hardware",
       "detail": "Needs a Mac, signing setup and a device. Verify startup, backgrounding and restoration separately from the simulator.",
       "category": "Mobile",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "blocked",
       "title": "Verify store distribution",
       "detail": "Signing and store delivery require platform accounts and explicit release authorization. Track separately from local debug builds.",
       "category": "Releases",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Expand async language support",
       "detail": "Evaluate structured concurrency, cancellation and error propagation against the existing async APIs.",
       "category": "Language",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.7"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Explore refinement types",
-      "detail": "Prototype validated values and diagnostics on a small application before committing to syntax.",
+      "detail": "0.4 development. Verified literal diagnostics, runtime bounds, Unicode lengths, nested JSON and host input in the profile example across the interpreter, JavaScript and Rust.",
       "category": "Language",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.5"
     },
     {
       "state": "next",
       "title": "Evaluate compile-time derivation",
       "detail": "Measure how much repetitive JSON, CLI and HTTP code can be removed without hiding side effects.",
       "category": "Language",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.5"
     },
     {
       "state": "done",
       "title": "Measure incremental compilation",
       "detail": "Seven-sample Windows UI edit median fell from 674 ms to 596 and 578 ms. Tiny app stayed under 1 ms. Analysis reused within each source snapshot.",
       "category": "Compiler",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.5"
     },
     {
       "state": "next",
       "title": "Compare performance with Blood",
       "detail": "Use equivalent programs and publish build time, executable size, memory and throughput with reproducible commands.",
       "category": "Compiler",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.6"
     },
     {
       "state": "done",
       "title": "Extend cross-backend parity",
       "detail": "Interpreter, Node, Rust and Wasm agreed on generic results, Unicode lists, invalid integers and signed 32-bit limits.",
       "category": "Compiler",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.5"
     },
     {
       "state": "next",
       "title": "Evaluate native library interop",
       "detail": "Define a small typed boundary and test data transfer, failures and ownership on supported hosts.",
       "category": "Compiler",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.7"
     },
     {
       "state": "done",
       "title": "Improve accessibility across renderers",
       "detail": "Fixed stale step names and clipped focus. Chrome keyboard and accessibility tree verified at 320px. 19 native input tests passed. No screen reader session.",
       "category": "UI & design",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Build a live UI inspector",
       "detail": "Inspect keyed controls, computed layout and input bindings in a running development view.",
       "category": "UI & design",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "done",
       "title": "Check responsive layouts and gestures",
       "detail": "24 Chrome checks passed at 320px and desktop width. Emulated touch taps survived rotation and a slider drag updated the model. Physical devices untested.",
       "category": "UI & design",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Reload apps that use services",
       "detail": "Design safe replacement for background work and stateful services. Current desktop reload supports pure UIs.",
       "category": "Desktop",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Package a UI without custom host files",
       "detail": "Turn the built-in preview workflow into a deployable offline web app with a reproducible asset build.",
       "category": "Web",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Exercise device services in development",
       "detail": "Explore preview support for camera, location, notifications and storage without widening permissions by default.",
       "category": "Mobile",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Improve editor feedback",
       "detail": "Surface precise diagnostics, quick fixes and navigation for cross-module changes.",
       "category": "Tooling",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.9"
     },
     {
       "state": "next",
       "title": "Generate complete features",
       "detail": "Try editable forms or CRUD screens with tests, dependencies and configuration from one generator.",
       "category": "Packages",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Expand the library catalog",
       "detail": "Prioritize reusable charts, authentication adapters and device APIs against real app needs.",
       "category": "Packages",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.7"
     },
     {
       "state": "next",
       "title": "Test reproducible package upgrades",
       "detail": "Verify pinning, offline restore and migration behavior across preview releases.",
       "category": "Packages",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.7"
     },
     {
       "state": "next",
       "title": "Build a shared full-stack showcase",
       "detail": "Connect a real-time app, persistent API, desktop, phone, web and CLI clients through shared Ubi types.",
       "category": "Data & APIs",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Exercise reconnection and offline sync",
       "detail": "Specify conflict behavior and test disconnect, reconnect and retry with actual persisted records.",
       "category": "Data & APIs",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.8"
     },
     {
       "state": "next",
       "title": "Add property-based testing",
       "detail": "Explore generated inputs and shrinking for reducers and standard-library functions.",
       "category": "Testing",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.5"
     },
     {
       "state": "next",
       "title": "Evaluate model checking",
       "detail": "Test finite state transitions for a small application before deciding whether to integrate a verifier.",
       "category": "Testing",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "Beyond"
     },
     {
       "state": "next",
       "title": "Test supported runtime floors",
       "detail": "Record actual results on the oldest supported toolchains and operating systems.",
       "category": "Testing",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.9"
     },
     {
       "state": "next",
       "title": "Prepare migration tooling",
       "detail": "Document breaking changes, upgrade steps and compatibility checks for projects and locked dependencies.",
       "category": "Releases",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "0.9"
     },
     {
       "state": "next",
       "title": "Define 1.0 readiness",
       "detail": "Agree on stability, support and independent conformance criteria before setting a release date.",
       "category": "Releases",
-      "phase": "Roadmap"
+      "phase": "Roadmap",
+      "target": "1.0"
+    },
+    {
+      "state": "next",
+      "title": "Exercise the first project on clean machines",
+      "detail": "Install from release artifacts, scaffold, test and package a CLI and API on Windows, macOS and Linux. Check recovery when a required tool is missing.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "next",
+      "title": "Publish executable language rules",
+      "detail": "Specify tokens, grammar, scope, evaluation order, numeric overflow, strings, collections and error propagation. Pair each rule with positive and negative tests.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Pin down type inference and exhaustiveness",
+      "detail": "Cover generic constraints, callbacks, refinements, pattern matching, module visibility and incompatible types. Record expected source spans for diagnostics.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Design a shared typed IR",
+      "detail": "Inventory existing lowering passes. Preserve source spans, types, control flow and effects. Validate the IR before code generation and compare a function subset with the interpreter.",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Run a cross-backend conformance suite",
+      "detail": "Compare interpreter, JavaScript, Rust and WebAssembly on their shared subset. Check errors, side effects and edge cases. Report unsupported features explicitly.",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Specify the native runtime boundary",
+      "detail": "Define layout, allocation, ownership, cleanup and error handling for strings, lists, records and closures. Test returns, early exits and shared values for leaks.",
+      "category": "Runtime",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "next",
+      "title": "Prototype direct LLVM code generation",
+      "detail": "Lower validated IR for integers, branches and calls. Verify LLVM IR, emit an object, link a CLI and compare results with the Rust backend. Keep selection opt-in.",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "next",
+      "title": "Decide whether to expand LLVM support",
+      "detail": "Measure build time, runtime, peak memory and binary size on x64 and ARM64 against Rust. Include sorting, allocations, maps, JSON and strings as support grows. Document remaining Rust dependencies.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "next",
+      "title": "Review the standard library surface",
+      "detail": "Document stable APIs for text, bytes, collections, files, time, networking and testing. Check unavailable platform operations produce clear errors.",
+      "category": "Libraries",
+      "phase": "Roadmap",
+      "target": "0.7"
+    },
+    {
+      "state": "next",
+      "title": "Test dependency integrity and conflicts",
+      "detail": "Verify lockfile digests, conflicting versions, offline restore, tampered archives and rollback after interrupted upgrades.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.7"
+    },
+    {
+      "state": "next",
+      "title": "Verify shared logic in native hosts",
+      "detail": "Call the same Ubi model from Kotlin and Swift. Exercise Unicode, error results and cleanup on real devices. Record SDK and packaging requirements.",
+      "category": "Platforms",
+      "phase": "Roadmap",
+      "target": "0.8"
+    },
+    {
+      "state": "next",
+      "title": "Debug compiled programs at Ubi source lines",
+      "detail": "Map stack traces and breakpoints back to Ubi files. Check formatter idempotence, editor navigation and recovery after invalid edits.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.9"
+    },
+    {
+      "state": "next",
+      "title": "Rehearse a reproducible release",
+      "detail": "Rebuild from a tagged source tree, compare artifacts and explain differences. Check integrity, clean installs, upgrades and rollback on supported systems.",
+      "category": "Release",
+      "phase": "Roadmap",
+      "target": "0.9"
+    },
+    {
+      "state": "next",
+      "title": "Publish the 1.x compatibility policy",
+      "detail": "Define stable syntax, library APIs, package formats, experimental features, deprecation windows and security support. Test the policy against sample breaking changes.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "1.0"
+    },
+    {
+      "state": "next",
+      "title": "Verify the final release candidate",
+      "detail": "Attach conformance results, migration guide, target matrix, known limitations and verified downloads. Resolve release blockers before promoting the candidate.",
+      "category": "Release",
+      "phase": "Roadmap",
+      "target": "1.0"
+    },
+    {
+      "state": "next",
+      "title": "Explore self-hosting in Ubi",
+      "detail": "Port a parser first and compare syntax trees. Evaluate compiling the compiler with itself and comparing two successive builds. Independent of 1.0 readiness.",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "Beyond"
     },
     {
       "state": "done",
@@ -489,5 +755,15 @@
       "category": "Testing",
       "phase": "Foundations"
     }
-  ]
+  ],
+  "targets": {
+    "0.4": "Tooling",
+    "0.5": "Language",
+    "0.6": "LLVM trial",
+    "0.7": "Libraries",
+    "0.8": "Platforms",
+    "0.9": "Upgrade",
+    "1.0": "Stable",
+    "Beyond": "Research"
+  }
 }
