@@ -4,3 +4,12 @@ export fn test_color() bool {
     parseHex("#Fa0") == Option.Some(rgb) && toHex(rgb) == Option.Some("#ffaa00") &&
     parseHex("#00g000") == Option.None && toHex(Rgb { ...rgb, red: -1 }) == Option.None
 }
+
+export fn test_parse_hex_shorthand_expands() bool {
+    parseHex("#09F") == Option.Some(Rgb { red: 0, green: 153, blue: 255 }) &&
+    parseHex("#09f") == parseHex("#0099ff")
+}
+export fn test_parse_hex_rejects_missing_prefix_and_alpha() bool {
+    parseHex("0099ff") == Option.None &&
+    parseHex("#0099ff80") == Option.None
+}
