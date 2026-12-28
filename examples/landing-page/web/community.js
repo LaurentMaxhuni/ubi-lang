@@ -1,0 +1,63 @@
+import './site.js';
+
+const $ = (selector) => document.querySelector(selector);
+const filters = $('.filters');
+if (filters) {
+  const goals = [...document.querySelectorAll('details[data-stage]')];
+  filters.hidden = false;
+  $('#count').textContent = goals.length + ' milestones';
+  for (const button of filters.children) {
+    button.onclick = () => {
+      const stage = button.textContent;
+      for (const option of filters.children)
+        option.setAttribute('aria-pressed', String(option === button));
+      for (const goal of goals)
+        goal.hidden = stage !== 'All' && goal.dataset.stage !== stage;
+      const visible = goals.filter((goal) => !goal.hidden);
+      $('#count').textContent = `${visible.length} of ${goals.length} milestones`;
+    };
+  }
+}
+
+if ($('#sample')) {
+  const { createRuntime } = await import('./runtime.js');
+  const { default: examples } = await import('./examples-data.js');
+  const sample = $('#sample');
+  const message = $('#message');
+  const projects = [...document.querySelectorAll('[data-example]')];
+  const open = $('#open-project');
+  function fail(reason) {
+    runtime.cancel();
+    sample.hidden = true;
+    message.hidden = false;
+    message.textContent = reason || 'Preview unavailable. Try the playground link below.';
+  }
+  const runtime = createRuntime(sample, (data) => {
+    if (!data.view) return fail(data.error ?? data.errors?.[0]?.message);
+    sample.hidden = false;
+    message.hidden = true;
+    try { runtime.present(data); } catch (error) { fail(error.message); }
+  }, fail, true);
+
+  function select(project) {
+    const app = examples.find((item) => item.slug === project.dataset.example);
+    for (const item of projects) item.removeAttribute('aria-current');
+    project.setAttribute('aria-current', 'true');
+    open.href = project.href;
+    open.textContent = 'Open ' + app.name + ' in playground →';
+    runtime.cancel();
+    sample.hidden = true;
+    message.hidden = false;
+    message.textContent = 'Loading ' + app.name + '…';
+    runtime.send({ files: { 'main.ubi': app.source }, preview: true });
+  }
+  for (const project of projects) {
+    project.onclick = (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      select(project);
+      if (matchMedia('(max-width: 800px)').matches) $('.showcase-stage').scrollIntoView({block: 'nearest'});
+    };
+  }
+  select(projects[0]);
+}

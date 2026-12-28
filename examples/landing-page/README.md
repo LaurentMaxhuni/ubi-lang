@@ -30,14 +30,14 @@ Opening the HTML file directly skips compilation and module serving.
 
 ## Page source
 
-Edit the eight views in `src/*.ubi`. The `view` function in `src/main.ubi` selects
+Edit the views in `src/*.ubi`. The `view` function in `src/main.ubi` selects
 the page. Shared navigation, galleries and footers live in `src/layout.ubi`.
 The site uses its own typed web elements in `src/dom.ubi` for semantic document
 structure and SVG. The interactive demos use the separate Ubi UI renderer.
 
 The HTML files keep route metadata and stylesheet links. `web/host.js` renders
 the compiled view into browser nodes, then loads the page's event handlers.
-The site requires JavaScript. Browser storage, search,
+Production HTML includes the compiled views, canonical links and a sitemap. Interactive controls require JavaScript. The production build also publishes the Markdown guides listed in /llms.txt. Browser storage, search,
 animation and editor controls still use JavaScript. The setup guide and
 platform selector call compiled Ubi functions for their state.
 

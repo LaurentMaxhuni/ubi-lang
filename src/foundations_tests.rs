@@ -6,6 +6,27 @@ use std::fs;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[test]
+fn analysis_is_shared_until_the_source_set_changes() {
+    let mut compiler = crate::Compiler::new();
+    compiler
+        .add_source(
+            "main.ubi",
+            r#"import { answer } from "./lib.ubi"; export fn main() int = answer()"#,
+        )
+        .unwrap();
+    assert!(compiler.build().javascript.is_none());
+    let incomplete = compiler.analysis().clone();
+    assert!(compiler.runtime().is_err());
+    assert!(std::sync::Arc::ptr_eq(&incomplete, compiler.analysis()));
+    compiler
+        .add_source("lib.ubi", "export fn answer() int = 42")
+        .unwrap();
+    assert!(compiler.build().javascript.is_some());
+    assert!(compiler.runtime().is_ok());
+    assert!(!std::sync::Arc::ptr_eq(&incomplete, compiler.analysis()));
+}
+
 fn analysis(source: &str) -> Analysis {
     let mut sources = SourceSet::default();
     sources

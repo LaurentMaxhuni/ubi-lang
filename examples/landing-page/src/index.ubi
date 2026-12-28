@@ -2,14 +2,15 @@ import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, sni
 import { page } from "./layout.ubi";
 
 export fn indexPage() List<Element> {
+    let repo = "https://github.com/LaurentMaxhuni/ubi-lang";
     page("/index.html", "#main", el("div", [attr("class", "sky"), attr("id", "home")], [
         el("canvas", [attr("aria-hidden", "true")], []),
         el("div", [attr("id", "main")], [
-            el("h1", [], [text("Small apps."), el("br", [], []), text("One file.")]),
+            el("h1", [], [text("Build anything."), el("br", [], []), text("In Ubi.")]),
             paragraph([
-                text("Write desktop apps and APIs with SQLite in one typed language. "),
+                text("Write websites, desktop apps, APIs and CLI tools in one typed language. "),
                 el("br", [], []),
-                text("Ship each as a single executable.")
+                text("Preview your UI on Android and iOS.")
             ]),
             box("actions", [
                 el("a", [attr("class", "button"), attr("href", "/get-started.html")], [text("Get started "), el("span", [], [text("→")])]),
@@ -101,6 +102,26 @@ export fn indexPage() List<Element> {
                     text(" to explore available packages. Try "),
                     inlineCode("ubi add @ubi/date"),
                     text(" for calendar helpers.")
+                ])
+            ]),
+            el("section", [attr("id", "contribute")], [
+                el("div", [], [
+                    heading(2, "Help build Ubi."),
+                    paragraph([
+                        text("You can make your first contribution in Ubi. Add a test for a library, improve a tutorial or share a package of your own.")
+                    ]),
+                    el("a", [attr("class", "button"), attr("href", repo + "/contribute")], [
+                        text("Find a first issue "), el("span", [], [text("→")])
+                    ])
+                ]),
+                box("community-links", [
+                    link("/community.html", "Meet the community"),
+                    link("/showcase.html", "Built with Ubi"),
+                    link("/roadmap.html", "Explore the roadmap"),
+                    link(repo + "/blob/main/docs/PACKAGES.md", "Write a Ubi package"),
+                    link(repo + "/blob/main/ARCHITECTURE.md", "Explore the compiler"),
+                    link(repo + "/blob/main/rfcs/README.md", "Propose a language change"),
+                    link(repo + "/discussions", "Join GitHub Discussions")
                 ])
             ])
         ])

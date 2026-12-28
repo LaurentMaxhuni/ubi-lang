@@ -39,6 +39,9 @@ pub trait Application {
     fn pending(&self) -> bool {
         false
     }
+    fn poll_interval_ms(&self) -> Option<u64> {
+        self.pending().then_some(8)
+    }
     fn poll(&mut self) -> Result<Changes, Error> {
         Ok(Changes::default())
     }
@@ -679,7 +682,7 @@ impl<A: Application> ApplicationHandler for Host<A> {
         self.sync_timers();
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.app.pending() {
+        if self.app.poll_interval_ms().is_some() {
             let result = self.app.poll();
             if !matches!(&result, Ok(changes) if changes.is_empty()) {
                 self.apply_changes(result);
@@ -709,7 +712,10 @@ impl<A: Application> ApplicationHandler for Host<A> {
             .ambient_motion_visible()
             .then_some(now.saturating_add(32));
         let timer_wake = self.active().then(|| self.timers.next_wake_ms()).flatten();
-        let worker_wake = self.app.pending().then_some(now.saturating_add(8));
+        let worker_wake = self
+            .app
+            .poll_interval_ms()
+            .map(|delay| now.saturating_add(delay));
         let deadline_ms = [
             self.motion_frame.next_wake_ms,
             timer_wake,

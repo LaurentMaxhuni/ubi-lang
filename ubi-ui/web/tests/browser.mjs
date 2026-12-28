@@ -11,6 +11,22 @@ async function test(name,fn) {
   const root=document.createElement('div');root.style.width='300px';document.body.append(root);
   try {await fn(root);results.push({name,ok:true});} catch(error) {results.push({name,ok:false,error:String(error.stack)});} finally {root.remove();}
 }
+await test('live edits preserve control identity and roll back a rejected reducer',root=>{
+  const counter=step=>({
+    init:()=>0,update:n=>n+step,
+    view:n=>view(node('root','Window',[],['count']),node('count','Button',[prop('Content',step+':'+n),prop('Activate',message)]))
+  });
+  const handle=mount(root,counter(1)),button=root.querySelector('button');
+  button.focus();button.click();
+  handle.replaceApp(counter(3));
+  assert(document.activeElement===button && button.textContent==='3:1','retained live control and model');
+  let rejected=false;
+  try { handle.replaceApp({...counter(9),view:()=>null}); } catch { rejected=true; }
+  assert(rejected,'invalid view rejected');
+  button.click();
+  assert(handle.getModel()===4 && button.textContent==='3:4','last valid reducer and view still coupled');
+  handle.dispose();
+});
 await test('neutral buttons accept host accents in both modes',root=>{
   const app={init:()=>0,update:n=>n,view:()=>view(node('root','Window',[],['button']),node('button','Button',[prop('Content','Save'),prop('Activate',message)]))};
   const handle=mount(root,app,{theme:'light',motion:'reduced'});
@@ -224,7 +240,7 @@ await test('a source update inside a spotlight preserves the current pointer hig
 });
 await test('anchored overlays open beside their anchor after a re-render',root=>{
   // Each patch detaches the overlay host; placement must not measure it while detached.
-  root.style.marginLeft='420px';
+  root.style.marginLeft='clamp(0px, 100% - 300px, 420px)';
   const app={init:()=>false,update:()=>true,view:open=>view(
     node('root','Window',[],['trigger','pop']),
     node('trigger','Button',[prop('Content','Priority'),prop('Activate',message)]),
@@ -233,7 +249,9 @@ await test('anchored overlays open beside their anchor after a re-render',root=>
   const handle=mount(root,app,{theme:'light'});
   root.querySelector('[data-ubi-key="trigger"]').click();
   const anchor=root.querySelector('[data-ubi-key="trigger"]').getBoundingClientRect(),overlay=root.querySelector('[data-ubi-key="pop"]').getBoundingClientRect();
-  const offset=Math.abs((overlay.left+overlay.width/2)-(anchor.left+anchor.width/2));
+  const centered=anchor.left+(anchor.width-overlay.width)/2;
+  const expected=Math.max(8,Math.min(centered,document.documentElement.clientWidth-overlay.width-8));
+  const offset=Math.abs(overlay.left-expected);
   assert(offset<2,`popover is ${offset.toFixed(0)}px off its anchor`);
   assert(overlay.top>=anchor.bottom||overlay.bottom<=anchor.top,'popover covers its anchor');
   handle.dispose();
@@ -313,6 +331,8 @@ await test('only opt-in grids collapse at narrow widths',async root=>{
   const rect=k=>root.querySelector('[data-ubi-key="'+k+'"]').getBoundingClientRect();
   assert(rect('b').left>rect('a').left,'fixed grids hold their columns');
   assert(rect('d').top>rect('c').top,'opt-in grid stacks');
+  // Exercise a wide container even when the test runs in a phone viewport.
+  root.style.maxWidth='none';
   root.style.width='520px';
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   assert(rect('d').left>rect('c').left,'opt-in grid grows back to declared columns');
@@ -374,6 +394,18 @@ await test('Dock binds icons to actions, retains unknown labels, and avoids touc
   terminal.dispatchEvent(point('mouse'));
   assert(Number(terminal.style.getPropertyValue('--ubi-dock-scale'))>1,'mouse proximity magnifies');
   terminal.click();assert(h.getModel()===1,'Dock action still invokes reducer');
+  h.dispose();
+});
+await test('number steps follow updated labels and retain input focus',root=>{
+  const app={init:()=>'2',update:(_,event)=>JSON.parse(event).values[1],view:value=>view(
+    node('root','Window',[],['qty']),
+    node('qty','NumberInput',[prop('Label',value==='2'?'Seats':'Guests'),prop('Value',value),prop('Min',1),prop('Max',5),prop('Step',1),prop('Input',message)]))};
+  const h=mount(root,app,{motion:'reduced'});
+  const [minus,plus]=root.querySelectorAll('button');
+  assert(plus.getAttribute('aria-label')==='Increase Seats','initial step name');
+  plus.click();
+  assert(plus.getAttribute('aria-label')==='Increase Guests'&&minus.getAttribute('aria-label')==='Decrease Guests','stale step names');
+  assert(document.activeElement===root.querySelector('input'),'focus after step');
   h.dispose();
 });
 output.textContent=results.map(result=>`${result.ok?'PASS':'FAIL'} ${result.name}${result.error?'\n'+result.error:''}`).join('\n');

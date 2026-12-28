@@ -21,6 +21,7 @@ mod ui_service_tests;
 mod api_docs;
 #[path = "deps.rs"]
 mod deps;
+pub(crate) use deps::desktop_starter;
 
 #[path = "cli_files.rs"]
 mod cli_files;
@@ -58,6 +59,7 @@ struct Arguments {
     rust_backend: Option<RustTarget>,
     app: bool,
     mobile_ui: bool,
+    native_preview: bool,
     state_key: Option<String>,
     services: bool,
     mobile_config: Option<mobile_profile::Profile>,
@@ -71,7 +73,7 @@ struct Arguments {
     call_args: Option<String>,
     interpreter: bool,
     file_grants: BTreeMap<String, cli_files::Grant>,
-    port: u16,
+    port: Option<u16>,
     database: Option<PathBuf>,
     origins: Vec<String>,
     limits: ubi_lang::serve::Limits,
@@ -106,7 +108,7 @@ fn run_inner(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<u8, String> {
-    let arguments = parse_arguments(arguments)?;
+    let mut arguments = parse_arguments(arguments)?;
     if arguments.command == Command::Dependencies("doctor") {
         if !arguments.operands.is_empty() {
             return Err("doctor accepts only --json".into());
@@ -170,6 +172,8 @@ fn run_inner(
         crate::package::init(&destination, template)?;
         let steps = match template {
             "api" => "ubi serve --db tasks.sqlite",
+            "universal" => "ubi dev --desktop\n  ubi dev --web\n  ubi dev --android --native\n  ubi dev --ios --native\nSee README.md for preview requirements.",
+            "desktop" => "ubi dev\n  ubi dev --web\n  ubi package --target desktop --services",
             "library" => "ubi check lib.ubi\n  ubi build lib.ubi",
             "cli" => "ubi run src/main.ubi\n  ubi package --target cli",
             "mobile" => "ubi check --target mobile\n  ubi package --target mobile",
@@ -200,6 +204,22 @@ fn run_inner(
         return deps::run(&root, command, &arguments.operands, stdout);
     }
     let (entry, target) = match &arguments.entry {
+        None if arguments.command == Command::Dev => {
+            let selected = arguments.target.as_deref();
+            if selected == Some("server")
+                || (selected.is_none()
+                    && !root
+                        .join("ubi.json")
+                        .try_exists()
+                        .map_err(|e| e.to_string())?
+                    && root.join("main.ubi").is_file())
+            {
+                ("main.ubi".to_owned(), Some("server".into()))
+            } else {
+                let (entry, platform) = crate::project::development(&root, selected)?;
+                (entry, Some(platform))
+            }
+        }
         None if arguments.command == Command::Serve => ("main.ubi".to_owned(), None),
         None if arguments.command == Command::Package
             && arguments.target.as_deref() == Some("server") =>
@@ -209,7 +229,7 @@ fn run_inner(
         None if arguments.command == Command::Test => ("tests/main.ubi".to_owned(), None),
         Some(entry) => (
             entry.clone(),
-            if arguments.command == Command::Package {
+            if matches!(arguments.command, Command::Package | Command::Dev) {
                 arguments.target.clone()
             } else {
                 None
@@ -219,11 +239,7 @@ fn run_inner(
             if arguments.command == Command::Format {
                 (crate::project::entry(&root)?, None)
             } else {
-                let selected = arguments
-                    .target
-                    .as_deref()
-                    .or((arguments.command == Command::Dev).then_some("web"));
-                let (entry, target) = crate::project::select(&root, selected)?;
+                let (entry, target) = crate::project::select(&root, arguments.target.as_deref())?;
                 (entry, Some(target))
             }
         }
@@ -235,8 +251,43 @@ fn run_inner(
         ));
     }
 
-    if arguments.command == Command::Dev {
-        return crate::dev::serve(&root, &entry, arguments.port, stdout, stderr);
+    let dev = arguments.command == Command::Dev;
+    if dev {
+        let platform = target.as_deref().unwrap_or("web");
+        if arguments.native_preview {
+            if !matches!(platform, "android" | "ios") || arguments.database.is_some() {
+                return Err(
+                    "dev --native requires --android or --ios and does not accept --db".into(),
+                );
+            }
+            #[cfg(feature = "native-ui")]
+            return crate::dev::mobile::run(&root, &entry, platform, arguments.port.unwrap_or(0));
+            #[cfg(not(feature = "native-ui"))]
+            return Err(
+                "Native mobile preview requires a CLI built with --features native-ui".into(),
+            );
+        }
+        if arguments.database.is_some() && platform != "server" {
+            return Err("dev --db requires the server target".into());
+        }
+        if matches!(platform, "cli" | "desktop") && arguments.port.is_some() {
+            return Err(format!("--port is not used by {platform}"));
+        }
+        match platform {
+            "server" => arguments.command = Command::Serve,
+            "desktop" => arguments.command = Command::Ui,
+            "cli" => arguments.watch = true,
+            _ => {
+                return crate::dev::serve(
+                    &root,
+                    &entry,
+                    platform,
+                    arguments.port.unwrap_or(3000),
+                    stdout,
+                    stderr,
+                )
+            }
+        }
     }
     if arguments.watch {
         let mut previous = None;
@@ -249,6 +300,18 @@ fn run_inner(
             if previous.as_ref() != Some(&snapshot) {
                 previous = Some(snapshot);
                 match loaded {
+                    Ok(c) if dev => {
+                        if let Err(error) = run_interpreter(
+                            &c,
+                            &entry,
+                            &mut arguments,
+                            &working_directory,
+                            stdout,
+                            stderr,
+                        ) {
+                            writeln!(stderr, "{error}").map_err(|e| e.to_string())?;
+                        }
+                    }
                     Ok(c) => {
                         run_tests(&c, &entry, &arguments, stdout, stderr)?;
                     }
@@ -271,6 +334,9 @@ fn run_inner(
                     .collect::<Vec<_>>()
                     .join("\n")
             })?;
+            if dev {
+                crate::dev::check_ui(&compiler, &entry)?;
+            }
             let files: Option<ubi_lang::ui::FileAdapter> = if arguments.file_grants.is_empty() {
                 None
             } else {
@@ -279,9 +345,9 @@ fn run_inner(
                     arguments.file_grants,
                 )?))
             };
-            let app = ubi_lang::ui::NativeApplication::with_io(
+            let mut app = ubi_lang::ui::NativeApplication::with_io(
                 runtime,
-                entry,
+                entry.clone(),
                 arguments
                     .style
                     .as_deref()
@@ -294,6 +360,26 @@ fn run_inner(
                 files,
             )
             .map_err(|e| e.to_string())?;
+            if dev {
+                let mut changes = crate::dev::changes(&root, &entry, &compiler);
+                let (send, updates) = std::sync::mpsc::sync_channel(1);
+                app.watch(entry.clone(), updates)
+                    .map_err(|e| e.to_string())?;
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(350));
+                    if let Some(c) = changes() {
+                        if let Err(e) = crate::dev::check_ui(&c, &entry) {
+                            eprintln!("Reload rejected: {e}");
+                            continue;
+                        }
+                        if let Ok(runtime) = c.runtime() {
+                            if send.send(runtime).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
             if let Some(path) = arguments.capture {
                 let adapter = ubi_ui_platform::capture(&app, &path, 1100, 820, false)
                     .map_err(|e| e.to_string())?;
@@ -327,7 +413,7 @@ fn run_inner(
         Command::Run if arguments.interpreter => run_interpreter(
             &compiler,
             &entry,
-            arguments,
+            &mut arguments,
             &working_directory,
             stdout,
             stderr,
@@ -366,10 +452,19 @@ fn run_inner(
             if has_errors(&check.diagnostics) {
                 return report_check(&compiler, &check, false, stdout, stderr);
             }
+            if dev {
+                return ubi_lang::serve::develop(
+                    &compiler,
+                    &entry,
+                    arguments.port.unwrap_or(3000),
+                    arguments.database,
+                    crate::dev::changes(&root, &entry, &compiler),
+                );
+            }
             ubi_lang::serve::start(
                 &compiler,
                 &entry,
-                arguments.port,
+                arguments.port.unwrap_or(3000),
                 arguments.database,
                 arguments.origins,
                 arguments.limits,
@@ -568,6 +663,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut services = false;
     let mut app = false;
     let mut mobile_ui = false;
+    let mut native_preview = false;
     let mut state_key = None;
     let mut mobile_config = None;
     let mut branding = crate::standalone::Branding::default();
@@ -679,7 +775,10 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 }
                 origins.push(origin);
             }
-            "--db" if matches!(command, Command::Serve | Command::Ui) && database.is_none() => {
+            "--db"
+                if matches!(command, Command::Serve | Command::Ui | Command::Dev)
+                    && database.is_none() =>
+            {
                 let path = args.next().ok_or("`--db` needs a SQLite file path")?;
                 if path.is_empty() || path.starts_with('-') {
                     return Err("`--db` needs a SQLite file path".into());
@@ -823,6 +922,14 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     }
                 });
             }
+            "--native" if command == Command::Dev && !native_preview => native_preview = true,
+            "--web" | "--desktop" | "--android" | "--ios" | "--cli" | "--server"
+                if command == Command::Dev =>
+            {
+                if target.replace(argument[2..].to_owned()).is_some() {
+                    return Err("select only one development target".into());
+                }
+            }
             "--target" => {
                 if command == Command::Serve {
                     return Err("`serve` uses native HTTP; omit --target".into());
@@ -844,10 +951,15 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     .ok_or_else(|| "`--target` needs a target".to_owned())?;
                 if !crate::project::valid_target(&platform)
                     && !(command == Command::Package && platform == "server")
+                    && !(command == Command::Dev
+                        && matches!(platform.as_str(), "android" | "ios" | "server"))
                 {
-                    return Err(format!(
-                        "unknown target: {platform}; expected web, mobile, desktop, or cli"
-                    ));
+                    let expected = if command == Command::Dev {
+                        "web, desktop, mobile, android, ios, cli, or server"
+                    } else {
+                        "web, mobile, desktop, or cli"
+                    };
+                    return Err(format!("unknown target: {platform}; expected {expected}"));
                 }
                 target = Some(platform);
             }
@@ -935,7 +1047,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         );
     }
 
-    if command != Command::Package && entry.is_some() && target.is_some() {
+    if !matches!(command, Command::Package | Command::Dev) && entry.is_some() && target.is_some() {
         return Err("`--target` requires project config mode; omit the entry source ID".to_owned());
     }
     if !matches!(
@@ -954,9 +1066,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 .to_owned(),
         );
     }
-    if command == Command::Dev && target.as_deref().is_some_and(|value| value != "web") {
-        return Err("`dev` supports only the web target".to_owned());
-    }
+
     let interpreter = engine.unwrap_or(false);
     if !interpreter && command != Command::Ui && !file_grants.is_empty() {
         return Err("file grants require `run --engine interpreter`".into());
@@ -974,6 +1084,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         rust_backend: backend.flatten(),
         app,
         mobile_ui,
+        native_preview,
         state_key,
         services,
         mobile_config,
@@ -987,7 +1098,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         call_args,
         interpreter,
         file_grants,
-        port: port.unwrap_or(3000),
+        port,
         database,
         origins,
         limits: ubi_lang::serve::Limits {
@@ -1008,7 +1119,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
 fn run_interpreter(
     compiler: &Compiler,
     entry: &str,
-    arguments: Arguments,
+    arguments: &mut Arguments,
     cwd: &Path,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
@@ -1023,7 +1134,10 @@ fn run_interpreter(
     let storage = if arguments.file_grants.is_empty() {
         None
     } else {
-        Some(cli_files::adapter(cwd, arguments.file_grants)?)
+        Some(cli_files::adapter(
+            cwd,
+            std::mem::take(&mut arguments.file_grants),
+        )?)
     };
     match runtime.invoke_cli(
         entry,
@@ -2174,6 +2288,10 @@ ubi-ui-core = {{ path = {core:?} }}
                 include_str!("mobile/runtime.rs.in").into(),
             ),
             (
+                "src/screen.rs".into(),
+                include_str!("mobile/screen.rs").into(),
+            ),
+            (
                 "src/single.rs".into(),
                 include_str!("rust_backend/single.rs.in").into(),
             ),
@@ -2450,7 +2568,7 @@ fn compile_platform(
     result.and(cleanup.map_err(|e| format!("cannot clean Rust staging directory: {e}")))
 }
 
-fn write_artifacts(
+pub(crate) fn write_artifacts(
     out_dir: &Path,
     files: &std::collections::BTreeMap<String, String>,
 ) -> Result<(), String> {
