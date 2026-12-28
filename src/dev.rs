@@ -110,7 +110,10 @@ impl State {
                 if self.embedded {
                     self.inputs = Inputs::capture(&compiler, &result.imports);
                 }
-                for diagnostic in result.diagnostics {
+                for (index, diagnostic) in result.diagnostics.into_iter().enumerate() {
+                    if pretty && index != 0 {
+                        let _ = writeln!(stderr);
+                    }
                     let message = format!(
                         "{}:{}-{}: {:?}[{}]: {}",
                         diagnostic.primary.source_id,
@@ -294,6 +297,9 @@ pub(crate) fn serve(
                     pending = Some(std::thread::spawn(move || {
                         let mut diagnostics = Vec::new();
                         let started = Instant::now();
+                        if terminal::stderr().pretty() {
+                            diagnostics.push(b'\n');
+                        }
                         let rebuilt = candidate.rebuild(&root, &entry, &mut diagnostics);
                         let style = terminal::stderr();
                         if style.pretty() {

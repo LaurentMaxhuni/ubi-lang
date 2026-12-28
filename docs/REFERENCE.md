@@ -287,8 +287,9 @@ Set `NO_COLOR` to any nonempty value to remove color and keep the layout.
 
 Pipes and files keep the v0.3.0 text. The first line from `ubi dev --web` is
 still the address, tests still print `PASS` and `FAIL`, and successful checks and
-builds stay silent. Output from `ubi run` and `--json` never changes. Scripts
-that read a terminal through a pseudo-terminal should use a pipe or `--json`.
+builds stay silent. What a program prints under `ubi run` and all `--json`
+output are the same everywhere. Scripts that read a terminal through a
+pseudo-terminal should use a pipe or `--json`.
 
 ### Keep a draft in a custom web host
 

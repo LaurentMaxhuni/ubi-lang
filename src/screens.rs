@@ -47,6 +47,8 @@ const COMMANDS: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
+const ALSO: &str = "init, script, ui, inspect, edit, doc, lsp, list, remove, update, outdated,\n  info, tree, verify, publish, --version";
+
 pub(super) fn help(style: Style) -> String {
     let mut text = style.banner("One language for every app", &[], "");
     text.push_str(&format!("\n  {} ubi <command>\n", style.dim("Usage")));
@@ -58,6 +60,10 @@ pub(super) fn help(style: Style) -> String {
                 style.accent(&format!("{command:11}"))
             ));
         }
+    }
+    text.push_str(&format!("\n  {}\n", style.bold("Also")));
+    for line in ALSO.lines() {
+        text.push_str(&format!("    {}\n", style.dim(line.trim())));
     }
     text
 }
@@ -134,11 +140,11 @@ pub(super) fn shown(path: &Path, from: &Path) -> String {
         text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned()
     };
     let (path, from) = (plain(path), plain(from));
-    Path::new(&path)
-        .strip_prefix(&from)
-        .map_or(path.clone(), |inside| {
-            inside.to_string_lossy().replace('\\', "/")
-        })
+    match Path::new(&path).strip_prefix(&from) {
+        Ok(inside) if inside.as_os_str().is_empty() => ".".into(),
+        Ok(inside) => inside.to_string_lossy().replace('\\', "/"),
+        Err(_) => path,
+    }
 }
 
 #[cfg(test)]
@@ -155,6 +161,14 @@ mod tests {
     }
 
     #[test]
+    fn paths_are_shown_from_here() {
+        let here = Path::new("work");
+        assert_eq!(shown(here, here), ".");
+        assert_eq!(shown(&here.join("out").join("web"), here), "out/web");
+        assert_eq!(shown(Path::new("other"), here), "other");
+    }
+
+    #[test]
     fn failed_tests_keep_their_reason() {
         assert_eq!(
             test_line(Style::Mono, "test_a", Some("returned false")),
@@ -168,18 +182,19 @@ mod tests {
 
     #[test]
     fn help_names_only_real_commands() {
-        for (_, commands) in COMMANDS {
-            for (command, _) in *commands {
-                let name = command.split(' ').next().unwrap();
-                if matches!(name, "setup" | "repl") {
-                    continue;
-                }
-                let error = super::super::parse_arguments([name.into()]).err();
-                assert!(
-                    !error.unwrap_or_default().starts_with("expected `doctor`"),
-                    "{name}"
-                );
+        let listed = COMMANDS
+            .iter()
+            .flat_map(|(_, commands)| commands.iter().map(|(command, _)| *command));
+        for command in listed.chain(ALSO.split([',', '\n']).map(str::trim)) {
+            let name = command.split(' ').next().unwrap();
+            if matches!(name, "" | "setup" | "repl" | "script" | "lsp") {
+                continue;
             }
+            let error = super::super::parse_arguments([name.into()]).err();
+            assert!(
+                !error.unwrap_or_default().starts_with("expected `doctor`"),
+                "{name}"
+            );
         }
     }
 }
