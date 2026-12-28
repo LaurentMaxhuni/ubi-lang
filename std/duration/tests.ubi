@@ -5,3 +5,13 @@ export fn test_duration() bool {
     formatDuration(59) == Option.Some("0:00:59") &&
     parseDuration("0:60:00") == Option.None && parseDuration("600000:00:00") == Option.None
 }
+
+export fn test_duration_hour_boundary() bool {
+    formatDuration(0) == Option.Some("0:00:00") &&
+    parseDuration("0:00:00") == Option.Some(0) &&
+    formatDuration(3599) == Option.Some("0:59:59") &&
+    parseDuration("0:59:59") == Option.Some(3599) &&
+    formatDuration(3600) == Option.Some("1:00:00") &&
+    parseDuration("1:00:00") == Option.Some(3600) &&
+    formatDuration(-1) == Option.None
+}
