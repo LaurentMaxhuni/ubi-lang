@@ -1473,3 +1473,18 @@ the same one-field record shape, including inside aggregates. Decoding
 rejects violations. Generated Rust exposes a checked `try_new` constructor
 and a read-only `value()` accessor. Inspection reports the base and
 normalized minimum and maximum.
+
+## Setup command (0.4 development)
+
+`ubi setup` is available in builds with the `native-ui` feature. Other builds
+exit 2. `setup --probe` prints nothing and exits 0, which install scripts use
+to detect support. Without `--yes` or `--dry-run` it needs a terminal.
+
+Actions run in order. A failed extra is reported and later ones continue.
+Exit codes are 0 when Ubi is installed, 1 when it is not, 2 for invalid
+arguments and 130 when cancelled. Downloads use HTTPS and take effect only
+after their SHA-256 matches. Google's SDK license requires typed acceptance
+and is never accepted for the user. `setup.json` in Ubi's folder records what
+was installed. Uninstalling removes only recorded items and keeps the Android
+SDK and Rust. `ubi dev --android --native` prefers the recorded Gradle and JDK
+and sets `JAVA_HOME` for that process only.

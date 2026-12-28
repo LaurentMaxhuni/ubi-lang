@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "blocked",
       "title": "Build a terminal installer with tool setup",
-      "detail": "0.4 development. Design and plan written. Implementation waits for plan review.",
+      "detail": "0.4 development. Built, reviewed and tested on Windows and Linux, including a real Android tool install. macOS and the release workflow still need a CI run.",
       "category": "Tooling",
       "phase": "Roadmap"
     },

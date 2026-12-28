@@ -4,6 +4,8 @@ mod dev;
 mod lsp;
 mod package;
 mod project;
+#[cfg(feature = "native-ui")]
+mod setup;
 mod standalone;
 
 use std::io;
@@ -25,6 +27,15 @@ fn main() -> ExitCode {
     if std::env::args_os().skip(1).eq(["--licenses"]) {
         print!("{}", bundle::licenses());
         return ExitCode::SUCCESS;
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("setup")) {
+        #[cfg(feature = "native-ui")]
+        return setup::run(std::env::args_os().skip(2));
+        #[cfg(not(feature = "native-ui"))]
+        {
+            eprintln!("ubi: setup needs a release build of ubi");
+            return ExitCode::from(2);
+        }
     }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lsp")) {
         if std::env::args_os().len() != 2 {
