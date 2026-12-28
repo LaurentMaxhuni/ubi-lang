@@ -74,6 +74,46 @@ try {
     api.stdin.end();
     await stopped;
   }
+  // Build a CLI and an API from one record. Both must reject the same input.
+  const shared = { ...options, cwd: join(dir, 'shared') };
+  mkdirSync(shared.cwd);
+  writeFileSync(join(shared.cwd, 'model.ubi'), `export type Priority = int where 1 <= value && value <= 5
+export record Task { title: string, done: bool, priority: Priority }
+`);
+  execFileSync(ubi, ['add', '@ubi/server'], shared);
+  for (const kind of ['cli', 'http']) execFileSync(ubi, ['generate', kind, 'model.ubi', 'Task'], shared);
+  // A single-file CLI needs rustc, so run this one with the interpreter.
+  const parse = (...args) => execFileSync(ubi, [
+    'run', 'Task_cli.ubi', '--engine', 'interpreter', '--args', JSON.stringify([args]),
+  ], shared).trim();
+  const task = { title: 'Buy tea', done: false, priority: { value: 3 } };
+  assert.deepEqual(JSON.parse(parse('--title', 'Buy tea', '--done', 'false', '--priority', '3')), task);
+  for (const args of [
+    ['--title', 'Buy tea', '--done', 'false', '--priority', '9'],
+    ['--title', 'Buy tea', '--done', 'maybe', '--priority', '3'],
+    ['--title', 'Buy tea'],
+  ]) assert.match(parse(...args), /^Usage: .*1\.\.=5/);
+  execFileSync(ubi, ['package', 'Task_http.ubi', '--target', 'server', '--standalone', '--out-dir', 'out'], shared);
+  const tasks = spawn(join(shared.cwd, 'out', 'ubi-server' + suffix), ['--port', '0', '--shutdown-stdin'], { ...shared, stdio: ['pipe', 'pipe', 'inherit'] });
+  const tasksStopped = once(tasks, 'close');
+  try {
+    const [line] = await once(createInterface({ input: tasks.stdout }), 'line', { signal: AbortSignal.timeout(10000) });
+    const post = body => fetch(line.match(/http:\S+/)[0] + 'task', {
+      method: 'POST', body, headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(5000),
+    });
+    const accepted = await post(JSON.stringify(task));
+    assert.equal(accepted.status, 200);
+    assert.deepEqual(await accepted.json(), task);
+    for (const body of [
+      JSON.stringify({ ...task, priority: { value: 9 } }),
+      JSON.stringify({ ...task, done: 'maybe' }),
+      JSON.stringify({ title: 'Buy tea' }),
+      'not json',
+    ]) assert.equal((await post(body)).status, 400, body);
+  } finally {
+    tasks.stdin.end();
+    await tasksStopped;
+  }
   execFileSync(ubi, ['new', 'starter', '--template', 'app'], options);
   options.cwd = join(dir, 'starter');
   for (const args of [['check', '--target', 'web'], ['test'], ['build', '--target', 'web']]) {
