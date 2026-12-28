@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "blocked",
+      "state": "done",
       "title": "Open Windows setup from Get Started",
-      "detail": "Verified the website copy buttons, local menu launch, cancellation and checksum rejection. Public deployment and clean-laptop verification remain.",
+      "detail": "Published the Windows preview. Verified live Copy, PowerShell menu and isolated install without user PATH edits. Both starter tests passed and a browser task survived reload.",
       "category": "Tooling",
       "phase": "Roadmap",
       "target": "0.4"
