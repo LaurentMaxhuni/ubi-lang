@@ -671,3 +671,62 @@ assert.ok(faults > 0);
 "#,
     );
 }
+
+#[test]
+fn modules_carry_only_the_type_tables_they_decode() {
+    let files = generated(&[
+        (
+            "shapes.ubi",
+            b"export record Leaf { size: int }\nexport record Inner { leaves: List<Leaf>, note: Option<string> }\nexport enum Shape { Empty, Full(Inner) }\nexport record Unrelated { secretField: string }\nexport fn unrelated(value: Unrelated) -> string { value.secretField }",
+        ),
+        (
+            "main.ubi",
+            b"import { Shape } from \"./shapes.ubi\";\nexport fn count(shape: Shape) -> int { match (shape) { Shape.Empty => 0, Shape.Full(inner) => length(inner.leaves) } }",
+        ),
+        (
+            "age.ubi",
+            b"type Age = int where 0 <= value && value <= 130\nexport fn valid(years: int) -> bool { let age: Option<Age> = refine(years); match (age) { Option.Some(_) => true, Option.None => false } }",
+        ),
+        ("plain.ubi", b"export fn twice(value: int) -> int { value * 2 }"),
+    ]);
+    // Everything nested in the argument is present, and nothing else is.
+    for name in ["Empty", "Full", "leaves", "note", "size"] {
+        assert!(
+            files["main.mjs"].contains(&format!("[\"{name}\"")),
+            "{name}"
+        );
+    }
+    assert!(!files["main.mjs"].contains("secretField"));
+    assert!(files["shapes.mjs"].contains("[\"secretField\""));
+    assert!(!files["shapes.mjs"].contains("[\"leaves\""));
+    for table in ["$ubi_types", "$ubi_record_types", "$ubi_bounds"] {
+        assert!(files["plain.mjs"].contains(&format!("const {table} = {{}};")));
+    }
+    let root = std::env::temp_dir().join(format!("ubi-type-tables-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    for (name, contents) in &files {
+        fs::write(root.join(name), contents).unwrap();
+    }
+    fs::write(
+        root.join("check.mjs"),
+        r#"import { count } from './main.mjs';
+import { valid } from './age.mjs';
+if (!valid(130) || valid(131)) throw new Error('refinement bounds');
+const full = leaves => JSON.stringify({ tag: 'Full', values: [{ leaves, note: { tag: 'None' } }] });
+if (count(full([{ size: 1 }, { size: 2 }])) !== 2) throw new Error('nested value');
+let rejected = false;
+try { count(full([{ size: 'wrong' }])); } catch { rejected = true; }
+if (!rejected) throw new Error('accepted an invalid nested value');"#,
+    )
+    .unwrap();
+    let ran = Command::new("node")
+        .arg(root.join("check.mjs"))
+        .output()
+        .unwrap();
+    let _ = fs::remove_dir_all(&root);
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+}

@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Shrink generated JavaScript",
+      "detail": "Each module carries only the types it decodes. The Tasks UI build fell from 45.8 MB to 2.5 MB and from about 11 seconds to under 2.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Package imports from every web script",
       "detail": "Helpers and nested scripts load packaged modules, and ordinary strings stay unchanged. Checked in Chrome from a static subdirectory.",
       "category": "Web",
