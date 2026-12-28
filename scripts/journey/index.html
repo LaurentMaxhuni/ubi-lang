@@ -17,6 +17,7 @@
       <div class="meter"><progress id="progress" aria-label="Completed cards"></progress><span id="total"></span></div>
     </div>
   </section>
+  <nav id="path" aria-label="Path to Ubi 1.0"></nav>
   <div class="tools">
     <nav id="phases" aria-label="Milestones"></nav>
     <div class="actions">
@@ -40,7 +41,8 @@
     <label>Details<textarea name="detail" required rows="4" maxlength="900"></textarea></label>
     <label>Category<input name="category" required maxlength="36" list="categories" placeholder="Select or type a category"></label>
     <datalist id="categories"></datalist>
-    <div class="pair"><label>Milestone<select name="phase"></select></label><label>Status<select name="state"></select></label></div>
+    <label>Proposed target<select name="target"><option value="">Unassigned</option></select></label>
+    <div class="pair"><label>Board<select name="phase"></select></label><label>Status<select name="state"></select></label></div>
     <p id="error" role="alert"></p>
     <footer><code id="commit"></code><button type="button" data-close>Cancel</button><button class="primary" id="save">Save card</button></footer>
   </form>

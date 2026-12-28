@@ -30,7 +30,7 @@ export fn test_community_pages() bool {
         for (root in content) {
             if (route == "community" && countAttribute(root, "referrerpolicy") < 2) { return false; }
             if (route == "showcase" && countAttribute(root, "data-example") < 3) { return false; }
-            if (route == "roadmap" && countAttribute(root, "data-stage") < 6) { return false; }
+            if (route == "roadmap" && countAttribute(root, "data-stage") != 10) { return false; }
         }
     }
     true
