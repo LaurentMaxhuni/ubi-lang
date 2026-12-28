@@ -471,6 +471,16 @@ cargo run -- fmt --root examples/v1 --check
 cargo run -- --version
 ```
 
+Web and mobile packages point `/__ubi/modules/` imports at the packaged modules in
+every `.js` and `.mjs` file under `web/`, including helpers in subdirectories. Write
+the path directly inside `import`, `export ... from` or `import(...)`. Paths held in
+variables and scripts written inline in HTML are not rewritten.
+
+The v0.3.0 CLI only rewrites the entry module's path in `web/app.js`. With that release,
+import the entry there and pass what helpers need from it. It also replaced that path in
+any `app.js` text. When upgrading, move paths held in variables or passed to `new URL`
+or `new Worker` directly into an import.
+
 Outputs live in the project's `.ubi-dist/<target>`. Mobile
 bundles use Capacitor and native Preferences storage. Native dependency
 versions are pinned with per-target lockfiles. Follow the example's commands to

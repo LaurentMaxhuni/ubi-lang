@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Package imports from every web script",
+      "detail": "Helpers and nested scripts load packaged modules, and ordinary strings stay unchanged. Checked in Chrome from a static subdirectory.",
+      "category": "Web",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Keep starter documentation aligned with releases",
       "detail": "Checked seven starters, tested the title rule on both CLI versions and documented packaging limits. Six website tests passed. Publication remains separate.",
       "category": "Tooling",
