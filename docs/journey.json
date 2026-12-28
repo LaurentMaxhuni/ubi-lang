@@ -92,6 +92,14 @@
     },
     {
       "state": "done",
+      "title": "Package CLIs without Rust",
+      "detail": "Single-file CLIs embed the interpreter. Tests compare output and exit codes with compiled builds. Rejected input prints usage to stderr and exits with code 2.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Validate refined fields in generated CLIs",
       "detail": "0.4 development. Verified generated Profile flags, invalid ages and short names, including a standalone Windows CLI.",
       "category": "Tooling",

@@ -222,7 +222,7 @@ pub(crate) fn emit(
             Diagnostic::error(
                 "UBI0091",
                 if emitter.native {
-                    "native builds require an exported synchronous main with optional List<string> and Console returning a scalar, a Console entry returning Result<unit|string, HostError>, or main(string, Storage) returning Result<string, HostError>"
+                    "native builds require an exported synchronous main with optional List<string> and Console returning a scalar or Result<string, string>, a Console entry returning Result<unit|string, HostError>, or main(string, Storage) returning Result<string, HostError>"
                 } else {
                     "platform builds require an exported synchronous main() returning a scalar"
                 },
@@ -268,12 +268,14 @@ pub(crate) fn emit(
         };
         if console {
             out.push_str(NATIVE_CONSOLE);
+            out.push_str(NATIVE_REJECT);
             out.push_str(NATIVE_MAIN);
             let output = match emitter.ty(main.return_type).as_str() {
                 "Result<(),HostError>" => "value",
                 "Result<String,HostError>" => "value.and_then(|text| write_line(&text))",
                 "()" => "Ok(())",
                 "String" | "i32" | "bool" | "f64" => "write_line(&value.to_string())",
+                "Result<String,String>" => "write_line(&accepted(value))",
                 _ => return Err(invalid()),
             };
             writeln!(
@@ -290,6 +292,10 @@ pub(crate) fn emit(
                 "value.to_string()"
             }
             ValueType::Unit => "String::new()",
+            ty if emitter.native && emitter.ty(ty) == "Result<String,String>" => {
+                out.push_str(NATIVE_REJECT);
+                "accepted(value)"
+            }
             _ => return Err(invalid()),
         };
         writeln!(
@@ -329,6 +335,14 @@ fn native_args() -> Vec<String> {
             }
         }
     }).collect()
+}
+"#;
+
+// A program that returns Err rejected its input, so it exits like a usage error.
+const NATIVE_REJECT: &str = r#"
+#[allow(dead_code)]
+fn accepted(value: Result<String,String>) -> String {
+    value.unwrap_or_else(|message| { eprintln!("{message}"); std::process::exit(2) })
 }
 "#;
 

@@ -163,10 +163,13 @@ export fn parse{name}(args: List<string>) -> Option<{name}> {{
 {bindings}    Option.Some({name} {{ {members} }})
 }}
 
-export fn main(args: List<string>) -> string {{
+export fn main(args: List<string>) -> Result<string, string> {{
     match (parse{name}(args)) {{
-        Option.Some(value) => jsonEncode(value) ?? "Result exceeds JSON limits",
-        Option.None => "Usage:{usage}"
+        Option.Some(value) => match (jsonEncode(value)) {{
+            Option.Some(text) => Result.Ok(text),
+            Option.None => Result.Err("Result exceeds JSON limits")
+        }},
+        Option.None => Result.Err("Usage:{usage}")
     }}
 }}
 "#

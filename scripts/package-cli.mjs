@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -82,17 +82,22 @@ export record Task { title: string, done: bool, priority: Priority }
 `);
   execFileSync(ubi, ['add', '@ubi/server'], shared);
   for (const kind of ['cli', 'http']) execFileSync(ubi, ['generate', kind, 'model.ubi', 'Task'], shared);
-  // A single-file CLI needs rustc, so run this one with the interpreter.
-  const parse = (...args) => execFileSync(ubi, [
-    'run', 'Task_cli.ubi', '--engine', 'interpreter', '--args', JSON.stringify([args]),
-  ], shared).trim();
+  execFileSync(ubi, ['package', 'Task_cli.ubi', '--target', 'cli', '--standalone', '--out-dir', 'out'], shared);
+  const parse = (...args) => spawnSync(join(shared.cwd, 'out', 'ubi-app' + suffix), args, shared);
   const task = { title: 'Buy tea', done: false, priority: { value: 3 } };
-  assert.deepEqual(JSON.parse(parse('--title', 'Buy tea', '--done', 'false', '--priority', '3')), task);
+  const parsed = parse('--title', 'Buy tea', '--done', 'false', '--priority', '3');
+  assert.equal(parsed.status, 0, parsed.stderr);
+  assert.deepEqual(JSON.parse(parsed.stdout), task);
   for (const args of [
     ['--title', 'Buy tea', '--done', 'false', '--priority', '9'],
     ['--title', 'Buy tea', '--done', 'maybe', '--priority', '3'],
     ['--title', 'Buy tea'],
-  ]) assert.match(parse(...args), /^Usage: .*1\.\.=5/);
+  ]) {
+    const rejected = parse(...args);
+    assert.equal(rejected.status, 2);
+    assert.equal(rejected.stdout, '');
+    assert.match(rejected.stderr, /^Usage: .*1\.\.=5/);
+  }
   execFileSync(ubi, ['package', 'Task_http.ubi', '--target', 'server', '--standalone', '--out-dir', 'out'], shared);
   const tasks = spawn(join(shared.cwd, 'out', 'ubi-server' + suffix), ['--port', '0', '--shutdown-stdin'], { ...shared, stdio: ['pipe', 'pipe', 'inherit'] });
   const tasksStopped = once(tasks, 'close');

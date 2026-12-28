@@ -243,6 +243,9 @@ Successful invocations exit 0. Unit returns print nothing; string returns print
 the string and a newline; other returns print JSON and a newline. JSON output
 encodes nested unit as null and float NaN/infinities/negative zero using section 14's
 tags. Runtime faults print their stable code/message on stderr and exit 1.
+In 0.4 development builds, a `main` returning `Result<string, string>` prints
+`Ok` text to stdout and exits 0, or prints `Err` text to stderr and exits 2.
+Other functions and other Result types keep the JSON output above.
 Malformed arguments, missing/non-function exports, host argument validation
 failures, missing Node, and other operational errors exit 2 with stderr diagnostics.
 Compiler errors retain exit 1 and existing human diagnostic formatting.
@@ -1315,11 +1318,17 @@ CLI or compiled desktop entry contract respectively. It writes a host
 executable named `ubi-app` (`ubi-app.exe` on Windows) under
 `.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
 `--target desktop` implies `--standalone`.
+In 0.4 development builds, `--target cli --standalone` embeds the checked
+sources with the interpreter and needs no Rust toolchain. Entry shapes, printed
+values and exit codes match the native backend. A lone `--licenses` argument
+prints runtime notices instead of starting the program. `--backend native` or
+`--icon` compiles with rustc.
 Compilation errors preserve the previous executable. Other targets and
 duplicate standalone flags are rejected.
 
 Native executables additionally accept an exported synchronous
-`main(args: List<string>)` returning one of the scalar types above. The
+`main(args: List<string>)` returning one of the scalar types above or
+`Result<string, string>`, with the exit codes `run` uses. The
 operating system's arguments after the executable name become an ordered
 list of strings, including empty arguments and literal flags. Invalid UTF-8
 arguments cause exit status 2 before any Ubi code runs. This entry point
