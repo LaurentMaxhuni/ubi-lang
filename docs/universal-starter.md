@@ -6,6 +6,11 @@ After cloning, run `ubi install` to restore it from the lockfile.
 
 Run one preview at a time. Press Ctrl+C to stop.
 
+The web preview supplies its own browser interface. Packaging for web or
+mobile still requires host files that this starter omits. To try those
+packaging commands, create a separate task list with
+`ubi new tasks --template app` and run them inside `tasks`.
+
 | Command | Requirements |
 | --- | --- |
 | `ubi dev --web` | Open the printed URL in a browser. |

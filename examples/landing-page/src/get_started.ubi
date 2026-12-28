@@ -98,7 +98,7 @@ fn tutorial() List<Step> {
                     el("span", [attr("class", "shell")], []),
                     el("button", [attr("class", "copy")], [text("Copy")])
                 ]),
-                el("pre", [], [inlineCode("ubi new my-app\ncd my-app\nubi check --target web\nubi test")])
+                el("pre", [], [inlineCode("ubi new my-app --template app\ncd my-app\nubi check --target web\nubi test")])
             ]),
             paragraph([
                 text("Expect "),
@@ -163,7 +163,7 @@ fn tutorial() List<Step> {
                 inlineCode("my-app"),
                 text(" and open the local URL it prints.")
             ]),
-            snippet("my-app", "ubi dev --target web"),
+            snippet("my-app", "ubi dev --web"),
             paragraph([
                 text("Add "),
                 el("strong", [], [text("Plan my weekend in Paris")]),

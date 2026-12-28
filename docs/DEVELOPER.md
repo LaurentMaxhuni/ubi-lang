@@ -61,10 +61,19 @@ In 0.4 development builds, `ubi new NAME` and `ubi init NAME` default to
 [`universal`](universal-starter.md). Write the shared UI and logic in
 `src/counter.ubi`. On 0.3, specify `--template universal`.
 
-Use `ubi new NAME --template KIND` to choose `app` (custom web, CLI and mobile hosts),
-`api`, [`desktop`](REFERENCE.md#start-a-desktop-app),
-[`universal`](universal-starter.md) (desktop, web and mobile), `cli`, `mobile` (mobile and web),
-or `library`. The library starter includes
+Choose a starter with `ubi new NAME --template KIND`.
+
+| Template | What you get |
+| --- | --- |
+| `universal` | Shared Ubi UI for desktop, web and mobile previews. Web and mobile packaging still require separate host files. |
+| [`desktop`](REFERENCE.md#start-a-desktop-app) | Ubi counter with the bundled UI package. |
+| `api` | Ubi HTTP API with server and storage packages. |
+| `library` | Ubi library with tests and a package manifest. |
+| `cli` | Ubi entry point and a Node launcher in `cli/run.mjs`. |
+| `app` | Task list with editable browser, CLI and Capacitor hosts. |
+| `mobile` | Task list with browser and Capacitor hosts. |
+
+The library starter includes
 a manifest, a pure function, tests and a generator. Try both sides from an
 empty directory with the freshly built CLI on PATH.
 

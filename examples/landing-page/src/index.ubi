@@ -86,7 +86,12 @@ export fn indexPage() List<Element> {
                     link("https://github.com/LaurentMaxhuni/ubi-lang/releases", "Download the Ubi CLI"),
                     text(" for Windows, macOS or Linux. Then create an app and start its local development server.")
                 ]),
-                snippet("Terminal", "ubi new my-app\ncd my-app\nubi dev"),
+                snippet("Terminal", "ubi new my-app --template universal\ncd my-app\nubi dev --web"),
+                paragraph([
+                    text("Edit the counter in "),
+                    inlineCode("src/counter.ubi"),
+                    text(". Ubi serves the browser interface automatically.")
+                ]),
                 el("details", [], [
                     el("summary", [], [text("How do I check my code?")]),
                     text("Run "),

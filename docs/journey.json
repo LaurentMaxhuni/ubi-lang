@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Keep starter documentation aligned with releases",
+      "detail": "Checked seven starters, tested the title rule on both CLI versions and documented packaging limits. Six website tests passed. Publication remains separate.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Default to Ubi source for new apps",
       "detail": "Verified both commands create universal projects with only .ubi source. Web preview ran without Node. All 53 focused tests passed.",
       "category": "Tooling",
