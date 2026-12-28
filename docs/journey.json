@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Keep installed packages out of formatting",
+      "detail": "Formatting a project no longer changes locked package files, so package verification still passes.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Give the command line a Ubi look",
       "detail": "In a terminal, commands show the Ubi mark, clear results and the source line behind each error. Piped output is unchanged. Checked in a Windows console with color and NO_COLOR.",
       "category": "Tooling",

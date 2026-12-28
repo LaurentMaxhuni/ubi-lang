@@ -892,6 +892,7 @@ Host files and directories whose names start with a dot are skipped with a
 notice on stderr, except `.well-known`. Generated configurations never grant remote navigation.
 
 `ubi fmt [entry] [--root <root>] [--check]` formats reachable source modules;
+0.4 development builds leave installed packages in `ubi_modules` unchanged;
 formatting preserves token spelling, comments, and behavior, and is idempotent.
 Check mode writes nothing and returns 1 for noncanonical formatting. Invalid
 syntax or operational failure writes no source changes. `ubi --version` reports
