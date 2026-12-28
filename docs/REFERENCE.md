@@ -331,8 +331,17 @@ On iOS, Xcode's active toolchain supplies the simulator SDK. If several iOS
 simulators are booted, set `UBI_IOS_UDID` to one of the listed IDs.
 The preview uses Android Gradle Plugin 9.4.1. On Windows it was tested with
 Gradle 9.7.1 and JDK 21. Select the device with `ANDROID_SERIAL` when several
-are connected. iOS needs Xcode on macOS and a booted simulator. The iOS
-preview project has been generated on Windows but still needs a Mac build check.
+are connected. iOS needs Xcode on macOS and a booted simulator.
+
+The SwiftUI preview has a simulator check. It builds and opens the preview in
+an iPhone simulator, activates a button and edits the source. It then checks
+that the control and its new action update without losing the count, and that
+an invalid edit keeps the previous screen. It last passed in
+[run 51980799748](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/51980799748).
+To run it, start the `Compiler and portable packages` workflow by hand with
+`live_reload` enabled. The macOS job runs `node scripts/live-reload.mjs ios`
+on an instrumented checkout, so the script is not meant for a local clone.
+The check does not cover a physical iPhone.
 
 Android widgets and SwiftUI controls render the screen. The development
 machine runs init, update and view. A loopback connection with a per-run
