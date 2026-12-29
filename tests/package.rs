@@ -643,6 +643,22 @@ fn package_web(root: &std::path::Path, entry: &str, out: &std::path::Path) -> Ou
         .unwrap()
 }
 
+#[cfg(unix)]
+#[test]
+fn packaging_refuses_a_linked_output_folder() {
+    let p = Project::new();
+    let base = fs::canonicalize(&p.0).unwrap();
+    fs::create_dir(base.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(base.join("elsewhere"), base.join("dist")).unwrap();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    for out in ["dist", "dist/web"] {
+        let packaged = package_web(&root, "examples/tasks.ubi", &base.join(out));
+        assert!(!packaged.status.success());
+        assert!(String::from_utf8_lossy(&packaged.stderr).contains("package refuses symlink"));
+    }
+    assert_eq!(fs::read_dir(base.join("elsewhere")).unwrap().count(), 0);
+}
+
 #[test]
 fn pure_ui_packages_for_the_web_without_host_files() {
     let p = Project::new();
