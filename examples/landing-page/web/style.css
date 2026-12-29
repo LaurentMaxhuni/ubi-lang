@@ -182,6 +182,42 @@ p {
 .button:hover {
   transform: translateY(-3px);
 }
+.release {
+  display: inline-block;
+  margin-bottom: 18px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #ffffffb8;
+  color: #0a2044;
+  font-size: 15px;
+}
+.release:hover {
+  background: #fff;
+}
+.reasons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px 6%;
+  margin-top: 40px;
+}
+.reasons h3 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.reasons p {
+  margin: 8px 0 0;
+}
+@media (max-width: 700px) {
+  .release {
+    margin-bottom: 12px;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
+  .reasons {
+    grid-template-columns: 1fr;
+  }
+}
 .balloon {
   position: absolute;
   right: 11%;
@@ -621,6 +657,13 @@ body > [role='status']:not(:empty) {
 }
 .night #main p {
   color: #e1e8ff;
+}
+.night .release {
+  background: #16264acc;
+  color: #f3f6ff;
+}
+.night .release:hover {
+  background: #22386b;
 }
 .night .github,
 .night section,
