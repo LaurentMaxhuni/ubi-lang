@@ -16,8 +16,8 @@ Ubi is a general-purpose, statically typed programming language. Write websites,
 
 [Try Ubi in your browser](https://ubi-lang.vercel.app/playground.html) · [Language tour](docs/TOUR.md) · [Documentation](https://ubi-lang.vercel.app/docs.html) · [AI agent guide](docs/AI.md) · [Contribute](#contribute-to-ubi)
 
-> **[Download Ubi v0.3.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.3.0)** · CLI for Windows, macOS and Linux<br>
-> Earlier previews · [v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0) · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
+> **[Download Ubi v0.4.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.4.0)** · CLI for Windows, macOS and Linux<br>
+> [What changed](docs/releases/v0.4.0.md) · Earlier previews · [v0.3.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.3.0) · [v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0) · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
 
 ## See Ubi in action
 
@@ -48,23 +48,15 @@ The result is **1**. Ubi infers the list type, checks the predicate and returns 
 - **Model missing data explicitly.** Indexing a list gives you an `Option`. An exhaustive `match` makes you decide what happens when the item is missing.
 - **Keep logic easy to test.** Pass storage and network capabilities to the functions that need them. Test the rest with plain values.
 - **Share a UI.** Write the initial state, event handler and view once. Preview the same counter in a browser or a native window.
-- **Ship a single executable.** Package a desktop app or HTTP server for the same OS and CPU. Users can run it without installing Ubi.
+- **Ship a single executable.** Package a desktop app, HTTP server or command-line program for the same OS and CPU. Users can run it without installing Ubi.
 
-Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.3.0 release.
+Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.4.0 release.
 
 ## Install
 
-**Windows x64 terminal installer** · Open PowerShell and paste the command from [Get Started](https://ubi-lang.vercel.app/get-started.html?os=windows). This unsigned preview verifies the archive before launching [setup](docs/REFERENCE.md#terminal-installer-preview).
+Install the latest release for your account. The scripts verify the archive checksum. Builds are unsigned.
 
-```powershell
-irm https://ubi-lang.vercel.app/install.ps1 | iex
-```
-
-### Published release
-
-[Download a release](https://github.com/LaurentMaxhuni/ubi-lang/releases) or use a per-user installer. The scripts verify the archive checksum. Preview builds are unsigned.
-
-**Windows PowerShell**
+**Windows x64 PowerShell**
 
 ```powershell
 irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex
@@ -76,11 +68,11 @@ irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/insta
 curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
 ```
 
-These commands download a published release. Once a release includes setup, the scripts can open its menu in an interactive terminal.
+In a terminal, the script opens the setup menu. Pick any extra tools and a starter project, then install.
 
 ![The Ubi setup menu, with choices for Android apps, compiled builds, PATH, VS Code and a starter project](docs/setup-menu.png)
 
-With the preview, run `ubi setup` again to add tools or uninstall. See [setup options](docs/REFERENCE.md#ubi-setup) for scripts and CI.
+Run `ubi setup` again to update, add tools or uninstall. See [setup options](docs/REFERENCE.md#ubi-setup) for scripts and CI, or [download an archive](https://github.com/LaurentMaxhuni/ubi-lang/releases) to install by hand.
 
 For the exact version in a local checkout, run `cargo install --locked --path . --features native-ui` from its root with Rust installed. See [manual setup](docs/REFERENCE.md#install-the-cli).
 
@@ -127,8 +119,8 @@ Run the matching command from the project directory after stopping the preview.
 | Project | Command | Output under `.ubi-dist/` |
 | --- | --- | --- |
 | Counter | `ubi package src/counter.ubi --target desktop --services` | `desktop/standalone/ubi-app` |
-| Counter as a website (0.4 development builds) | `ubi package --target web` | `web/`, to serve over HTTP |
-| Command-line program (0.4 development builds) | `ubi package main.ubi --target cli --standalone` | `cli/standalone/ubi-app` |
+| Counter as a website | `ubi package --target web` | `web/`, to serve over HTTP |
+| Command-line program | `ubi package main.ubi --target cli --standalone` | `cli/standalone/ubi-app` |
 | API | `ubi package --target server --standalone` | `server/standalone/ubi-server` |
 
 Windows adds `.exe`. Store writable data such as `tasks.sqlite` separately. See [packaging options](docs/REFERENCE.md#package-a-standalone-app) and [platform verification](docs/PLATFORMS.md) for target requirements and test coverage.

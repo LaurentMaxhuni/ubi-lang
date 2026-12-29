@@ -4,11 +4,10 @@ Ubi aims to let developers build websites, desktop and mobile apps, servers and 
 
 ## Path to 1.0
 
-[Explore the interactive roadmap](https://ubi-lang.vercel.app/roadmap.html). The 0.3 preview shipped. Work on 0.4 is underway. Later version assignments are proposals, with no committed dates.
+[Explore the interactive roadmap](https://ubi-lang.vercel.app/roadmap.html). [Ubi 0.4](docs/releases/v0.4.0.md) is the latest preview. Work on 0.5 is underway. Later version assignments are proposals, with no committed dates.
 
 | Milestone | Evidence |
 | --- | --- |
-| 0.4 · Go from install to a running program | Test a clean install on Windows, Linux and macOS. Build a CLI and API from one record and check that both reject invalid input. |
 | 0.5 · Specify how Ubi programs behave | Run the same programs through the interpreter and compiled backends. Compare values, side effects and diagnostics for invalid programs. |
 | 0.6 · Test a direct LLVM backend | Compare output, build time, runtime, peak memory and binary size against the Rust path on x64 and ARM64. Keep the experiment optional until it earns wider support. |
 | 0.7 · Make libraries safe to combine | Restore a project on a clean machine, upgrade a dependency and roll back. Cancel an in-flight request and verify that its resources are released. |
@@ -26,7 +25,7 @@ A direct LLVM backend could replace the Rust compilation step for supported prog
 - Verify development reload preserves valid state and recovers from rejected edits.
 - Make the first contribution small enough to review in one sitting.
 
-See [platform evidence](docs/PLATFORMS.md), the [preview branch](https://github.com/LaurentMaxhuni/ubi-lang/tree/ubi-0.3-dev) and [published releases](https://github.com/LaurentMaxhuni/ubi-lang/releases). A preview branch can contain features absent from the latest download.
+See [platform evidence](docs/PLATFORMS.md), the [development branch](https://github.com/LaurentMaxhuni/ubi-lang/tree/dev) and [published releases](https://github.com/LaurentMaxhuni/ubi-lang/releases). The development branch can contain features absent from the latest download.
 
 ## Next priorities
 

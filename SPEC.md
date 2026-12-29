@@ -243,13 +243,13 @@ Successful invocations exit 0. Unit returns print nothing; string returns print
 the string and a newline; other returns print JSON and a newline. JSON output
 encodes nested unit as null and float NaN/infinities/negative zero using section 14's
 tags. Runtime faults print their stable code/message on stderr and exit 1.
-In 0.4 development builds, a `main` returning `Result<string, string>` prints
+A `main` returning `Result<string, string>` prints
 `Ok` text to stdout and exits 0, or prints `Err` text to stderr and exits 2.
 Other functions and other Result types keep the JSON output above.
 Malformed arguments, missing/non-function exports, host argument validation
 failures, missing Node, and other operational errors exit 2 with stderr diagnostics.
 Compiler errors retain exit 1 and existing human diagnostic formatting.
-In 0.4 development builds, a stream attached to a terminal gets a separate layout
+A stream attached to a terminal gets a separate layout
 that is not a stable format. Pipes, files and `--json` keep the documented text.
 
 The development command accepts one target. Short forms are `--web`, `--desktop`,
@@ -895,8 +895,8 @@ Host files and directories whose names start with a dot are skipped with a
 notice on stderr, except `.well-known`. Generated configurations never grant remote navigation.
 
 `ubi fmt [entry] [--root <root>] [--check]` formats reachable source modules;
-0.4 development builds leave installed packages in `ubi_modules` unchanged
-and write `List<int>`, `[1, [2]]` and `-x`, where v0.3.0 wrote `List < int >`,
+since 0.4.0 it leaves installed packages in `ubi_modules` unchanged
+and writes `List<int>`, `[1, [2]]` and `-x`, where v0.3.0 wrote `List < int >`,
 `[1,[2]]` and `- x`;
 formatting preserves token spelling, comments, and behavior, and is idempotent.
 Check mode writes nothing and returns 1 for noncanonical formatting. Invalid
@@ -1146,7 +1146,7 @@ waits for all branches and reports the first thrown fault in source order.
 Result errors remain values. No sibling cancellation. Interpreter fixtures
 execute sequentially with ordinary fault handling. Separate awaits stay sequential.
 
-The 0.4 development syntax `await [a(), b()]` joins a nonempty list literal
+The syntax `await [a(), b()]` joins a nonempty list literal
 of direct async calls returning the same T and produces `List<T>` in source
 order. Each call requires its usual capabilities and effects. The same
 settlement and cancellation rules apply as for tuple joins. Generated Rust
@@ -1321,7 +1321,7 @@ CLI or compiled desktop entry contract respectively. It writes a host
 executable named `ubi-app` (`ubi-app.exe` on Windows) under
 `.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
 `--target desktop` implies `--standalone`.
-In 0.4 development builds, `--target cli --standalone` embeds the checked
+`--target cli --standalone` embeds the checked
 sources with the interpreter and needs no Rust toolchain. Entry shapes, printed
 values and exit codes match the native backend. A lone `--licenses` argument
 prints runtime notices instead of starting the program. `--backend native` or
@@ -1479,7 +1479,7 @@ evaluated once as the first positional argument. Ordinary call rules for
 types, labels, defaults and evaluation order apply. `x |> f()` means
 `f(x)`. Use `(x |> f)(a)` to invoke a function returned by a stage.
 
-## Refinement types (0.4 development)
+## Refinement types
 
 `type Age = int where 0 <= value && value <= 150` declares a nominal
 type with one immutable field, `value: int`. For a string, compare
@@ -1498,7 +1498,7 @@ rejects violations. Generated Rust exposes a checked `try_new` constructor
 and a read-only `value()` accessor. Inspection reports the base and
 normalized minimum and maximum.
 
-## Setup command (0.4 development)
+## Setup command
 
 `ubi setup` is available in builds with the `native-ui` feature. Other builds
 exit 2. `setup --probe` prints nothing and exits 0, which install scripts use

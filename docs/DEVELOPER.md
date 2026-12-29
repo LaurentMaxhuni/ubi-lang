@@ -57,7 +57,7 @@ tests. Combining it with `--list` exits 2.
 
 ## Packages and generators
 
-In 0.4 development builds, `ubi new NAME` and `ubi init NAME` default to
+`ubi new NAME` and `ubi init NAME` default to
 [`universal`](universal-starter.md). Write the shared UI and logic in
 `src/counter.ubi`. On 0.3, specify `--template universal`.
 
@@ -65,7 +65,7 @@ Choose a starter with `ubi new NAME --template KIND`.
 
 | Template | What you get |
 | --- | --- |
-| `universal` | Shared Ubi UI for desktop, web and mobile previews. 0.4 development builds also package it for web. Mobile packaging still requires separate host files. |
+| `universal` | Shared Ubi UI for desktop, web and mobile previews. It also packages for web. Mobile packaging still requires separate host files. |
 | [`desktop`](REFERENCE.md#start-a-desktop-app) | Ubi counter with the bundled UI package. |
 | `api` | Ubi HTTP API with server and storage packages. |
 | `library` | Ubi library with tests and a package manifest. |
@@ -253,7 +253,7 @@ pairs. Options and enums use the tagged host representation in
 [SPEC.md](../SPEC.md). `jsonEncode(value)` returns `Option<string>`.
 Both directions enforce resource limits, including 4 MiB of JSON text.
 
-### Read one field from a changing response (0.4 development)
+### Read one field from a changing response
 
 Use `jsonDecodeAt` when you know the type of a field but the surrounding
 response may change. For example, given `{"users":[{"name":"Jo","age":28}]}`,
@@ -436,7 +436,7 @@ order. All calls settle before the first thrown fault in source order escapes.
 Each Result stays available for separate handling. Use separate awaits for
 dependent operations. Interpreter fixtures run sequentially.
 
-In 0.4 development, use a list when each call returns the same type.
+Use a list when each call returns the same type.
 
 ```ubi
 export async fn fetchBoth(client: Http, a: string, b: string) -> List<Result<string, HostError>> effects(http) {

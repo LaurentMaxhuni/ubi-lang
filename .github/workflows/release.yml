@@ -50,6 +50,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Require release notes for this version
+        run: test -s "docs/releases/v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1).md"
       - name: Package the VS Code extension
         run: |
           (cd editors/vscode && npm ci && mkdir -p ../../target && npm run package)
@@ -70,6 +72,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: cli-*
@@ -87,5 +92,5 @@ jobs:
           sha256sum --check "ubi-vscode-$TAG.vsix.sha256"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --prerelease --title "Ubi $TAG" --generate-notes \
-            --notes "Unsigned CLI preview. Extract the archive for your platform and run ubi --version. Native UI is included." \
+            --notes-file "../docs/releases/$TAG.md" \
             *.zip *.tar.gz *.vsix *.sha256

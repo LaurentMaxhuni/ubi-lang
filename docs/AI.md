@@ -12,7 +12,7 @@ survive a restart. Here is a prompt for the universal starter.
 
 ### Identify the starter
 
-Run `ubi --version` and record where the binary came from. The [setup preview](REFERENCE.md#terminal-installer-preview) and the published v0.3.0 can print the same version. On the preview, `ubi setup --probe` exits successfully without output. Keep the exact revision with the test results. Avoid updating the compiler during a feature change.
+Run `ubi --version` and record where the binary came from. This guide matches v0.4.0. A build from source can print the same version as a release, so keep its Git revision with the test results. Avoid updating the compiler during a feature change.
 
 Reuse an existing project. If starting from an empty parent directory, choose one row and enter the new directory before running checks.
 
@@ -92,7 +92,7 @@ This fails on the original starter. Change `model + 1` to `model + 2` in `src/co
 1. Read local instructions, `ubi.json`, the entry module and the nearest test. Use the declared entry and targets. A standalone file can have no manifest.
 2. Run `ubi --version`. Use the project’s pinned compiler when available. For a source build, [build from the checkout](../README.md#install). Record the Git revision too. Different builds can share the same version.
 3. In a cloned project with missing locked dependencies, run `ubi install`. Edit application sources. Leave installed copies in `ubi_modules/` and generated output in `.ubi-build/` and `.ubi-dist/` alone.
-4. Run the relevant checks before editing. Record existing failures. A fresh universal starter can pass its tests while `ubi fmt --check` reports differences. In v0.3.0, `ubi fmt` also rewrites installed packages, which makes `ubi verify` fail. To restore them, delete `ubi_modules` and run `ubi install`. 0.4 development builds format only your own files. They also space types, lists and negation differently (`List<int>`, `-x`), so code formatted with v0.3.0 can fail `ubi fmt --check` until you run `ubi fmt` once.
+4. Run the relevant checks before editing. Record existing failures. A fresh universal starter can pass its tests while `ubi fmt --check` reports differences. Since v0.4.0, `ubi fmt` formats only your own files and writes `List<int>` and `-x`. Code formatted with v0.3.0 can fail `ubi fmt --check` until you run `ubi fmt` once. The v0.3.0 formatter also rewrote installed packages, which makes `ubi verify` fail. To restore them, delete `ubi_modules` and run `ubi install`.
 
 ## Read types before generating code
 
