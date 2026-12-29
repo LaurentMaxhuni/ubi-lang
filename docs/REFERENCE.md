@@ -34,50 +34,7 @@ IndexedDB and syncs them with a loopback SQLite server.
 
 ## Install the CLI
 
-### Terminal installer preview
-
-On Windows x64, open PowerShell and paste the command from
-[Get Started](https://ubi-lang.vercel.app/get-started.html?os=windows).
-It downloads the unsigned preview, checks its SHA-256 digest and opens
-the menu. No GitHub account or development tools are required.
-
-```powershell
-irm https://ubi-lang.vercel.app/install.ps1 | iex
-```
-
-Use ↑/↓ to move, Space to toggle, Enter to review and Enter again to install.
-Keep PATH enabled. For a first web or desktop project, select **Create a
-starter project** and enter a new folder, preferably an absolute path outside
-Downloads. This creates the universal counter. Skip Android and compiled
-builds unless you need them. Skip the VS Code extension for this preview
-because setup looks for it on a published release. Check each result even
-when the installer exits successfully.
-
-Open a **new terminal** in the starter folder. If you skipped the starter,
-first run `ubi new my-app --template universal` and `cd my-app` from your
-projects directory.
-
-```sh
-ubi --version
-ubi setup --probe
-ubi check --target web
-ubi test
-ubi dev --web
-```
-
-The probe succeeds silently with exit code 0. If it fails, check
-`Get-Command ubi -All` in PowerShell or `type -a ubi` in Bash for a different
-installation. Open the printed URL, click **Count: 0** and check that it
-changes to **Count: 1**. Stop with Ctrl+C. Try `ubi dev --desktop` separately.
-Use **Add tools** in `ubi setup` to change options. Avoid **Update** while
-testing this build because it fetches a published release.
-See [building an app with an agent](AI.md#build-a-first-app) for next steps.
-
-### Published release
-
-These scripts install the latest published version. Use the [preview](#terminal-installer-preview) above for the development menu.
-
-Windows (PowerShell):
+Windows x64 (PowerShell):
 
 ```powershell
 irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex
@@ -89,6 +46,32 @@ macOS or Linux x64:
 curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
 ```
 
+No GitHub account or development tools are required. The scripts check the
+archive's SHA-256 digest. Builds are unsigned.
+
+In the setup menu, use ↑/↓ to move, Space to toggle, Enter to review and Enter
+again to install. Keep PATH enabled. For a first web or desktop project, select
+**Create a starter project** and enter a new folder, preferably an absolute path
+outside Downloads. This creates the universal counter. Skip Android and compiled
+builds unless you need them. Check each result even when the installer exits
+successfully.
+
+Open a **new terminal** in the starter folder. If you skipped the starter,
+first run `ubi new my-app` and `cd my-app` from your projects directory.
+
+```sh
+ubi --version
+ubi check --target web
+ubi test
+ubi dev --web
+```
+
+If the version is not the one you installed, check `Get-Command ubi -All` in
+PowerShell or `type -a ubi` in Bash for a different installation. Open the
+printed URL, click **Count: 0** and check that it changes to **Count: 1**. Stop
+with Ctrl+C. Try `ubi dev --desktop` separately.
+See [building an app with an agent](AI.md#build-a-first-app) for next steps.
+
 The scripts install the newest release to `%LOCALAPPDATA%\Programs\ubi` on
 Windows or `~/.local/bin` elsewhere. From Ubi 0.4 they open the setup menu when
 run in a terminal. Without one, or with an older release, they install Ubi only.
@@ -97,7 +80,7 @@ prints the line to add if one is needed.
 
 | Variable | Effect |
 | --- | --- |
-| `UBI_VERSION` | Install a release tag such as `v0.3.0`. |
+| `UBI_VERSION` | Install a release tag such as `v0.4.0`. |
 | `UBI_INSTALL_DIR` | Use another folder. |
 | `UBI_NO_MODIFY_PATH=1` | Leave the user PATH alone. |
 | `UBI_NO_MENU=1` | Skip the menu. A `CI` variable does the same. |
@@ -149,7 +132,7 @@ installation method.
 If no matching release is available, build from this checkout with
 `cargo install --locked --path . --features native-ui` for a CLI with setup.
 
-Create a project with a 0.4 development build. On 0.3, use
+Create a project. On 0.3, use
 `ubi new my-app --template universal` for the same starter.
 
 ```powershell
@@ -168,10 +151,9 @@ typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
 
-## Try expressions and scripts (0.4 development)
+## Try expressions and scripts
 
-Run `ubi repl` from a development build. Enter a binding, then use it in
-another expression.
+Run `ubi repl`. Enter a binding, then use it in another expression.
 
 ```text
 ubi> let scores = [2, 4, 6]
@@ -199,7 +181,7 @@ evaluation has a one-million-step budget and the normal compiler source
 and JSON limits. Use `ubi run` with an exported function for imports,
 named declarations, arguments or explicit file access.
 
-## Validate values with refinement types (0.4 development)
+## Validate values with refinement types
 
 Use a refinement to keep invalid values out of a function or record.
 
@@ -236,8 +218,8 @@ and lengths combined with `&&`. It does not evaluate arbitrary predicates.
 
 ## Develop with hot reload
 
-Build this checkout with `cargo build --locked --features native-ui --bin ubi`.
-Use that binary for these commands. The 0.2.0 release predates this workflow.
+Release builds include the native UI that `--desktop` and `--native` need. To
+build your own, run `cargo build --locked --features native-ui --bin ubi`.
 
 | Command | Behavior on save |
 | --- | --- |
@@ -265,10 +247,9 @@ can assign a synchronous `window.ubiHotReload = next => { ... }` handler to vali
 and replace their module. Without that hook, or after web asset edits, the page
 reloads. Keep local changes outside the module if they need to survive a reload.
 
-### Terminal and piped output (0.4 development)
+### Terminal and piped output
 
-In 0.4 development builds, commands lay out their output when they write to a
-terminal. `ubi dev --web` shows the project, address, entry and target, then
+Commands lay out their output when they write to a terminal. `ubi dev --web` shows the project, address, entry and target, then
 reports each rebuild:
 
 ```text
@@ -409,7 +390,7 @@ ubi test tests/date.ubi
 
 Import `{ validDate }` from `"@ubi/date"` anywhere in the project.
 
-### Generate code from a record (0.4 development)
+### Generate code from a record
 
 Save an exported record in `model.ubi`.
 
@@ -446,8 +427,8 @@ Each CLI field takes one flag and one value, in any order. The supported
 field types are `string`, `int`, `float` and `bool` (`true` or `false`).
 The CLI also validates integer and string refinements exported by the
 same module as the record. Pass the raw flag value, for example
-`--age 36`. Usage text shows the allowed ranges. Files generated by earlier 0.4
-builds print usage to stdout and exit with code 0. Move the old file aside and
+`--age 36`. Usage text shows the allowed ranges. Files generated by early 0.4
+development builds print usage to stdout and exit with code 0. Move the old file aside and
 generate it again to get exit code 2.
 JSON and HTTP also support nested JSON-compatible records.
 
@@ -510,7 +491,7 @@ cargo run -- --version
 
 ### Package a UI without web host files
 
-In 0.4 development builds, a UI that runs in `ubi dev --web` without `web/index.html`
+A UI that runs in `ubi dev --web` without `web/index.html`
 also packages for web. From the checkout, run
 
 ```powershell
@@ -558,8 +539,8 @@ ubi package main.ubi --target server --standalone
 ubi package main.ubi --target cli --standalone
 ```
 
-The `cli` command needs `rustc` in v0.3.0. In 0.4 development builds it embeds
-your sources like the other two.
+The `cli` command needed `rustc` in v0.3.0. It now embeds your sources like the
+other two.
 
 The executable is a copy of the CLI with your checked Ubi sources embedded,
 run by the Rust interpreter. Keep secrets out of source. Outputs are
@@ -1049,7 +1030,7 @@ Unknown name: missing
   --> src/main.ubi:7:9
 ```
 
-In a terminal, 0.4 development builds also show the source line:
+In a terminal, the message also shows the source line:
 
 ```text
 ✗ error: Unknown name (UBI0010)
@@ -1145,7 +1126,7 @@ ubi build examples/node-free/argv.ubi --backend native --out-dir argv-build
 The example prints `two words|--help`. On Linux or macOS, run
 `./argv-build/ubi-app` instead.
 
-In 0.4 development builds, return `Result<string, string>` to reject bad input.
+Return `Result<string, string>` to reject bad input.
 `Result.Ok(text)` prints to stdout and exits with code 0. `Result.Err(text)`
 prints to stderr and exits with code 2. `ubi run` follows the same rule for
 `main`.

@@ -11,7 +11,7 @@ export fn indexPage() List<Element> {
         el("canvas", [attr("aria-hidden", "true")], []),
         el("div", [attr("id", "main")], [
             el("a", [attr("class", "release"), attr("href", "/roadmap.html")], [
-                el("strong", [], [text("0.3 preview")]),
+                el("strong", [], [text("0.4 preview")]),
                 text(" Syntax can still change")
             ]),
             el("h1", [], [text("Build anything."), el("br", [], []), text("In Ubi.")]),
@@ -38,7 +38,7 @@ export fn indexPage() List<Element> {
                     reason("One language for the whole app", "Use the same types and functions in your UI, API and command-line tool."),
                     reason("Missing data is hard to miss", "Indexing a list gives you an Option. The compiler makes you handle the empty case."),
                     reason("Logic you can test", "Storage and network access are passed in. Test everything else with plain values."),
-                    reason("One file to ship", "Package a desktop app or HTTP server as an executable. Your users don’t install Ubi.")
+                    reason("One file to ship", "Package a desktop app, HTTP server or CLI as an executable. Your users don’t install Ubi.")
                 ])
             ]),
             el("section", [attr("id", "playground")], [

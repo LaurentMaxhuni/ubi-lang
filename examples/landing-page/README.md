@@ -10,11 +10,9 @@ under `target/`. Deploy its contents at the origin root of the Vercel project
 `ubi-lang`. This is a manual deployment. Pushing Git commits alone does not
 publish an update.
 
-The build includes the pinned Windows terminal installer. It verifies the
-archive against the digest in `web/install.ps1`. For an offline build or the
-first deployment, set `UBI_WINDOWS_PREVIEW` to the inner Windows ZIP from
-[build 512d08e](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52174940654).
-Otherwise the build reuses the archive from the live site.
+Publish the matching release first. The build copies `scripts/install.ps1`, which
+downloads the latest release, and its guides link to the release tag for the
+version in `Cargo.toml`.
 
 The output includes the compiled Ubi modules under `/__ubi/modules/`, the
 browser worker, the checked-in WebAssembly compiler and local assets. Serve

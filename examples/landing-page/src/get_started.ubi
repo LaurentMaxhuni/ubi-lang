@@ -41,15 +41,15 @@ fn tutorial() List<Step> {
     [
         step("install", "Install Ubi", [
             el("div", [attr("data-for", "windows")], [
-                paragraph([text("Open PowerShell and paste this command. It checks the download and opens the terminal installer for your account. This Windows x64 preview is unsigned.")]),
-                snippet("PowerShell · Windows x64", "irm https://ubi-lang.vercel.app/install.ps1 | iex"),
-                paragraph([text("Use the arrow keys to move and Space to select tools. Keep PATH enabled. For this tutorial, leave the optional starter unchecked. Press Enter to review, then Enter to install.")])
+                paragraph([text("Open PowerShell and paste this command. It checks the download and opens the setup menu for your account. Builds are unsigned.")]),
+                snippet("PowerShell · Windows x64", "irm https://ubi-lang.vercel.app/install.ps1 | iex")
             ]),
             el("div", [attr("data-for", "macos linux")], [
-                paragraph([text("Run this command to install the latest published release for your account. The installer checks the download’s SHA-256 checksum.")]),
+                paragraph([text("Run this command in a terminal. It checks the download and opens the setup menu for your account.")]),
                 snippet("Terminal", "curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh"),
                 paragraph([text("Supports Apple silicon and Intel Macs, and x64 Linux. If the installer prints a PATH command, add it to your shell profile.")])
             ]),
+            paragraph([text("Use the arrow keys to move and Space to select tools. Keep PATH enabled. For this tutorial, leave the optional starter unchecked. Press Enter to review, then Enter to install.")]),
             paragraph([
                 text("Prefer a manual install? "),
                 link("https://github.com/LaurentMaxhuni/ubi-lang/releases", "Download a release archive"),

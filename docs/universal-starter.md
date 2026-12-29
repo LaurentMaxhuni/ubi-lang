@@ -6,7 +6,7 @@ After cloning, run `ubi install` to restore it from the lockfile.
 
 Run one preview at a time. Press Ctrl+C to stop.
 
-The web preview supplies its own browser interface. In 0.4 development builds,
+The web preview supplies its own browser interface.
 `ubi package --target web` packages the same interface as a static site in
 `.ubi-dist/web`. Serve that folder over HTTP.
 
