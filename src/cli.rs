@@ -26,6 +26,8 @@ pub(crate) use deps::desktop_starter;
 
 #[path = "cli_files.rs"]
 mod cli_files;
+#[path = "program.rs"]
+pub(crate) mod program;
 #[path = "repl.rs"]
 mod repl;
 #[path = "screens.rs"]
@@ -62,6 +64,7 @@ struct Arguments {
     root: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     rust_backend: Option<RustTarget>,
+    compiled: bool,
     app: bool,
     mobile_ui: bool,
     native_preview: bool,
@@ -580,7 +583,13 @@ fn run_inner(
             }
             if arguments.command == Command::Package {
                 if let Some(kind) = bundle_kind(target.as_deref(), &arguments)? {
-                    let check = compiler.check();
+                    let check = match kind {
+                        // The compiled route's entry rules, without running rustc.
+                        crate::bundle::Kind::Cli => {
+                            compiler.rust_source(&entry, RustTarget::Native).0
+                        }
+                        _ => compiler.check(),
+                    };
                     if !has_errors(&check.diagnostics) {
                         package_bundle(&compiler, &entry, kind, &out_dir, &arguments)?;
                     }
@@ -668,13 +677,18 @@ fn run_inner(
                     out_dir.join(entry.strip_suffix(".ubi").unwrap().to_owned() + ".mjs"),
                 )
                 .map_err(|error| format!("cannot open generated entry: {error}"))?;
+                let function = arguments.function.as_deref().unwrap_or("main");
+                let rejects = compiler
+                    .runtime()
+                    .is_ok_and(|runtime| runtime.rejects_input(&entry, function));
                 let output = std::process::Command::new("node")
                     .arg("--eval")
                     .arg(NODE_RUNNER)
                     .arg("--")
                     .arg(module)
-                    .arg(arguments.function.as_deref().unwrap_or("main"))
+                    .arg(function)
                     .arg(arguments.call_args.as_deref().unwrap_or("[]"))
+                    .arg(if rejects { "rejects" } else { "" })
                     .output()
                     .map_err(|error| format!("cannot launch Node.js; install Node.js or select `ubi run --engine interpreter`: {error}"))?;
                 stdout
@@ -784,6 +798,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut out_dir = None;
     let mut backend = None;
     let mut standalone = false;
+    let mut compiled = false;
     let mut services = false;
     let mut app = false;
     let mut mobile_ui = false;
@@ -1046,6 +1061,12 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                     }
                 });
             }
+            "--backend" if command == Command::Package && !compiled => {
+                if args.next().as_deref() != Some("native") {
+                    return Err("package accepts only `--backend native`".into());
+                }
+                compiled = true;
+            }
             "--native" if command == Command::Dev && !native_preview => native_preview = true,
             "--web" | "--desktop" | "--android" | "--ios" | "--cli" | "--server"
                 if command == Command::Dev =>
@@ -1126,6 +1147,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     // Desktop packages are always native executables.
     standalone |= command == Command::Package && target.as_deref() == Some("desktop");
     branding.validate(standalone)?;
+    if compiled && !(standalone && target.as_deref() == Some("cli")) {
+        return Err("package --backend native requires --target cli --standalone".into());
+    }
     if list_tests && fail_fast {
         return Err("--list cannot be combined with --fail-fast".into());
     }
@@ -1206,6 +1230,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         root,
         out_dir,
         rust_backend: backend.flatten(),
+        compiled,
         app,
         mobile_ui,
         native_preview,
@@ -1263,13 +1288,21 @@ fn run_interpreter(
             std::mem::take(&mut arguments.file_grants),
         )?)
     };
-    match runtime.invoke_cli(
-        entry,
-        arguments.function.as_deref().unwrap_or("main"),
-        &values,
-        storage,
-    ) {
+    let function = arguments.function.as_deref().unwrap_or("main");
+    match runtime.invoke_cli(entry, function, &values, storage) {
         Ok(serde_json::Value::Null) => Ok(0),
+        Ok(value) if runtime.rejects_input(entry, function) => {
+            let text = value["values"][0].as_str().unwrap_or_default();
+            if value["tag"] == "Ok" {
+                writeln!(stdout, "{text}")
+                    .map_err(|error| format!("cannot write run output: {error}"))?;
+                Ok(0)
+            } else {
+                writeln!(stderr, "{text}")
+                    .map_err(|error| format!("cannot write run errors: {error}"))?;
+                Ok(2)
+            }
+        }
         Ok(value) => {
             let output = match value {
                 serde_json::Value::String(text) => text,
@@ -1856,7 +1889,7 @@ fn source_unchanged(path: &Path, original: &[u8]) -> Result<bool, String> {
 
 const NODE_RUNNER: &str = r#"
 (async () => {
-  const [file, name, text] = process.argv.slice(1);
+  const [file, name, text, rejects] = process.argv.slice(1);
   try {
     const module = await import(require('node:url').pathToFileURL(file).href);
     if (!Object.prototype.hasOwnProperty.call(module, name) || typeof module[name] !== 'function') {
@@ -1867,6 +1900,15 @@ const NODE_RUNNER: &str = r#"
     }
     const args = JSON.parse(text).map(value => value === null ? undefined : value);
     const value = await module[name](...args);
+    if (rejects) {
+      const result = typeof value === 'string' ? JSON.parse(value) : value;
+      if (result.tag === 'Ok') console.log(result.values[0]);
+      else {
+        console.error(result.values[0]);
+        process.exitCode = 2;
+      }
+      return;
+    }
     if (value !== undefined) {
       console.log(typeof value === 'string' ? value : JSON.stringify(value, (_, item) => {
         if (item === undefined) return null;
@@ -2287,6 +2329,13 @@ fn bundle_kind(
     if target == Some("server") {
         return Ok(Some(crate::bundle::Kind::Server));
     }
+    if target == Some("cli")
+        && arguments.rust_backend == Some(RustTarget::Native)
+        && !arguments.compiled
+        && arguments.branding.icon.is_none()
+    {
+        return Ok(Some(crate::bundle::Kind::Cli));
+    }
     if arguments.rust_backend != Some(RustTarget::Desktop) {
         return Ok(None);
     }
@@ -2323,12 +2372,13 @@ fn package_bundle(
             desktop_services(compiler, entry)?;
         }
         crate::bundle::Kind::Server => ubi_lang::serve::validate(compiler, entry)?,
+        crate::bundle::Kind::Cli => {}
     }
     let bytes = crate::bundle::executable(compiler, entry, kind, name.unwrap_or("Ubi UI"))?;
     let out_dir = crate::package::output_directory(out_dir)?;
     fs::create_dir_all(&out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
     let default = match kind {
-        crate::bundle::Kind::Desktop => "ubi-app",
+        crate::bundle::Kind::Desktop | crate::bundle::Kind::Cli => "ubi-app",
         crate::bundle::Kind::Server => "ubi-server",
     };
     let output = out_dir.join(format!(

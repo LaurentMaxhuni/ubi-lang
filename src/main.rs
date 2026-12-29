@@ -17,8 +17,8 @@ fn main() -> ExitCode {
     match bundle::embedded() {
         Ok(None) => {}
         app => {
-            return match app.and_then(|app| app.map_or(Ok(()), bundle::run)) {
-                Ok(()) => ExitCode::SUCCESS,
+            return match app.and_then(|app| app.map_or(Ok(0), bundle::run)) {
+                Ok(code) => ExitCode::from(code),
                 Err(error) => {
                     eprintln!("error: {error}");
                     ExitCode::from(1)

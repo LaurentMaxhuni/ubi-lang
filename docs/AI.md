@@ -58,6 +58,9 @@ ubi package src/counter.ubi --target desktop --standalone --services --out-dir d
 
 # Local API
 ubi package --target server --standalone --out-dir server-out
+
+# Command-line program (v0.3.0 also needs rustc)
+ubi package src/main.ubi --target cli --standalone --out-dir cli-out
 ```
 
 Run `desktop-out/ubi-app --check` for a desktop startup check, then open the

@@ -41,7 +41,9 @@ pub use inspect::{
 };
 pub use lexer::KEYWORDS;
 #[cfg(not(target_arch = "wasm32"))]
-pub use runtime::CliInvocationError;
+pub use runtime::{
+    CliInvocationError, ConsoleHost, ProgramHost, ProgramInput, ProgramOutput, StorageHost,
+};
 pub use runtime::{Runtime, RuntimeError};
 pub use rust_backend::RustTarget;
 pub use source::{valid_package_name, SourceError};

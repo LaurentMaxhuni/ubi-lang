@@ -349,15 +349,15 @@ fn generated_cli_checks_refined_fields() {
     )
     .unwrap();
     p.ubi(&["generate", "cli", "model.ubi", "Profile"]);
-    let help = String::from_utf8(p.ubi(&[
-        "run",
-        "Profile_cli.ubi",
-        "--engine",
-        "interpreter",
-        "--args",
-        "[[]]",
-    ]))
-    .unwrap();
+    let rejected = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&p.0)
+        .args(["run", "Profile_cli.ubi", "--engine", "interpreter"])
+        .args(["--args", "[[]]"])
+        .output()
+        .unwrap();
+    assert_eq!(rejected.status.code(), Some(2));
+    assert!(rejected.stdout.is_empty());
+    let help = String::from_utf8(rejected.stderr).unwrap();
     assert!(help.contains("Age: 0..=150") && help.contains("Username: 3..=24 characters"));
     let parse = |name: &str, age: &str| -> Value {
         let args = json!([["--age", age, "--name", name]]);
