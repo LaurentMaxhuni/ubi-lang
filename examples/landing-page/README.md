@@ -10,6 +10,10 @@ under `target/`. Deploy its contents at the origin root of the Vercel project
 `ubi-lang`. This is a manual deployment. Pushing Git commits alone does not
 publish an update.
 
+Publish the matching release first. The build copies `scripts/install.ps1`, which
+downloads the latest release, and its guides link to the release tag for the
+version in `Cargo.toml`.
+
 The output includes the compiled Ubi modules under `/__ubi/modules/`, the
 browser worker, the checked-in WebAssembly compiler and local assets. Serve
 `.wasm` as `application/wasm` and `.mjs` as JavaScript. Verify the live

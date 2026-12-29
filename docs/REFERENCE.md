@@ -34,7 +34,7 @@ IndexedDB and syncs them with a loopback SQLite server.
 
 ## Install the CLI
 
-Windows (PowerShell):
+Windows x64 (PowerShell):
 
 ```powershell
 irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex
@@ -46,12 +46,78 @@ macOS or Linux x64:
 curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
 ```
 
+No GitHub account or development tools are required. The scripts check the
+archive's SHA-256 digest. Builds are unsigned.
+
+In the setup menu, use ↑/↓ to move, Space to toggle, Enter to review and Enter
+again to install. Keep PATH enabled. For a first web or desktop project, select
+**Create a starter project** and enter a new folder, preferably an absolute path
+outside Downloads. This creates the universal counter. Skip Android and compiled
+builds unless you need them. Check each result even when the installer exits
+successfully.
+
+Open a **new terminal** in the starter folder. If you skipped the starter,
+first run `ubi new my-app` and `cd my-app` from your projects directory.
+
+```sh
+ubi --version
+ubi check --target web
+ubi test
+ubi dev --web
+```
+
+If the version is not the one you installed, check `Get-Command ubi -All` in
+PowerShell or `type -a ubi` in Bash for a different installation. Open the
+printed URL, click **Count: 0** and check that it changes to **Count: 1**. Stop
+with Ctrl+C. Try `ubi dev --desktop` separately.
+See [building an app with an agent](AI.md#build-a-first-app) for next steps.
+
 The scripts install the newest release to `%LOCALAPPDATA%\Programs\ubi` on
-Windows or `~/.local/bin` elsewhere. Set `UBI_INSTALL_DIR` to change the folder
-or `UBI_VERSION` to pick a release tag such as `v0.1.0`. Windows adds the folder
-to your user PATH unless `UBI_NO_MODIFY_PATH=1` is set. On macOS and Linux the
-script prints the line to add if one is needed. To uninstall, delete `ubi` from
-that folder.
+Windows or `~/.local/bin` elsewhere. From Ubi 0.4 they open the setup menu when
+run in a terminal. Without one, or with an older release, they install Ubi only.
+Windows then adds the folder to your user PATH. On macOS and Linux the script
+prints the line to add if one is needed.
+
+| Variable | Effect |
+| --- | --- |
+| `UBI_VERSION` | Install a release tag such as `v0.4.0`. |
+| `UBI_INSTALL_DIR` | Use another folder. |
+| `UBI_NO_MODIFY_PATH=1` | Leave the user PATH alone. |
+| `UBI_NO_MENU=1` | Skip the menu. A `CI` variable does the same. |
+| `UBI_WITH=android,rust,vscode` | Add extras without the menu, from Ubi 0.4. |
+
+### `ubi setup`
+
+Opens the menu again to update Ubi, add tools or uninstall. Working tools are
+left alone. Every download is checked against its published SHA-256.
+
+| Choice | What it installs |
+| --- | --- |
+| Android apps | JDK 21 (Temurin) and Gradle 9.7.1 in Ubi's own folder, and the Android SDK in `ANDROID_HOME` or its usual place. For `ubi dev --android --native`, which also needs a phone or emulator. |
+| Compiled builds | Rust, through its own installer. It still needs a system linker, and setup tells you when one is missing. |
+| VS Code extension | The extension published with the same release. |
+| Starter project | The universal counter, in a folder you name. |
+
+Setup shows Google's Android SDK license before downloading the SDK. Type
+`accept` to accept it. iPhone apps need Xcode from the App Store.
+
+Ubi's own folder is `%LOCALAPPDATA%\ubi` on Windows and `~/.local/share/ubi`
+elsewhere. Set `UBI_HOME` to move it. Your `JAVA_HOME` does not change.
+
+| Option | Effect |
+| --- | --- |
+| `--yes` | Install without the menu. |
+| `--with android,rust,vscode` | Preselect extras. |
+| `--dir <folder>` | Install Ubi there. |
+| `--no-path` | Leave PATH alone, for Rust too. Otherwise its installer puts Rust on PATH. |
+| `--dry-run` | List what would happen and change nothing. |
+| `--uninstall` | Remove what setup installed. Add `--yes` to skip the menu. |
+
+Setup exits with 0 once Ubi is installed, even if an extra failed, 1 if Ubi was
+not installed, 2 for bad options and 130 if you cancelled.
+
+Uninstalling keeps the Android SDK and Rust, because other programs may use
+them. To remove Ubi 0.3 or older, delete `ubi` from its folder.
 
 To install by hand, check [GitHub Releases](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 for a prebuilt CLI. Choose Windows x64 (.zip), Linux x64 (.tar.gz), or
@@ -59,35 +125,101 @@ macOS arm64 (Apple silicon) or x64 (Intel) (.tar.gz). Download the matching
 `.sha256` file and compare it with `Get-FileHash` on Windows or run
 `shasum -a 256 -c <archive>.sha256` on macOS or Linux. Extract the archive
 and put the directory containing `ubi` or `ubi.exe` on your PATH.
-Preview builds are unsigned and include native UI. If you downloaded with a
-browser, Windows may show a SmartScreen warning: choose **More info > Run
-anyway**. On macOS run `xattr -d com.apple.quarantine ubi` in the extracted
-folder.
+Preview builds are unsigned and include native UI. If your OS blocks an
+unsigned binary, review the source and build locally or use an approved
+installation method.
 
 If no matching release is available, build from this checkout with
-`cargo install --locked --path .`.
+`cargo install --locked --path . --features native-ui` for a CLI with setup.
 
-Create a project with the installed CLI:
+Create a project. On 0.3, use
+`ubi new my-app --template universal` for the same starter.
 
 ```powershell
 ubi --version
 ubi new my-app
 cd my-app
-ubi dev
+ubi dev --web
 ```
 
-This scaffolds Ubi source, project configuration, web assets and CLI/mobile
-hosts, then prints next steps. Existing template files are never overwritten.
+Edit `src/counter.ubi` for web, desktop and mobile. Ubi serves the browser
+runtime automatically. Choose `--template app` for the older task list with
+editable platform hosts. Existing template files are never overwritten.
 `ubi init my-app` remains an alias. Run `ubi test` in the new directory for
 the starter tests. See the [developer guide](DEVELOPER.md) for local packages,
 typed JSON, HTTP requests, file storage and the VS Code extension.
 Native packages need their documented tooling. Scaffolding leaves dependency
 installation and startup to you.
 
+## Try expressions and scripts
+
+Run `ubi repl`. Enter a binding, then use it in another expression.
+
+```text
+ubi> let scores = [2, 4, 6]
+ubi> scores.map(x => x * 2)
+[4,8,12]
+```
+
+Open parentheses, brackets or braces continue input on the next line.
+Use `:cancel` to discard unfinished input, `:reset` to clear bindings,
+`:help` for a reminder and `:quit` to exit. Failed submissions leave the
+last successful state in place. The interpreter replays saved statements
+for each submission, so long sessions can slow down.
+
+Save the following as `scores.ubi` and run `ubi script scores.ubi`.
+Use `ubi script -` to read the whole script from standard input.
+
+```ubi
+let scores = [2, 4, 6]
+scores.fold(0, (sum, score) => sum + score)
+```
+
+The result is `12`. Both commands accept a pure Ubi function body. They
+print the final data value as JSON and leave unit results silent. Each
+evaluation has a one-million-step budget and the normal compiler source
+and JSON limits. Use `ubi run` with an exported function for imports,
+named declarations, arguments or explicit file access.
+
+## Validate values with refinement types
+
+Use a refinement to keep invalid values out of a function or record.
+
+```ubi
+export type Age = int where 0 <= value && value <= 150
+export type Username = string where length(value) >= 3
+
+export fn readAge(years: int) -> Option<Age> {
+    refine(years)
+}
+
+export fn main() -> int {
+    let age = Age { value: 36 }
+    age.value
+}
+```
+
+Change `36` to `-5` to get a compile-time error. For a calculation or user
+input, use `let age: Option<Age> = refine(years)`. Check for `Option.None`
+before using the value. Age and other integer refinements are distinct
+types, even when they share the same bounds.
+
+Try [the profile example](../examples/refinements.ubi) from the checkout.
+
+```sh
+ubi run examples/refinements.ubi --engine interpreter --function profile --args '["Ada",36]'
+```
+
+The profile contains `{"age":{"value":36},"name":{"value":"Ada"}}`.
+JSON decoding checks each wrapper. For a flat response, use
+`jsonDecodeAt` to read the primitive and then call `refine`.
+String length counts Unicode scalar values. This preview supports ranges
+and lengths combined with `&&`. It does not evaluate arbitrary predicates.
+
 ## Develop with hot reload
 
-Build this checkout with `cargo build --locked --features native-ui --bin ubi`.
-Use that binary for these commands. The 0.2.0 release predates this workflow.
+Release builds include the native UI that `--desktop` and `--native` need. To
+build your own, run `cargo build --locked --features native-ui --bin ubi`.
 
 | Command | Behavior on save |
 | --- | --- |
@@ -114,6 +246,31 @@ The default Tasks web host preserves its draft and filter. Other custom hosts
 can assign a synchronous `window.ubiHotReload = next => { ... }` handler to validate
 and replace their module. Without that hook, or after web asset edits, the page
 reloads. Keep local changes outside the module if they need to survive a reload.
+
+### Terminal and piped output
+
+Commands lay out their output when they write to a terminal. `ubi dev --web` shows the project, address, entry and target, then
+reports each rebuild:
+
+```text
+  Local    http://127.0.0.1:3000/
+  Entry    src/counter.ubi
+  Target   web
+  Ready    in 326 ms
+
+  Save a file to reload. Press Ctrl+C to stop.
+
+✓ Rebuilt in 317 ms
+```
+
+`ubi check`, `ubi build`, `ubi package` and `ubi fmt` also confirm what they did.
+Set `NO_COLOR` to any nonempty value to remove color and keep the layout.
+
+Pipes and files keep the v0.3.0 text. The first line from `ubi dev --web` is
+still the address, tests still print `PASS` and `FAIL`, and successful checks and
+builds stay silent. What a program prints under `ubi run` and all `--json`
+output are the same everywhere. Scripts that read a terminal through a
+pseudo-terminal should use a pipe or `--json`.
 
 ### Keep a draft in a custom web host
 
@@ -181,8 +338,17 @@ On iOS, Xcode's active toolchain supplies the simulator SDK. If several iOS
 simulators are booted, set `UBI_IOS_UDID` to one of the listed IDs.
 The preview uses Android Gradle Plugin 9.4.1. On Windows it was tested with
 Gradle 9.7.1 and JDK 21. Select the device with `ANDROID_SERIAL` when several
-are connected. iOS needs Xcode on macOS and a booted simulator. The iOS
-preview project has been generated on Windows but still needs a Mac build check.
+are connected. iOS needs Xcode on macOS and a booted simulator.
+
+The SwiftUI preview has a simulator check. It builds and opens the preview in
+an iPhone simulator, activates a button and edits the source. It then checks
+that the control and its new action update without losing the count, and that
+an invalid edit keeps the previous screen. It passed for 0.3.0 in
+[run 52133876973](https://github.com/LaurentMaxhuni/ubi-lang/actions/runs/52133876973).
+To run it, start the `Compiler and portable packages` workflow by hand with
+`live_reload` enabled. The macOS job runs `node scripts/live-reload.mjs ios`
+on an instrumented checkout, so the script is not meant for a local clone.
+The check does not cover a physical iPhone.
 
 Android widgets and SwiftUI controls render the screen. The development
 machine runs init, update and view. A loopback connection with a per-run
@@ -223,6 +389,54 @@ ubi test tests/date.ubi
 ```
 
 Import `{ validDate }` from `"@ubi/date"` anywhere in the project.
+
+### Generate code from a record
+
+Save an exported record in `model.ubi`.
+
+```ubi
+export record Task { title: string, done: bool }
+```
+
+Run any generator independently. Only HTTP needs the bundled server package.
+
+```sh
+ubi generate json model.ubi Task --dry-run
+ubi generate json model.ubi Task
+ubi generate cli model.ubi Task
+ubi add @ubi/server
+ubi generate http model.ubi Task
+```
+
+| Generated file | What you can use |
+| --- | --- |
+| `Task_json.ubi` | `encodeTask(value)` returns `Option<string>` and `decodeTask(body)` returns `Option<Task>`. |
+| `Task_cli.ubi` | `parseTask(args)` returns `Option<Task>`. `main` prints JSON for valid arguments. Otherwise it prints usage to stderr and exits with code 2. |
+| `Task_http.ubi` | `handle(req)` validates and echoes a `POST /task` body. `postTask(client, url, value)` uses an explicit HTTP capability and returns the status, headers and body or a host error. |
+
+Try `ubi serve Task_http.ubi` and send `{"title":"Buy tea","done":false}`
+to `/task` at the printed address. Replace the echo with your application logic.
+Build and run the CLI on Windows with these commands.
+
+```powershell
+ubi package Task_cli.ubi --target cli --standalone --out-dir out
+.\out\ubi-app.exe --done false --title "Buy tea"
+```
+
+Each CLI field takes one flag and one value, in any order. The supported
+field types are `string`, `int`, `float` and `bool` (`true` or `false`).
+The CLI also validates integer and string refinements exported by the
+same module as the record. Pass the raw flag value, for example
+`--age 36`. Usage text shows the allowed ranges. Files generated by early 0.4
+development builds print usage to stdout and exit with code 0. Move the old file aside and
+generate it again to get exit code 2.
+JSON and HTTP also support nested JSON-compatible records.
+
+Use a project-relative source path and a non-generic record. The generator
+checks the new module before writing it beside the source. `--dry-run`
+checks and lists the destination without writing. Generated files are yours
+to edit. The generator refuses to overwrite them, so after a schema change
+review and update the generated code or move it aside before regenerating.
 
 ### Utility packages
 
@@ -275,6 +489,38 @@ cargo run -- fmt --root examples/v1 --check
 cargo run -- --version
 ```
 
+### Package a UI without web host files
+
+A UI that runs in `ubi dev --web` without `web/index.html`
+also packages for web. From the checkout, run
+
+```powershell
+cargo run -- package examples/tasks.ubi --root ubi-ui --target web
+python -m http.server 3046 --bind 127.0.0.1 --directory ubi-ui/.ubi-dist/web
+```
+
+Open http://127.0.0.1:3046/, add a task and mark it done. The package contains the page,
+renderer, styles and compiled modules, and loads nothing from other sites. Opening
+`index.html` as a file does not work because browsers block module imports there.
+The page title is the `ubi.json` name, or the entry name without a project file.
+
+The entry must export pure `init`, `view` and `update` functions. To control the page
+yourself, add all of `web/index.html`, `web/app.js`, `web/style.css` and `web/storage.js`.
+Packaging stops and names the missing files if you add only some of them. The v0.3.0
+CLI always requires all four.
+
+### Import generated modules in a custom host
+
+Web and mobile packages point `/__ubi/modules/` imports at the packaged modules in
+every `.js` and `.mjs` file under `web/`, including helpers in subdirectories. Write
+the path directly inside `import`, `export ... from` or `import(...)`. Paths held in
+variables and scripts written inline in HTML are not rewritten.
+
+The v0.3.0 CLI only rewrites the entry module's path in `web/app.js`. With that release,
+import the entry there and pass what helpers need from it. It also replaced that path in
+any `app.js` text. When upgrading, move paths held in variables or passed to `new URL`
+or `new Worker` directly into an import.
+
 Outputs live in the project's `.ubi-dist/<target>`. Mobile
 bundles use Capacitor and native Preferences storage. Native dependency
 versions are pinned with per-target lockfiles. Follow the example's commands to
@@ -290,18 +536,27 @@ current OS and CPU. The result needs no Ubi, Rust or Node.js installation.
 ```powershell
 ubi package src/counter.ubi --target desktop --services
 ubi package main.ubi --target server --standalone
+ubi package main.ubi --target cli --standalone
 ```
+
+The `cli` command needed `rustc` in v0.3.0. It now embeds your sources like the
+other two.
 
 The executable is a copy of the CLI with your checked Ubi sources embedded,
 run by the Rust interpreter. Keep secrets out of source. Outputs are
-`.ubi-dist/desktop/standalone/ubi-app` and `.ubi-dist/server/standalone/ubi-server`
-(`.exe` on Windows). Use `--app-name` to rename them or `--out-dir DIR` to write
+`.ubi-dist/desktop/standalone/ubi-app`, `.ubi-dist/server/standalone/ubi-server`
+and `.ubi-dist/cli/standalone/ubi-app` (`.exe` on Windows). Use `--app-name` to rename them or `--out-dir DIR` to write
 elsewhere. Desktop apps need graphics support and a CLI with native UI, which
 release builds include. Grant `--db FILE` and `--allow-origin ORIGIN` at launch.
 Servers also accept `--port`, `--max-body`, `--max-steps` and `--shutdown-stdin`.
 
-Two packages compile through Rust instead. `--target cli --standalone` requires
-`rustc`. Desktop packages without `--services` compile the app when the CLI was
+CLI packages pass every argument to your program. The one exception is
+`--licenses` on its own, which prints the notices for the embedded runtime. A
+release build of Ubi makes a CLI of about 26 MB. For a much smaller and faster
+program, install Rust and add `--backend native`, which compiles it instead.
+`--icon` compiles CLI packages too.
+
+Desktop packages without `--services` compile the app when the CLI was
 built from a checkout that still exists, and otherwise embed sources as above.
 `--icon` always needs that checkout. The first compiled desktop build can take
 several minutes. Set `CARGO_TARGET_DIR` to an absolute directory to reuse it.
@@ -709,14 +964,15 @@ A program that exceeds a limit stops with `UBI-R0005` and a message naming it.
 
 | Host | Nested calls | Work limit |
 | --- | --- | --- |
-| `ubi run`, `ubi test`, `ubi ui`, packaged desktop apps | 1,000 | none |
+| `ubi run`, `ubi test`, `ubi ui`, packaged desktop and CLI apps | 1,000 | none |
 | JavaScript and compiled Rust/Wasm output | 1,000 | none |
 | Compiled Android and iOS output | 250 | none |
 | `ubi serve` and packaged servers | 1,000 | 100,000,000 steps per handler or middleware call; `--max-steps N` changes it |
 | Website playground | 32 | 1,000,000 steps |
 
 Each active function or closure counts as one nested call. A step is one evaluated
-expression, statement, collection item or function call. Without a work limit, an
+expression, statement, collection item or function call. Values returned to the
+interpreter's host, including CLI output, are limited to 4 MiB of text. Without a work limit, an
 infinite loop runs until you stop it, and in a desktop app it freezes the window.
 
 Lists, records, maps, tuples, options and enums can nest 32 levels deep on every host.
@@ -772,6 +1028,17 @@ Compiler errors include a short name, a stable code, and a source location:
 [error UBI0010: Unknown name]
 Unknown name: missing
   --> src/main.ubi:7:9
+```
+
+In a terminal, the message also shows the source line:
+
+```text
+✗ error: Unknown name (UBI0010)
+  Unknown name: missing
+  --> src/main.ubi:7:17
+
+  7 │     let total = missing;
+    │                 ^^^^^^^
 ```
 
 Line and column start at 1. The built-in interpreter also shows the Ubi
@@ -847,9 +1114,9 @@ See [console.ubi](../examples/node-free/console.ubi) for the complete program.
 ### Build a standalone CLI that accepts arguments
 
 Export a synchronous `main(args: List<string>)` returning a scalar (int, float,
-bool, string, or unit). The executable passes arguments in order, including
-empty strings and flags; your program owns their meaning. Invalid UTF-8
-arguments exit with code 2. This entry point does not grant file access.
+bool, string, or unit) or `Result<string, string>`. The executable passes
+arguments in order, including empty strings and flags; your program owns their
+meaning. Invalid UTF-8 arguments exit with code 2. This entry point does not grant file access.
 
 ```powershell
 ubi build examples/node-free/argv.ubi --backend native --out-dir argv-build
@@ -858,6 +1125,21 @@ ubi build examples/node-free/argv.ubi --backend native --out-dir argv-build
 
 The example prints `two words|--help`. On Linux or macOS, run
 `./argv-build/ubi-app` instead.
+
+Return `Result<string, string>` to reject bad input.
+`Result.Ok(text)` prints to stdout and exits with code 0. `Result.Err(text)`
+prints to stderr and exits with code 2. `ubi run` follows the same rule for
+`main`.
+
+```ubi
+export fn main(args: List<string>) -> Result<string, string> {
+    if (length(args) == 1) {
+        Result.Ok("Hello, " + join(args, ""))
+    } else {
+        Result.Err("Usage: hello NAME")
+    }
+}
+```
 
 ### Build the report as a standalone executable
 

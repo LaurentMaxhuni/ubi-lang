@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { defaults, presets, normalize, themeTokens, serializeTheme, contrast } from './web/theme.mjs';
 
 test('all shipped themes have readable primary and canvas text in both modes',()=>{
@@ -32,4 +34,25 @@ test('live tokens normalize user input and keep custom colors separate for each 
   assert.match(css,/--ubi-accent-dark: #cbaaff/);
   assert.match(css,/--ubi-radius: 0px/);
   assert.doesNotMatch(serializeTheme(invalid),/bad\.test/);
+});
+
+test('every page sets the day or night theme before its styles load',()=>{
+  const web=new URL('web/',import.meta.url);
+  for(const file of readdirSync(web).filter(name=>name.endsWith('.html'))){
+    const html=readFileSync(new URL(file,web),'utf8');
+    const boot=html.indexOf('<script src="/theme-boot.js"></script>');
+    assert.ok(boot>0 && boot<html.search(/<link rel=["']stylesheet/),file);
+  }
+  const source=readFileSync(new URL('theme-boot.js',web),'utf8');
+  const night=(time,saved={})=>{
+    let on;
+    const now=class extends Date{constructor(){super(time);}};
+    runInNewContext(source,{Date:now,sessionStorage:{getItem:key=>saved[key]??null},
+      document:{documentElement:{classList:{toggle:(name,value)=>{on=value;}}}}});
+    return on;
+  };
+  assert.deepEqual(['06:59','07:00','18:59','19:00'].map(t=>night(`2026-12-29T${t}:00`)),[true,false,false,true]);
+  const slot={'ubi-theme-slot':'Tue Dec 29 2026 day'};
+  assert.equal(night('2026-12-29T12:00:00',{...slot,'ubi-theme':'night'}),true);
+  assert.equal(night('2026-12-29T22:00:00',{...slot,'ubi-theme':'day'}),true);
 });

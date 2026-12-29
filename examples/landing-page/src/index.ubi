@@ -1,11 +1,19 @@
 import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
 import { page } from "./layout.ubi";
 
+fn reason(title: string, detail: string) Element {
+    el("div", [], [heading(3, title), paragraph([text(detail)])])
+}
+
 export fn indexPage() List<Element> {
     let repo = "https://github.com/LaurentMaxhuni/ubi-lang";
     page("/index.html", "#main", el("div", [attr("class", "sky"), attr("id", "home")], [
         el("canvas", [attr("aria-hidden", "true")], []),
         el("div", [attr("id", "main")], [
+            el("a", [attr("class", "release"), attr("href", "/roadmap.html")], [
+                el("strong", [], [text("0.4 preview")]),
+                text(" Syntax can still change")
+            ]),
             el("h1", [], [text("Build anything."), el("br", [], []), text("In Ubi.")]),
             paragraph([
                 text("Write websites, desktop apps, APIs and CLI tools in one typed language. "),
@@ -24,6 +32,15 @@ export fn indexPage() List<Element> {
         el("button", [attr("id", "motion"), attr("aria-label", "Pause motion")], [icon("pause")])
     ]), [
         el("main", [], [
+            el("section", [attr("id", "why")], [
+                heading(2, "Why Ubi?"),
+                box("reasons", [
+                    reason("One language for the whole app", "Use the same types and functions in your UI, API and command-line tool."),
+                    reason("Missing data is hard to miss", "Indexing a list gives you an Option. The compiler makes you handle the empty case."),
+                    reason("Logic you can test", "Storage and network access are passed in. Test everything else with plain values."),
+                    reason("One file to ship", "Package a desktop app, HTTP server or CLI as an executable. Your users don’t install Ubi.")
+                ])
+            ]),
             el("section", [attr("id", "playground")], [
                 heading(2, "Fly the balloon."),
                 paragraph([
@@ -84,9 +101,14 @@ export fn indexPage() List<Element> {
                 ]),
                 paragraph([
                     link("https://github.com/LaurentMaxhuni/ubi-lang/releases", "Download the Ubi CLI"),
-                    text(" for Windows, macOS or Linux, or build it from source with Git and Rust. Then create an app and start its local development server.")
+                    text(" for Windows, macOS or Linux. Then create an app and start its local development server.")
                 ]),
-                snippet("Terminal", "git clone --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi new my-app\ncd my-app\nubi dev"),
+                snippet("Terminal", "ubi new my-app --template universal\ncd my-app\nubi dev --web"),
+                paragraph([
+                    text("Edit the counter in "),
+                    inlineCode("src/counter.ubi"),
+                    text(". Ubi serves the browser interface automatically.")
+                ]),
                 el("details", [], [
                     el("summary", [], [text("How do I check my code?")]),
                     text("Run "),

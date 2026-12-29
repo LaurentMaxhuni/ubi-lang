@@ -127,6 +127,7 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
 
 /// Package already checked, freshly generated modules with the project's hosts.
 pub(crate) fn package(
+    compiler: &ubi_lang::Compiler,
     root: &Path,
     entry: &str,
     target: &str,
@@ -155,27 +156,33 @@ pub(crate) fn package(
             contents.as_bytes().to_vec(),
         );
     }
-    if target != "cli" {
-        collect(&root, &root.join("web"), prefix, &mut files)?;
-        for name in ["index.html", "app.js", "style.css", "storage.js"] {
-            let key = format!("{prefix}{name}");
-            if !files.contains_key(&key) {
-                return Err(format!("missing web package asset: web/{name}"));
-            }
+    let built_in = target == "web" && !has_web_host(&root)?;
+    if built_in {
+        crate::dev::check_ui(compiler, entry)?;
+        if root.join("web").is_dir() {
+            let text = "using the built-in UI host; files in web/ are not packaged";
+            ubi_lang::terminal::report_notice(&format!("ubi: {text}"), text);
         }
-        let key = format!("{prefix}app.js");
-        let app = String::from_utf8(files[&key].clone())
-            .map_err(|_| "web/app.js must be UTF-8".to_owned())?;
-        let app = app
-            .replace(
-                &format!("/__ubi/modules/{module_url}"),
-                &format!("./modules/{module_url}"),
-            )
-            .replace(
-                "/__ubi/modules/src/main.mjs",
-                &format!("./modules/{module_url}"),
-            );
-        files.insert(key, app.into_bytes());
+        let stem = entry_module.rsplit('/').next().unwrap();
+        let title = crate::project::name(&root)?
+            .unwrap_or_else(|| stem.trim_end_matches(".mjs").to_owned());
+        merge(&mut files, crate::web_host::package(&title, &module_url))?;
+    } else if target != "cli" {
+        collect(&root, &root.join("web"), prefix, &mut files)?;
+        let missing: Vec<_> = WEB_HOST
+            .iter()
+            .filter(|name| !files.contains_key(&format!("{prefix}{name}")))
+            .map(|name| format!("web/{name}"))
+            .collect();
+        if !missing.is_empty() {
+            let mut error = format!("incomplete custom web host; missing {}", missing.join(", "));
+            if target == "web" {
+                error.push_str(
+                    ". Add them, or remove the other host files from web/ to use the built-in UI host",
+                );
+            }
+            return Err(error);
+        }
     }
     match target {
         "cli" => {
@@ -213,6 +220,27 @@ pub(crate) fn package(
         }
         _ => {}
     }
+    if target != "cli" && !built_in {
+        // Without src/main.ubi, the starter's default import means the entry.
+        let entry_url = (!modules.contains_key("src/main.mjs")).then_some(module_url.as_str());
+        for (key, contents) in &mut files {
+            let Some(name) = key.strip_prefix(prefix) else {
+                continue;
+            };
+            let generated = name
+                .strip_prefix("modules/")
+                .is_some_and(|module| modules.contains_key(module));
+            if generated || !(name.ends_with(".js") || name.ends_with(".mjs")) {
+                continue;
+            }
+            let base = match name.matches('/').count() {
+                0 => "./".to_owned(),
+                depth => "../".repeat(depth),
+            };
+            *contents =
+                crate::web_imports::rewrite(contents, &format!("{base}modules/"), entry_url);
+        }
+    }
     let out_dir = output_directory(out_dir)?;
     // Complete input and destination validation before touching existing outputs.
     for name in files.keys() {
@@ -239,6 +267,21 @@ pub(crate) fn package(
         crate::cli::replace_artifact(&path, &contents)?;
     }
     Ok(())
+}
+
+const WEB_HOST: [&str; 4] = ["index.html", "app.js", "style.css", "storage.js"];
+
+/// Any required host file means the project supplies its own web host.
+fn has_web_host(root: &Path) -> Result<bool, String> {
+    for name in WEB_HOST {
+        let path = root.join("web").join(name);
+        match fs::symlink_metadata(&path) {
+            Ok(_) => return Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot inspect {}: {error}", path.display())),
+        }
+    }
+    Ok(false)
 }
 
 fn merge(
@@ -276,7 +319,8 @@ fn collect(
             .to_owned();
         // Dotfiles such as .env can hold secrets. .well-known is public by design.
         if name.starts_with('.') && name != ".well-known" {
-            eprintln!("ubi: not packaging dotfile {}", entry.path().display());
+            let text = format!("not packaging dotfile {}", entry.path().display());
+            ubi_lang::terminal::report_notice(&format!("ubi: {text}"), &text);
             continue;
         }
         if source == root.join("mobile")
@@ -334,9 +378,30 @@ fn module_url(name: &str) -> String {
 }
 
 pub(crate) fn output_directory(path: &Path) -> Result<PathBuf, String> {
-    let dir = absolute(path)?;
+    let dir = resolve_system_link(absolute(path)?)?;
     reject_links(&dir)?;
     Ok(dir)
+}
+
+/// Follows a link directly under `/`, such as `/tmp` and `/var` on macOS.
+/// Only an administrator can create one, so a project cannot redirect output with it.
+#[cfg(unix)]
+fn resolve_system_link(path: PathBuf) -> Result<PathBuf, String> {
+    let top: PathBuf = path.components().take(2).collect();
+    if !top.is_symlink() {
+        return Ok(path);
+    }
+    let real = fs::canonicalize(&top)
+        .map_err(|error| format!("cannot resolve {}: {error}", top.display()))?;
+    Ok(path
+        .strip_prefix(&top)
+        .map_or(real.clone(), |rest| real.join(rest)))
+}
+
+// Windows lets ordinary users create links at the root of a drive.
+#[cfg(not(unix))]
+fn resolve_system_link(path: PathBuf) -> Result<PathBuf, String> {
+    Ok(path)
 }
 
 fn absolute(path: &Path) -> Result<PathBuf, String> {

@@ -6,6 +6,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use ubi_lang::{Compiler, Severity, MAX_MODULES, MAX_PROJECT_BYTES};
 
+#[path = "generate.rs"]
+mod generate;
 #[path = "git_source.rs"]
 mod git_source;
 #[path = "registry.rs"]
@@ -158,6 +160,20 @@ const LIBRARIES: &[(&str, &str)] = &[
     ),
 ];
 
+/// Released sources that later changed without a new package version. Locks pin
+/// exact bytes, so even a comment edit needs the released source kept here.
+const PREVIOUS: &[(&str, &str)] = &[
+    (
+        "@ubi/color",
+        include_str!("../std/color/legacy/ubi-0.3.0.ubi"),
+    ),
+    ("@ubi/url", include_str!("../std/url/legacy/ubi-0.3.0.ubi")),
+    (
+        "@ubi/validation",
+        include_str!("../std/validation/legacy/ubi-0.3.0.ubi"),
+    ),
+];
+
 #[derive(Deserialize, Serialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
@@ -226,6 +242,15 @@ fn parse_manifest(bytes: &[u8]) -> Result<Manifest, String> {
     Ok(m)
 }
 
+fn source_revision(source: &str) -> Result<String, String> {
+    let mut compiler = Compiler::new();
+    compiler
+        .add_source(ENTRY, source.as_bytes().to_vec())
+        .map_err(|e| format!("invalid library source: {e:?}"))?;
+    let found = compiler.source_revisions().into_iter().next();
+    Ok(found.ok_or("missing source revision")?.revision)
+}
+
 fn bundled(name: &str) -> Result<(Manifest, &'static str), String> {
     for (json, source) in LIBRARIES {
         let m = parse_manifest(json.as_bytes())?;
@@ -289,18 +314,26 @@ pub(crate) fn run(
             }
             return Ok(0);
         }
-        ("generate", [key]) | ("generate", [key, _])
-            if args.len() == 1 || args[1] == "--dry-run" =>
-        {
-            let mut matches = lock
-                .dependencies
-                .values()
-                .filter_map(|p| p.manifest.as_ref())
-                .filter_map(|m| m.generators.get(key));
-            let files = matches.next().ok_or("unknown generator")?;
-            if matches.next().is_some() {
-                return Err("ambiguous generator name".into());
-            }
+        ("generate", _) => {
+            let dry = args.last().is_some_and(|s| s == "--dry-run");
+            let generated;
+            let files = match &args[..args.len() - usize::from(dry)] {
+                [key] => {
+                    let mut matches = lock.dependencies.values()
+                        .filter_map(|p| p.manifest.as_ref())
+                        .filter_map(|m| m.generators.get(key));
+                    let files = matches.next().ok_or("unknown generator")?;
+                    if matches.next().is_some() {
+                        return Err("ambiguous generator name".into());
+                    }
+                    files
+                }
+                [kind, source, name] if matches!(kind.as_str(), "json" | "http" | "cli") => {
+                    generated = generate::record(root, kind, source, name)?;
+                    &generated
+                }
+                _ => return Err("expected ubi generate NAME or ubi generate <json|http|cli> <source.ubi> <Record> [--dry-run]".into()),
+            };
             for id in files.keys() {
                 let path = inspect_components(root, Path::new(id))?;
                 crate::package::check_parents(&path)?;
@@ -309,7 +342,7 @@ pub(crate) fn run(
                 }
                 writeln!(stdout, "{id}").map_err(|e| e.to_string())?;
             }
-            if args.len() == 1 {
+            if !dry {
                 for (id, text) in files {
                     create(root, Path::new(id), text.as_bytes())?;
                 }
@@ -697,6 +730,13 @@ fn library(
         {
             m.version = "0.1.0".into();
             src = include_str!("../std/server/legacy/0.1.0.ubi");
+        }
+        if let Some(revision) = pin.and_then(|p| p.files.get(ENTRY)) {
+            for (_, previous) in PREVIOUS.iter().filter(|(library, _)| *library == name) {
+                if source_revision(previous)? == *revision {
+                    src = previous;
+                }
+            }
         }
         (Some(m), None, Some(src))
     } else {

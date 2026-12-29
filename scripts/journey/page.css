@@ -112,3 +112,10 @@ nav{display:grid;grid-template-columns:1fr 1fr;gap:2px}nav button{justify-conten
 dialog{padding:15px}.pair{gap:8px}input,select,textarea{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){#balloon{transition:none}}
+
+#path{display:grid;grid-template-columns:repeat(9,1fr);margin:18px 0;gap:4px}
+#path button{display:grid;text-align:left;height:auto;padding:10px 12px;border:0;border-top:3px solid var(--line);border-radius:0 0 10px 10px;background:transparent;font-weight:650;color:var(--ink)}
+#path button:hover,#path button[aria-pressed=true]{border-color:var(--blue);background:#edf3ff;color:var(--blue)}
+#path span,#path small{font-weight:450;font-size:13px}
+#path small{color:var(--muted);font-variant-numeric:tabular-nums}
+@media(max-width:1000px){#path{grid-template-columns:repeat(3,1fr)}#path button{padding:6px 8px}}

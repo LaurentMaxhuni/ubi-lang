@@ -85,6 +85,9 @@ export fn dates() -> (bool, bool, int, int, int, int, int) {
      daysInMonth(2024, 4), daysInMonth(2024, 0), daysInMonth(2024, 13))
 }
 export fn decode(text: string) -> Option<Payload> { jsonDecode(text) }
+export fn lookup(text: string, path: List<string>) -> Option<string> { jsonDecodeAt(text, path) }
+export fn root(text: string) -> Option<int> { jsonDecodeAt(text, []) }
+export fn nested(text: string) -> Option<Payload> { jsonDecodeAt(text, ["data"]) }
 export fn encode() -> Option<string> {
     let m: Map<string, (int, Option<bool>)> = mapEmpty();
     jsonEncode(Payload { events: [Action.Add(2), Action.Stop], meta: mapSet(m, "a", (3, Option.Some(false))) })
@@ -103,6 +106,20 @@ export fn padded(padding: string) -> Option<List<int>> { jsonDecode("[]" + paddi
         ["lists", [], [[-2,-2,3,10],[10,-2,3,-2],["b","a"]]],
         ["dates", [], [false,true,29,28,30,0,0]],
         ["decode", [payload.to_string()], {"tag":"Some","value":payload}],
+        ["lookup", [r#"{"users":[{"name":"Jo","extra":1}]}"#, ["users","0","name"]], {"tag":"Some","value":"Jo"}],
+        ["lookup", [r#"{"":{"01":"ok"}}"#, ["","01"]], {"tag":"Some","value":"ok"}],
+        ["lookup", [r#"{"__proto__":"ok"}"#, ["__proto__"]], {"tag":"Some","value":"ok"}],
+        ["lookup", [r#"["x"]"#, ["00"]], none],
+        ["lookup", [r#"["x"]"#, ["+0"]], none],
+        ["lookup", [r#"["x"]"#, ["1"]], none],
+        ["lookup", [r#""abc""#, ["0"]], none],
+        ["lookup", [r#"{"x":3}"#, ["x"]], none],
+        ["lookup", ["{}", ["missing"]], none],
+        ["lookup", [r#"{"x":"ok"}!"#, ["x"]], none],
+        ["root", ["42"], {"tag":"Some","value":42}],
+        ["nested", [json!({"data":payload,"version":1}).to_string()], {"tag":"Some","value":payload}],
+        ["nested", [r#"{"data":{"events":[],"meta":[],"extra":1}}"#], none],
+        ["lookup", [r#"{"name":"Jo","other":1e999}"#, ["name"]], none],
         ["decode", ["{"], none],
         ["decode", [r#"{"meta":[]}"#], none],
         ["decode", [r#"{"events":[],"meta":[],"extra":1}"#], none],
@@ -138,6 +155,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as m from "./.ubi-build/main.mjs";
 for (const [name, args, expected] of JSON.parse(readFileSync("cases.json", "utf8"))) {
+  if (name === "lookup") args[1] = JSON.stringify(args[1]);
   const result = m[name](...args);
   const actual = name === "encode" ? {...result, value:JSON.parse(result.value)} : result;
   assert.deepEqual(actual, expected, name);
@@ -165,6 +183,10 @@ fn checker_requires_json_context_and_http_authority_effect_and_await() {
     let p = Project::new();
     for source in [
         r#"fn f() -> bool { let x = jsonDecode("0"); true }"#,
+        r#"fn f() -> bool { let x = jsonDecodeAt("0", []); true }"#,
+        r#"fn f() -> Option<int> { jsonDecodeAt("0", [0]) }"#,
+        r#"fn f() -> Option<int> { jsonDecodeAt("0") }"#,
+        r#"fn f() -> Option<Http> { jsonDecodeAt("{}", []) }"#,
         r#"fn f() -> Option<Http> { jsonDecode("{}") }"#,
         r#"fn f() -> List<int> { sortedInts(["a"]) }"#,
         r#"async fn f(h: Http) -> unit { await httpRequest(h,"GET","url","{}",""); }"#,
@@ -497,4 +519,25 @@ fn lsp_uses_unsaved_buffers_utf16_and_framed_stdio() {
     );
     assert!(result(8).is_null());
     assert_eq!(fs::read_to_string(p.0.join("main.ubi")).unwrap(), disk);
+}
+
+#[test]
+fn compiling_without_rust_says_how_to_install_it() {
+    let project = Project::new();
+    fs::write(
+        project.0.join("main.ubi"),
+        "export fn main(args: List<string>) -> int { 0 }",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&project.0)
+        .args(["build", "main.ubi", "--backend", "native"])
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{error}");
+    for hint in ["rustc was not found", "ubi setup", "https://rustup.rs"] {
+        assert!(error.contains(hint), "{hint}\n{error}");
+    }
 }

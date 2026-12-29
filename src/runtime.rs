@@ -35,6 +35,146 @@ pub enum CliInvocationError {
     },
 }
 
+/// Answers the storage operations of a program's `Storage` parameter.
+#[cfg(not(target_arch = "wasm32"))]
+pub type StorageHost = Box<dyn Fn(&str, &[String]) -> Result<String, ()>>;
+
+/// Writes one line of text for a program's `Console` parameter.
+#[cfg(not(target_arch = "wasm32"))]
+pub type ConsoleHost = Box<dyn Fn(&str) -> Result<(), String>>;
+
+/// What a packaged command-line program may use.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct ProgramHost {
+    pub console: ConsoleHost,
+    pub storage: Option<StorageHost>,
+}
+
+/// What a program's `main` expects from the command line.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgramInput {
+    Nothing,
+    Arguments,
+    TitleAndFiles,
+}
+
+/// How a program ended.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProgramOutput {
+    /// It already printed everything.
+    Done,
+    Print(String),
+    /// `main` returned `Result.Err` from `Result<string, string>`.
+    Rejected(String),
+    /// A host operation failed and `main` returned its error.
+    Failed(String),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Runtime {
+    fn return_type(&self, module: &str, export: &str) -> Option<String> {
+        let key = (module.to_owned(), export.to_owned());
+        let signature = self.analysis.signatures.get(&key)?;
+        let span = crate::Span {
+            source_id: module.to_owned(),
+            start: 0,
+            end: 0,
+        };
+        crate::inspect::type_name(&self.analysis, signature.return_type?, &span).ok()
+    }
+
+    /// Whether this is a `main` returning `Result<string, string>`. Hosts print
+    /// `Ok` text, or print `Err` text to stderr and exit with code 2.
+    pub fn rejects_input(&self, module: &str, export: &str) -> bool {
+        export == "main"
+            && self.return_type(module, export).as_deref() == Some("Result<string, string>")
+    }
+
+    pub fn program_input(&self, module: &str) -> ProgramInput {
+        use crate::analyzer::{CapabilityKind, ValueType};
+        let key = (module.to_owned(), "main".to_owned());
+        let parameters = self
+            .analysis
+            .signatures
+            .get(&key)
+            .map_or(&[][..], |signature| signature.parameters.as_slice());
+        match parameters {
+            [_, ValueType::Capability(CapabilityKind::Storage)] => ProgramInput::TitleAndFiles,
+            [ValueType::List(_), ..] => ProgramInput::Arguments,
+            _ => ProgramInput::Nothing,
+        }
+    }
+
+    /// Run `main` for a packaged command-line program.
+    pub fn run_program(
+        &self,
+        module: &str,
+        arguments: &[Json],
+        host: ProgramHost,
+    ) -> Result<ProgramOutput, RuntimeError> {
+        use crate::analyzer::CapabilityKind;
+        use crate::interpreter::HostCapability;
+        use std::rc::Rc;
+        let write = host.console;
+        let console = Rc::new(HostCapability::new(
+            CapabilityKind::Console,
+            move |_, args: &[String]| {
+                Ok(match write(args.first().ok_or(())?) {
+                    Ok(()) => json!({"tag":"Ok","values":[null]}),
+                    Err(error) => {
+                        json!({"tag":"Err","values":[{"tag":"Failure","values":[error]}]})
+                    }
+                }
+                .to_string())
+            },
+        ));
+        let storage = host
+            .storage
+            .map(|adapter| Rc::new(HostCapability::new(CapabilityKind::Storage, adapter)));
+        let bind = |kind| match kind {
+            CapabilityKind::Console => Some(Value::Capability(console.clone())),
+            CapabilityKind::Storage => storage.clone().map(Value::Capability),
+            _ => None,
+        };
+        let value = self.invoke_bound(module, "main", arguments, Some(&bind))?;
+        let ty = self.return_type(module, "main").unwrap_or_default();
+        Ok(program_output(&ty, &value))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn program_output(ty: &str, value: &Json) -> ProgramOutput {
+    let text = |value: &Json| match value {
+        Json::String(text) if ty == "float" => match text.as_str() {
+            "+Infinity" => "inf".to_owned(),
+            "-Infinity" => "-inf".to_owned(),
+            other => other.to_owned(),
+        },
+        Json::String(text) => text.clone(),
+        // Compiled programs print 42 for the float 42.0.
+        Json::Number(number) => match number.as_f64().filter(|_| ty == "float") {
+            Some(number) => number.to_string(),
+            None => number.to_string(),
+        },
+        other => other.to_string(),
+    };
+    if !ty.starts_with("Result<") {
+        return match value {
+            Json::Null => ProgramOutput::Done,
+            value => ProgramOutput::Print(text(value)),
+        };
+    }
+    let inner = &value["values"][0];
+    match (value["tag"].as_str(), inner) {
+        (Some("Ok"), Json::Null) => ProgramOutput::Done,
+        (Some("Ok"), inner) => ProgramOutput::Print(text(inner)),
+        (_, Json::String(message)) => ProgramOutput::Rejected(message.clone()),
+        (_, error) => ProgramOutput::Failed(text(&error["values"][0])),
+    }
+}
+
 impl Runtime {
     #[cfg(feature = "native-ui")]
     pub(crate) fn ui_grants(
@@ -345,6 +485,7 @@ pub(crate) fn json_encode(value: &Value) -> Option<String> {
 
 pub(crate) fn json_decode(
     text: &str,
+    path: &[Value],
     ty: crate::analyzer::ValueType,
     analysis: &Analysis,
 ) -> Option<Value> {
@@ -353,8 +494,25 @@ pub(crate) fn json_decode(
     }
     let data = serde_json::from_str(text).ok()?;
     BoundaryBudget::default().check(&data, 0).ok()?;
+    let mut selected = &data;
+    for segment in path {
+        let Value::String(key) = segment else {
+            return None;
+        };
+        selected = match selected {
+            serde_json::Value::Object(fields) => fields.get(key.as_str())?,
+            serde_json::Value::Array(items) => {
+                let index = key.parse::<usize>().ok()?;
+                if index.to_string() != key.as_str() {
+                    return None;
+                }
+                items.get(index)?
+            }
+            _ => return None,
+        };
+    }
     // Reserve one aggregate level for the returned Option.
-    decode_host_value(&data, ty, analysis, 1)
+    decode_host_value(selected, ty, analysis, 1)
 }
 
 #[derive(Default)]

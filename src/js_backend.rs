@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::analyzer::{contains_function, FunctionKey, ValueType};
+use crate::analyzer::{contains_function, FunctionKey, TypeInfo, ValueType};
 use crate::diagnostics::Diagnostic;
 use crate::ir::{BlockIr, ExprIr, ExprKind, FunctionIr, ModuleIr, Program, StatementKind};
 use crate::lexer::Symbol;
@@ -72,72 +72,17 @@ fn emit_module(
     }
 
     output.push_str(RUNTIME);
-    {
-        output.push_str(FOUNDATION_RUNTIME);
-        let records = program
-            .records
-            .iter()
-            .map(|record| {
-                let fields = record
-                    .fields
-                    .iter()
-                    .map(|(name, ty)| {
-                        let ty = type_descriptor(*ty);
-                        format!("[{}, {ty}]", js_string(name))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!("[{fields}]")
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        output.push_str(&format!("\nconst $ubi_record_types = [{records}];\n"));
-        let types = program
-            .types
-            .iter()
-            .map(|ty| match ty {
-                crate::analyzer::TypeInfo::List(inner)
-                | crate::analyzer::TypeInfo::Option(inner) => type_descriptor(*inner),
-                crate::analyzer::TypeInfo::Tuple(elements) => {
-                    let elements = elements
-                        .iter()
-                        .map(|ty| type_descriptor(*ty))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    format!("[{elements}]")
-                }
-                crate::analyzer::TypeInfo::Function { .. }
-                | crate::analyzer::TypeInfo::Parameter { .. } => "null".to_owned(),
-                crate::analyzer::TypeInfo::Map { key, value } => {
-                    format!("[{}, {}]", type_descriptor(*key), type_descriptor(*value))
-                }
-                crate::analyzer::TypeInfo::Enum { variants, .. } => {
-                    let variants = variants
-                        .iter()
-                        .map(|(tag, payloads)| {
-                            let payloads = payloads
-                                .iter()
-                                .map(|ty| type_descriptor(*ty))
-                                .collect::<Vec<_>>()
-                                .join(", ");
-                            format!("[{}, [{payloads}]]", js_string(tag))
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    format!("[{variants}]")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        output.push_str(&format!("const $ubi_types = [{types}];\n"));
-    }
+    output.push_str(FOUNDATION_RUNTIME);
+    // Emit the code first, so the tables hold only the types it decodes.
+    let mut used = BTreeSet::new();
+    let mut code = String::new();
     for key in &module.functions {
         let function = program
             .functions
             .get(key)
             .ok_or_else(|| invariant(module_id, 0))?;
-        output.push('\n');
-        output.push_str(&FunctionEmitter::new(names).emit(function)?);
+        code.push('\n');
+        code.push_str(&FunctionEmitter::new(names, &mut used).emit(function)?);
     }
 
     for (key, binding) in &names.exports {
@@ -145,8 +90,8 @@ fn emit_module(
             .functions
             .get(key)
             .ok_or_else(|| invariant(module_id, 0))?;
-        output.push('\n');
-        output.push_str(&emit_export_wrapper(
+        code.push('\n');
+        code.push_str(&emit_export_wrapper(
             function,
             names
                 .functions
@@ -154,6 +99,7 @@ fn emit_module(
                 .ok_or_else(|| invariant(module_id, 0))?,
             binding,
             program,
+            &mut used,
         ));
     }
     if !names.exports.is_empty() {
@@ -162,24 +108,100 @@ fn emit_module(
                 .functions
                 .get(key)
                 .ok_or_else(|| invariant(module_id, 0))?;
-            output.push_str(&format!(
+            code.push_str(&format!(
                 "\nexport {{ {implementation} as $ubi_internal_{} }};\n",
                 key.1
             ));
         }
-        output.push('\n');
-        output.push_str("export { ");
+        code.push('\n');
+        code.push_str("export { ");
         for (index, (key, binding)) in names.exports.iter().enumerate() {
             if index != 0 {
-                output.push_str(", ");
+                code.push_str(", ");
             }
-            output.push_str(binding);
-            output.push_str(" as ");
-            output.push_str(&key.1);
+            code.push_str(binding);
+            code.push_str(" as ");
+            code.push_str(&key.1);
         }
-        output.push_str(" };\n");
+        code.push_str(" };\n");
     }
+    output.push_str(&type_tables(program, used));
+    output.push_str(&code);
     Ok(output)
+}
+
+/// Runtime tables for `roots` and every type they contain, keyed by type ID.
+fn type_tables(program: &Program, roots: BTreeSet<ValueType>) -> String {
+    let mut records = BTreeMap::new();
+    let mut bounds = Vec::new();
+    let mut types = BTreeMap::new();
+    let mut pending: Vec<_> = roots.into_iter().collect();
+    while let Some(ty) = pending.pop() {
+        match ty {
+            ValueType::Record(id) if !records.contains_key(&id) => {
+                let record = &program.records[id];
+                let mut fields = Vec::new();
+                for (name, ty) in &record.fields {
+                    fields.push(format!("[{}, {}]", js_string(name), type_descriptor(*ty)));
+                    pending.push(*ty);
+                }
+                records.insert(id, format!("[{}]", fields.join(", ")));
+                if let Some(limit) = record.bounds {
+                    bounds.push(format!("{id}:[{},{}]", limit.min, limit.max));
+                }
+            }
+            ValueType::List(id)
+            | ValueType::Option(id)
+            | ValueType::Tuple(id)
+            | ValueType::Map(id)
+            | ValueType::Enum(id)
+                if !types.contains_key(&id) =>
+            {
+                let mut describe = |ty: ValueType| {
+                    pending.push(ty);
+                    type_descriptor(ty)
+                };
+                let descriptor = match &program.types[id] {
+                    TypeInfo::List(inner) | TypeInfo::Option(inner) => describe(*inner),
+                    TypeInfo::Tuple(elements) => {
+                        let elements: Vec<_> = elements.iter().map(|ty| describe(*ty)).collect();
+                        format!("[{}]", elements.join(", "))
+                    }
+                    TypeInfo::Map { key, value } => {
+                        format!("[{}, {}]", describe(*key), describe(*value))
+                    }
+                    TypeInfo::Enum { variants, .. } => {
+                        let variants: Vec<_> = variants
+                            .iter()
+                            .map(|(tag, payloads)| {
+                                let payloads: Vec<_> =
+                                    payloads.iter().map(|ty| describe(*ty)).collect();
+                                format!("[{}, [{}]]", js_string(tag), payloads.join(", "))
+                            })
+                            .collect();
+                        format!("[{}]", variants.join(", "))
+                    }
+                    // These IDs never appear under the kinds matched above.
+                    TypeInfo::Function { .. } | TypeInfo::Parameter { .. } => continue,
+                };
+                types.insert(id, descriptor);
+            }
+            _ => {}
+        }
+    }
+    let table = |entries: BTreeMap<usize, String>| {
+        entries
+            .iter()
+            .map(|(id, entry)| format!("{id}: {entry}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "\nconst $ubi_record_types = {{{}}};\nconst $ubi_bounds = {{{}}};\nconst $ubi_types = {{{}}};\n",
+        table(records),
+        bounds.join(","),
+        table(types)
+    )
 }
 
 struct ModuleNames {
@@ -230,6 +252,7 @@ impl ModuleNames {
 }
 
 struct FunctionEmitter<'a> {
+    used: &'a mut BTreeSet<ValueType>,
     names: &'a ModuleNames,
     local_index: usize,
     scopes: Vec<BTreeMap<String, String>>,
@@ -237,8 +260,9 @@ struct FunctionEmitter<'a> {
 }
 
 impl<'a> FunctionEmitter<'a> {
-    fn new(names: &'a ModuleNames) -> Self {
+    fn new(names: &'a ModuleNames, used: &'a mut BTreeSet<ValueType>) -> Self {
         Self {
+            used,
             names,
             local_index: 0,
             scopes: Vec::new(),
@@ -395,7 +419,7 @@ impl<'a> FunctionEmitter<'a> {
         let value = match &expression.kind {
             ExprKind::Await(operand) => {
                 self.awaits += 1;
-                if let ExprKind::Tuple(branches) = &operand.kind {
+                if let ExprKind::Tuple(branches) | ExprKind::List(branches) = &operand.kind {
                     // Capture even synchronous argument faults so every branch is joined.
                     let calls = branches
                         .iter()
@@ -404,7 +428,12 @@ impl<'a> FunctionEmitter<'a> {
                                 .map(|call| format!("(async () => {call})()"))
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    format!("(await $ubi_join([{}]))", calls.join(", "))
+                    let make = if matches!(operand.kind, ExprKind::List(_)) {
+                        "$ubi_make_list"
+                    } else {
+                        "$ubi_make_tuple"
+                    };
+                    format!("(await $ubi_join([{}], {make}))", calls.join(", "))
                 } else {
                     format!("(await {})", self.expression(operand, indent)?)
                 }
@@ -441,6 +470,7 @@ impl<'a> FunctionEmitter<'a> {
                     .iter()
                     .map(|argument| self.expression(argument, indent))
                     .collect::<Result<Vec<_>, _>>()?;
+                self.used.insert(expression.ty);
                 format!(
                     "$ubi_builtin({}, [{}], $ubi_budget, {})",
                     js_string(name),
@@ -757,6 +787,7 @@ fn emit_export_wrapper(
     implementation: &str,
     binding: &str,
     program: &Program,
+    used: &mut BTreeSet<ValueType>,
 ) -> String {
     let count = function.parameters.len();
     let argument_checks = function
@@ -797,6 +828,7 @@ fn emit_export_wrapper(
                 | ValueType::Enum(_)
                 | ValueType::Map(_)
         ) {
+            used.insert(parameter.ty);
             output.push_str(&format!(
                 "  $ubi_args[{index}] = $ubi_read_aggregate($ubi_args[{index}], {});\n",
                 type_descriptor(parameter.ty)
@@ -973,6 +1005,11 @@ function $ubi_freeze(value, children) {
   Object.defineProperty(value, $ubi_aggregate_depth, { value: depth });
   return Object.freeze(value);
 }
+function $ubi_in_bounds(id, value) {
+  const [min, max] = $ubi_bounds[id];
+  const n = typeof value === "string" ? Array.from(value).length : value;
+  return min <= n && n <= max;
+}
 function $ubi_make_record(entries) {
   const value = Object.fromEntries(entries);
   return $ubi_freeze(value, Object.values(value));
@@ -982,9 +1019,9 @@ function $ubi_make_list(values) {
   if (values.length > 2147483647) $ubi_fault("UBI-R0003", "List length limit exceeded");
   return $ubi_freeze(values, values);
 }
-async function $ubi_join(calls) {
+async function $ubi_join(calls, make) {
   const results = await Promise.allSettled(calls);
-  return $ubi_make_tuple(results.map(result => {
+  return make(results.map(result => {
     if (result.status === "rejected") throw result.reason;
     return result.value;
   }));
@@ -1088,10 +1125,12 @@ function $ubi_decode(data, type, depth) {
     }
     const fields = $ubi_record_types[id];
     if (Object.keys(data).length !== fields.length) throw new TypeError("Invalid record fields");
-    return $ubi_make_record(fields.map(([name, fieldType]) => {
+    const record = $ubi_make_record(fields.map(([name, fieldType]) => {
       if (!Object.prototype.hasOwnProperty.call(data, name)) throw new TypeError("Missing record field");
       return [name, $ubi_decode(data[name], fieldType, depth + 1)];
     }));
+    if ($ubi_bounds[id] && !$ubi_in_bounds(id, record.value)) throw new TypeError("Refinement out of bounds");
+    return record;
   }
   if (type === "unit" && data === null) data = undefined;
   if (type === "float" && typeof data === "string") {
@@ -1106,7 +1145,7 @@ function $ubi_decode(data, type, depth) {
   if (!valid) throw new TypeError("Invalid aggregate element type");
   return type === "int" && data === 0 ? 0 : data;
 }
-function $ubi_json(value, target) {
+function $ubi_json(value, target, path = []) {
   const limit = 4194304, encoder = new TextEncoder();
   let remaining = 100000, bytes = limit;
   function check(v, depth) {
@@ -1120,8 +1159,14 @@ function $ubi_json(value, target) {
   try {
     if (target !== undefined) {
       if (value.length > limit || encoder.encode(value).length > limit) return $ubi_none;
-      const data = JSON.parse(value);
+      let data = JSON.parse(value);
       check(data,0);
+      for (const key of path) {
+        if (data === null || typeof data !== "object" ||
+            (Array.isArray(data) && !/^(0|[1-9][0-9]*)$/.test(key)) ||
+            !Object.prototype.hasOwnProperty.call(data, key)) return $ubi_none;
+        data = data[key];
+      }
       return $ubi_some($ubi_decode(data, target, 0));
     }
     check(value,0);
@@ -1195,8 +1240,9 @@ function $ubi_builtin(name, args, budget, type) {
     case "contains": return a.includes(b);
     case "startsWith": return a.startsWith(b);
     case "endsWith": return a.endsWith(b);
+    case "refine": return $ubi_in_bounds($ubi_types[type[1]][1], a) ? $ubi_some($ubi_make_record([["value", a]])) : $ubi_none;
     case "jsonEncode": return $ubi_json(a);
-    case "jsonDecode": return $ubi_json(a, $ubi_types[type[1]]);
+    case "jsonDecode": case "jsonDecodeAt": return $ubi_json(a, $ubi_types[type[1]], b);
     case "asciiLower": return a.replace(/[A-Z]/g, ch => ch.toLowerCase());
     case "asciiUpper": return a.replace(/[a-z]/g, ch => ch.toUpperCase());
     case "reverseString": return Array.from(a).reverse().join("");

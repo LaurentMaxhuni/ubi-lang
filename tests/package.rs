@@ -83,7 +83,7 @@ impl Project {
             .unwrap()
     }
     fn init(&self) {
-        let out = self.run(&["init", "app"]);
+        let out = self.run(&["init", "app", "--template", "app"]);
         assert!(
             out.status.success(),
             "{}",
@@ -581,4 +581,205 @@ fn standalone_desktop_services_run_from_one_file() {
     }
     assert!(notices.contains("SIL OPEN FONT LICENSE"));
     assert!(notices.contains("Rust crates linked into Ubi"));
+}
+
+#[test]
+fn web_package_rewrites_imports_in_every_script_and_leaves_data_alone() {
+    let p = Project::new();
+    let write = |name: &str, text: &str| {
+        let path = p.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    write("main.ubi", "export fn main() -> int { 42 }\n");
+    write(
+        "web/index.html",
+        "<script type=\"module\" src=\"./app.js\"></script>",
+    );
+    write("web/style.css", "");
+    write("web/storage.js", "");
+    write(
+        "web/app.js",
+        "import './helper.js';\nawait import('./nested/deep/lazy.mjs');\nconsole.log('/__ubi/modules/main.mjs');\n",
+    );
+    write(
+        "web/helper.js",
+        "import { main } from \"/__ubi/modules/main.mjs\";\nconsole.log('helper', main());\n",
+    );
+    write(
+        "web/nested/deep/lazy.mjs",
+        "const { main } = await import('/__ubi/modules/main.mjs');\nconsole.log('lazy', main());\n",
+    );
+    let packaged = p.run(&["package", "main.ubi", "--target", "web"]);
+    assert!(
+        packaged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packaged.stderr)
+    );
+    let web = p.0.join(".ubi-dist/web");
+    fs::write(web.join("package.json"), "{\"type\":\"module\"}").unwrap();
+    let ran = Command::new("node")
+        .arg(web.join("app.js"))
+        .output()
+        .unwrap();
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout).replace("\r\n", "\n"),
+        "helper 42\nlazy 42\n/__ubi/modules/main.mjs\n"
+    );
+}
+
+fn package_web(root: &std::path::Path, entry: &str, out: &std::path::Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .args(["package", entry, "--target", "web", "--root"])
+        .arg(root)
+        .arg("--out-dir")
+        .arg(out)
+        .output()
+        .unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn packaging_refuses_a_linked_output_folder() {
+    let p = Project::new();
+    let base = fs::canonicalize(&p.0).unwrap();
+    fs::create_dir(base.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(base.join("elsewhere"), base.join("dist")).unwrap();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    for out in ["dist", "dist/web"] {
+        let packaged = package_web(&root, "examples/tasks.ubi", &base.join(out));
+        assert!(!packaged.status.success());
+        assert!(String::from_utf8_lossy(&packaged.stderr).contains("package refuses symlink"));
+    }
+    assert_eq!(fs::read_dir(base.join("elsewhere")).unwrap().count(), 0);
+}
+
+#[test]
+fn pure_ui_packages_for_the_web_without_host_files() {
+    let p = Project::new();
+    let out = p.0.join("dist");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ubi-ui");
+    let packaged = package_web(&root, "examples/tasks.ubi", &out);
+    assert!(
+        packaged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packaged.stderr)
+    );
+    // ubi-ui/web has files but no index.html, so say that they are left out.
+    assert!(String::from_utf8_lossy(&packaged.stderr).contains("built-in UI host"));
+    let read = |name: &str| fs::read_to_string(out.join(name)).unwrap();
+    let html = read("index.html");
+    assert!(html.contains("<title>tasks</title>"));
+    for name in ["index.html", "app.js", "style.css", "ui/renderer.mjs"] {
+        assert!(!read(name).contains("/__ubi/"), "{name}");
+    }
+    assert!(out.join("ui/LUCIDE-LICENSE.txt").is_file());
+    assert!(!out.join("README.md").exists());
+    fs::write(out.join("package.json"), "{\"type\":\"module\"}").unwrap();
+    fs::write(
+        out.join("check.mjs"),
+        r#"
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+// Every reference must stay inside the package and exist.
+const seen = new Set();
+const visit = file => {
+  if (seen.has(file)) return;
+  seen.add(file);
+  const text = fs.readFileSync(file, 'utf8');
+  const pattern = file.endsWith('.html') ? /(?:src|href)="([^"]+)"/g : /^\s*(?:import\s*|(?:import|export)\b[^'";=]*?\bfrom\s*)["']([^"']+)["']/gm;
+  if (!/\.(html|js|mjs)$/.test(file)) return;
+  for (const [, url] of text.matchAll(pattern)) {
+    if (url.startsWith('data:')) continue;
+    assert.match(url, /^\.\.?\//, `${file}: ${url}`);
+    const next = path.resolve(path.dirname(file), url);
+    assert(next.startsWith(path.resolve('.') + path.sep), next);
+    visit(next);
+  }
+};
+visit(path.resolve('index.html'));
+const names = [...seen].map(file => path.relative('.', file).replaceAll('\\', '/'));
+for (const name of ['app.js', 'ui/codec.mjs', 'ui/overlays.mjs', 'modules/examples/tasks.mjs']) assert(names.includes(name), name);
+await import('./ui/renderer.mjs');
+const app = await import('./modules/examples/tasks.mjs');
+assert.equal(app.init().tasks.length, 0);
+"#,
+    )
+    .unwrap();
+    let checked = Command::new("node")
+        .current_dir(&out)
+        .arg("check.mjs")
+        .output()
+        .unwrap();
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+}
+
+#[test]
+fn web_package_reports_incomplete_hosts_and_entries_without_a_ui() {
+    let p = Project::new();
+    let root = p.0.join("app");
+    fs::create_dir(&root).unwrap();
+    let out = root.join(".ubi-dist/web");
+    let fails = |entry: &str, expected: &[&str]| {
+        let result = package_web(&root, entry, &out);
+        let error = String::from_utf8_lossy(&result.stderr).into_owned();
+        assert!(!result.status.success());
+        for text in expected {
+            assert!(error.contains(text), "{text}: {error}");
+        }
+        assert!(!out.exists());
+    };
+    fs::write(root.join("plain.ubi"), "export fn main() int = 42\n").unwrap();
+    // The host check covers signatures. The tasks test packages a full view.
+    fs::write(
+        root.join("counter.ubi"),
+        "export fn init() int = 0\nexport fn view(n: int) int = n\nexport fn update(n: int, by: int) int = n + by\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("ubi.json"),
+        r#"{"schemaVersion":1,"name":"Fish & <Chips>","entry":"counter.ubi","targets":["web"]}"#,
+    )
+    .unwrap();
+    fails("plain.ubi", &["pure UI export init", "web/index.html"]);
+
+    // Any one host file means a custom host was intended.
+    fs::create_dir(root.join("web")).unwrap();
+    fs::write(root.join("web/app.js"), "").unwrap();
+    fails(
+        "counter.ubi",
+        &["web/index.html, web/style.css, web/storage.js"],
+    );
+    fs::write(root.join("web/index.html"), "custom").unwrap();
+    fails("counter.ubi", &["web/style.css, web/storage.js"]);
+    fs::write(root.join("web/style.css"), "").unwrap();
+    fs::write(root.join("web/storage.js"), "").unwrap();
+    assert!(package_web(&root, "counter.ubi", &out).status.success());
+    assert_eq!(
+        fs::read_to_string(out.join("index.html")).unwrap(),
+        "custom"
+    );
+    assert!(!out.join("ui").exists());
+
+    fs::remove_dir_all(root.join("web")).unwrap();
+    fs::remove_dir_all(&out).unwrap();
+    let packaged = package_web(&root, "counter.ubi", &out);
+    assert!(
+        packaged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packaged.stderr)
+    );
+    assert!(fs::read_to_string(out.join("index.html"))
+        .unwrap()
+        .contains("<title>Fish &amp; &lt;Chips&gt;</title>"));
 }

@@ -421,6 +421,7 @@ impl Checker<'_> {
                 }
                 let branches = match &operand.kind {
                     ExprKind::Tuple(values) if values.len() >= 2 => values.as_slice(),
+                    ExprKind::List(values) if !values.is_empty() => values.as_slice(),
                     _ => std::slice::from_ref(operand.as_ref()),
                 };
                 for branch in branches {

@@ -2,14 +2,30 @@
 
 Ubi aims to let developers build websites, desktop and mobile apps, servers and command-line tools in one statically typed language. The language is still pre-1.0. These priorities describe direction and can change as people build real applications.
 
-## Current focus · 0.3 preview
+## Path to 1.0
+
+[Explore the interactive roadmap](https://ubi-lang.vercel.app/roadmap.html). [Ubi 0.4](docs/releases/v0.4.0.md) is the latest preview. Work on 0.5 is underway. Later version assignments are proposals, with no committed dates.
+
+| Milestone | Evidence |
+| --- | --- |
+| 0.5 · Specify how Ubi programs behave | Run the same programs through the interpreter and compiled backends. Compare values, side effects and diagnostics for invalid programs. |
+| 0.6 · Test a direct LLVM backend | Compare output, build time, runtime, peak memory and binary size against the Rust path on x64 and ARM64. Keep the experiment optional until it earns wider support. |
+| 0.7 · Make libraries safe to combine | Restore a project on a clean machine, upgrade a dependency and roll back. Cancel an in-flight request and verify that its resources are released. |
+| 0.8 · Ship one product across targets | Package the app, test real Android and iOS devices and record distribution results. Publish which features work on each supported target. |
+| 0.9 · Rehearse the upgrade to stable | Migrate real projects from the preview, rerun their tests and reproduce release builds. Document every breaking change and resolve release blockers. |
+| 1.0 · Publish the compatibility promise | Publish the specification, conformance results, platform matrix and upgrade guide alongside verified downloads. Mark experimental backends separately. |
+| Beyond · Explore a compiler written in Ubi | Start with a parser written in Ubi. Eventually build the compiler twice and compare the programs each generation produces. |
+
+A direct LLVM backend could replace the Rust compilation step for supported programs. Runtime dependencies, toolchain distribution and self-hosting are separate decisions. None is required for language stability.
+
+## Ongoing preview checks
 
 - Make the first run repeatable on a clean machine. Check installation, project creation, tests and packaging from a downloaded CLI.
 - Exercise the same UI across web, desktop and mobile. Record which checks passed on a simulator, emulator or physical device.
 - Verify development reload preserves valid state and recovers from rejected edits.
 - Make the first contribution small enough to review in one sitting.
 
-See [platform evidence](docs/PLATFORMS.md), the [preview branch](https://github.com/LaurentMaxhuni/ubi-lang/tree/ubi-0.3-dev) and [published releases](https://github.com/LaurentMaxhuni/ubi-lang/releases). A preview branch can contain features absent from the latest download.
+See [platform evidence](docs/PLATFORMS.md), the [development branch](https://github.com/LaurentMaxhuni/ubi-lang/tree/dev) and [published releases](https://github.com/LaurentMaxhuni/ubi-lang/releases). The development branch can contain features absent from the latest download.
 
 ## Next priorities
 

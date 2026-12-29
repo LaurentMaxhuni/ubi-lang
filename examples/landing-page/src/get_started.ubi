@@ -1,4 +1,4 @@
-import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
+import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 record Step { id: string, title: string, body: List<Element> }
@@ -39,81 +39,55 @@ export fn updateProgress(ids: List<string>, saved: List<string>, toggle: string)
 
 fn tutorial() List<Step> {
     [
-        step("tools", "Set up your tools", [
+        step("install", "Install Ubi", [
             el("div", [attr("data-for", "windows")], [
-                paragraph([
-                    text("Install "),
-                    link("https://git-scm.com/install/windows", "Git for Windows"),
-                    text(" and run the "),
-                    link("https://rust-lang.org/tools/install/", "Rust installer"),
-                    text(". Choose the default Rust toolchain. If prompted, install the Visual Studio C++ build tools with the Windows SDK.")
-                ]),
-                paragraph([
-                    text("Open a new PowerShell window and check that all three commands print versions.")
-                ])
-            ]),
-            el("div", [attr("data-for", "macos")], [
-                paragraph([
-                    text("Open Terminal and install Apple’s Command Line Tools for Git and the system linker. Finish the installation dialog before continuing.")
-                ]),
-                snippet("Terminal", "xcode-select --install")
-            ]),
-            el("div", [attr("data-for", "linux")], [
-                paragraph([
-                    text("On Ubuntu or Debian, install Git, curl and a C compiler. On other distributions, use your package manager to install the equivalent tools.")
-                ]),
-                snippet("Ubuntu / Debian", "sudo apt update\nsudo apt install git curl build-essential")
+                paragraph([text("Open PowerShell and paste this command. It checks the download and opens the setup menu for your account. Builds are unsigned.")]),
+                snippet("PowerShell · Windows x64", "irm https://ubi-lang.vercel.app/install.ps1 | iex")
             ]),
             el("div", [attr("data-for", "macos linux")], [
-                paragraph([
-                    text("Install Rust and Cargo using the "),
-                    link("https://rust-lang.org/tools/install/", "official rustup installer"),
-                    text(". Accept the default toolchain, then reopen your terminal.")
-                ]),
-                snippet("Terminal", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"),
-                paragraph([text("Check that all three commands print versions.")])
+                paragraph([text("Run this command in a terminal. It checks the download and opens the setup menu for your account.")]),
+                snippet("Terminal", "curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh"),
+                paragraph([text("Supports Apple silicon and Intel Macs, and x64 Linux. If the installer prints a PATH command, add it to your shell profile.")])
             ]),
-            box("source", [
-                box("bar", [
-                    el("span", [attr("class", "shell")], []),
-                    el("button", [attr("class", "copy")], [text("Copy")])
+            paragraph([text("Use the arrow keys to move and Space to select tools. Keep PATH enabled. For this tutorial, leave the optional starter unchecked. Press Enter to review, then Enter to install.")]),
+            paragraph([
+                text("Prefer a manual install? "),
+                link("https://github.com/LaurentMaxhuni/ubi-lang/releases", "Download a release archive"),
+                text(" and extract the executable to a folder on your PATH.")
+            ]),
+            el("details", [], [
+                el("summary", [], [text("For contributors: build from source")]),
+                paragraph([
+                    text("The main branch may include unreleased changes. Install "),
+                    link("https://git-scm.com/downloads", "Git"),
+                    text(" and "),
+                    link("https://rust-lang.org/tools/install/", "Rust with Cargo"),
+                    text(", then run these commands in your projects folder.")
                 ]),
-                el("pre", [], [inlineCode("git --version\nrustc --version\ncargo --version")])
+                snippet("Build from source", "git clone --depth 1 --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang --features native-ui")
             ])
         ]),
-        step("install", "Install Ubi", [
+        step("verify", "Check your installation", [
             paragraph([
-                text("Open your projects folder in "),
+                text("Open a new "),
                 el("span", [attr("class", "shell")], []),
-                text(". Clone the main branch and build the CLI from source. The first build downloads dependencies and may take a few minutes.")
+                text(" window and check that Ubi prints its version number.")
             ]),
-            box("source", [
-                box("bar", [
-                    el("span", [attr("class", "shell")], []),
-                    el("button", [attr("class", "copy")], [text("Copy")])
-                ]),
-                el("pre", [], [
-                    inlineCode("git clone --depth 1 --branch main https://github.com/LaurentMaxhuni/ubi-lang.git\ncargo install --locked --path ubi-lang\nubi --version")
-                ])
-            ]),
-            paragraph([
-                text("Look for "),
-                inlineCode("ubi"),
-                text(" followed by a version number. Stay in the parent folder of "),
-                inlineCode("ubi-lang"),
-                text(" for the next step.")
-            ]),
+            snippet("Check version", "ubi --version"),
             el("details", [], [
                 el("summary", [], [text("What if my terminal can’t find Ubi?")]),
                 paragraph([
-                    text("Restart the terminal. Cargo normally installs binaries in "),
-                    el("code", [attr("data-for", "windows")], [text("$HOME\\.cargo\\bin")]),
-                    el("code", [attr("data-for", "linux macos")], [text("$HOME/.cargo/bin")]),
-                    text(". Check that this folder is on your PATH. If you set a custom install location, use the directory printed by Cargo.")
+                    text("Check that the installation folder is on your PATH. The default is "),
+                    el("code", [attr("data-for", "windows")], [text("$env:LOCALAPPDATA\\Programs\\ubi")]),
+                    el("code", [attr("data-for", "linux macos")], [text("$HOME/.local/bin")]),
+                    text(". Restart your terminal after changing PATH.")
                 ])
             ])
         ]),
         step("create", "Create a task list", [
+            paragraph([
+                text("If setup created a universal counter, keep it in its own folder. This tutorial uses the task list template. Start in a new terminal outside the counter project.")
+            ]),
             paragraph([
                 text("Choose a new folder name for your app. These commands create "),
                 inlineCode("my-app"),
@@ -124,7 +98,7 @@ fn tutorial() List<Step> {
                     el("span", [attr("class", "shell")], []),
                     el("button", [attr("class", "copy")], [text("Copy")])
                 ]),
-                el("pre", [], [inlineCode("ubi new my-app\ncd my-app\nubi check --target web\nubi test")])
+                el("pre", [], [inlineCode("ubi new my-app --template app\ncd my-app\nubi check --target web\nubi test")])
             ]),
             paragraph([
                 text("Expect "),
@@ -189,7 +163,7 @@ fn tutorial() List<Step> {
                 inlineCode("my-app"),
                 text(" and open the local URL it prints.")
             ]),
-            snippet("my-app", "ubi dev --target web"),
+            snippet("my-app", "ubi dev --web"),
             paragraph([
                 text("Add "),
                 el("strong", [], [text("Plan my weekend in Paris")]),
@@ -222,15 +196,12 @@ export fn getStartedPage() List<Element> {
         el("main", [attr("id", "guide")], [
             el("div", [attr("class", "switcher"), attr("role", "group"), attr("aria-label", "Operating system")], [
                 el("a", [attr("href", "?os=windows"), attr("data-os", "windows")], [
-                    icon("monitor"),
                     text("Windows")
                 ]),
                 el("a", [attr("href", "?os=macos"), attr("data-os", "macos")], [
-                    icon("laptop"),
                     text("macOS")
                 ]),
                 el("a", [attr("href", "?os=linux"), attr("data-os", "linux")], [
-                    icon("terminal"),
                     text("Linux")
                 ])
             ]),

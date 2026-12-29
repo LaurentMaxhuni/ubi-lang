@@ -16,6 +16,11 @@ Ubi is a small language for building user interfaces, with a command line tool, 
 - Add that directory to your path, or call the binary by its full path.
 - Open a new terminal after changing your path.
 
+## A command says cargo or rustc was not found
+
+- Checking, testing and running Ubi code do not need Rust. Neither does `ubi package --standalone`.
+- Builds that compile Rust code do, such as `ubi build main.ubi --backend native`. Run `ubi setup` and choose Rust (Ubi 0.4 or later), or install it from https://rustup.rs. Then open a new terminal.
+
 ## An example does not run
 
 - Run an unchanged example from `examples/` before debugging your own file.

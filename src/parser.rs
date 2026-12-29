@@ -2,6 +2,9 @@ use crate::lexer::{lex, Comment, LexError, Symbol, Token, TokenKind};
 use crate::source::{MAX_NESTING, MAX_SOURCE_BYTES, MAX_TOKENS};
 use crate::span::Span;
 
+mod refinement;
+pub(crate) use refinement::Bounds;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ParseError {
     pub(crate) code: String,
@@ -12,6 +15,10 @@ pub(crate) struct ParseError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Module {
     pub(crate) breaks: Vec<usize>,
+    /// Starts of the `<` and `>` tokens that delimit types, in source order.
+    pub(crate) type_brackets: Vec<usize>,
+    /// Starts of the `-` and `!` tokens that negate, in source order.
+    pub(crate) negations: Vec<usize>,
     pub(crate) imports: Vec<Import>,
     pub(crate) declarations: Vec<Declaration>,
     pub(crate) comments: Vec<Comment>,
@@ -49,6 +56,7 @@ pub(crate) struct Variant {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Record {
+    pub(crate) bounds: Option<Bounds>,
     pub(crate) interface: bool,
     pub(crate) exported: bool,
     pub(crate) name: Identifier,
@@ -266,6 +274,8 @@ pub(crate) fn parse(source_id: &str, source: &str) -> Result<Module, ParseError>
     Parser {
         source,
         breaks: vec![],
+        type_brackets: vec![],
+        negations: vec![],
         header: false,
         tokens: lexed.tokens,
         comments: lexed.comments,
@@ -286,6 +296,8 @@ fn from_lex_error(error: LexError) -> ParseError {
 struct Parser<'a> {
     source: &'a str,
     breaks: Vec<usize>,
+    type_brackets: Vec<usize>,
+    negations: Vec<usize>,
     header: bool,
     tokens: Vec<Token>,
     comments: Vec<Comment>,
@@ -310,6 +322,8 @@ impl Parser<'_> {
 
         Ok(Module {
             breaks: self.breaks,
+            type_brackets: self.type_brackets,
+            negations: self.negations,
             imports,
             declarations,
             comments: self.comments,
@@ -369,12 +383,40 @@ impl Parser<'_> {
         }
         let interface =
             matches!(&self.current().kind, TokenKind::Identifier(s) if s == "interface");
-        if self.at_keyword("record")
-            || interface
-            || matches!(&self.current().kind, TokenKind::Identifier(s) if s == "type")
-        {
+        let alias = self.word("type");
+        if self.at_keyword("record") || interface || alias {
             let start = self.advance().span.clone();
             let name = self.parse_identifier()?;
+            if alias && self.eat_symbol(Symbol::Equal).is_some() {
+                let ty = self.parse_type()?;
+                if !matches!(ty.name.as_str(), "int" | "string")
+                    || !ty.arguments.is_empty()
+                    || !self.word("where")
+                {
+                    return Err(self.error("Expected int or string followed by where and a range"));
+                }
+                self.advance();
+                let predicate = self.parse_expression(0)?;
+                let bounds = Bounds::parse(&predicate, ty.name == "string")?;
+                let end = self.statement_end()?;
+                let span = ty.span.clone();
+                return Ok(Declaration::Record(Record {
+                    bounds: Some(bounds),
+                    interface: false,
+                    exported,
+                    name,
+                    type_parameters: vec![],
+                    fields: vec![Parameter {
+                        name: Identifier {
+                            name: "value".into(),
+                            span: span.clone(),
+                        },
+                        ty,
+                        span,
+                    }],
+                    span: cover(export_span.as_ref().unwrap_or(&start), &end),
+                }));
+            }
             let type_parameters = self.parse_generics()?;
             self.expect_symbol(Symbol::LBrace)?;
             let mut fields = Vec::new();
@@ -403,6 +445,7 @@ impl Parser<'_> {
             }
             let end = self.expect_symbol(Symbol::RBrace)?.span;
             return Ok(Declaration::Record(Record {
+                bounds: None,
                 interface,
                 exported,
                 name,
@@ -560,7 +603,8 @@ impl Parser<'_> {
 
     fn parse_generics(&mut self) -> Result<Vec<TypeParameter>, ParseError> {
         let mut parameters = Vec::new();
-        if self.eat_symbol(Symbol::Less).is_some() {
+        if let Some(open) = self.eat_symbol(Symbol::Less) {
+            self.type_brackets.push(open.span.start);
             loop {
                 let name = self.parse_identifier()?;
                 let bound = if self.eat_symbol(Symbol::Colon).is_some() {
@@ -577,7 +621,8 @@ impl Parser<'_> {
                     break;
                 }
             }
-            self.expect_symbol(Symbol::Greater)?;
+            let close = self.expect_symbol(Symbol::Greater)?.span;
+            self.type_brackets.push(close.start);
         }
         Ok(parameters)
     }
@@ -663,14 +708,17 @@ impl Parser<'_> {
         };
         let mut arguments = Vec::new();
         let mut span = token.span;
-        if self.eat_symbol(Symbol::Less).is_some() {
+        if let Some(open) = self.eat_symbol(Symbol::Less) {
+            self.type_brackets.push(open.span.start);
             loop {
                 arguments.push(self.parse_type()?);
                 if self.eat_symbol(Symbol::Comma).is_none() || self.at_symbol(Symbol::Greater) {
                     break;
                 }
             }
-            span = cover(&span, &self.expect_symbol(Symbol::Greater)?.span);
+            let close = self.expect_symbol(Symbol::Greater)?.span;
+            self.type_brackets.push(close.start);
+            span = cover(&span, &close);
         }
         Ok(Type {
             name,
@@ -1253,6 +1301,12 @@ impl Parser<'_> {
         };
         if let Some(operator) = unary {
             let start = self.advance().span.clone();
+            if !matches!(
+                self.tokens[self.position - 1].kind,
+                TokenKind::Identifier(_)
+            ) {
+                self.negations.push(start.start);
+            }
             let operand = self.parse_expression_with_comparison(13, comparison_seen, false)?;
             let span = cover(&start, &operand.span);
             let nesting = self.nested_depth(std::iter::once(operand.nesting), &span)?;
@@ -1554,6 +1608,7 @@ impl Parser<'_> {
             TokenKind::Symbol(Symbol::Underscore) => PatternKind::Wildcard,
             TokenKind::Integer(value) => PatternKind::Integer(value),
             TokenKind::Symbol(Symbol::Minus) => {
+                self.negations.push(span.start);
                 let number = self.advance().clone();
                 let TokenKind::Integer(value) = number.kind else {
                     return Err(self.error_previous("Expected an integer pattern"));

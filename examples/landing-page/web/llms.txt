@@ -4,7 +4,8 @@
 
 ## Start here
 
-- [Coding agent guide](https://ubi-lang.vercel.app/AI.md) — Inspect modules, change a counter and verify behavior.
+- [Coding agent guide](https://ubi-lang.vercel.app/AI.md) — Choose a starter, inspect types, build a feature, test persistence and package an app.
+- [Install Ubi](https://ubi-lang.vercel.app/REFERENCE.md#install-the-cli) — Install a release and verify it in a new terminal.
 - [Language tour](https://ubi-lang.vercel.app/TOUR.md) — Learn records, lists, Option, matching and tests through a task list.
 - [Reference](https://ubi-lang.vercel.app/REFERENCE.md) — CLI commands, packages, language features and target limits.
 

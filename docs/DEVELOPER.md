@@ -57,10 +57,23 @@ tests. Combining it with `--list` exits 2.
 
 ## Packages and generators
 
-Use `ubi new NAME --template KIND` to choose `app` (web, CLI and mobile by default),
-`api`, [`desktop`](REFERENCE.md#start-a-desktop-app),
-[`universal`](universal-starter.md) (desktop, web and mobile), `cli`, `mobile` (mobile and web),
-or `library`. The library starter includes
+`ubi new NAME` and `ubi init NAME` default to
+[`universal`](universal-starter.md). Write the shared UI and logic in
+`src/counter.ubi`. On 0.3, specify `--template universal`.
+
+Choose a starter with `ubi new NAME --template KIND`.
+
+| Template | What you get |
+| --- | --- |
+| `universal` | Shared Ubi UI for desktop, web and mobile previews. It also packages for web. Mobile packaging still requires separate host files. |
+| [`desktop`](REFERENCE.md#start-a-desktop-app) | Ubi counter with the bundled UI package. |
+| `api` | Ubi HTTP API with server and storage packages. |
+| `library` | Ubi library with tests and a package manifest. |
+| `cli` | Ubi entry point and a Node launcher in `cli/run.mjs`. |
+| `app` | Task list with editable browser, CLI and Capacitor hosts. |
+| `mobile` | Task list with browser and Capacitor hosts. |
+
+The library starter includes
 a manifest, a pure function, tests and a generator. Try both sides from an
 empty directory with the freshly built CLI on PATH.
 
@@ -116,8 +129,10 @@ For an editable copy, run `ubi add @ubi/date --source`. Import it from
 without recording a package or its generators. Commit these copies as source.
 For managed dependencies commit `ubi.lock.json`, review changes to sources
 and recipes, and run `ubi install` after checkout. Restore checks the original
-source, including exact versions and file hashes. A different CLI with changed
-bundled source can fail that check. `ubi remove` leaves files in place.
+source, including exact versions and file hashes. A newer CLI keeps the released
+source of a bundled utility package that has changed, so existing locks still
+restore it. In 0.3.0 and earlier, a different CLI with changed bundled source can
+fail that check. `ubi remove` leaves files in place.
 
 ### Authoring packages
 
@@ -237,6 +252,24 @@ the declared fields. Lists and tuples use arrays. Maps use arrays of key/value
 pairs. Options and enums use the tagged host representation in
 [SPEC.md](../SPEC.md). `jsonEncode(value)` returns `Option<string>`.
 Both directions enforce resource limits, including 4 MiB of JSON text.
+
+### Read one field from a changing response
+
+Use `jsonDecodeAt` when you know the type of a field but the surrounding
+response may change. For example, given `{"users":[{"name":"Jo","age":28}]}`,
+this function returns `Option.Some("Jo")` when called with `"name"`.
+
+```ubi
+fn firstUserField(body: string, field: string) -> Option<string> {
+    jsonDecodeAt(body, ["users", "0", field])
+}
+```
+
+Each path segment is a literal key or a zero-based array index. Use `"0"`
+for the first element. An empty path reads the whole document. Missing
+fields, malformed JSON and type mismatches return `Option.None`, so asking
+for `"age"` here returns `None`. The decoder checks the entire document on
+each call. Use `jsonDecode` for a known record you need in full.
 
 `await httpRequest(client, method, url, headersJson, body)` requires an
 `Http` capability and `effects(http)`. It returns a Result containing a
@@ -402,6 +435,21 @@ Generated JavaScript overlaps async work and returns results in the written
 order. All calls settle before the first thrown fault in source order escapes.
 Each Result stays available for separate handling. Use separate awaits for
 dependent operations. Interpreter fixtures run sequentially.
+
+Use a list when each call returns the same type.
+
+```ubi
+export async fn fetchBoth(client: Http, a: string, b: string) -> List<Result<string, HostError>> effects(http) {
+    await [httpGet(client, a), httpGet(client, b)]
+}
+```
+
+The first result belongs to `a`, even if `b` finishes first. A cancelled
+request returns its own `HostError.Cancelled`. Completed results stay
+available. The list literal must contain at least one direct async call
+and every element must be a direct async call. JavaScript and generated
+Rust can overlap the calls. The interpreter can overlap two direct HTTP
+requests on a shared client when the host supplies paired dispatch.
 
 In VS Code, open Outline or press Ctrl+Shift+O to jump to a declaration.
 The language server uses the open buffer, including unsaved changes.

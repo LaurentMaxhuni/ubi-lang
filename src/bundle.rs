@@ -13,6 +13,7 @@ const MAX_PAYLOAD: u64 = 64 * 1024 * 1024;
 pub(crate) enum Kind {
     Desktop,
     Server,
+    Cli,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -186,16 +187,20 @@ fn read(path: &Path) -> Result<Option<Bundle>, String> {
         .transpose()
 }
 
-pub(crate) fn run(bundle: Bundle) -> Result<(), String> {
+/// Run the embedded app and return its exit code.
+pub(crate) fn run(bundle: Bundle) -> Result<u8, String> {
     if std::env::args_os().skip(1).eq(["--licenses"]) {
         print!("{}", licenses());
-        return Ok(());
+        return Ok(0);
     }
     let mut compiler = Compiler::new();
     for (id, text) in &bundle.sources {
         compiler
             .add_source(id, text.as_bytes().to_vec())
             .map_err(|e| format!("{e:?}"))?;
+    }
+    if bundle.kind == Kind::Cli {
+        return Ok(crate::cli::program::run(&compiler, &bundle.entry));
     }
     let args = std::env::args_os()
         .skip(1)
@@ -207,7 +212,9 @@ pub(crate) fn run(bundle: Bundle) -> Result<(), String> {
     match bundle.kind {
         Kind::Server => serve(&compiler, &bundle.entry, args),
         Kind::Desktop => desktop(&compiler, bundle, args),
+        Kind::Cli => unreachable!(),
     }
+    .map(|()| 0)
 }
 
 fn serve(compiler: &Compiler, entry: &str, args: Vec<String>) -> Result<(), String> {

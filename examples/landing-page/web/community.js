@@ -4,6 +4,15 @@ const $ = (selector) => document.querySelector(selector);
 const filters = $('.filters');
 if (filters) {
   const goals = [...document.querySelectorAll('details[data-stage]')];
+  const openMilestone = () => {
+    const goal = goals.find(item => '#' + item.id === location.hash);
+    if (!goal) return;
+    if (goal.hidden) filters.firstElementChild.click();
+    goal.open = true;
+    goal.scrollIntoView({block: 'start'});
+  };
+  addEventListener('hashchange', openMilestone);
+  openMilestone();
   filters.hidden = false;
   $('#count').textContent = goals.length + ' milestones';
   for (const button of filters.children) {
@@ -13,6 +22,7 @@ if (filters) {
         option.setAttribute('aria-pressed', String(option === button));
       for (const goal of goals)
         goal.hidden = stage !== 'All' && goal.dataset.stage !== stage;
+      if (goals.some(goal => goal.hidden && '#' + goal.id === location.hash)) history.replaceState(null, '', location.pathname + location.search);
       const visible = goals.filter((goal) => !goal.hidden);
       $('#count').textContent = `${visible.length} of ${goals.length} milestones`;
     };

@@ -59,8 +59,12 @@ async function saveCard(req,res) {
   const plan=JSON.parse(current);
   if(index!==null && (!Number.isInteger(index) || !plan.items[index]))
     return res.writeHead(400).end();
+  if(card.target!==undefined && (typeof card.target!=='string' || (card.target && !Object.hasOwn(plan.targets,card.target))))
+    return res.writeHead(400).end();
   const updated=index===null ? {} : plan.items[index];
   for(const field of ['state','title','detail','category','phase']) updated[field]=card[field].trim();
+  if(card.target) updated.target=card.target;
+  else if(card.target==='') delete updated.target;
   if(index===null) plan.items.push(updated);
   const file=planPath+'.'+randomUUID()+'.tmp';
   writeFileSync(file,JSON.stringify(plan,null,2)+'\n',{flag:'wx'});

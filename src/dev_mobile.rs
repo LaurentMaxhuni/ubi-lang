@@ -9,12 +9,12 @@ use axum::{
     Router,
 };
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
     time::Duration,
 };
-use ubi_lang::{Compiler, Runtime};
+use ubi_lang::{terminal, Compiler, Runtime};
 
 struct Session {
     entry: String,
@@ -161,13 +161,17 @@ pub(crate) fn run(root: &Path, entry: &str, platform: &str, port: u16) -> Result
             if let Some(compiler) = changes() {
                 let Ok(mut live) = session.lock() else { break };
                 match live.reload(&compiler) {
-                    Ok(()) => eprintln!("Native mobile preview reloaded"),
-                    Err(e) => eprintln!("Keeping previous screen: {e}"),
+                    Ok(()) => terminal::report_done("Native mobile preview reloaded", "Reloaded"),
+                    Err(e) => terminal::report_failed(
+                        &format!("Keeping previous screen: {e}"),
+                        &format!("{e}\n  Keeping the previous screen."),
+                    ),
                 }
             }
         }
     });
-    eprintln!("Native {platform} preview ready. Press Ctrl+C to stop.");
+    let ready = format!("Native {platform} preview ready. Press Ctrl+C to stop.");
+    terminal::report_done(&ready, &ready);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -284,6 +288,40 @@ android {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs the Android tools from ubi setup"]
+    fn setup_tools_build_the_android_preview() {
+        let dir = std::env::temp_dir().join(format!("ubi-apk-{}", std::process::id()));
+        generate(&dir, "android", 1, "token").unwrap();
+        let status = gradle(crate::setup::managed_gradle(), crate::setup::managed_jdk())
+            .current_dir(&dir)
+            .args(["assembleDebug", "--no-daemon"])
+            .status()
+            .unwrap();
+        let built = dir
+            .join("build/outputs/apk/debug/UbiApp-debug.apk")
+            .is_file();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(status.success() && built);
+    }
+
+    #[test]
+    fn deploys_with_setup_tools_when_they_exist() {
+        let plain = gradle(None, None);
+        let name = if cfg!(windows) {
+            "gradle.bat"
+        } else {
+            "gradle"
+        };
+        assert_eq!(plain.get_program(), name);
+        assert_eq!(plain.get_envs().count(), 0);
+        let managed = gradle(Some("/ubi/gradle".into()), Some("/ubi/jdk".into()));
+        assert_eq!(managed.get_program(), "/ubi/gradle");
+        let home = managed.get_envs().next().unwrap();
+        assert_eq!(home, ("JAVA_HOME".as_ref(), Some("/ubi/jdk".as_ref())));
+    }
+
     #[test]
     fn native_session_preserves_state_and_rejects_stale_events() {
         let entry = "examples/counter.ubi";
@@ -341,14 +379,30 @@ mod tests {
     }
 }
 
+/// Gradle and the JDK from `ubi setup` when they exist, otherwise PATH.
+fn gradle(managed: Option<PathBuf>, jdk: Option<PathBuf>) -> Command {
+    let name = if cfg!(windows) {
+        "gradle.bat"
+    } else {
+        "gradle"
+    };
+    let mut command = Command::new(managed.unwrap_or_else(|| name.into()));
+    if let Some(jdk) = jdk {
+        command.env("JAVA_HOME", jdk);
+    }
+    command
+}
+
 fn deploy(dir: &Path, platform: &str, target: &super::Target) -> Result<(), String> {
     let run = |tool: &str, args: &[&str]| -> Result<(), String> {
         let mut command = if tool == "adb" {
             target.adb()
+        } else if tool == "gradle" {
+            gradle(crate::setup::managed_gradle(), crate::setup::managed_jdk())
         } else {
             Command::new(tool)
         };
-        if tool.starts_with("gradle") {
+        if tool == "gradle" {
             if let Some(sdk) = &target.sdk {
                 command.env("ANDROID_HOME", sdk);
             }
@@ -365,14 +419,7 @@ fn deploy(dir: &Path, platform: &str, target: &super::Target) -> Result<(), Stri
         }
     };
     if platform == "android" {
-        run(
-            if cfg!(windows) {
-                "gradle.bat"
-            } else {
-                "gradle"
-            },
-            &["assembleDebug"],
-        )?;
+        run("gradle", &["assembleDebug"])?;
         run(
             "adb",
             &[

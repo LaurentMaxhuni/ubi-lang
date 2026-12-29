@@ -54,6 +54,10 @@ impl Emitter<'_> {
                     _ => "if !matches!(j,J::Null){return None}",
                 });
             }
+            V::Record(id) if self.program.records[id].bounds.is_some() => {
+                let f = codec(self.program.records[id].fields["value"]);
+                dec = format!("let o=j.object()?;if o.len()!=1{{return None}} {rust}::try_new({f}_read(o.get(\"value\")?,d+1)?)?");
+            }
             V::Record(id) => {
                 let r = &self.program.records[id];
                 write!(

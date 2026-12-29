@@ -31,19 +31,50 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: node scripts/package-cli.mjs "$RELEASE_TAG"
+      - name: Open the setup menu from a piped script
+        if: runner.os != 'Windows'
+        run: python3 tests/fixtures/setup-menu.py target/release/ubi
       - uses: actions/upload-artifact@v4
         with:
           name: cli-${{ matrix.os }}
           path: target/cli-release/*
           if-no-files-found: error
 
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require release notes for this version
+        run: test -s "docs/releases/v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1).md"
+      - name: Package the VS Code extension
+        run: |
+          (cd editors/vscode && npm ci && mkdir -p ../../target && npm run package)
+          name="ubi-vscode-v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1).vsix"
+          mkdir dist
+          mv target/ubi-lang.vsix "dist/$name"
+          (cd dist && sha256sum "$name" > "$name.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-extension
+          path: dist/*
+          if-no-files-found: error
+
   publish:
     if: github.event_name == 'push'
-    needs: package
+    needs: [package, extension]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: cli-*
@@ -58,7 +89,8 @@ jobs:
           for target in windows-x64.zip linux-x64.tar.gz macos-arm64.tar.gz macos-x64.tar.gz; do
             sha256sum --check "ubi-$TAG-$target.sha256"
           done
+          sha256sum --check "ubi-vscode-$TAG.vsix.sha256"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --prerelease --title "Ubi $TAG" --generate-notes \
-            --notes "Unsigned CLI preview. Extract the archive for your platform and run ubi --version. Native UI is included." \
-            *.zip *.tar.gz *.sha256
+            --notes-file "../docs/releases/$TAG.md" \
+            *.zip *.tar.gz *.vsix *.sha256

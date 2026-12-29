@@ -222,7 +222,7 @@ pub(crate) fn emit(
             Diagnostic::error(
                 "UBI0091",
                 if emitter.native {
-                    "native builds require an exported synchronous main with optional List<string> and Console returning a scalar, a Console entry returning Result<unit|string, HostError>, or main(string, Storage) returning Result<string, HostError>"
+                    "native builds require an exported synchronous main with optional List<string> and Console returning a scalar or Result<string, string>, a Console entry returning Result<unit|string, HostError>, or main(string, Storage) returning Result<string, HostError>"
                 } else {
                     "platform builds require an exported synchronous main() returning a scalar"
                 },
@@ -268,12 +268,14 @@ pub(crate) fn emit(
         };
         if console {
             out.push_str(NATIVE_CONSOLE);
+            out.push_str(NATIVE_REJECT);
             out.push_str(NATIVE_MAIN);
             let output = match emitter.ty(main.return_type).as_str() {
                 "Result<(),HostError>" => "value",
                 "Result<String,HostError>" => "value.and_then(|text| write_line(&text))",
                 "()" => "Ok(())",
                 "String" | "i32" | "bool" | "f64" => "write_line(&value.to_string())",
+                "Result<String,String>" => "write_line(&accepted(value))",
                 _ => return Err(invalid()),
             };
             writeln!(
@@ -290,6 +292,10 @@ pub(crate) fn emit(
                 "value.to_string()"
             }
             ValueType::Unit => "String::new()",
+            ty if emitter.native && emitter.ty(ty) == "Result<String,String>" => {
+                out.push_str(NATIVE_REJECT);
+                "accepted(value)"
+            }
             _ => return Err(invalid()),
         };
         writeln!(
@@ -329,6 +335,14 @@ fn native_args() -> Vec<String> {
             }
         }
     }).collect()
+}
+"#;
+
+// A program that returns Err rejected its input, so it exits like a usage error.
+const NATIVE_REJECT: &str = r#"
+#[allow(dead_code)]
+fn accepted(value: Result<String,String>) -> String {
+    value.unwrap_or_else(|message| { eprintln!("{message}"); std::process::exit(2) })
 }
 "#;
 
@@ -461,7 +475,7 @@ impl Emitter<'_> {
 
     // Retain each completed result until every sibling finishes, then
     // propagate faults in order.
-    fn join(&self, branches: &[ExprIr]) -> Result<String, Diagnostic> {
+    fn join(&self, branches: &[ExprIr], list: bool) -> Result<String, Diagnostic> {
         let mut code = String::from("use std::task::Poll;use std::future::Future;");
         let mut polls = String::new();
         let mut values = String::new();
@@ -475,7 +489,12 @@ impl Emitter<'_> {
             writeln!(polls,"if done{i}.is_none() {{match future{i}.as_mut().poll(cx) {{ Poll::Ready(v)=>done{i}=Some(v),Poll::Pending=>ready=false }} }}").unwrap();
             write!(values, "done{i}.unwrap()?,").unwrap();
         }
-        write!(code,"std::future::poll_fn(|cx|{{let mut ready=true;{polls} if ready {{Poll::Ready(())}} else {{Poll::Pending}}}}).await;({values})").unwrap();
+        let result = if list {
+            format!("vec![{values}]")
+        } else {
+            format!("({values})")
+        };
+        write!(code,"std::future::poll_fn(|cx|{{let mut ready=true;{polls} if ready {{Poll::Ready(())}} else {{Poll::Pending}}}}).await;{result}").unwrap();
         Ok(code)
     }
 
@@ -615,7 +634,8 @@ impl Emitter<'_> {
             E::Some(v) => format!("Some({})", self.expr(v)?),
             E::None => "None".into(),
             E::Await(v) => match &v.kind {
-                E::Tuple(branches) => self.join(branches)?,
+                E::Tuple(branches) => self.join(branches, false)?,
+                E::List(branches) => self.join(branches, true)?,
                 _ => self.expr(v)?,
             },
             E::Propagate(v) if matches!(v.ty, ValueType::Option(_)) => format!(

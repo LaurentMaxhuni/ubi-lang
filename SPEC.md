@@ -56,7 +56,8 @@ if_expr      = "if", "(", expression, ")", block, [ "else", ( block | if_expr ) 
 record_value = name, "{", [ record_items ], "}" ;
 record_items = [ "...", expression, "," ], field_value, { ",", field_value }, [ "," ] ;
 field_value  = name, ":", expression ;
-arrow        = "(", [ parameters ], ")", "=>", ( expression | block ) ;
+arrow        = ( name | "(", [ arrowParam, { ",", arrowParam }, [ "," ] ], ")" ), "=>", ( expression | block ) ;
+arrowParam   = name, [ ":", type ] ;
 match_expr   = "match", "(", expression, ")", "{", arm, { ",", arm }, [ "," ], "}" ;
 arm          = pattern, [ "if", "(", expression, ")" ], "=>", expression ;
 pattern      = "_" | name | INT | "-", INT | STRING | "true" | "false"
@@ -242,9 +243,14 @@ Successful invocations exit 0. Unit returns print nothing; string returns print
 the string and a newline; other returns print JSON and a newline. JSON output
 encodes nested unit as null and float NaN/infinities/negative zero using section 14's
 tags. Runtime faults print their stable code/message on stderr and exit 1.
+A `main` returning `Result<string, string>` prints
+`Ok` text to stdout and exits 0, or prints `Err` text to stderr and exits 2.
+Other functions and other Result types keep the JSON output above.
 Malformed arguments, missing/non-function exports, host argument validation
 failures, missing Node, and other operational errors exit 2 with stderr diagnostics.
 Compiler errors retain exit 1 and existing human diagnostic formatting.
+A stream attached to a terminal gets a separate layout
+that is not a stable format. Pipes, files and `--json` keep the documented text.
 
 The development command accepts one target. Short forms are `--web`, `--desktop`,
 `--android`, `--ios`, `--cli` and `--server`. Config mode prefers web then the
@@ -859,20 +865,28 @@ visible data on failed writes or corrupt reads. Web/mobile controls
 support keyboard, accessible labels, touch, and narrow screens. Reload and
 mobile suspend/resume preserve data through the host storage adapter.
 
-`ubi new <directory>` (alias `ubi init <directory>`) creates a runnable web, CLI and mobile
+`ubi new <directory>` (alias `ubi init <directory>`) creates a desktop, web and mobile
 app without replacing existing files. Both commands use the same starter and
 accept exactly one directory, relative to the process working directory or
 absolute, optionally followed by `--template app|api|desktop|universal|cli|mobile|library` (section 29). Missing/extra arguments or unsupported options exit 2.
-On success they exit 0 and print the created directory plus template-specific next steps. For the default app these are commands to
-run from that directory: `ubi dev`, `ubi check --target web`,
-`ubi package --target cli`. They do not run those commands, fetch dependencies,
+On success they exit 0 and print the created directory plus template-specific next steps.
+The default lists `ubi test` and preview commands for desktop, web, Android and iOS.
+They do not run those commands, fetch dependencies,
 initialize Git or open applications. Existing generator preflight, no-clobber and
 symlink protections apply to both aliases; unrelated existing files are preserved.
 
 `ubi package [entry] --target <target>` checks/builds fresh code and
 produces a self-contained target directory in `.ubi-dist/<target>` by default;
-an output override follows build semantics. Web includes public assets and
-compiled modules; CLI includes its Node host; desktop always writes the
+an output override follows build semantics. A web project with none of `index.html`,
+`app.js`, `style.css` and `storage.js` in `web/` uses the built-in host. It requires
+the same pure `init`, `view` and `update` exports as the preview, and includes the
+renderer. Other files in `web/` are then left out with a notice on stderr. A project
+with only some of the four files is rejected with the missing names. Custom web
+packages include public assets and
+compiled modules. Web and mobile packaging rewrites `/__ubi/modules/` import
+specifiers to relative URLs in every `.js` and `.mjs` web asset. This covers static
+imports, re-exports and dynamic imports whose argument starts with a literal. Other
+strings, inline HTML scripts and computed specifiers are unchanged. CLI includes its Node host; desktop always writes the
 native executable from section 31; mobile includes Capacitor configuration and native
 project-generation commands. Native packaging is a separate explicit step,
 with precise prerequisites and failure exit codes. Asset paths/symlinks must
@@ -881,6 +895,9 @@ Host files and directories whose names start with a dot are skipped with a
 notice on stderr, except `.well-known`. Generated configurations never grant remote navigation.
 
 `ubi fmt [entry] [--root <root>] [--check]` formats reachable source modules;
+since 0.4.0 it leaves installed packages in `ubi_modules` unchanged
+and writes `List<int>`, `[1, [2]]` and `-x`, where v0.3.0 wrote `List < int >`,
+`[1,[2]]` and `- x`;
 formatting preserves token spelling, comments, and behavior, and is idempotent.
 Check mode writes nothing and returns 1 for noncanonical formatting. Invalid
 syntax or operational failure writes no source changes. `ubi --version` reports
@@ -917,6 +934,13 @@ the parameters or the binding. Arrows keep inferred results and snapshot capture
 expected types may establish generic named-function instantiations using existing
 inference. Unresolved generic function values remain errors. Function-containing
 types participate in ordinary generic substitution and existing resource limits.
+
+Without an expected list type, the checker skips leading empty lists and
+arrows with omitted parameter types to find the first element that can
+provide context. For example, `[[], [1]]` has type `List<List<int>>` and
+`[x => x + 1, (x: int) => x * 2]` contains two `fn(int) -> int` values.
+All elements must agree. `[[], []]` still needs an annotation. Evaluation
+always follows source order.
 
 Only pure synchronous named functions and arrows form function values. Existing
 `UBI0040` effect/authority checks and `UBI0041` async restrictions remain in force,
@@ -1045,6 +1069,13 @@ arithmetic constraints remain deferred.
   Use exact record shapes, tagged options/enums, arrays for tuples/lists/maps.
   Object order and numeric spelling are not contracts. Text limit 4 MiB,
   100,000 values and existing aggregate depth limits apply.
+- `jsonDecodeAt(text: string, path: List<string>)` uses the same concrete
+  `Option<T>` context and validates the entire JSON document against the same
+  limits. Each segment selects an exact object key or a zero-based array
+  index written in ASCII decimal without signs or leading zeros. An empty
+  path selects the root. Only the selected value must match T. Invalid JSON,
+  missing keys, invalid indices, traversal through a scalar and incompatible
+  values return None.
 - await httpRequest(Http, method, url, headersJson, body) requires the http
   effect and returns Result<(int, string, string), HostError> for HTTP status,
   response headers as JSON and response text. All four input arguments after
@@ -1115,6 +1146,14 @@ waits for all branches and reports the first thrown fault in source order.
 Result errors remain values. No sibling cancellation. Interpreter fixtures
 execute sequentially with ordinary fault handling. Separate awaits stay sequential.
 
+The syntax `await [a(), b()]` joins a nonempty list literal
+of direct async calls returning the same T and produces `List<T>` in source
+order. Each call requires its usual capabilities and effects. The same
+settlement and cancellation rules apply as for tuple joins. Generated Rust
+polls pending branches together. A native interpreter host may dispatch a
+pair of direct HTTP calls on one client together when their other arguments
+are string literals or local strings.
+
 LSP document symbols list top-level declarations in source order with UTF-16
 declaration and name ranges. Completion includes the new declaration spellings.
 
@@ -1182,7 +1221,9 @@ any module. Both components use ASCII letters, digits, underscores and hyphens,
 cannot start with a hyphen and exclude Windows device names. Resolution is
 case-sensitive. The compiler never reads a lockfile or fetches dependencies.
 
-The `app` template preserves the default. `mobile` includes mobile and web,
+The default `universal` template shares `src/counter.ubi` across desktop, web and mobile
+and bundles `@ubi/ui`. The `app` template preserves the previous web, CLI and mobile
+hosts. `mobile` includes mobile and web,
 `cli` includes a CLI host, and `library` creates `@local/NAME` with tests,
 `lib.ubi` and a manifest. The `api` starter includes the bundled server and storage
 packages. The `desktop` starter includes the bundled UI package, its editable
@@ -1280,11 +1321,17 @@ CLI or compiled desktop entry contract respectively. It writes a host
 executable named `ubi-app` (`ubi-app.exe` on Windows) under
 `.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
 `--target desktop` implies `--standalone`.
+`--target cli --standalone` embeds the checked
+sources with the interpreter and needs no Rust toolchain. Entry shapes, printed
+values and exit codes match the native backend. A lone `--licenses` argument
+prints runtime notices instead of starting the program. `--backend native` or
+`--icon` compiles with rustc.
 Compilation errors preserve the previous executable. Other targets and
 duplicate standalone flags are rejected.
 
 Native executables additionally accept an exported synchronous
-`main(args: List<string>)` returning one of the scalar types above. The
+`main(args: List<string>)` returning one of the scalar types above or
+`Result<string, string>`, with the exit codes `run` uses. The
 operating system's arguments after the executable name become an ordered
 list of strings, including empty arguments and literal flags. Invalid UTF-8
 arguments cause exit status 2 before any Ubi code runs. This entry point
@@ -1431,3 +1478,37 @@ additional arguments. `x |> f(a, b)` means `f(x, a, b)`, with the input
 evaluated once as the first positional argument. Ordinary call rules for
 types, labels, defaults and evaluation order apply. `x |> f()` means
 `f(x)`. Use `(x |> f)(a)` to invoke a function returned by a stage.
+
+## Refinement types
+
+`type Age = int where 0 <= value && value <= 150` declares a nominal
+type with one immutable field, `value: int`. For a string, compare
+`length(value)` in Unicode scalar values. Each constraint compares the
+subject and a signed 32-bit integer literal using `<`, `<=`, `>` or `>=`
+in either order. Combine constraints with `&&`. Empty ranges, other
+predicates and other base types are errors. Bounds are inclusive after
+normalizing strict comparisons. There is no implicit conversion.
+
+Construction and record updates require a literal in range. Other inputs
+use `refine(input)` with an expected `Option<T>` for a concrete refined T.
+The input must have the base type. Evaluation returns `Some` with the
+wrapped value on success or `None` otherwise. JSON and host inputs use
+the same one-field record shape, including inside aggregates. Decoding
+rejects violations. Generated Rust exposes a checked `try_new` constructor
+and a read-only `value()` accessor. Inspection reports the base and
+normalized minimum and maximum.
+
+## Setup command
+
+`ubi setup` is available in builds with the `native-ui` feature. Other builds
+exit 2. `setup --probe` prints nothing and exits 0, which install scripts use
+to detect support. Without `--yes` or `--dry-run` it needs a terminal.
+
+Actions run in order. A failed extra is reported and later ones continue.
+Exit codes are 0 when Ubi is installed, 1 when it is not, 2 for invalid
+arguments and 130 when cancelled. Downloads use HTTPS and take effect only
+after their SHA-256 matches. Google's SDK license requires typed acceptance
+and is never accepted for the user. `setup.json` in Ubi's folder records what
+was installed. Uninstalling removes only recorded items and keeps the Android
+SDK and Rust. `ubi dev --android --native` prefers the recorded Gradle and JDK
+and sets `JAVA_HOME` for that process only.

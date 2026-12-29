@@ -6,7 +6,8 @@ This guide targets the pre-1.0 Windows checkout at `C:\github-projects\ubi-lang`
 | --- | --- | --- |
 | Desktop app with UI and logic written in Ubi | Sections 1–4 | Ubi's native UI runtime |
 | Local JSON API with SQLite | Sections 1 and 5 | Native Ubi CLI |
-| Web or mobile app | Section 6 | Platform host files are still required |
+| Web app | Section 6 | Built-in browser host for a pure UI, or your own host files |
+| Mobile app | Section 6 | Platform host files are still required |
 
 ## 1. Select the current compiler
 
@@ -193,6 +194,6 @@ Rust is not required. This mode embeds application source and runs it through th
 
 ## 6. Web, mobile and further reading
 
-`& $ubi new web-app` scaffolds a multi-target project. `& $ubi dev --root web-app` starts the web preview. `& $ubi new phone --template mobile` scaffolds a mobile host. Both include platform-specific files. For a strict Ubi-only source challenge, start with the desktop screen or the API above.
+`& $ubi new web-app --template app` scaffolds a multi-target project. `& $ubi dev --root web-app` starts the web preview. `& $ubi new phone --template mobile` scaffolds a mobile host. Both include platform-specific files. For a strict Ubi-only source challenge, start with the desktop screen or the API above.
 
 In the compiler checkout, open `README.md` for syntax and CLI flags, `docs/REFERENCE.md#limits` for call depth and server work limits, `docs/DEVELOPER.md` for packages and host effects, `ubi-ui/README.md` for UI components, `examples/api/README.md` for the HTTP contract, and `docs/PLATFORMS.md` for platform verification.

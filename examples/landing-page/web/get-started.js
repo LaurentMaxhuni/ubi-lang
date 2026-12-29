@@ -65,7 +65,7 @@ function selectOS() {
     // Ignore invalid or unavailable local progress.
   }
   progress();
-  feedback($('#tools'), { opacity: [0.45, 1], translate: ['0 5px', '0 0'] });
+  feedback($('#install'), { opacity: [0.45, 1], translate: ['0 5px', '0 0'] });
 }
 
 for (const link of links) {

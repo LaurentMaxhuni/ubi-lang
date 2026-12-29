@@ -4,7 +4,11 @@ mod dev;
 mod lsp;
 mod package;
 mod project;
+#[cfg(feature = "native-ui")]
+mod setup;
 mod standalone;
+mod web_host;
+mod web_imports;
 
 use std::io;
 use std::process::ExitCode;
@@ -13,8 +17,8 @@ fn main() -> ExitCode {
     match bundle::embedded() {
         Ok(None) => {}
         app => {
-            return match app.and_then(|app| app.map_or(Ok(()), bundle::run)) {
-                Ok(()) => ExitCode::SUCCESS,
+            return match app.and_then(|app| app.map_or(Ok(0), bundle::run)) {
+                Ok(code) => ExitCode::from(code),
                 Err(error) => {
                     eprintln!("error: {error}");
                     ExitCode::from(1)
@@ -25,6 +29,15 @@ fn main() -> ExitCode {
     if std::env::args_os().skip(1).eq(["--licenses"]) {
         print!("{}", bundle::licenses());
         return ExitCode::SUCCESS;
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("setup")) {
+        #[cfg(feature = "native-ui")]
+        return setup::run(std::env::args_os().skip(2));
+        #[cfg(not(feature = "native-ui"))]
+        {
+            eprintln!("ubi: setup needs a release build of ubi");
+            return ExitCode::from(2);
+        }
     }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lsp")) {
         if std::env::args_os().len() != 2 {
@@ -39,6 +52,7 @@ fn main() -> ExitCode {
             }
         };
     }
+    ubi_lang::terminal::detect();
     let status = cli::run(
         std::env::args_os().skip(1),
         &mut io::stdout().lock(),

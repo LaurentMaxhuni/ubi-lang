@@ -1,18 +1,23 @@
 # Ubi programming language
 
+<a href="https://ubi-lang.vercel.app">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/poster-dark.png">
+    <img src="docs/poster-light.png" alt="Build anything in Ubi. The name stands in a pixel-art mountain lake, with a hot-air balloon as the dot of the i." width="100%">
+  </picture>
+</a>
+
 [![Release](https://img.shields.io/github/v/release/LaurentMaxhuni/ubi-lang)](https://github.com/LaurentMaxhuni/ubi-lang/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/LaurentMaxhuni/ubi-lang/total)](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/LaurentMaxhuni/ubi-lang/ci.yml?branch=main&label=CI)](https://github.com/LaurentMaxhuni/ubi-lang/actions/workflows/ci.yml?query=branch%3Amain)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
-**Build anything. In Ubi.**
-
 Ubi is a general-purpose, statically typed programming language. Write websites, desktop apps, HTTP APIs and command-line tools. Preview the same UI on the web, desktop, Android and iOS.
 
 [Try Ubi in your browser](https://ubi-lang.vercel.app/playground.html) · [Language tour](docs/TOUR.md) · [Documentation](https://ubi-lang.vercel.app/docs.html) · [AI agent guide](docs/AI.md) · [Contribute](#contribute-to-ubi)
 
-> **[Download Ubi v0.3.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.3.0)** · CLI for Windows, macOS and Linux<br>
-> Earlier previews · [v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0) · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
+> **[Download Ubi v0.4.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.4.0)** · CLI for Windows, macOS and Linux<br>
+> [What changed](docs/releases/v0.4.0.md) · Earlier previews · [v0.3.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.3.0) · [v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0) · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
 
 ## See Ubi in action
 
@@ -32,7 +37,7 @@ export fn main() -> int {
         Task { title: "Write a test", done: true },
         Task { title: "Ship the app", done: false }
     ]
-    length(filter(tasks, (task: Task) => !task.done))
+    length(filter(tasks, task => !task.done))
 }
 ```
 
@@ -43,15 +48,15 @@ The result is **1**. Ubi infers the list type, checks the predicate and returns 
 - **Model missing data explicitly.** Indexing a list gives you an `Option`. An exhaustive `match` makes you decide what happens when the item is missing.
 - **Keep logic easy to test.** Pass storage and network capabilities to the functions that need them. Test the rest with plain values.
 - **Share a UI.** Write the initial state, event handler and view once. Preview the same counter in a browser or a native window.
-- **Ship a single executable.** Package a desktop app or HTTP server for the same OS and CPU. Users can run it without installing Ubi.
+- **Ship a single executable.** Package a desktop app, HTTP server or command-line program for the same OS and CPU. Users can run it without installing Ubi.
 
-Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.3.0 release.
+Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.4.0 release.
 
 ## Install
 
-[Download a release](https://github.com/LaurentMaxhuni/ubi-lang/releases) or use a per-user installer. The scripts verify the archive checksum. Preview builds are unsigned.
+Install the latest release for your account. The scripts verify the archive checksum. Builds are unsigned.
 
-**Windows PowerShell**
+**Windows x64 PowerShell**
 
 ```powershell
 irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.ps1 | iex
@@ -62,6 +67,12 @@ irm https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/insta
 ```sh
 curl -fsSL https://raw.githubusercontent.com/LaurentMaxhuni/ubi-lang/main/scripts/install.sh | sh
 ```
+
+In a terminal, the script opens the setup menu. Pick any extra tools and a starter project, then install.
+
+![The Ubi setup menu, with choices for Android apps, compiled builds, PATH, VS Code and a starter project](docs/setup-menu.png)
+
+Run `ubi setup` again to update, add tools or uninstall. See [setup options](docs/REFERENCE.md#ubi-setup) for scripts and CI, or [download an archive](https://github.com/LaurentMaxhuni/ubi-lang/releases) to install by hand.
 
 For the exact version in a local checkout, run `cargo install --locked --path . --features native-ui` from its root with Rust installed. See [manual setup](docs/REFERENCE.md#install-the-cli).
 
@@ -108,6 +119,8 @@ Run the matching command from the project directory after stopping the preview.
 | Project | Command | Output under `.ubi-dist/` |
 | --- | --- | --- |
 | Counter | `ubi package src/counter.ubi --target desktop --services` | `desktop/standalone/ubi-app` |
+| Counter as a website | `ubi package --target web` | `web/`, to serve over HTTP |
+| Command-line program | `ubi package main.ubi --target cli --standalone` | `cli/standalone/ubi-app` |
 | API | `ubi package --target server --standalone` | `server/standalone/ubi-server` |
 
 Windows adds `.exe`. Store writable data such as `tasks.sqlite` separately. See [packaging options](docs/REFERENCE.md#package-a-standalone-app) and [platform verification](docs/PLATFORMS.md) for target requirements and test coverage.

@@ -43,6 +43,8 @@ function html({ tag, attributes, children, content }) {
 }
 
 const origin = 'https://ubi-lang.vercel.app';
+// Serve the repository's installer so the site always offers the latest release.
+copyFileSync(join(root, 'scripts', 'install.ps1'), join(output, 'install.ps1'));
 const urls = [];
 for (const file of readdirSync(output).filter((name) => name.endsWith('.html'))) {
   const path = join(output, file);
@@ -67,9 +69,10 @@ ${urls.join('\n')}
 writeFileSync(join(output, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
 
 // Keep downloadable guides in sync with this build, including repo links.
+const [, version] = readFileSync(join(root, 'Cargo.toml'), 'utf8').match(/^version = "(.+)"/m);
 for (const name of ['AI', 'TOUR', 'REFERENCE']) {
   const source = readFileSync(join(root, 'docs', name + '.md'), 'utf8');
-  const base = 'https://github.com/LaurentMaxhuni/ubi-lang/blob/ubi-0.3-dev/docs/';
+  const base = `https://github.com/LaurentMaxhuni/ubi-lang/blob/v${version}/docs/`;
   writeFileSync(join(output, name + '.md'), source.replace(/\]\((?!https?:|#)([^)]+)\)/g,
     (_, link) => '](' + new URL(link, /^(AI|TOUR|REFERENCE)\.md(#|$)/.test(link) ? origin : base).href + ')'));
 }
