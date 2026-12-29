@@ -36,6 +36,9 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
     let mut indent = 0;
     let mut delimiters = Vec::new();
     let mut previous: Option<&TokenKind> = None;
+    // Nothing separates `<` or a negation from what follows, nor a closing `>` from `(`.
+    let mut glued = false;
+    let mut after_type = false;
     for (index, item) in items.iter().enumerate() {
         if declarations.next_if_eq(&item.span.start).is_some()
             || module.breaks.binary_search(&item.span.start).is_ok()
@@ -60,13 +63,24 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                     newline(&mut output);
                 }
                 previous = None;
+                glued = false;
+                after_type = false;
             }
             Kind::Token(kind) => {
                 let symbol = match kind {
                     TokenKind::Symbol(symbol) => Some(*symbol),
                     _ => None,
                 };
+                let type_bracket = module.type_brackets.binary_search(&item.span.start).is_ok();
                 match symbol {
+                    Some(Symbol::Less) if type_bracket => {
+                        append(&mut output, spelling, indent, false);
+                        delimiters.push((Symbol::Less, false));
+                    }
+                    Some(Symbol::Greater) if type_bracket => {
+                        delimiters.pop();
+                        append(&mut output, spelling, indent, false);
+                    }
                     Some(Symbol::LBrace) => {
                         let multiline =
                             !matches!(previous, Some(TokenKind::Keyword(word)) if word == "import");
@@ -115,7 +129,8 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                         let prefix_gap = matches!(previous, Some(TokenKind::Identifier(word)) if matches!(word.as_str(), "not" | "fail"))
                             && items[index - 1].span.end < item.span.start;
                         let spaced = prefix_gap
-                            || symbol == Some(Symbol::LParen)
+                            || !glued
+                                && !after_type
                                 && (matches!(previous, Some(TokenKind::Keyword(word)) if word != "fn")
                                     || matches!(
                                         previous,
@@ -171,8 +186,9 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                         append(&mut output, spelling, indent, false)
                     }
                     _ => {
-                        let spaced = !(matches!(kind, TokenKind::String(_))
-                            && matches!(previous,Some(TokenKind::Identifier(s)) if s=="f"))
+                        let spaced = !glued
+                            && !(matches!(kind, TokenKind::String(_))
+                                && matches!(previous,Some(TokenKind::Identifier(s)) if s=="f"))
                             && !matches!(
                                 previous,
                                 Some(TokenKind::Symbol(
@@ -183,6 +199,9 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                     }
                 }
                 previous = Some(kind);
+                glued = type_bracket && symbol == Some(Symbol::Less)
+                    || module.negations.binary_search(&item.span.start).is_ok();
+                after_type = type_bracket && symbol == Some(Symbol::Greater);
             }
         }
     }

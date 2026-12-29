@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Space formatted types and lists normally",
+      "detail": "Type brackets and negation stay tight, and lists get a space after separators. Checked on every Ubi file in the repository.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Keep installed packages out of formatting",
       "detail": "Formatting a project no longer changes locked package files, so package verification still passes.",
       "category": "Tooling",

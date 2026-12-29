@@ -48,3 +48,68 @@ fn invalid_syntax_has_no_formatted_result() {
         );
     }
 }
+
+#[test]
+fn type_brackets_are_tight_and_comparisons_keep_their_spaces() {
+    let source = "record Pair < A, B > { first: A, second: Map < string, List < B > > }
+enum Tree < T > { leaf(T), node(List < Tree < T > >) }
+fn id < T: Eq > (x: T) -> T { x }
+fn pick(f: fn(List < int >) -> Option < int >, pair: Option < (int, string) >) -> List < fn(int) -> int > { [] }
+export fn main() -> bool { let xs: List < int > = [1,2]; let a = 1; let b = 2; a<b && (a>(b)) && [a<b,b>a] == [true,false] }
+";
+    let formatted = format_source(source).unwrap();
+    for expected in [
+        "record Pair<A, B> {",
+        "second: Map<string, List<B>>",
+        "enum Tree<T> {",
+        "node(List<Tree<T>>)",
+        "fn id<T: Eq>(x: T) -> T {",
+        "fn pick(f: fn(List<int>) -> Option<int>, pair: Option<(int, string)>) -> List<fn(int) -> int> {",
+        "let xs: List<int> = [1, 2];",
+        "a < b && (a > (b)) && [a < b, b > a] == [true, false]",
+    ] {
+        assert!(formatted.contains(expected), "{expected}\n{formatted}");
+    }
+    assert_eq!(spellings(source), spellings(&formatted));
+    assert_eq!(format_source(&formatted).unwrap(), formatted);
+}
+
+#[test]
+fn negation_is_tight_and_subtraction_keeps_its_spaces() {
+    let source = "export fn main() -> int { let a = - 1; let b = [- a,2 - a]; let c = ! (a == - 1) || ! true; if c { return - a; } let d = 0 - - a; let e = - (a) - (b[0])-1; if a > - 2 { - d } else { (a) - d + e } }";
+    let formatted = format_source(source).unwrap();
+    for expected in [
+        "let a = -1;",
+        "let b = [-a, 2 - a];",
+        "let c = !(a == -1) || !true;",
+        "return -a;",
+        "let d = 0 - -a;",
+        "let e = -(a) - (b[0]) - 1;",
+        "if a > -2 {",
+        "    -d",
+        "(a) - d + e",
+    ] {
+        assert!(formatted.contains(expected), "{expected}\n{formatted}");
+    }
+    assert_eq!(spellings(source), spellings(&formatted));
+    assert_eq!(format_source(&formatted).unwrap(), formatted);
+}
+
+#[test]
+fn lists_are_spaced_after_separators_but_indexes_and_type_comments_stay_put() {
+    let source = "fn f(a: int, b: List<int>) -> int { b[a] }
+export fn main() -> int { let xs = [[1],[2]]; f(0,[1]) + f(a: 0,b:[2]) + xs[0][0] }
+fn note(x: List</* item */int>) -> int { 1 }
+";
+    let formatted = format_source(source).unwrap();
+    for expected in [
+        "b[a]",
+        "let xs = [[1], [2]];",
+        "f(0, [1]) + f(a: 0, b: [2]) + xs[0][0]",
+        "/* item */",
+    ] {
+        assert!(formatted.contains(expected), "{expected}\n{formatted}");
+    }
+    assert_eq!(spellings(source), spellings(&formatted));
+    assert_eq!(format_source(&formatted).unwrap(), formatted);
+}
