@@ -3,7 +3,7 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Restore bundled libraries from released locks",
       "detail": "Projects locked with 0.3.0 can reinstall color, url and validation after their comments change. A test covers every bundled package.",
       "category": "Packages",
