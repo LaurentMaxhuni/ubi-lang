@@ -160,6 +160,20 @@ const LIBRARIES: &[(&str, &str)] = &[
     ),
 ];
 
+/// Released sources that later changed without a new package version. Locks pin
+/// exact bytes, so even a comment edit needs the released source kept here.
+const PREVIOUS: &[(&str, &str)] = &[
+    (
+        "@ubi/color",
+        include_str!("../std/color/legacy/ubi-0.3.0.ubi"),
+    ),
+    ("@ubi/url", include_str!("../std/url/legacy/ubi-0.3.0.ubi")),
+    (
+        "@ubi/validation",
+        include_str!("../std/validation/legacy/ubi-0.3.0.ubi"),
+    ),
+];
+
 #[derive(Deserialize, Serialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
@@ -226,6 +240,15 @@ fn parse_manifest(bytes: &[u8]) -> Result<Manifest, String> {
         serde_json::from_slice(bytes).map_err(|e| format!("invalid {MANIFEST}: {e}"))?;
     m.validate(&m.name)?;
     Ok(m)
+}
+
+fn source_revision(source: &str) -> Result<String, String> {
+    let mut compiler = Compiler::new();
+    compiler
+        .add_source(ENTRY, source.as_bytes().to_vec())
+        .map_err(|e| format!("invalid library source: {e:?}"))?;
+    let found = compiler.source_revisions().into_iter().next();
+    Ok(found.ok_or("missing source revision")?.revision)
 }
 
 fn bundled(name: &str) -> Result<(Manifest, &'static str), String> {
@@ -707,6 +730,13 @@ fn library(
         {
             m.version = "0.1.0".into();
             src = include_str!("../std/server/legacy/0.1.0.ubi");
+        }
+        if let Some(revision) = pin.and_then(|p| p.files.get(ENTRY)) {
+            for (_, previous) in PREVIOUS.iter().filter(|(library, _)| *library == name) {
+                if source_revision(previous)? == *revision {
+                    src = previous;
+                }
+            }
         }
         (Some(m), None, Some(src))
     } else {

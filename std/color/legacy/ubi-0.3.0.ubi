@@ -1,0 +1,28 @@
+export record Rgb { red: int, green: int, blue: int }
+
+fn byte(digits: string, i: int) -> Option<int> {
+    let alphabet = "0123456789abcdef";
+    let a = indexOf(alphabet, digits[i]?);
+    let b = indexOf(alphabet, digits[i+1]?);
+    if (a < 0 || b < 0) { Option.None } else { Option.Some(a * 16 + b) }
+}
+
+export fn parseHex(raw: string) -> Option<Rgb> {
+    if (!startsWith(raw, "#")) { return Option.None; };
+    let mut digits = asciiLower(slice(raw, 1, length(raw)));
+    if (length(digits) == 3) {
+        digits = join(map(split(digits, ""), (s: string) => s + s), "");
+    };
+    if (length(digits) != 6) { return Option.None; };
+    Option.Some(Rgb { red: byte(digits, 0)?, green: byte(digits, 2)?, blue: byte(digits, 4)? })
+}
+
+fn hex(n: int) -> Option<string> {
+    if (n < 0 || n > 255) { return Option.None; };
+    let digits = "0123456789abcdef";
+    Option.Some(digits[n / 16]? + digits[n % 16]?)
+}
+
+export fn toHex(rgb: Rgb) -> Option<string> {
+    Option.Some("#" + hex(rgb.red)? + hex(rgb.green)? + hex(rgb.blue)?)
+}

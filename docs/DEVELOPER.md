@@ -129,8 +129,10 @@ For an editable copy, run `ubi add @ubi/date --source`. Import it from
 without recording a package or its generators. Commit these copies as source.
 For managed dependencies commit `ubi.lock.json`, review changes to sources
 and recipes, and run `ubi install` after checkout. Restore checks the original
-source, including exact versions and file hashes. A different CLI with changed
-bundled source can fail that check. `ubi remove` leaves files in place.
+source, including exact versions and file hashes. A newer CLI keeps the released
+source of a bundled utility package that has changed, so existing locks still
+restore it. In 0.3.0 and earlier, a different CLI with changed bundled source can
+fail that check. `ubi remove` leaves files in place.
 
 ### Authoring packages
 
