@@ -3,12 +3,13 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "next",
+      "state": "done",
       "title": "Ship Ubi 0.4",
-      "detail": "Promote dev to main, publish v0.4.0, verify the downloads, then deploy the website. Needs release authorization.",
+      "detail": "Published v0.4.0 in run 52617240324. All archive checksums match. The live site, its Windows installer and the VS Code extension install were checked.",
       "category": "Releases",
       "phase": "Roadmap",
-      "target": "0.4"
+      "target": "0.4",
+      "commit": "035dc32"
     },
     {
       "state": "done",
@@ -710,7 +711,7 @@
     {
       "state": "done",
       "title": "Show preview status and what sets Ubi apart on the homepage",
-      "detail": "Added a 0.3 preview label and a Why Ubi section that covers released features only. Update the version with each release. Not deployed yet.",
+      "detail": "Added a 0.3 preview label and a Why Ubi section that covers released features only. Update the version with each release. Live with 0.4.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.4"
@@ -732,7 +733,7 @@
     {
       "state": "done",
       "title": "Stop the light flash before the dark theme loads",
-      "detail": "The theme is now set in the page head before the first paint. Reproduced on all 11 pages, then checked by day, by night and with a manual choice. Not deployed yet.",
+      "detail": "The theme is now set in the page head before the first paint. Reproduced on all 11 pages, then checked by day, by night and with a manual choice. Live with 0.4.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.4"
