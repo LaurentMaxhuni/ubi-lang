@@ -69,11 +69,7 @@ motion.onclick = () => {
 reduced.onchange = (event) => pause(event.matches);
 
 const theme = $('#theme');
-function nightNow() {
-  const hour = new Date().getHours();
-  return hour >= 19 || hour < 7;
-}
-let scheduled = nightNow();
+let scheduled = ubiTheme.nightNow();
 function applyTheme(night) {
   document.documentElement.classList.toggle('night', night);
   theme.setAttribute('aria-pressed', String(night));
@@ -83,26 +79,12 @@ function applyTheme(night) {
   setIcon(theme, night ? 'moon' : 'sun');
   feedback(theme.querySelector('svg'), { transform: ['rotate(-60deg) scale(.65)', 'none'] });
 }
-// Keep a manual theme across pages until the next 7 AM or 7 PM.
-function timeSlot() {
-  const now = new Date();
-  now.setHours(now.getHours() - 7);
-  return now.toDateString() + (now.getHours() < 12 ? ' day' : ' night');
-}
-let initial = scheduled;
-try {
-  if (sessionStorage.getItem('ubi-theme-slot') === timeSlot()) {
-    initial = sessionStorage.getItem('ubi-theme') === 'night';
-  }
-} catch {
-  /* Storage may be disabled. */
-}
-applyTheme(initial);
+applyTheme(ubiTheme.initial());
 theme.onclick = () => {
   const next = !document.documentElement.classList.contains('night');
   try {
     sessionStorage.setItem('ubi-theme', next ? 'night' : 'day');
-    sessionStorage.setItem('ubi-theme-slot', timeSlot());
+    sessionStorage.setItem('ubi-theme-slot', ubiTheme.timeSlot());
   } catch {
     /* The toggle still works for this page. */
   }
@@ -112,7 +94,7 @@ theme.onclick = () => {
 };
 // A manual choice lasts until the next local sunrise or evening boundary.
 function checkTime() {
-  const next = nightNow();
+  const next = ubiTheme.nightNow();
   if (scheduled !== next) applyTheme(next);
   scheduled = next;
 }

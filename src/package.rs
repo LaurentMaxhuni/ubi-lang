@@ -378,9 +378,30 @@ fn module_url(name: &str) -> String {
 }
 
 pub(crate) fn output_directory(path: &Path) -> Result<PathBuf, String> {
-    let dir = absolute(path)?;
+    let dir = resolve_system_link(absolute(path)?)?;
     reject_links(&dir)?;
     Ok(dir)
+}
+
+/// Follows a link directly under `/`, such as `/tmp` and `/var` on macOS.
+/// Only an administrator can create one, so a project cannot redirect output with it.
+#[cfg(unix)]
+fn resolve_system_link(path: PathBuf) -> Result<PathBuf, String> {
+    let top: PathBuf = path.components().take(2).collect();
+    if !top.is_symlink() {
+        return Ok(path);
+    }
+    let real = fs::canonicalize(&top)
+        .map_err(|error| format!("cannot resolve {}: {error}", top.display()))?;
+    Ok(path
+        .strip_prefix(&top)
+        .map_or(real.clone(), |rest| real.join(rest)))
+}
+
+// Windows lets ordinary users create links at the root of a drive.
+#[cfg(not(unix))]
+fn resolve_system_link(path: PathBuf) -> Result<PathBuf, String> {
+    Ok(path)
 }
 
 fn absolute(path: &Path) -> Result<PathBuf, String> {

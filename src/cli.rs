@@ -2536,6 +2536,15 @@ uint8_t ubi_byte(uint32_t index);
 #endif
 "#;
 
+/// Explains how to get Rust, which only some builds need.
+fn rust_missing(tool: &str, error: &std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        format!("{tool} was not found. This build compiles Rust code. Run `ubi setup` and choose Rust, or install it from https://rustup.rs")
+    } else {
+        format!("cannot launch {tool}: {error}")
+    }
+}
+
 fn compile_mobile_ui(dir: &Path, source: &str, triple: &str) -> Result<PathBuf, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let core = root.join("ubi-ui/crates/ubi-ui-core");
@@ -2586,7 +2595,7 @@ ubi-ui-core = {{ path = {core:?} }}
             "target",
         ])
         .output()
-        .map_err(|e| format!("cannot launch cargo: {e}"))?;
+        .map_err(|e| rust_missing("cargo", &e))?;
     if !output.status.success() {
         return Err(format!(
             "mobile UI build failed: {}",
@@ -2772,9 +2781,7 @@ fn compile_platform(
             if let Some(flag) = icon {
                 cmd.arg("--").arg(flag);
             }
-            let result = cmd
-                .output()
-                .map_err(|e| format!("cannot launch cargo: {e}"))?;
+            let result = cmd.output().map_err(|e| rust_missing("cargo", &e))?;
             if !result.status.success() {
                 return Err(format!(
                     "desktop build failed: {}",
@@ -2801,9 +2808,7 @@ fn compile_platform(
             cmd.current_dir(&dir)
                 .args(["--edition=2021", "-O", "app.rs", "-o", name]);
             cmd.args(flags).args(icon);
-            let result = cmd
-                .output()
-                .map_err(|e| format!("cannot launch rustc: {e}"))?;
+            let result = cmd.output().map_err(|e| rust_missing("rustc", &e))?;
             if !result.status.success() {
                 return Err(format!(
                     "rustc failed: {}",

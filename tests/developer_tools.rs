@@ -520,3 +520,24 @@ fn lsp_uses_unsaved_buffers_utf16_and_framed_stdio() {
     assert!(result(8).is_null());
     assert_eq!(fs::read_to_string(p.0.join("main.ubi")).unwrap(), disk);
 }
+
+#[test]
+fn compiling_without_rust_says_how_to_install_it() {
+    let project = Project::new();
+    fs::write(
+        project.0.join("main.ubi"),
+        "export fn main(args: List<string>) -> int { 0 }",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&project.0)
+        .args(["build", "main.ubi", "--backend", "native"])
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{error}");
+    for hint in ["rustc was not found", "ubi setup", "https://rustup.rs"] {
+        assert!(error.contains(hint), "{hint}\n{error}");
+    }
+}

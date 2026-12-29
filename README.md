@@ -1,11 +1,16 @@
 # Ubi programming language
 
+<a href="https://ubi-lang.vercel.app">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/poster-dark.png">
+    <img src="docs/poster-light.png" alt="Build anything in Ubi. The name stands in a pixel-art mountain lake, with a hot-air balloon as the dot of the i." width="100%">
+  </picture>
+</a>
+
 [![Release](https://img.shields.io/github/v/release/LaurentMaxhuni/ubi-lang)](https://github.com/LaurentMaxhuni/ubi-lang/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/LaurentMaxhuni/ubi-lang/total)](https://github.com/LaurentMaxhuni/ubi-lang/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/LaurentMaxhuni/ubi-lang/ci.yml?branch=main&label=CI)](https://github.com/LaurentMaxhuni/ubi-lang/actions/workflows/ci.yml?query=branch%3Amain)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
-
-**Build anything. In Ubi.**
 
 Ubi is a general-purpose, statically typed programming language. Write websites, desktop apps, HTTP APIs and command-line tools. Preview the same UI on the web, desktop, Android and iOS.
 

@@ -99,9 +99,9 @@
       "target": "0.4"
     },
     {
-      "state": "blocked",
+      "state": "done",
       "title": "Build a terminal installer with tool setup",
-      "detail": "0.4 development. Built, reviewed and tested on Windows and Linux, including a real Android tool install. macOS and the release workflow still need a CI run.",
+      "detail": "Built and tested on Windows and Linux, including a real Android tool install. The release workflow opens, cancels and installs from the menu on Linux and both Mac types.",
       "category": "Tooling",
       "phase": "Roadmap",
       "target": "0.4"
@@ -564,9 +564,9 @@
       "target": "1.0"
     },
     {
-      "state": "next",
+      "state": "active",
       "title": "Exercise the first project on clean machines",
-      "detail": "Install from release artifacts, scaffold, test and package a CLI and API on Windows, macOS and Linux. Check recovery when a required tool is missing.",
+      "detail": "The release build scaffolds, tests and packages a CLI and API with no tools on PATH on Windows and Linux. Missing Rust now says how to install it. The Mac run is in progress.",
       "category": "Tooling",
       "phase": "Roadmap",
       "target": "0.4"
@@ -690,6 +690,43 @@
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "Beyond"
+    },
+    {
+      "state": "done",
+      "title": "Show preview status and what sets Ubi apart on the homepage",
+      "detail": "Added a 0.3 preview label and a Why Ubi section that covers released features only. Update the version with each release. Not deployed yet.",
+      "category": "Web",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "next",
+      "title": "Add real-world projects to the website",
+      "detail": "Site feedback. Feature projects people build with Ubi as they become available, with source links. Keep them distinct from built-in demos.",
+      "category": "Web",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "next",
+      "title": "Shorten inner-page banners",
+      "detail": "Site feedback. Reduce banner height so page content starts sooner. Keep the artwork and check phone and desktop widths.",
+      "category": "Web",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
+      "title": "Stop the light flash before the dark theme loads",
+      "detail": "The theme is now set in the page head before the first paint. Reproduced on all 11 pages, then checked by day, by night and with a manual choice. Not deployed yet.",
+      "category": "Web",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "next",
+      "title": "Center the Stars sample buttons in a row",
+      "detail": "Presentation improvement, not a confirmed bug. The playground sample stacks naturally sized buttons in a column. Preferred layout: heading above a centered horizontal row. A browser-local prototype worked with Add a star and Start over. The published site and README video are unchanged. Source: examples/landing-page/web/playground.js.",
+      "category": "Web",
+      "phase": "Roadmap"
     },
     {
       "state": "done",
