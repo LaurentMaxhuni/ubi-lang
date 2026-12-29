@@ -3,9 +3,17 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "next",
+      "title": "Ship Ubi 0.4",
+      "detail": "Promote dev to main, publish v0.4.0, verify the downloads, then deploy the website. Needs release authorization.",
+      "category": "Releases",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
+      "state": "done",
       "title": "Prepare the 0.4 release candidate",
-      "detail": "Version, docs, website and release notes are updated for 0.4. Checking setup, starters, upgrades and packaging before promotion.",
+      "detail": "All checks passed on f4e810b. Release builds 52603690410, live reload 52603709040, installers 52603702780 and Intel Mac tests 52610976787. Upgrades from 0.3.0 checked on Windows.",
       "category": "Releases",
       "phase": "Roadmap",
       "target": "0.4"
@@ -572,9 +580,9 @@
       "target": "1.0"
     },
     {
-      "state": "active",
+      "state": "done",
       "title": "Exercise the first project on clean machines",
-      "detail": "Windows, Linux and Mac scaffold, test and package a CLI and API with no tools on PATH. The Mac packaging fix passed on an Intel Mac. Final check runs on the 0.4 candidate.",
+      "detail": "The 0.4 release build scaffolds, tests and packages a CLI and API with no tools on PATH on Windows, Linux and both Mac types. Run 52603690410.",
       "category": "Tooling",
       "phase": "Roadmap",
       "target": "0.4"
