@@ -3,3 +3,16 @@ export fn test_fields() bool {
     !required("   ") && decimalCode("001", 3) && !decimalCode("+21", 3) &&
     !decimalCode("", 0) && slug("ubi-2") && !slug("a--b") && !slug("A")
 }
+
+export fn test_decimal_code_length() bool {
+    decimalCode("007", 3) && !decimalCode("007", 2) && !decimalCode("07", 3)
+}
+
+export fn test_decimal_code_ascii_only() bool {
+    !decimalCode("１２３", 3) && !decimalCode("1２3", 3)
+}
+
+export fn test_decimal_code_invalid_size() bool {
+    !decimalCode("", 0) && !decimalCode("123", 0) &&
+    !decimalCode("", -1) && !decimalCode("123", -3)
+}
