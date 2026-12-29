@@ -1,5 +1,6 @@
 export fn required(value: string) -> bool { trim(value) != "" }
 
+/// Exactly size ASCII digits (0-9), with positive size; leading zeroes are allowed.
 export fn decimalCode(value: string, size: int) -> bool {
     if (size <= 0 || length(value) != size) { return false; };
     for (ch in value) {
