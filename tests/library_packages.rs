@@ -268,6 +268,49 @@ fn previous_bundled_http_lock_restores_exact_source() {
     );
 }
 
+/// Written by the released 0.3.0 CLI with every bundled package added. If this
+/// fails, keep the released source and list it in PREVIOUS in src/deps.rs.
+#[test]
+fn released_bundled_locks_still_install() {
+    let p = Project::new("released-locks");
+    let lock = include_str!("fixtures/bundled-locks-0.3.0.json");
+    fs::write(p.0.join("ubi.lock.json"), lock).unwrap();
+    let packages: Value = serde_json::from_str(lock).unwrap();
+    let mut failures = Vec::new();
+    for (name, pin) in packages["dependencies"].as_object().unwrap() {
+        let project = p.0.join(name.replace('/', "-"));
+        fs::create_dir(&project).unwrap();
+        let mut dependencies = json!({ name: pin });
+        if let Some(required) = pin["manifest"]["dependencies"].as_object() {
+            for dep in required.keys() {
+                dependencies[dep] = packages["dependencies"][dep].clone();
+            }
+        }
+        fs::write(
+            project.join("ubi.lock.json"),
+            json!({ "dependencies": dependencies }).to_string(),
+        )
+        .unwrap();
+        for command in ["install", "verify"] {
+            let output = Command::new(env!("CARGO_BIN_EXE_ubi"))
+                .current_dir(&project)
+                .arg(command)
+                .output()
+                .unwrap();
+            if !output.status.success() {
+                failures.push(format!(
+                    "{name} {command}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                ));
+                break;
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    p.ubi(&["install"]);
+    p.ubi(&["verify"]);
+}
+
 #[test]
 fn serve_ubi_api() {
     let p = Project::new("serve-api");

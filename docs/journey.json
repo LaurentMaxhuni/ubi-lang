@@ -3,6 +3,14 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Restore bundled libraries from released locks",
+      "detail": "Projects locked with 0.3.0 can reinstall color, url and validation after their comments change. A test covers every bundled package.",
+      "category": "Packages",
+      "phase": "Roadmap",
+      "target": "0.4"
+    },
+    {
       "state": "done",
       "title": "Space formatted types and lists normally",
       "detail": "Type brackets and negation stay tight, and lists get a space after separators. Checked on every Ubi file in the repository.",

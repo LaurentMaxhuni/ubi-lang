@@ -51,6 +51,7 @@ Change the expected value temporarily to see a failure. Restore it before commit
 ## Choose checks that match your change
 
 - **Ubi library** — Run the affected test file explicitly. For a package export, also test an importing project.
+- **Bundled library source** — Lockfiles pin exact bytes, so even a comment in `std/*/lib.ubi` changes the hash. If `released_bundled_locks_still_install` fails, copy the released file to `std/NAME/legacy/` and list it in `PREVIOUS` in `src/deps.rs`. Ask in the PR if you'd like a maintainer to do this.
 - **Rust compiler** — Run `cargo fmt --all -- --check`, then a focused test such as `cargo test --locked --lib parser_tests`. Run `cargo test --locked` for broader coverage. Some integration tests use Node.js 22.
 - **Website** — Follow [the site guide](examples/landing-page/README.md). Check the affected interaction at desktop and phone widths.
 - **Native UI** — Build with `cargo build --locked --features native-ui --bin ubi`. Include the OS, target and interaction you actually exercised. See [platform notes](docs/PLATFORMS.md).
