@@ -796,6 +796,7 @@ fn api(text: &str, name: Option<&str>) -> String {
 fn declared(signature: &str) -> &str {
     let after = signature
         .trim_start_matches('`')
+        .trim_start_matches("async ")
         .split_once(' ')
         .map_or("", |(_, rest)| rest);
     let end = after
@@ -873,5 +874,12 @@ mod tests {
             "## ubi_modules/@ubi/ui/b.ubi\n`fn button<M>(key: string) -> int`"
         );
         assert!(api(text, Some("key")).starts_with("Nothing exported"));
+        for (signature, name) in [
+            ("`async fn getJson<T>(url: string) -> T`", "getJson"),
+            ("`record Page<T> { items: List<T> }`", "Page"),
+            ("`type Percent = int where value <= 100`", "Percent"),
+        ] {
+            assert_eq!(declared(signature), name);
+        }
     }
 }
