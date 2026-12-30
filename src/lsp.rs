@@ -6,7 +6,8 @@ use std::fs;
 use std::io::{self, BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use ubi_lang::{
-    editor_tokens, format_source, Compiler, Severity, Span, BUILTINS, KEYWORDS, MAX_SOURCE_BYTES,
+    editor_tokens, format_source, Compiler, ParseCache, Severity, Span, BUILTINS, KEYWORDS,
+    MAX_SOURCE_BYTES,
 };
 
 pub fn run() -> Result<(), String> {
@@ -353,6 +354,7 @@ fn offset(source: &str, pos: &Value) -> Option<usize> {
 struct Workspace {
     roots: Vec<PathBuf>,
     open: BTreeMap<String, String>,
+    parses: ParseCache,
 }
 
 // Unsaved files may not exist yet. Resolve the parent before checking containment.
@@ -397,7 +399,7 @@ impl Workspace {
             .max_by_key(|(root, _)| root.components().count());
         let (root, entry) =
             workspace.map_or((None, "buffer.ubi".to_owned()), |(r, id)| (Some(r), id));
-        let mut compiler = Compiler::new();
+        let mut compiler = Compiler::with_parse_cache(self.parses.clone());
         if compiler.add_source(&entry, source).is_err() {
             graph.diagnostics.push(
                 json!({"range":range(source,0,0),"severity":1,"source":"ubi",

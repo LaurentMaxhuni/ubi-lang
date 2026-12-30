@@ -84,7 +84,7 @@ fn source_set_rejects_duplicates_and_iterates_by_source_id() {
 #[test]
 fn source_set_enforces_project_byte_and_module_budgets() {
     let mut bytes_limited = crate::source::SourceSet::default();
-    for index in 0..4 {
+    for index in 0..crate::source::MAX_PROJECT_BYTES / 1_048_576 {
         bytes_limited
             .insert(SourceFile::new(&format!("{index}.ubi"), vec![0; 1_048_576]).unwrap())
             .unwrap();

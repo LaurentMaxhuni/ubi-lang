@@ -231,6 +231,38 @@ export fn recursive() -> int {
 }
 
 #[test]
+fn ordinary_functions_do_not_count_as_generic_instances() {
+    let source: String = (0..4200).map(|i| format!("fn f{i}() int = 1\n")).collect();
+    checked(&[("main.ubi", &source)]);
+}
+
+#[test]
+fn the_type_limit_grows_with_the_project() {
+    // 1,100 records, lists, options and functions exceed the 4,096 base.
+    let source: String = (0..1100)
+        .map(|i| {
+            format!(
+                "record R{i} {{ id: int }}\nfn f{i}(x: List<R{i}>) -> Option<R{i}> {{ find(x, (r: R{i}) => r.id == 1) }}\n"
+            )
+        })
+        .collect();
+    checked(&[("main.ubi", &source)]);
+}
+
+#[test]
+fn too_many_generic_instances_are_rejected() {
+    // Each step asks the next function for two different list depths.
+    let mut source = String::from("fn g0<T>(x: T) -> int { 0 }\n");
+    for i in 1..=13 {
+        let last = i - 1;
+        source +=
+            &format!("fn g{i}<T>(x: T) -> int {{ g{last}([x]) + g{last}(Option.Some(x)) }}\n");
+    }
+    source += "export fn main() -> int { g13(1) }";
+    rejected(&[("main.ubi", &source)], "UBI0090");
+}
+
+#[test]
 fn concrete_generic_host_wrappers_validate_and_recursively_freeze() {
     let a = checked(&[(
         "main.ubi",

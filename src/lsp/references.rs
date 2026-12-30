@@ -24,7 +24,7 @@ impl Workspace {
         let mut files = BTreeMap::new();
         let mut dirs = vec![root.to_owned()];
         let mut budget = 4096usize;
-        let mut bytes = 8 * MAX_SOURCE_BYTES;
+        let mut bytes = ubi_lang::MAX_PROJECT_BYTES;
         while let Some(dir) = dirs.pop() {
             for item in fs::read_dir(dir).ok()? {
                 budget = budget.checked_sub(1)?;
@@ -44,7 +44,7 @@ impl Workspace {
                         .ok()?
                         .to_str()?
                         .replace('\\', "/");
-                    if files.len() >= 128 {
+                    if files.len() >= ubi_lang::MAX_MODULES {
                         return None;
                     }
                     let file = self.load(root, &id)?;
@@ -205,4 +205,35 @@ fn finds_imports_and_calls_but_not_shadowed_names() {
     )
     .unwrap();
     assert_eq!(c.function_references("lib.ubi", 10).unwrap().len(), 3);
+}
+
+#[test]
+fn projects_past_the_old_128_file_limit_keep_symbols_and_references() {
+    let root = std::env::temp_dir().join(format!("ubi-lsp-large-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    for i in 0..200 {
+        fs::write(
+            root.join(format!("m{i}.ubi")),
+            format!("export fn value{i}() -> int {{ {i} }}\n"),
+        )
+        .unwrap();
+    }
+    let main = "import { value199 } from \"./m199.ubi\";\nexport fn main() -> int { value199() }\n";
+    fs::write(root.join("main.ubi"), main).unwrap();
+    let workspace = Workspace {
+        roots: vec![root.clone()],
+        ..Workspace::default()
+    };
+
+    let symbols = workspace.symbols("value199");
+    assert_eq!(symbols.as_array().unwrap().len(), 1);
+    let project = workspace
+        .project(&file_uri(&root.join("main.ubi")))
+        .unwrap();
+    let call = main.rfind("value199").unwrap();
+    let params = json!({"position": range(main, call, call)["start"]});
+    let found = project.references(&params).unwrap();
+    assert!(found.as_array().unwrap().len() >= 2, "{found}");
+    fs::remove_dir_all(root).unwrap();
 }

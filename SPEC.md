@@ -284,7 +284,9 @@ arbitrary build-directory files. A developer script injected into index.html pol
 `/__ubi/status` for revision/error state; errors appear as text in an overlay.
 
 Embedded UI and native preview watchers track imported source contents, including
-missing import targets. Every 350ms between builds, custom web hosts check regular
+missing import targets. They compare size and modified time on each check and
+contents every five seconds. Every 100 to 350ms between builds, depending on how
+long a check takes (350ms in 0.4), custom web hosts check regular
 .ubi files and public web assets for metadata
 changes, including creations/deletions, and rebuilds the reachable graph when
 changes occur. Watch traversal skips symlinks and hidden directories, target, and
@@ -669,9 +671,12 @@ declaration identity plus their argument types. `Box<int>` differs from
 compiler and runtime limits. Growing instantiation must report `UBI0090` rather
 than overflow the compiler stack or hang.
 
-Substitution nesting is capped at 32 and the combined interned record/type pool
-at 4,096 entries during expansion. Reachable generic call materialization permits
-at most 4,096 instances and 32 successive expanding call substitutions. Exceeding
+Substitution nesting is capped at 32. During expansion, the combined interned
+record/type pool is capped at 4,096 entries plus four per declaration in the
+project, up to 65,536. Reachable generic call materialization permits at most
+4,096 instances and 32 successive expanding call substitutions. Functions without
+type parameters are not instances. In 0.4 the pool is fixed at 4,096 entries and
+ordinary functions count as instances. Exceeding
 these limits uses `UBI0090`; existing parser limits remain independent of runtime
 aggregate depth. `effects` is contextual syntax in a function signature and
 otherwise remains an ordinary identifier.
@@ -1320,7 +1325,11 @@ fail before output. JS remains the default for all application packages.
 CLI or compiled desktop entry contract respectively. It writes a host
 executable named `ubi-app` (`ubi-app.exe` on Windows) under
 `.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
-`--target desktop` implies `--standalone`.
+`--target desktop` implies `--standalone`. Compiled desktop packages keep a
+build cache in `cache/desktop` under Ubi's data folder (0.5 development).
+`--fast` compiles the app without optimization and behaves the same (0.5
+development). It requires a desktop package without `--msi`. Packages that embed
+sources accept it with no effect.
 `--target cli --standalone` embeds the checked
 sources with the interpreter and needs no Rust toolchain. Entry shapes, printed
 values and exit codes match the native backend. A lone `--licenses` argument

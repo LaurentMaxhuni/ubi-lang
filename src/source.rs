@@ -11,7 +11,7 @@ mod module_budget_tests {
     #[test]
     fn expanded_component_facade_fits_bounded_module_budget() {
         let mut sources = SourceSet::default();
-        for index in 0..128 {
+        for index in 0..MAX_MODULES {
             sources
                 .insert(
                     SourceFile::new(
@@ -27,14 +27,17 @@ mod module_budget_tests {
         let result = sources.insert(SourceFile::new("overflow.ubi", Vec::new()).unwrap());
         match result {
             Err(SourceError::Diagnostic(diagnostic)) => assert_eq!(diagnostic.code, "UBI0090"),
-            other => panic!("module 129 must fail with a resource diagnostic: {other:?}"),
+            other => panic!("one module too many must fail with a resource diagnostic: {other:?}"),
         }
     }
 }
 
 pub(crate) const MAX_SOURCE_BYTES: usize = 1_048_576;
-pub(crate) const MAX_PROJECT_BYTES: usize = 4_194_304;
-pub(crate) const MAX_MODULES: usize = 128;
+pub(crate) const MAX_PROJECT_BYTES: usize = 16_777_216;
+pub(crate) const MAX_MODULES: usize = 1024;
+/// Packages are downloaded, so their limits stay below a project's.
+pub(crate) const MAX_PACKAGE_BYTES: usize = 4_194_304;
+pub(crate) const MAX_PACKAGE_MODULES: usize = 128;
 pub(crate) const MAX_TOKENS: usize = 500_000;
 pub(crate) const MAX_NESTING: usize = 32;
 

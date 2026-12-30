@@ -20,6 +20,13 @@
     },
     {
       "state": "done",
+      "title": "Update archive dependencies",
+      "detail": "Setup uses zip 9.10.1. Both mobile examples use tar 8.2.3 and minimatch 11.0.31. Windows CLI and starter tests passed, and both npm audits were clean.",
+      "category": "Security",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
       "title": "Restore bundled libraries from released locks",
       "detail": "Projects locked with 0.3.0 can reinstall color, url and validation after their comments change. A test covers every bundled package.",
       "category": "Packages",
@@ -420,6 +427,46 @@
       "target": "0.5"
     },
     {
+      "state": "done",
+      "title": "Keep the desktop build cache between packages",
+      "detail": "0.5 development. A one-line edit repackages in 5 s on Windows, down from 65 s. Verified that edits land, simultaneous packages stay separate and the app starts. Applies to CLIs built from a checkout.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
+      "title": "Add a fast desktop build for development",
+      "detail": "0.5 development. Package with --fast to skip optimizing app code. A one-line edit took about 7 s instead of 9.5 s on a busy Windows PC. Recursion limits and release packages verified unchanged. Applies to CLIs built from a checkout.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
+      "title": "Reuse parsed files between edits",
+      "detail": "0.5 development. Rechecks take 50 ms at 18,000 lines and 302 ms at 90,000. Median hot reload of the Tasks app fell from about 350 ms to 220 ms. Results match a fresh compiler across 13 edits.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Recheck only changed modules",
+      "detail": "On hold until a real project needs it. Design it together with the shared typed IR, which also needs stable type names.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
+      "title": "Raise the project size limit",
+      "detail": "0.5 development. Projects can have 1,024 modules and 16 MiB. A test checks and builds 250 modules with 10,000 functions. Packages keep their earlier limits.",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
       "state": "next",
       "title": "Compare performance with Blood",
       "detail": "Use equivalent programs and publish build time, executable size, memory and throughput with reproducible commands.",
@@ -528,6 +575,14 @@
       "title": "Build a shared full-stack showcase",
       "detail": "Connect a real-time app, persistent API, desktop, phone, web and CLI clients through shared Ubi types.",
       "category": "Data & APIs",
+      "phase": "Roadmap",
+      "target": "0.8"
+    },
+    {
+      "state": "next",
+      "title": "Build a full app with Ubi",
+      "detail": "Start once language rules, one-line edits and packaging feel dependable. Ship an app people can use every day, and turn each problem found into a tracked fix.",
+      "category": "Platforms",
       "phase": "Roadmap",
       "target": "0.8"
     },

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -14,6 +14,19 @@ struct Project {
     name: String,
     entry: String,
     targets: Vec<String>,
+}
+
+/// Where Ubi keeps its own tools, records and build cache.
+pub fn home() -> PathBuf {
+    if let Some(home) = std::env::var_os("UBI_HOME") {
+        return home.into();
+    }
+    let base = |name| PathBuf::from(std::env::var_os(name).unwrap_or_default());
+    if cfg!(windows) {
+        base("LOCALAPPDATA").join("ubi")
+    } else {
+        base("HOME").join(".local/share/ubi")
+    }
 }
 
 pub(crate) fn valid_target(target: &str) -> bool {

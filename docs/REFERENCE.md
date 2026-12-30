@@ -559,7 +559,27 @@ program, install Rust and add `--backend native`, which compiles it instead.
 Desktop packages without `--services` compile the app when the CLI was
 built from a checkout that still exists, and otherwise embed sources as above.
 `--icon` always needs that checkout. The first compiled desktop build can take
-several minutes. Set `CARGO_TARGET_DIR` to an absolute directory to reuse it.
+several minutes.
+
+In 0.5 development builds, later desktop packages reuse that work. On one
+Windows PC, a one-line edit repackaged in 5 seconds instead of 65. The cache
+takes about 1.2 GB in `%LOCALAPPDATA%\ubi\cache\desktop` on Windows or
+`~/.local/share/ubi/cache/desktop` elsewhere. Set `UBI_HOME` to move it, or
+delete the folder to free the space. Simultaneous packages take turns.
+`CARGO_TARGET_DIR` still chooses where compiled dependencies go. In 0.4, set it
+to an absolute directory to reuse them.
+
+While developing, add `--fast` to skip optimizing your app's own code (0.5
+development builds):
+
+```powershell
+ubi package src/main.ubi --target desktop --fast
+```
+
+On a busy Windows PC, a one-line edit took about 7 seconds with it and 9.5
+without. The app behaves the same but runs slower, so leave `--fast` off for
+releases. It can't be combined with `--msi`. Packages that embed sources compile
+nothing, so it changes nothing there.
 
 `--standalone` is implied for desktop. Without it, `--target cli` packages the
 JavaScript host.

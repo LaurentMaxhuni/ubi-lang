@@ -41,6 +41,10 @@ await serve(db, async request => {
     yield Buffer.alloc(1048576);
     yield Buffer.from("a");
   })()});
+  // The refusal must arrive even while the client is still sending.
+  for (let i = 0; i < 20; i++) {
+    await request("tasks/a", 413, {method: "PUT", body: "x".repeat(4194304)});
+  }
   await request("tasks/a", 403, {method: "DELETE", headers: {Origin: "https://example.org"}});
   assert.deepEqual(await request("tasks/a", 200, {method: "PUT", body: JSON.stringify(task)}), task);
 });
@@ -202,7 +206,10 @@ await serve(["faults.ubi", "--max-steps", "1000000"], async request => {
   // A runaway storage handler is stopped, rolled back and does not block storage.
   await request("spin", 500, {method: "POST"});
   assert.equal(await request("read", 200), "kept");
-  // The slow handler runs until its budget ends. Other requests finish first.
+});
+// The slow handler runs until its budget ends. Other requests finish first.
+// Its budget is large so a busy machine can't finish it during the wait.
+await serve(["faults.ubi", "--max-steps", "20000000"], async request => {
   let slowDone = false;
   const slow = request("slow", 500).then(() => { slowDone = true; });
   await new Promise(resolve => setTimeout(resolve, 20));

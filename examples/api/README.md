@@ -112,6 +112,9 @@ mismatches return 400 and unsupported media types return 415.
   one handler or middleware call may do before the request fails with 500
   (default 100,000,000 expressions, statements and calls). Handlers run on
   worker threads. Handlers that take `Storage` run one at a time.
+- A body over the limit gets `413`. In 0.5 development, the server first discards
+  the rest of the upload for up to two seconds so the client can read the reply,
+  and a body that breaks off partway gets `400`.
 - Storage writes made by one handler call are saved together. If the handler
   faults, none of them are kept. Returning an error response is not a fault,
   so earlier writes stay.

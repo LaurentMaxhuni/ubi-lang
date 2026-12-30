@@ -85,12 +85,14 @@ fn fmt_leaves_installed_packages_as_locked() {
 fn fmt_counts_installed_packages_toward_the_project_limit() {
     const SOURCE: usize = 1024 * 1024;
     let p = Project::new();
+    const FILES: usize = ubi_lang::MAX_PROJECT_BYTES / SOURCE;
     let mut main = String::new();
-    for i in 0..4 {
+    for i in 0..FILES {
         main += &format!("import {{ f{i} }} from \"./ubi_modules/big/p{i}.ubi\";");
     }
-    main += "export fn main()->int{f0()+f1()+f2()+f3()}";
-    for i in 0..4 {
+    let calls: Vec<_> = (0..FILES).map(|i| format!("f{i}()")).collect();
+    main += &format!("export fn main()->int{{{}}}", calls.join("+"));
+    for i in 0..FILES {
         let code = format!("export fn f{i}() -> int {{ {i} }}\n//");
         // Leave room for the main module, but not for its formatted form.
         let spare = if i == 0 { main.len() } else { 0 };

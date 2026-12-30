@@ -31,16 +31,7 @@ pub struct Machine {
 const LIMIT: Duration = Duration::from_secs(5);
 
 /// Where setup keeps its own tools and records.
-pub fn home() -> PathBuf {
-    if let Some(home) = env::var_os("UBI_HOME") {
-        return home.into();
-    }
-    if cfg!(windows) {
-        PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("ubi")
-    } else {
-        PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share/ubi")
-    }
-}
+pub use crate::project::home;
 
 pub fn exe(name: &str) -> String {
     format!("{name}{}", env::consts::EXE_SUFFIX)

@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use ubi_lang::{
     format_source, terminal, BuildResult, CheckResult, CliInvocationError, Compiler, Diagnostic,
-    EditError, FunctionBodyEdit, RustTarget, Severity, SourceError, Span, MAX_MODULES,
+    EditError, FunctionBodyEdit, ParseCache, RustTarget, Severity, SourceError, Span, MAX_MODULES,
     MAX_PROJECT_BYTES, MAX_SOURCE_BYTES,
 };
 
@@ -70,6 +70,7 @@ struct Arguments {
     native_preview: bool,
     state_key: Option<String>,
     services: bool,
+    fast: bool,
     mobile_config: Option<mobile_profile::Profile>,
     branding: crate::standalone::Branding,
     json: bool,
@@ -437,9 +438,13 @@ fn run_inner(
                     );
                     writeln!(stdout, "{text}").map_err(|e| e.to_string())?;
                 }
+                let mut pause = ubi_lang::serve::watch_pause(std::time::Duration::ZERO);
                 std::thread::spawn(move || loop {
-                    std::thread::sleep(std::time::Duration::from_millis(350));
-                    if let Some(c) = changes() {
+                    std::thread::sleep(pause);
+                    let checked = Instant::now();
+                    let update = changes();
+                    pause = ubi_lang::serve::watch_pause(checked.elapsed());
+                    if let Some(c) = update {
                         if let Err(e) = crate::dev::check_ui(&c, &entry) {
                             terminal::report_failed(
                                 &format!("Reload rejected: {e}"),
@@ -800,6 +805,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut standalone = false;
     let mut compiled = false;
     let mut services = false;
+    let mut fast = false;
     let mut app = false;
     let mut mobile_ui = false;
     let mut native_preview = false;
@@ -1013,6 +1019,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--services" if matches!(command, Command::Package | Command::Build) && !services => {
                 services = true
             }
+            "--fast" if command == Command::Package && !fast => fast = true,
             "--standalone" if command == Command::Package => {
                 if standalone {
                     return Err("`--standalone` may be specified only once".into());
@@ -1189,6 +1196,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if services && (backend != Some(Some(RustTarget::Desktop)) || state_key.is_some()) {
         return Err("--services requires a desktop build without --state-key".into());
     }
+    if fast && (backend != Some(Some(RustTarget::Desktop)) || branding.msi) {
+        return Err("--fast requires a desktop package without --msi".into());
+    }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
         return Err(
             "expected `ui <entry.ubi> [--root <directory>] [--style <snapshot>] [--allow-origin <origin>] [--db <file>] [--smoke | --capture <new.png>]`".into(),
@@ -1236,6 +1246,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         native_preview,
         state_key,
         services,
+        fast,
         mobile_config,
         branding,
         json,
@@ -1580,10 +1591,19 @@ fn edit_project(
 }
 
 pub(crate) fn load_compiler(root: &Path, entry: &str) -> Result<Compiler, String> {
+    reload_compiler(root, entry, ParseCache::default())
+}
+
+/// Load a project again without parsing files that have not changed.
+pub(crate) fn reload_compiler(
+    root: &Path,
+    entry: &str,
+    parses: ParseCache,
+) -> Result<Compiler, String> {
     let mut budget = SourceBudget::default();
     let bytes = load_source(root, entry, true, &mut budget)?
         .ok_or_else(|| format!("entry source not found within project root: {entry}"))?;
-    compiler_from_entry(root, entry, bytes)
+    load_from(Compiler::with_parse_cache(parses), root, entry, bytes)
 }
 
 pub(crate) fn compiler_from_entry(
@@ -1591,7 +1611,15 @@ pub(crate) fn compiler_from_entry(
     entry: &str,
     bytes: Vec<u8>,
 ) -> Result<Compiler, String> {
-    let mut compiler = Compiler::new();
+    load_from(Compiler::new(), root, entry, bytes)
+}
+
+fn load_from(
+    mut compiler: Compiler,
+    root: &Path,
+    entry: &str,
+    bytes: Vec<u8>,
+) -> Result<Compiler, String> {
     let mut budget = SourceBudget {
         bytes: bytes.len(),
         modules: 1,
@@ -2467,6 +2495,20 @@ fn desktop_project(
     state_key: Option<&str>,
     services: bool,
 ) -> Result<(), String> {
+    let files = desktop_files(source, title, state_key, services)?;
+    let dir = out_dir.join("desktop");
+    fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+    fs::create_dir(&dir)
+        .map_err(|e| format!("cannot create a new project in {}: {e}", dir.display()))?;
+    write_artifacts(&dir, &files)
+}
+
+fn desktop_files(
+    source: &str,
+    title: Option<&str>,
+    state_key: Option<&str>,
+    services: bool,
+) -> Result<BTreeMap<String, String>, String> {
     let checkout = env!("CARGO_MANIFEST_DIR");
     if !Path::new(checkout)
         .join("ubi-ui/crates/ubi-ui-platform/Cargo.toml")
@@ -2490,36 +2532,29 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
     );
     let lock = fs::read_to_string(Path::new(checkout).join("Cargo.lock"))
         .map_err(|e| format!("cannot read native UI dependency versions: {e}"))?;
-    let dir = out_dir.join("desktop");
-    fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
-    fs::create_dir(&dir)
-        .map_err(|e| format!("cannot create a new project in {}: {e}", dir.display()))?;
-    write_artifacts(
-        &dir,
-        &BTreeMap::from([
-            ("Cargo.toml".into(), manifest),
-            ("Cargo.lock".into(), lock),
-            (
-                "build.rs".into(),
-                include_str!("rust_backend/desktop_build.rs.in").into(),
-            ),
-            (
-                "src/main.rs".into(),
-                (if services {
-                    include_str!("rust_backend/services.rs.in")
-                } else {
-                    include_str!("rust_backend/desktop.rs.in")
-                })
-                .replace("__UBI_STATE_KEY__", state_key.unwrap_or(""))
-                .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
-            ),
-            ("src/ubi.rs".into(), source.to_owned()),
-            (
-                "src/single.rs".into(),
-                include_str!("rust_backend/single.rs.in").into(),
-            ),
-        ]),
-    )
+    Ok(BTreeMap::from([
+        ("Cargo.toml".into(), manifest),
+        ("Cargo.lock".into(), lock),
+        (
+            "build.rs".into(),
+            include_str!("rust_backend/desktop_build.rs.in").into(),
+        ),
+        (
+            "src/main.rs".into(),
+            (if services {
+                include_str!("rust_backend/services.rs.in")
+            } else {
+                include_str!("rust_backend/desktop.rs.in")
+            })
+            .replace("__UBI_STATE_KEY__", state_key.unwrap_or(""))
+            .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
+        ),
+        ("src/ubi.rs".into(), source.to_owned()),
+        (
+            "src/single.rs".into(),
+            include_str!("rust_backend/single.rs.in").into(),
+        ),
+    ]))
 }
 
 const MOBILE_HEADER: &[u8] = br#"#pragma once
@@ -2535,6 +2570,14 @@ uint8_t ubi_byte(uint32_t index);
 }
 #endif
 "#;
+
+/// Skips optimizing the app crate. Its dependencies stay optimized. Without
+/// optimization rustc turns on debug checks, which would change behavior.
+const FAST_APP: &[&str] = &[
+    "-Copt-level=0",
+    "-Cdebug-assertions=off",
+    "-Coverflow-checks=off",
+];
 
 /// Explains how to get Rust, which only some builds need.
 fn rust_missing(tool: &str, error: &std::io::Error) -> String {
@@ -2765,22 +2808,31 @@ fn compile_platform(
             };
             compile_mobile_ui(&dir, source, triple)?
         } else if target == RustTarget::Desktop {
-            desktop_project(
-                &dir,
+            let cache =
+                crate::desktop_cache::Cache::open(&crate::project::home().join("cache/desktop"))?;
+            cache.sync(desktop_files(
                 source,
                 branding.name.as_deref(),
                 arguments.state_key.as_deref(),
                 arguments.services,
-            )?;
+            )?)?;
             let mut cmd = std::process::Command::new("cargo");
-            cmd.current_dir(dir.join("desktop")).args([
+            cmd.current_dir(cache.project()).args([
                 "rustc",
                 "--release",
                 "--message-format=json-render-diagnostics",
             ]);
-            if let Some(flag) = icon {
-                cmd.arg("--").arg(flag);
+            if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+                cmd.arg("--target-dir").arg(cache.target());
             }
+            // Only the app itself changes between packages, so only it is incremental.
+            cmd.arg("--")
+                .arg(format!(
+                    "-Cincremental={}",
+                    cache.incremental(arguments.fast).display()
+                ))
+                .args(if arguments.fast { FAST_APP } else { &[] })
+                .args(icon);
             let result = cmd.output().map_err(|e| rust_missing("cargo", &e))?;
             if !result.status.success() {
                 return Err(format!(
@@ -2788,7 +2840,7 @@ fn compile_platform(
                     String::from_utf8_lossy(&result.stderr)
                 ));
             }
-            String::from_utf8_lossy(&result.stdout)
+            let built = String::from_utf8_lossy(&result.stdout)
                 .lines()
                 .find_map(|line| {
                     let msg: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -2800,7 +2852,10 @@ fn compile_platform(
                         None
                     }
                 })
-                .ok_or("cargo did not produce a desktop executable")?
+                .ok_or("cargo did not produce a desktop executable")?;
+            let staged = dir.join(name);
+            fs::copy(built, &staged).map_err(|e| format!("cannot stage desktop app: {e}"))?;
+            staged
         } else {
             fs::write(dir.join("app.rs"), source)
                 .map_err(|e| format!("cannot stage Rust source: {e}"))?;

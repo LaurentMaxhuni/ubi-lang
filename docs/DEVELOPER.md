@@ -673,6 +673,16 @@ version prefixed with `v` (for example, `v0.1.0`). Only tag pushes publish.
 All four packages must pass and their checksums must verify before the
 workflow creates a GitHub prerelease. Existing releases are never overwritten.
 
+## Project size limits
+
+A project can have 1,024 modules and 16 MiB of source in 0.5 development builds.
+Ubi 0.4 allows 128 modules and 4 MiB. Each source file can be up to 1 MiB.
+Packages stay limited to 128 modules and 4 MiB. Larger input reports `UBI0090`.
+
+Run `cargo test --release --test large_project -- --ignored --nocapture` to time
+full checks and rechecks after an edit, using generated 50-module and 250-module
+projects.
+
 ## Measure preview rebuilds
 
 Run `cargo test --release --bin ubi benchmark_preview_rebuild -- --ignored --nocapture`.
