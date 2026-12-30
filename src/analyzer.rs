@@ -381,6 +381,7 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
 }
 
 const MAX_FIELD_CALL_PASSES: usize = 16;
+const MAX_GENERIC_INSTANCES: usize = 4096;
 
 fn analyze_with(sources: &SourceSet, field_calls: &mut BTreeSet<Span>) -> Analysis {
     let mut diagnostics = Vec::new();
@@ -2054,11 +2055,16 @@ fn materialize_calls(
         .map(|(k, _)| (k.clone(), BTreeMap::new(), 0usize))
         .collect();
     let mut visited = BTreeSet::new();
+    let mut instances = 0;
     while let Some((key, mapping, depth)) = pending.pop() {
         if !visited.insert((key.clone(), mapping.clone())) {
             continue;
         }
-        if depth > 32 || visited.len() > 4096 {
+        // Ordinary functions are bounded by the source size.
+        if !signatures[&key].type_parameters.is_empty() {
+            instances += 1;
+        }
+        if depth > 32 || instances > MAX_GENERIC_INSTANCES {
             diagnostics.push(Diagnostic::error(
                 "UBI0090",
                 "Generic call expansion limit exceeded",
