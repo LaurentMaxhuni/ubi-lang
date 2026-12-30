@@ -1,0 +1,60 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn commandsGuide() -> Guide {
+    Guide {
+        path: "/docs/commands.html",
+        group: "Tools",
+        title: "Everyday commands",
+        about: "The everyday Ubi commands for running, checking, testing, formatting and packaging a project.",
+        lead: "The commands you'll use most, and when to use them.",
+        sections: [
+            Section { title: "While you write", parts: [
+                Part.Rows([
+                    ["Command", "Use it to"],
+                    ["`ubi check`", "Find mistakes without running anything"],
+                    ["`ubi test`", "Run `tests/main.ubi`"],
+                    ["`ubi fmt`", "Tidy the layout of your files"],
+                    ["`ubi run main.ubi --engine interpreter`", "Run a program once"],
+                    ["`ubi repl`", "Try single expressions"],
+                    ["`ubi dev`", "Run the app and update it each time you save"]
+                ]),
+                Part.Text("In a project with `ubi.json`, commands use the file named under `entry`. Anywhere else, give the file yourself.")
+            ] },
+            Section { title: "Run another function", parts: [
+                Part.Text("`main` is only the default. Choose any exported function and pass its values as a JSON list:"),
+                Part.File("main.ubi", [
+                    "export fn area(width: int, height: int) -> int { width * height }",
+                    "",
+                    "export fn main() -> int { area(2, 2) }"
+                ]),
+                Part.Output(["4"]),
+                Part.Plain("Terminal", ["ubi run main.ubi --engine interpreter --function area --args \"[4,3]\""])
+            ] },
+            Section { title: "Start a project", parts: [
+                Part.Rows([
+                    ["Command", "What you get"],
+                    ["`ubi new my-app`", "One screen in Ubi for several platforms"],
+                    ["`ubi new my-app --template desktop`", "A desktop app"],
+                    ["`ubi new my-app --template cli`", "A command-line program"],
+                    ["`ubi new my-app --template api`", "A local JSON API with SQLite"],
+                    ["`ubi new my-app --template app`", "A task app with a web, command-line and mobile version"],
+                    ["`ubi new my-app --template library`", "A package for others to use"]
+                ])
+            ] },
+            Section { title: "Package it", parts: [
+                Part.Rows([
+                    ["Command", "Result"],
+                    ["`ubi package --target web`", "A folder to put on a web server"],
+                    ["`ubi package --target desktop --services`", "One desktop program"],
+                    ["`ubi package --target cli --standalone`", "One command-line program"],
+                    ["`ubi package --target server --standalone`", "One server program"]
+                ]),
+                Part.Text("If the project has a `ubi.json`, its `targets` must list the one you want. Results go to `.ubi-dist/`. The [platform guides](/platforms.html) cover each one, including phones.")
+            ] },
+            Section { title: "When something is wrong with your setup", parts: [
+                Part.Text("`ubi doctor` checks your installation and says what is missing. `ubi setup` updates Ubi or adds tools."),
+                Part.Text("The [full reference](/REFERENCE.md) lists every option.")
+            ] }
+        ]
+    }
+}

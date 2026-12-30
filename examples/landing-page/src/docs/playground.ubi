@@ -1,0 +1,39 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn playgroundGuide() -> Guide {
+    Guide {
+        path: "/docs/playground.html",
+        group: "Tools",
+        title: "Playground",
+        about: "Use the Ubi playground to run programs, combine files, try packages and preview screens in the browser.",
+        lead: "Write and run Ubi in the browser, without installing it.",
+        sections: [
+            Section { title: "Run a program", parts: [
+                Part.Text("Open the [playground](/playground.html), choose **Output** and press **Run**. You see what `main` returns. **Ctrl** + **Enter** does the same, or **Command** + **Enter** on a Mac."),
+                Part.Text("Your code stays in this browser. **Reset** brings the example back, and **Download** saves the open file.")
+            ] },
+            Section { title: "Use several files", parts: [
+                Part.Text("Press **+** to add a file. Import it as you would on your computer:"),
+                Part.File("calendar.ubi", [
+                    "import { validDate } from \"@ubi/date\";",
+                    "",
+                    "export fn leapDay(year: int) -> bool { validDate(year, 2, 29) }"
+                ]),
+                Part.File("main.ubi", [
+                    "import { leapDay } from \"./calendar.ubi\";",
+                    "",
+                    "export fn main() -> bool { leapDay(2028) }"
+                ]),
+                Part.Output(["true"]),
+                Part.Text("Press **Packages** to add an import from a bundled package.")
+            ] },
+            Section { title: "Preview a screen", parts: [
+                Part.Text("Choose **Preview** for a Ubi UI app with `init`, `update` and `view`. It redraws while you type. The **Ubi UI · Stars** example is a good start.")
+            ] },
+            Section { title: "What it can't do", parts: [
+                Part.Text("The playground has no files, no console and no network. A program that asks for `Http` gets a test service that sends your request back to you. For the real services, [install Ubi](/get-started.html)."),
+                Part.Text("A project can have 24 files of up to 64 KB each, and a run stops after 8 seconds.")
+            ] }
+        ]
+    }
+}

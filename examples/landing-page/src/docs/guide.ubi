@@ -1,0 +1,56 @@
+// The content of a documentation page. `render.ubi` turns it into HTML.
+// Text may contain `code`, **bold** and [links](/docs.html).
+
+export enum Part {
+    Text(string),
+    Points(List<string>),
+    Note(string),
+    // The first row is the header.
+    Rows(List<List<string>>),
+    // A complete file. The tests save it under this name and use it for the blocks that follow.
+    File(string, List<string>),
+    // Part of a file. The tests skip it.
+    Excerpt(string, List<string>),
+    // What the last main.ubi returns, prints or fails with. The tests compare all three.
+    Output(List<string>),
+    Printed(List<string>),
+    Error(List<string>),
+    // Commands the tests run.
+    Terminal(List<string>),
+    // Commands or text that only the reader uses.
+    Plain(string, List<string>)
+}
+
+export record Section { title: string, parts: List<Part> }
+
+export record Guide {
+    path: string,
+    group: string,
+    title: string,
+    about: string,
+    lead: string,
+    sections: List<Section>
+}
+
+// "Ask for a service" becomes "ask-for-a-service".
+export fn anchor(title: string) -> string {
+    let mut id = "";
+    for letter in split(lower(title), "") {
+        if (contains("abcdefghijklmnopqrstuvwxyz0123456789", letter)) {
+            id = id + letter;
+        } else {
+            if (letter == " " && !endsWith(id, "-")) { id = id + "-"; }
+        }
+    }
+    id
+}
+
+fn lower(value: string) -> string {
+    let capitals = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let small = "abcdefghijklmnopqrstuvwxyz";
+    let mut result = value;
+    for index in 0..length(capitals) {
+        result = replace(result, slice(capitals, index, index + 1), slice(small, index, index + 1));
+    }
+    result
+}

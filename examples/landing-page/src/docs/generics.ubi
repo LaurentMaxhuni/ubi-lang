@@ -1,0 +1,103 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn genericsGuide() -> Guide {
+    Guide {
+        path: "/docs/generics.html",
+        group: "Learn Ubi",
+        title: "Generics and checked types",
+        about: "Write functions and records that work for any type, and create types that only allow valid values.",
+        lead: "Write code once for many types, and rule out bad values.",
+        sections: [
+            Section { title: "A function for any type", parts: [
+                Part.Text("`T` stands for a type that the caller decides. Ubi works it out from the call."),
+                Part.File("main.ubi", [
+                    "fn firstOr<T>(items: List<T>, fallback: T) -> T {",
+                    "    items[0] ?? fallback",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let none: List<int> = []",
+                    "    let name = firstOr([\"Ada\", \"Bob\"], \"nobody\")",
+                    "    let number = firstOr(none, 7)",
+                    "    f\"{name} {number}\"",
+                    "}"
+                ]),
+                Part.Output(["Ada 7"]),
+                Part.Text("A generic function must state its result type.")
+            ] },
+            Section { title: "Say what the type must support", parts: [
+                Part.Text("Inside the function, Ubi knows nothing about `T`. You can store it and pass it on, but `==` needs a promise that `T` can be compared:"),
+                Part.File("main.ubi", [
+                    "fn count<T: Equatable>(items: List<T>, wanted: T) -> int {",
+                    "    items.filter(item => item == wanted).length()",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let words = count([\"a\", \"b\", \"a\"], \"a\")",
+                    "    let numbers = count([1, 2, 3], 9)",
+                    "    f\"{words} {numbers}\"",
+                    "}"
+                ]),
+                Part.Output(["2 0"]),
+                Part.Rows([
+                    ["Bound", "Allows"],
+                    ["`T: Equatable`", "`==` and `!=`. Everything except functions and services."],
+                    ["`T: Comparable`", "Also `<`, `<=`, `>` and `>=`. This is `int` and `float`."]
+                ])
+            ] },
+            Section { title: "Generic records and enums", parts: [
+                Part.File("main.ubi", [
+                    "record Page<T> { items: List<T>, number: int }",
+                    "",
+                    "fn firstPage<T>(items: List<T>) -> Page<T> {",
+                    "    Page { items: items, number: 1 }",
+                    "}",
+                    "",
+                    "export fn main() -> int {",
+                    "    let page = firstPage([\"x\", \"y\"])",
+                    "    length(page.items) + page.number",
+                    "}"
+                ]),
+                Part.Output(["3"]),
+                Part.Text("`Option<T>`, `Result<T, E>`, `List<T>` and `Map<K, V>` work the same way.")
+            ] },
+            Section { title: "A type that only holds valid values", parts: [
+                Part.Text("A checked type limits an `int` or the length of a `string`. After the check, the rest of your program can rely on it."),
+                Part.File("main.ubi", [
+                    "type Percent = int where 0 <= value && value <= 100",
+                    "",
+                    "fn bar(done: Percent) -> string {",
+                    "    f\"{done.value}% done\"",
+                    "}",
+                    "",
+                    "fn show(input: int) -> string {",
+                    "    let checked: Option<Percent> = refine(input)",
+                    "    match (checked) {",
+                    "        Option.Some(percent) => bar(percent),",
+                    "        Option.None => f\"{input} is not a percentage\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    [show(40), show(140)].join(\", \")",
+                    "}"
+                ]),
+                Part.Output(["40% done, 140 is not a percentage"]),
+                Part.Text("`refine` checks a value while the program runs and gives an `Option`. A number written in the code is checked by the compiler:"),
+                Part.File("main.ubi", [
+                    "type Percent = int where 0 <= value && value <= 100",
+                    "",
+                    "export fn main() -> int {",
+                    "    let full = Percent { value: 140 }",
+                    "    full.value",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0020: Type error]",
+                    "Percent value must be between 0 and 100",
+                    "  --> main.ubi:4:33"
+                ])
+            ] }
+        ]
+    }
+}

@@ -1,11 +1,14 @@
 import { site, view, altitude } from "../src/main.ubi";
-import { Element, Attribute } from "@ubi/web";
+import { docsGuides } from "../src/docs.ubi";
+import { anchor } from "../src/docs/guide.ubi";
+import { rich } from "../src/docs/render.ubi";
+import { Element, Attribute, el, attr, text } from "@ubi/web";
 import { setup, updateProgress } from "../src/get_started.ubi";
 import { selectTarget } from "../src/platforms.ubi";
 
 export fn test_pages() bool {
     let pages = site().pages;
-    if (length(pages) != 11) { return false; }
+    if (length(pages) != 11 + length(docsGuides())) { return false; }
     for (page in pages) {
         let nodes = view(page.path);
         if (length(filter(nodes, (node: Element) => node.tag == "main")) != 1) {
@@ -57,3 +60,12 @@ export fn test_progress() bool {
 }
 
 export fn test_balloon() bool = altitude(-1) == 0 && altitude(55) == 660 && altitude(102) == 1200
+
+export fn test_docs_text() bool {
+    anchor("Ask for a service, twice?") == "ask-for-a-service-twice" &&
+        rich("Use `a[0]`, **bold** and [a link](/docs.html).") == [
+            text("Use "), el("code", [], [text("a[0]")]), text(", "),
+            el("strong", [], [text("bold")]), text(" and "),
+            el("a", [attr("href", "/docs.html")], [text("a link")]), text(".")
+        ]
+}

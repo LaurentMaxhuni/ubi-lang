@@ -11,7 +11,7 @@
 
 ## Applications
 
-- [Documentation](https://ubi-lang.vercel.app/docs.html) — Installation, syntax and project workflow.
+- [Documentation](https://ubi-lang.vercel.app/docs.html) — Learn the language page by page, then build a desktop app with saved data and tests.
 - [Platform guides](https://ubi-lang.vercel.app/platforms.html) — Choose a target and check prerequisites.
 - [Examples](https://ubi-lang.vercel.app/examples.html) — Browse application examples.
 - [Community](https://ubi-lang.vercel.app/community.html) — Contribution guides and discussions.

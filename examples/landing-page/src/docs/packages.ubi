@@ -1,0 +1,60 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn packagesGuide() -> Guide {
+    Guide {
+        path: "/docs/packages.html",
+        group: "Tools",
+        title: "Packages",
+        about: "Find, install and use Ubi packages, and restore them on another computer.",
+        lead: "Add libraries to your project and keep their versions fixed.",
+        sections: [
+            Section { title: "Install a package", parts: [
+                Part.Text("Run this inside a project folder. The packages from the `@ubi` family come with Ubi, so it works offline."),
+                Part.Terminal(["ubi add @ubi/date"]),
+                Part.Text("Then import what you need by the package's name:"),
+                Part.File("main.ubi", [
+                    "import { validDate, isoDate } from \"@ubi/date\";",
+                    "",
+                    "export fn main() -> string {",
+                    "    let date = isoDate(2028, 2, 29) ?? \"no such day\"",
+                    "    let real = validDate(2027, 2, 29)",
+                    "    f\"{date} {real}\"",
+                    "}"
+                ]),
+                Part.Output(["2028-02-29 false"])
+            ] },
+            Section { title: "Which packages are there?", parts: [
+                Part.Text("`ubi search` lists them, and `ubi info @ubi/date` describes one. These are used most:"),
+                Part.Rows([
+                    ["Package", "What it helps with"],
+                    ["`@ubi/ui`", "Screens for desktop and web, with [more than 60 components](/components.html)"],
+                    ["`@ubi/storage`", "Saving your own types as JSON"],
+                    ["`@ubi/http`", "JSON web requests"],
+                    ["`@ubi/forms`", "Checking and trimming text input"],
+                    ["`@ubi/date`", "Valid dates and ISO text"],
+                    ["`@ubi/pattern`", "Searching text with patterns"],
+                    ["`@ubi/router`", "Moving between screens, with a way back"],
+                    ["`@ubi/state`", "Undo and redo"]
+                ]),
+                Part.Text("Try them in the browser on the [packages page](/packages.html).")
+            ] },
+            Section { title: "What gets saved", parts: [
+                Part.Points([
+                    "`ubi_modules/` holds the installed code. Leave it out of Git and don't edit it.",
+                    "`ubi.lock.json` lists the exact versions. Keep it in Git."
+                ]),
+                Part.Text("After you download a project from Git, restore its packages:"),
+                Part.Plain("Terminal", ["ubi install"]),
+                Part.Text("`ubi list` shows what is installed. `ubi remove @ubi/date` takes a package out again.")
+            ] },
+            Section { title: "Generate code to edit", parts: [
+                Part.Text("Some packages can also write starting code into your project. That code is yours to change. Look first with `--dry-run`:"),
+                Part.Plain("Terminal", [
+                    "ubi generate date-test --dry-run",
+                    "ubi generate date-test",
+                    "ubi test tests/date.ubi"
+                ])
+            ] }
+        ]
+    }
+}

@@ -1,0 +1,98 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn appSetupGuide() -> Guide {
+    Guide {
+        path: "/docs/app-setup.html",
+        group: "Build an app",
+        title: "1. Set up a desktop app",
+        about: "Start a desktop expense tracker in Ubi and learn how a screen, its data and its events fit together.",
+        lead: "Over four pages you'll build an expense tracker: a real window, saved data, tests and one file you can share.",
+        sections: [
+            Section { title: "What you need", parts: [
+                Part.Points([
+                    "[Ubi 0.4 or newer](/get-started.html). You don't need Rust or Node.js.",
+                    "The basics from [Values and names](/docs/values.html), [Records](/docs/records.html) and [Enums](/docs/enums.html)."
+                ])
+            ] },
+            Section { title: "Create the project", parts: [
+                Part.Terminal([
+                    "ubi new expenses --template desktop",
+                    "cd expenses",
+                    "ubi test"
+                ]),
+                Part.Text("The project contains:"),
+                Part.Rows([
+                    ["Path", "What it is"],
+                    ["`src/counter.ubi`", "A small example app"],
+                    ["`tests/main.ubi`", "Its tests"],
+                    ["`ubi.json`", "The project settings, including which file starts the app"],
+                    ["`ubi_modules/`", "Installed libraries. Don't edit these."],
+                    ["`ubi.lock.json`", "The exact library versions. Keep it in Git."]
+                ]),
+                Part.Text("Open the example window, click the button a few times and close it again:"),
+                Part.Terminal(["ubi ui src/counter.ubi"])
+            ] },
+            Section { title: "How an app works", parts: [
+                Part.Text("Every Ubi app has three parts:"),
+                Part.Points([
+                    "**Model:** all the data your screen needs, in one value.",
+                    "**View:** a function that turns the model into a screen.",
+                    "**Update:** a function that takes the model and what the user did, and returns the next model."
+                ]),
+                Part.Text("Ubi draws the view, waits for the user, calls update and draws again. Your code never changes the screen directly, so the screen always matches the data.")
+            ] },
+            Section { title: "Your first screen", parts: [
+                Part.Text("Create `src/main.ubi`:"),
+                Part.File("src/main.ubi", [
+                    "import { View, Event, Prop, Space } from \"../ubi_modules/@ubi/ui/core.ubi\";",
+                    "import { window, heading, textInput, text } from \"@ubi/ui\";",
+                    "",
+                    "export record Model { label: string }",
+                    "export enum Message { EditLabel }",
+                    "",
+                    "export fn init() -> Model { Model { label: \"\" } }",
+                    "",
+                    "export fn update(model: Model, event: Event<Message>) -> Model {",
+                    "    match (event) {",
+                    "        Event.Input(Message.EditLabel, value) => Model { ...model, label: value },",
+                    "        _ => model",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn view(model: Model) -> View<Message> {",
+                    "    window(\"app\", [Prop.Padding(24), Prop.Gap(Space.Lg)], [",
+                    "        heading(\"title\", \"Expenses\", 1),",
+                    "        textInput(\"label\", \"What did you buy?\", model.label, Message.EditLabel, []),",
+                    "        text(\"echo\", \"You typed: \" + model.label)",
+                    "    ])",
+                    "}"
+                ]),
+                Part.Text("Tell the project to start with this file. Replace `ubi.json` with:"),
+                Part.File("ubi.json", [
+                    "{",
+                    "  \"schemaVersion\": 1,",
+                    "  \"name\": \"expenses\",",
+                    "  \"entry\": \"src/main.ubi\",",
+                    "  \"targets\": [\"desktop\"]",
+                    "}"
+                ]),
+                Part.Terminal([
+                    "ubi check",
+                    "ubi dev --desktop"
+                ]),
+                Part.Text("Type in the field and watch the line below it change. Leave the window open: while `ubi dev` runs, it updates every time you save a file.")
+            ] },
+            Section { title: "What the code says", parts: [
+                Part.Points([
+                    "`init` gives the first model.",
+                    "`Message` lists what can happen in your app. Here the user can only edit the label.",
+                    "`textInput` takes a key, a label, the current text, the message to send, and extra settings.",
+                    "Every control has a key, like `\"title\"`. Keys must be different from each other and stay the same between drawings.",
+                    "`Event.Input(Message.EditLabel, value)` means \"someone typed in the field that sends `EditLabel`, and the text is now `value`\".",
+                    "`_ => model` ignores everything else."
+                ]),
+                Part.Text("Next: [add, list and remove expenses](/docs/app-features.html).")
+            ] }
+        ]
+    }
+}

@@ -76,7 +76,7 @@ function render(item) {
     related.append('After installation, run ', command, ' in your project to generate an example. ');
   }
   const more = document.createElement('a');
-  more.href = item.slug === 'ui' ? '/components.html' : '/docs.html#packages';
+  more.href = item.slug === 'ui' ? '/components.html' : '/docs/packages.html';
   more.textContent = item.slug === 'ui' ? 'Explore all components →' : 'Package guide →';
   related.append(more);
   run();
