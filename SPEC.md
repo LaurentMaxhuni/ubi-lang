@@ -205,7 +205,7 @@ An edit's `sourceRevision` must match both the envelope source revision and curr
 | `UBI0023` | Invalid argument/payload count; entire call/construction. |
 | `UBI0030` | Invalid/missing/duplicate record field or invalid field access; unknown/duplicate field name, entire constructor for missing field, accessed field name for invalid access. |
 | `UBI0031` | Invalid pattern/variant/payload; offending pattern or constructor. |
-| `UBI0032` | Non-exhaustive match; `match` keyword. |
+| `UBI0032` | Reserved. Non-exhaustive matches use `UBI0020` (section 15). |
 | `UBI0033` | Invalid propagation context/error type; `?` token. |
 | `UBI0040` | Missing capability/effect or effectful closure; offending call/capture. Reserved for Milestone 3 checking. |
 | `UBI0090` | Compiler resource limit exceeded; consuming construct, or zero-width offset 0 if no construct can be decoded. |

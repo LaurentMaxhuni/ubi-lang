@@ -9,7 +9,14 @@ use std::{fs, rc::Rc};
 use serde_json::{json, Value as Json};
 use ubi_lang::{Compiler, ProgramHost, Severity};
 
-const TOPICS: [&str; 5] = ["numbers", "strings", "control", "data", "functions"];
+const TOPICS: [&str; 6] = [
+    "numbers",
+    "strings",
+    "control",
+    "data",
+    "functions",
+    "types",
+];
 const EFFECTS: &str = include_str!("conformance/effects.ubi");
 const EFFECT_LINES: [&str; 7] = ["left", "right 💧", "first", "second", "0", "1", "before"];
 
@@ -402,31 +409,60 @@ fn side_effects_run_in_order_and_stop_at_a_fault() {
 #[test]
 fn invalid_programs_are_rejected_before_any_backend_runs() {
     let text = fs::read_to_string(folder().join("rejected.txt")).unwrap();
+    let text = text.replace("\r\n", "\n");
     let mut seen = BTreeSet::new();
+    let mut wrong = String::new();
     for section in text.split("\n## ").skip(1) {
-        let (title, marked) = section.split_once('\n').unwrap();
+        let (title, program) = section.split_once('\n').unwrap();
         assert!(seen.insert(title), "{title} appears twice");
-        let start = marked.find('«').unwrap();
-        let end = marked.find('»').unwrap() - '«'.len_utf8();
+        // A comment for the next group is not part of this program.
+        let program = program.split("\n# ").next().unwrap();
         let mut compiler = Compiler::new();
-        compiler
-            .add_source("main.ubi", marked.replace(['«', '»'], ""))
-            .unwrap();
-        let found: Vec<_> = compiler
+        let mut place = None;
+        for (index, file) in program.split("\n--- ").enumerate() {
+            let (name, marked) = match index {
+                0 => ("main.ubi", file),
+                _ => file.split_once('\n').unwrap(),
+            };
+            if let Some(start) = marked.find('«') {
+                let end = marked.find('»').unwrap() - '«'.len_utf8();
+                place = Some((name.to_owned(), start, end));
+            }
+            compiler
+                .add_source(name, marked.replace(['«', '»'], ""))
+                .unwrap();
+        }
+        let code = title.split(' ').next().unwrap();
+        let errors: Vec<_> = compiler
             .check()
             .diagnostics
             .into_iter()
             .filter(|d| d.severity == Severity::Error)
-            .map(|d| (d.code.to_string(), d.primary.start, d.primary.end))
             .collect();
-        let code = title.split(' ').next().unwrap().to_owned();
-        assert!(
-            found.contains(&(code, start, end)),
-            "{title}: wanted {start}..{end}, got {found:?}"
-        );
-        assert!(compiler.runtime().is_err(), "{title}");
-        assert!(compiler.build().javascript.is_none(), "{title}");
-        assert!(compiler.build_rust("main.ubi").1.is_none(), "{title}");
+        let found = errors.iter().any(|d| {
+            let span = &d.primary;
+            d.code == code
+                && place.as_ref().is_none_or(|(file, start, end)| {
+                    (file, start, end) == (&span.source_id, &span.start, &span.end)
+                })
+        });
+        if !found {
+            let errors: Vec<_> = errors
+                .iter()
+                .map(|d| format!("{} {}..{}", d.code, d.primary.start, d.primary.end))
+                .collect();
+            writeln!(wrong, "{title}: wanted {place:?}, got {errors:?}").unwrap();
+        }
+        let built = compiler.runtime().is_ok()
+            || compiler.build().javascript.is_some()
+            || compiler.build_rust("main.ubi").1.is_some();
+        if built {
+            writeln!(wrong, "{title}: a backend still produced output").unwrap();
+        }
     }
     assert!(!seen.is_empty());
+    assert!(
+        wrong.is_empty(),
+        "the checker disagrees with SPEC.md:\n{wrong}"
+    );
 }

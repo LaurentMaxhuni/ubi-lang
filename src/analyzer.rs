@@ -1095,7 +1095,7 @@ fn collect_records(
         for field in &declaration.fields {
             check_public_type(
                 records[id].fields[&field.name.name],
-                &field.ty.span,
+                &field.ty,
                 &records,
                 types,
                 diagnostics,
@@ -1124,16 +1124,32 @@ fn collect_records(
             .unwrap();
         for variant in &declaration.variants {
             for (ty, syntax) in variants[&variant.name.name].iter().zip(&variant.payloads) {
-                check_public_type(*ty, &syntax.span, &records, types, diagnostics);
+                check_public_type(*ty, syntax, &records, types, diagnostics);
             }
         }
     }
     (records, keys)
 }
 
+/// Where a signature first writes a type's name, without its type arguments.
+fn named_type_span(syntax: &Type, name: &str) -> Span {
+    fn find<'a>(syntax: &'a Type, name: &str) -> Option<&'a Type> {
+        if syntax.name == name {
+            return Some(syntax);
+        }
+        syntax.arguments.iter().find_map(|inner| find(inner, name))
+    }
+    let mut span = syntax.span.clone();
+    if let Some(found) = find(syntax, name) {
+        span.start = found.span.start;
+        span.end = span.start + name.len();
+    }
+    span
+}
+
 fn check_public_type(
     ty: ValueType,
-    span: &Span,
+    syntax: &Type,
     records: &[RecordInfo],
     types: &[TypeInfo],
     diagnostics: &mut Vec<Diagnostic>,
@@ -1155,13 +1171,14 @@ fn check_public_type(
                     diagnostics.push(Diagnostic::error(
                         "UBI0013",
                         "Private record type exposed by exported signature",
-                        span.clone(),
+                        named_type_span(syntax, &records[id].key.1),
                     ));
                 }
                 pending.extend(records[id].arguments.iter().copied());
             }
             ValueType::Enum(id) => {
                 let TypeInfo::Enum {
+                    key,
                     exported,
                     arguments,
                     ..
@@ -1173,7 +1190,7 @@ fn check_public_type(
                     diagnostics.push(Diagnostic::error(
                         "UBI0013",
                         "Private enum type exposed by exported signature",
-                        span.clone(),
+                        named_type_span(syntax, &key.1),
                     ));
                 }
                 pending.extend(arguments.iter().copied());
@@ -1202,7 +1219,7 @@ fn check_public_type(
             ValueType::Range => diagnostics.push(Diagnostic::error(
                 "UBI0020",
                 "Range values cannot be exported",
-                span.clone(),
+                syntax.span.clone(),
             )),
             _ => {}
         }
@@ -1251,7 +1268,7 @@ fn collect_signatures<'a>(
                         diagnostics,
                     );
                     if function.exported {
-                        check_public_type(ty, &parameter.ty.span, records, types, diagnostics);
+                        check_public_type(ty, &parameter.ty, records, types, diagnostics);
                     }
                     ty
                 })
@@ -1268,7 +1285,7 @@ fn collect_signatures<'a>(
                     diagnostics,
                 );
                 if function.exported {
-                    check_public_type(value, &ty.span, records, types, diagnostics);
+                    check_public_type(value, ty, records, types, diagnostics);
                 }
                 value
             });
