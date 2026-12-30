@@ -50,7 +50,7 @@ crossterm = { version = "0.29", features = ["use-dev-tty"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { version = "0.55", optional = true }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"], optional = true }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"], optional = true }
 
 [features]
 native-ui = ["dep:ubi-ui-platform", "dep:ubi-ui-core", "dep:getrandom", "dep:reqwest", "dep:tokio-tungstenite", "dep:futures-util", "dep:ratatui", "dep:crossterm", "dep:zip", "dep:tar", "dep:flate2", "dep:sha2", "dep:winreg", "dep:windows-sys"]

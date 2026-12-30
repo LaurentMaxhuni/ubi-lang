@@ -55,7 +55,7 @@ const TEMPLATE: &[(&str, &str)] = &[
 pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
     let manifest;
     let desktop;
-    let files = match template {
+    let mut files = match template {
         "app" => TEMPLATE.to_vec(),
         "desktop" | "universal" => {
             desktop = crate::cli::desktop_starter(destination)?;
@@ -102,6 +102,28 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
     };
     let destination = absolute(destination)?;
     reject_links(&destination)?;
+    // A desktop app keeps its data under the project's name, so starters need their own.
+    let folder = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| crate::standalone::valid_name(name));
+    let named;
+    if let (Some(folder), Some(file)) = (
+        folder,
+        files.iter_mut().find(|(name, _)| *name == "ubi.json"),
+    ) {
+        let shared = [
+            "ubi-universal",
+            "ubi-desktop",
+            "ubi-mobile",
+            "ubi-cli",
+            "ubi-tasks",
+        ];
+        named = shared.iter().fold(file.1.to_owned(), |text, name| {
+            text.replace(&format!("\"{name}\""), &format!("\"{folder}\""))
+        });
+        file.1 = &named;
+    }
     for (name, _) in &files {
         let path = destination.join(name);
         reject_links(&path)?;

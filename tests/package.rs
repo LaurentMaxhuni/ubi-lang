@@ -768,6 +768,107 @@ fn standalone_desktop_services_run_from_one_file() {
 }
 
 #[test]
+fn new_projects_are_named_after_their_folder() {
+    let project = Project::new();
+    for template in ["universal", "desktop", "cli", "app", "mobile"] {
+        let folder = format!("my-{template}");
+        let made = project.run(&["new", &folder, "--template", template]);
+        assert!(made.status.success(), "{made:?}");
+        let manifest = fs::read_to_string(project.0.join(&folder).join("ubi.json")).unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(manifest["name"], folder);
+    }
+}
+
+#[cfg(feature = "native-ui")]
+#[test]
+fn standalone_desktop_apps_keep_their_own_data_without_arguments() {
+    let project = Project::new();
+    assert!(project.run(&["add", "@ubi/ui"]).status.success());
+    // The first launch saves the app's name. Later launches fail unless it is still there.
+    let source = |name: &str| {
+        format!(
+            r#"import {{ View, Event }} from "./ubi_modules/@ubi/ui/core.ubi";
+import {{ heading }} from "@ubi/ui";
+export enum Message {{ None }}
+export fn init(store: Storage) -> string effects(storage) {{
+    match (storageGet(store, "name")) {{
+        Result.Ok(saved) => match (saved) {{
+            Option.Some(name) => if name == "{name}" {{ name }} else {{ fail(name) }},
+            Option.None => match (storageSet(store, "name", "{name}")) {{
+                Result.Ok(_) => "{name}",
+                Result.Err(_) => "error"
+            }}
+        }},
+        Result.Err(_) => "error"
+    }}
+}}
+fn fail(name: string) -> string {{ toString(1 / (length(name) - length(name))) }}
+export fn update(model: string, event: Event<Message>) -> string {{ model }}
+export fn view(model: string) -> View<Message> {{ heading("title", model, 1) }}
+"#
+        )
+    };
+    let package = |name: &str, extra: &[&str]| {
+        fs::write(project.0.join("main.ubi"), source(name)).unwrap();
+        fs::write(
+            project.0.join("ubi.json"),
+            format!(
+                r#"{{"schemaVersion":1,"name":"{name}","entry":"main.ubi","targets":["desktop"]}}"#
+            ),
+        )
+        .unwrap();
+        let args = [&["package", "--target", "desktop", "--services"], extra].concat();
+        let made = project.run(&args);
+        assert!(made.status.success(), "{made:?}");
+    };
+    let home = Project::new();
+    let launch = |app: &PathBuf, args: &[&str]| {
+        Command::new(app)
+            .current_dir(app.parent().unwrap())
+            .env("LOCALAPPDATA", &home.0)
+            .env("HOME", &home.0)
+            .env("XDG_DATA_HOME", &home.0)
+            .arg("--check")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let data = if cfg!(target_os = "macos") {
+        home.0.join("Library/Application Support")
+    } else {
+        home.0.clone()
+    };
+    let file = |name: &str| data.join("ubi-apps").join(name).join("data.sqlite");
+
+    package("notes", &[]);
+    let (_notes, notes) = relocated(&project, "desktop", "ubi-app");
+    package("budget", &["--app-name", "My Budget"]);
+    let (_budget, budget) = relocated(&project, "desktop", "My Budget");
+    // Each app finds its own value again on the second launch.
+    for app in [&notes, &budget, &notes, &budget] {
+        let started = launch(app, &[]);
+        assert!(started.status.success(), "{started:?}");
+    }
+    assert!(file("notes").is_file());
+    assert!(file("My Budget").is_file());
+    assert!(!file("budget").exists());
+
+    // --db still wins, so sharing one file on purpose reaches the other app's value.
+    let shared = file("notes").display().to_string();
+    assert!(!launch(&budget, &["--db", &shared]).status.success());
+
+    // Starters from 0.4 all have the same name, so their apps must not share a file.
+    package("ubi-desktop", &[]);
+    let (_old, old) = relocated(&project, "desktop", "ubi-app");
+    let refused = launch(&old, &[]);
+    assert!(!refused.status.success());
+    let message = String::from_utf8_lossy(&refused.stderr);
+    assert!(message.contains("--app-name"), "{message}");
+    assert!(!file("ubi-desktop").exists());
+}
+
+#[test]
 fn web_package_rewrites_imports_in_every_script_and_leaves_data_alone() {
     let p = Project::new();
     let write = |name: &str, text: &str| {

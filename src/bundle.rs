@@ -21,6 +21,9 @@ pub(crate) struct Bundle {
     kind: Kind,
     entry: String,
     title: String,
+    /// Names the folder for the app's own data. Unknown for a shared starter name.
+    #[serde(default)]
+    app: Option<String>,
     sources: Vec<(String, String)>,
 }
 
@@ -118,7 +121,7 @@ pub(crate) fn executable(
     compiler: &Compiler,
     entry: &str,
     kind: Kind,
-    title: &str,
+    app: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     let sources = compiler
         .source_revisions()
@@ -134,7 +137,8 @@ pub(crate) fn executable(
     let payload = serde_json::to_vec(&Bundle {
         kind,
         entry: entry.into(),
-        title: title.into(),
+        title: app.unwrap_or("Ubi UI").into(),
+        app: app.map(str::to_owned),
         sources,
     })
     .map_err(|e| e.to_string())?;
@@ -211,6 +215,11 @@ pub(crate) fn run(bundle: Bundle) -> Result<u8, String> {
         .collect::<Result<Vec<_>, _>>()?;
     match bundle.kind {
         Kind::Server => serve(&compiler, &bundle.entry, args),
+        #[cfg(feature = "native-ui")]
+        Kind::Desktop => {
+            ubi_lang::ui::launch::run(&bundle.title.clone(), || desktop(&compiler, bundle, args))
+        }
+        #[cfg(not(feature = "native-ui"))]
         Kind::Desktop => desktop(&compiler, bundle, args),
         Kind::Cli => unreachable!(),
     }
@@ -252,7 +261,7 @@ fn serve(compiler: &Compiler, entry: &str, args: Vec<String>) -> Result<(), Stri
 
 #[cfg(feature = "native-ui")]
 fn desktop(compiler: &Compiler, bundle: Bundle, args: Vec<String>) -> Result<(), String> {
-    use ubi_lang::ui::{platform, NativeApplication};
+    use ubi_lang::ui::{launch, platform, NativeApplication};
     let mut args = args.into_iter();
     let (mut origins, mut db, mut smoke, mut check) = (Vec::new(), None, false, false);
     while let Some(arg) = args.next() {
@@ -273,6 +282,8 @@ fn desktop(compiler: &Compiler, bundle: Bundle, args: Vec<String>) -> Result<(),
         }
     }
     let runtime = compiler.runtime().map_err(|e| format!("{e:?}"))?;
+    let db = launch::database(&runtime, &bundle.entry, bundle.app.as_deref(), db)
+        .map_err(|e| e.to_string())?;
     let app =
         NativeApplication::with_services(runtime, bundle.entry, None, db.as_deref(), &origins)
             .map_err(|e| e.to_string())?;
