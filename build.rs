@@ -28,5 +28,14 @@ fn main() {
         // Reach the bounded parser's depth diagnostic on Windows' main thread.
         // Keep UI initialization on that thread; reserve virtual stack only.
         println!("cargo:rustc-link-arg-bin=ubi=/STACK:8388608");
+        // Most commands never open a window. Load graphics libraries on first use,
+        // because loading them slows every command down. Don't add user32, gdi32 or
+        // imm32: with those delayed, opening a window crashes.
+        if std::env::var_os("CARGO_FEATURE_NATIVE_UI").is_some() {
+            println!("cargo:rustc-link-arg-bin=ubi=delayimp.lib");
+            for library in ["dwmapi", "dxgi", "opengl32", "setupapi", "uxtheme"] {
+                println!("cargo:rustc-link-arg-bin=ubi=/DELAYLOAD:{library}.dll");
+            }
+        }
     }
 }
