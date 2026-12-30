@@ -468,3 +468,14 @@ aside {
 }
 
 .finder > .ubi-icon { width:17px; height:17px; }
+
+@media (scripting: none) {
+  :is(.packages, .examples) aside { position: static; }
+  :is(.packages, .examples) #browse[aria-expanded='false'] + #library {
+    display: block;
+    position: static;
+  }
+  :is(.packages, .examples) :is(#browse, .finder, .demo-box, .demo-bar, #message, .copy, #edit, #api-title, .adjacent) {
+    display: none;
+  }
+}

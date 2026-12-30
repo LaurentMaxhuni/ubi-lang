@@ -72,7 +72,7 @@ export fn page(route: string, skip: string, hero: Element, content: List<Element
     concat(concat(start, content), end)
 }
 
-export fn finder(name: string, plural: string) Element {
+export fn finder(name: string, plural: string, choices: List<Element>) Element {
     el("aside", [attr("aria-label", name + " browser")], [
         el("button", [attr("id", "browse"), attr("aria-controls", "library"), attr("aria-expanded", "false")], [text( "Browse " + plural + " "), icon("chevron-down")]),
         el("div", [attr("id", "library")], [
@@ -82,21 +82,21 @@ export fn finder(name: string, plural: string) Element {
                 el("kbd", [], [text("/")])
             ]),
             el("div", [attr("id", "count"), attr("aria-live", "polite")], []),
-            el("div", [attr("id", "choices")], [])
+            el("div", [attr("id", "choices")], choices)
         ])
     ])
 }
 
-export fn liveDemo() List<Element> {
+export fn liveDemo(title: string, category: string, description: string, edit: string, source: List<Element>) List<Element> {
     [
         box("intro", [
-            el("div", [], [el("span", [attr("id", "category")], []), el("h2", [attr("id", "title")], [])]),
-            el("a", [attr("class", "button"), attr("id", "edit"), attr("href", "/playground.html")], [
+            el("div", [], [el("span", [attr("id", "category")], [text(category)]), el("h2", [attr("id", "title")], [text(title)])]),
+            el("a", [attr("class", "button"), attr("id", "edit"), attr("href", edit)], [
                 text("Open in playground "),
                 el("span", [attr("aria-hidden", "true")], [text("→")])
             ])
         ]),
-        el("p", [attr("id", "description")], []),
+        el("p", [attr("id", "description")], [text(description)]),
         box("demo-box", [
             box("demo-bar", [
                 el("strong", [], [text("Live preview")]),
@@ -118,7 +118,7 @@ export fn liveDemo() List<Element> {
                 ]),
                 el("button", [attr("class", "copy")], [text("Copy")])
             ]),
-            el("pre", [attr("tabindex", "0"), attr("aria-label", "Example source")], [el("code", [], [])])
+            el("pre", [attr("tabindex", "0"), attr("aria-label", "Example source")], [el("code", [], source)])
         ])
     ]
 }

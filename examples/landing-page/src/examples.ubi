@@ -1,12 +1,24 @@
+import { Example, exampleList } from "./catalog.ubi";
 import { Element, el, attr } from "@ubi/web";
-import { concat, box } from "./dom.ubi";
+import { concat, box, link } from "./dom.ubi";
 import { page, sky, finder, liveDemo } from "./layout.ubi";
 
 export fn examplesPage() List<Element> {
+    let items = exampleList();
+    match (items[0]) {
+        Option.Some(first) => browser(first, map(items, (item: Example) => link(item.sample, item.name))),
+        Option.None => []
+    }
+}
+
+fn browser(first: Example, choices: List<Element>) List<Element> {
     page("/examples.html", "#detail", sky("Examples"), [
         el("main", [attr("class", "explorer")], [
-            finder("Example", "examples"),
-            el("article", [attr("id", "detail"), attr("tabindex", "-1")], concat(liveDemo(), [
+            finder("Example", "examples", choices),
+            el("article", [attr("id", "detail"), attr("tabindex", "-1")], concat(liveDemo(
+                first.name, first.category, first.description, "/playground.html?example=" + first.slug,
+                [link(first.sample, "main.ubi")]
+            ), [
                 box("adjacent", [el("a", [attr("id", "previous")], []), el("a", [attr("id", "next")], [])])
             ]))
         ])

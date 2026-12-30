@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Write web pages in Ubi",
-      "detail": "0.5 development. Eleven generated pages pass baseline metadata checks. Moving package and example lists to Ubi.",
+      "detail": "0.5 development. Verified eleven generated pages, twelve runnable samples, local preview and the full test suite. Packages and Examples work without scripts.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.5"

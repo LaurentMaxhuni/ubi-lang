@@ -71,6 +71,14 @@ a local echo client. It returns request details without accessing the network.
 The browser grants no filesystem access. Projects support 24
 files of up to 64 KiB each, a 2 MiB request, 1 MiB response and 8 second timeout.
 
+Edit package metadata and example descriptions in `src/catalog.ubi`. Keep the
+programs in `web/samples/packages/` and `web/samples/examples/`. The Packages and
+Examples pages link directly to the sources and introduce the first item even
+with scripts disabled. With JavaScript, the explorers, showcase and playground
+read the compiled records and load the same sample files. Run the verification
+commands below after changing them. These edits do not require rebuilding
+the WebAssembly compiler.
+
 The [component explorer](http://127.0.0.1:3027/components.html) shares the
 playground runtime. Each hash selects a component, e.g. `#slider`. The build
 generates `web/catalog.js` from `ubi-ui/catalog.json` and its Ubi examples,
@@ -82,10 +90,11 @@ preview mode, typeface, density, corner radius and text size, or override colors
 for each mode. Settings stay in this browser and do not reset the running
 example. Copy CSS exports the renderer tokens; Reset theme restores Graphite.
 
-After changing the catalog, examples, compiler, packages, renderer or `playground.rs`, rebuild
+After changing the component catalog, its examples, the compiler, bundled
+packages, renderer or `playground.rs`, rebuild
 from the repository root. The script refreshes the `web/ubi-ui` renderer copy
 from `ubi-ui/web` and the shared codec, and invokes Cargo with a 128 MiB
-WebAssembly memory limit. Node is only needed for rebuilding and testing.
+WebAssembly memory limit. The playground rebuild and tests use Node.js.
 
 ```powershell
 rustup target add wasm32-unknown-unknown

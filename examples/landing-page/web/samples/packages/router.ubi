@@ -1,0 +1,7 @@
+import { navigate, current, back } from "@ubi/router";
+
+export fn main() Option<string> {
+    let profile = navigate(["Home"], "Profile")
+    let settings = navigate(profile, "Settings")
+    current(back(settings))
+}

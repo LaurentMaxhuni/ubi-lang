@@ -1,0 +1,18 @@
+import { View, Event, Prop } from "./ubi_modules/@ubi/ui/core.ubi";
+import { window, button } from "@ubi/ui";
+
+export enum Message { Add }
+export fn init() int = 0
+
+export fn update(n: int, event: Event<Message>) int {
+    match (event) {
+        Event.Activate(Message.Add) => n + 1,
+        _ => n
+    }
+}
+
+export fn view(n: int) View<Message> {
+    window("app", [], [
+        button("counter", f"Count: {n}", Message.Add, [Prop.Width(180)])
+    ])
+}

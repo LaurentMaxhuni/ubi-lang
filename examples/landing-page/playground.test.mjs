@@ -1,12 +1,34 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import apps from './web/examples-data.js';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import components from './web/catalog.js';
 import { validateView } from './web/ubi-ui/validate.mjs';
-import { packages, outputText } from './web/packages-data.js';
+import { outputText } from './web/samples.js';
 
-const module = new WebAssembly.Module(readFileSync(new URL('web/playground.wasm', import.meta.url)));
+const root = process.env.UBI_SITE_DIR;
+const { packages: libraries, examples } = await import(pathToFileURL(join(root, 'modules/src/main.mjs')));
+const withSource = item => ({ ...item, source: readFileSync(join(root, item.sample), 'utf8') });
+const packages = libraries().map(withSource);
+const apps = examples().map(withSource);
+
+for (const [page, items] of [['packages', packages], ['examples', apps]]) {
+  test(page + ' lists every sample and introduces the first without JavaScript', () => {
+    const html = readFileSync(join(root, page + '.html'), 'utf8');
+    const choices = html.match(/<div id="choices">(.*?)<\/div>/s)[1];
+    assert.equal(choices.match(/<a /g)?.length, items.length);
+    for (const item of items) {
+      assert.equal(item.sample, '/samples/' + page + '/' + item.slug + '.ubi');
+      assert.ok(choices.includes(`<a href="${item.sample}">${item.name}</a>`), item.name);
+    }
+    const [first] = items;
+    assert.ok(html.includes(first.description));
+    assert.ok(html.includes(`<a href="${first.sample}">main.ubi</a>`));
+  });
+}
+
+const module = new WebAssembly.Module(readFileSync(join(root, 'playground.wasm')));
 
 function invoke(source, format = false) {
   const api = new WebAssembly.Instance(module).exports;
@@ -183,6 +205,9 @@ test('Ubi UI keeps its checked program for events and clears it on recompile', (
 
 test('example apps handle live events in the playground', () => {
   const run = projectRunner();
+  for (const { source } of apps) {
+    validateView(run({ preview: true, files: { 'main.ubi': source } }).view);
+  }
   function open(slug) {
     const { source } = apps.find((app) => app.slug === slug);
     let data = run({ preview: true, files: { 'main.ubi': source } });

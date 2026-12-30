@@ -1,20 +1,29 @@
+import { Package, packageList } from "./catalog.ubi";
 import { Element, el, attr, text } from "@ubi/web";
-import { box, action } from "./dom.ubi";
+import { box, action, link } from "./dom.ubi";
 import { page, sky, finder } from "./layout.ubi";
 
 export fn packagesPage() List<Element> {
+    let items = packageList();
+    match (items[0]) {
+        Option.Some(first) => browser(first, map(items, (item: Package) => link(item.sample, item.name))),
+        Option.None => []
+    }
+}
+
+fn browser(first: Package, choices: List<Element>) List<Element> {
     page("/packages.html", "#detail", sky("Packages"), [
         el("main", [attr("class", "explorer")], [
-            finder("Package", "packages"),
+            finder("Package", "packages", choices),
             el("article", [attr("id", "detail"), attr("tabindex", "-1")], [
                 box("intro", [
-                    el("div", [], [el("span", [attr("id", "category")], []), el("h2", [attr("id", "title")], [])]),
-                    el("a", [attr("class", "button"), attr("id", "edit"), attr("href", "/playground.html")], [text("Try in playground "), el("span", [attr("aria-hidden", "true")], [text("→")])])
+                    el("div", [], [el("span", [attr("id", "category")], [text(first.category + " · v" + first.version)]), el("h2", [attr("id", "title")], [text(first.name)])]),
+                    el("a", [attr("class", "button"), attr("id", "edit"), attr("href", "/playground.html?package=" + first.slug)], [text("Try in playground "), el("span", [attr("aria-hidden", "true")], [text("→")])])
                 ]),
-                el("p", [attr("id", "description")], []),
+                el("p", [attr("id", "description")], [text(first.description)]),
                 box("source install", [
                     box("bar", [
-                        el("code", [], []),
+                        el("code", [], [text("ubi add " + first.name)]),
                         el("button", [attr("class", "copy"), attr("aria-label", "Copy install command")], [text("Copy")])
                     ])
                 ]),
@@ -26,7 +35,7 @@ export fn packagesPage() List<Element> {
                         ]),
                         el("button", [attr("class", "copy"), attr("aria-label", "Copy example")], [text("Copy")])
                     ]),
-                    el("pre", [attr("tabindex", "0"), attr("aria-label", "Example source")], [el("code", [], [])]),
+                    el("pre", [attr("tabindex", "0"), attr("aria-label", "Example source")], [el("code", [], [link(first.sample, "main.ubi")])]),
                     box("demo-bar", [
                         el("strong", [attr("id", "output-label")], [text("Output")]),
                         action("restart", "Run again")
@@ -34,7 +43,7 @@ export fn packagesPage() List<Element> {
                     el("div", [attr("id", "message"), attr("aria-live", "polite")], [text("Running example…")]),
                     el("div", [attr("id", "sample"), attr("hidden", "")], [])
                 ]),
-                el("p", [attr("id", "usage")], []),
+                el("p", [attr("id", "usage")], [text(first.usage)]),
                 el("h3", [attr("id", "api-title")], [text("API")]),
                 el("dl", [attr("id", "params")], []),
                 el("p", [attr("id", "related")], []),

@@ -1,8 +1,8 @@
 import { setIcon } from './ubi-ui/icons.mjs';
 import { createRuntime } from './runtime.js';
 import { feedback } from './site.js';
-import apps from './examples-data.js';
-import { packages, outputText } from './packages-data.js';
+import { examples, packages } from '/__ubi/modules/src/main.mjs';
+import { loadSample, outputText } from './samples.js';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -11,6 +11,16 @@ const result = $('#result');
 const run = $('#run');
 const format = $('#format');
 const copy = $('#copy-result');
+// Wait for template files before attaching handlers that read the active draft.
+editor.readOnly = true;
+const libraries = packages();
+const params = new URLSearchParams(location.search);
+const library = libraries.find(item => item.slug === params.get('package'));
+const [selectedLibrary, ...apps] = await Promise.all([
+  library && loadSample(library),
+  ...examples().map(loadSample),
+]);
+
 const samples = {
   'Hello, Ubi': `fn greet(name: string) string {
     f"Hello, {name}!"
@@ -231,7 +241,7 @@ $('#remove').onclick = () => {
 };
 const catalog = $('#catalog');
 $('#packages').onclick = () => catalog.showModal();
-for (const { slug: name, symbols, category } of packages) {
+for (const { slug: name, symbols, category } of libraries) {
   const button = document.createElement('button');
   const label = document.createElement('strong');
   label.textContent = '@ubi/' + name;
@@ -441,17 +451,16 @@ copy.onclick = async () => {
     setTimeout(() => (copy.textContent = 'Copy output'), 2000);
   }
 };
-const params = new URLSearchParams(location.search);
 let selectedApp;
 for (const app of apps) {
+  if (!app.source) continue;
   const name = 'App · ' + app.name;
   templates[name] = { 'main.ubi': app.source };
   if (params.get('example') === app.slug) selectedApp = name;
 }
 const slug = params.get('component');
-const selectedLibrary = packages.find((item) => item.slug === params.get('package'));
-const selectedPackage = selectedLibrary && selectedLibrary.name + ' example';
-if (selectedLibrary) templates[selectedPackage] = { 'main.ubi': selectedLibrary.source };
+const selectedPackage = selectedLibrary?.source && selectedLibrary.name + ' example';
+if (selectedPackage) templates[selectedPackage] = { 'main.ubi': selectedLibrary.source };
 let selectedComponent;
 if (slug) {
   const { default: catalog } = await import('./catalog.js');
@@ -476,3 +485,5 @@ example.onchange = () => {
   load();
 };
 load();
+if ((library && !selectedPackage) || (params.has('example') && !selectedApp))
+  stop('Could not load the requested example.');

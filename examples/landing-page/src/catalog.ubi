@@ -1,0 +1,138 @@
+export record Example {
+    slug: string, name: string, category: string, description: string,
+    icon: string, sample: string
+}
+
+export record Api { signature: string, description: string }
+
+export record Package {
+    slug: string, name: string, category: string, description: string,
+    icon: string, sample: string, version: string, symbols: string,
+    usage: string, generator: string, api: List<Api>
+}
+
+export fn exampleList() List<Example> {
+    [
+        Example {
+            slug: "packing", name: "Packing list", category: "Everyday",
+            description: "Get ready for a weekend flight. Check off each essential to see how much is left to pack.",
+            icon: "M4 7h16v14H4zM9 7V3h6v4M8 13l3 3 5-5",
+            sample: "/samples/examples/packing.ubi"
+        },
+        Example {
+            slug: "budget", name: "Budget planner", category: "Everyday",
+            description: "Divide a $2,000 monthly budget between essentials, savings and spending. Move either slider to rebalance the plan.",
+            icon: "M4 6l13-3v4M4 7h16v13H4zM20 11h-6v5h6",
+            sample: "/samples/examples/budget.ubi"
+        },
+        Example {
+            slug: "writer", name: "Short post editor", category: "Everyday",
+            description: "Draft a post with a 280-character limit. The meter tracks your space as you type, even if you go over.",
+            icon: "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4M13 20h8",
+            sample: "/samples/examples/writer.ubi"
+        },
+        Example {
+            slug: "cards", name: "Portuguese flashcards", category: "Learn & play",
+            description: "Practice travel phrases. Reveal the translation, then move through the deck at your own pace.",
+            icon: "M3 7h15v13H3zM7 3h15v13M7 12h7M7 16h4",
+            sample: "/samples/examples/cards.ubi"
+        },
+        Example {
+            slug: "score", name: "Table tennis", category: "Learn & play",
+            description: "Keep score for two players. First to 11 wins by two points, so a tie at 10 sends the game into overtime.",
+            icon: "M5 13a7 7 0 1 1 6 6l-4-4zM6 14l-4 5 3 3 5-5M15 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+            sample: "/samples/examples/score.ubi"
+        }
+    ]
+}
+
+export fn packageList() List<Package> {
+    [
+        Package {
+            slug: "date", name: "@ubi/date", category: "Calendar",
+            description: "Check calendar dates and format them as ISO strings.",
+            icon: "M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 17h2",
+            sample: "/samples/packages/date.ubi",
+            version: "0.1.0", symbols: "validDate, isoDate", generator: "date-test",
+            usage: "Try changing 2028 to 2027. February 29 only exists in a leap year, so the same function will return the fallback message.",
+            api: [
+                Api { signature: "validDate(year, month, day)", description: "Checks the day against the length of the month for years 1 to 9999." },
+                Api { signature: "isoDate(year, month, day)", description: "Returns Some with a YYYY-MM-DD string for a valid date, or None." }
+            ]
+        },
+        Package {
+            slug: "forms", name: "@ubi/forms", category: "Validation",
+            description: "Trim text and return typed validation errors for form fields.",
+            icon: "M6 4h12v17H6z M10 4V2h4v2 M9 11l2 2 4-5 M9 17h6",
+            sample: "/samples/packages/forms.ubi",
+            version: "0.1.0", symbols: "textField", generator: "",
+            usage: "The first argument is the raw input. Replace Ada with a single letter to trigger TooShort, or use spaces to trigger Required.",
+            api: [
+                Api { signature: "textField(raw, minimum, maximum)", description: "Trims the text, then checks the inclusive length bounds. Returns Result<string, FieldError>." },
+                Api { signature: "FieldError", description: "Match Required, TooShort(minimum), TooLong(maximum) or InvalidBounds." }
+            ]
+        },
+        Package {
+            slug: "http", name: "@ubi/http", category: "Requests",
+            description: "Send a JSON body through an explicit HTTP client.",
+            icon: "M2 12h20 M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M12 2c-6 5-6 15 0 20 6-5 6-15 0-20",
+            sample: "/samples/packages/http.ubi",
+            version: "0.2.0", symbols: "postJson", generator: "",
+            usage: "The playground supplies a local echo client. Change the body to inspect the request without sending anything over the network. In a real host, supply an Http capability and check the returned status.",
+            api: [
+                Api { signature: "postJson(client, url, body)", description: "Awaits a POST with a JSON content type. Success contains the status, headers and response text. Handle HostError on failure." }
+            ]
+        },
+        Package {
+            slug: "pattern", name: "@ubi/pattern", category: "Text",
+            description: "Match a whole string or find a pattern inside a longer one.",
+            icon: "M9 3v10 M4 6l10 5 M4 11l10-5 M16 17l5 5 M17 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0",
+            sample: "/samples/packages/pattern.ubi",
+            version: "0.1.0", symbols: "regexMatch, regexSearch", generator: "",
+            usage: "Change UB204 to UB and run again. The plus sign requires at least one digit. Unsupported patterns, patterns above 64 characters and input above 256 characters return None.",
+            api: [
+                Api { signature: "regexMatch(text, pattern)", description: "Checks the entire input. Supports literals, dot, digit escapes and the ?, + and * quantifiers." },
+                Api { signature: "regexSearch(text, pattern)", description: "Looks for a match anywhere in the input, including an empty match." }
+            ]
+        },
+        Package {
+            slug: "router", name: "@ubi/router", category: "Navigation",
+            description: "Manage a typed stack of screens and keep the root screen when going back.",
+            icon: "M6 4a2 2 0 1 0 0 4 2 2 0 1 0 0-4 M18 16a2 2 0 1 0 0 4 2 2 0 1 0 0-4 M8 6h8a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h8",
+            sample: "/samples/packages/router.ubi",
+            version: "0.1.0", symbols: "navigate, current, back", generator: "",
+            usage: "Run the example to return from Settings to Profile. Replace back(settings) with settings to keep the newest route. Your host decides how to display the current screen.",
+            api: [
+                Api { signature: "navigate(routes, next)", description: "Appends a route and returns the new stack." },
+                Api { signature: "current(routes)", description: "Returns the last route as an Option. An empty stack gives None." },
+                Api { signature: "back(routes)", description: "Removes the top route unless only the root remains." }
+            ]
+        },
+        Package {
+            slug: "state", name: "@ubi/state", category: "History",
+            description: "Keep a history of immutable snapshots with undo and redo.",
+            icon: "M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v6l4 2",
+            sample: "/samples/packages/state.ubi",
+            version: "0.1.0", symbols: "history, commit, value, undo, redo", generator: "",
+            usage: "The example saves a new title and undoes it. Wrap undo(saved) in redo to restore the new title. Committing after undo discards the old redo branch.",
+            api: [
+                Api { signature: "history(initial)", description: "Starts a History with one snapshot." },
+                Api { signature: "commit(state, next)", description: "Records a new snapshot at the cursor." },
+                Api { signature: "value(state)", description: "Reads the current snapshot as an Option." },
+                Api { signature: "undo(state) and redo(state)", description: "Move the cursor one step without passing either end." }
+            ]
+        },
+        Package {
+            slug: "ui", name: "@ubi/ui", category: "Interface",
+            description: "Build interactive interfaces from typed components and events.",
+            icon: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+            sample: "/samples/packages/ui.ubi",
+            version: "0.1.0", symbols: "window, column, heading, button", generator: "counter",
+            usage: "Press the counter to update its model. In the playground, change the starting value in init or edit the button label. UI preview rebuilds as you type.",
+            api: [
+                Api { signature: "window(key, props, children)", description: "Creates the application root. Give each view a unique, stable key." },
+                Api { signature: "button(key, label, message, props)", description: "Dispatches an Activate event to the update function." }
+            ]
+        }
+    ]
+}

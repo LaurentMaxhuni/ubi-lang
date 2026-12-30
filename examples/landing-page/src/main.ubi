@@ -1,3 +1,4 @@
+import { Example, Package, exampleList, packageList } from "./catalog.ubi";
 import { communityPage } from "./community.ubi";
 import { Site, Page, Element, page, el, attr } from "@ubi/web";
 import { indexPage } from "./index.ubi";
@@ -8,6 +9,9 @@ import { packagesPage } from "./packages.ubi";
 import { examplesPage } from "./examples.ubi";
 import { docsPage } from "./docs.ubi";
 import { playgroundPage } from "./playground.ubi";
+
+export fn examples() List<Example> = exampleList()
+export fn packages() List<Package> = packageList()
 
 export fn altitude(heat: int) -> int {
     if (heat < 0) { 0 } else {
