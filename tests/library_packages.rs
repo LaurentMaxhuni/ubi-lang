@@ -44,8 +44,6 @@ fn package_verify() {
 fn a_package_is_limited_by_the_total_size_of_its_files() {
     let p = Project::new("package-size");
     fs::create_dir(p.0.join("vendor")).unwrap();
-    let manifest = json!({"name": "@demo/big", "version": "1.0.0", "exports": "lib.ubi"});
-    fs::write(p.0.join("vendor/ubi-package.json"), manifest.to_string()).unwrap();
     let write = |size: usize| {
         let mut entry = String::new();
         for i in 0..5 {

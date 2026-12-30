@@ -680,7 +680,8 @@ Ubi 0.4 allows 128 modules and 4 MiB. Each source file can be up to 1 MiB.
 Packages stay limited to 128 modules and 4 MiB. Larger input reports `UBI0090`.
 
 Run `cargo test --release --test large_project -- --ignored --nocapture` to time
-checks of generated 50-module and 250-module projects.
+full checks and rechecks after an edit, using generated 50-module and 250-module
+projects.
 
 ## Measure preview rebuilds
 

@@ -1,6 +1,7 @@
 # Fast rechecks
 
-Status: steps 1 and 2 approved, step 3 on hold. Step 1 is implemented. Target: 0.5.
+Status: steps 1 and 2 approved, step 3 on hold. Steps 1 and 2 are
+implemented. Target: 0.5.
 The measurements below describe the code before step 1.
 
 ## Summary

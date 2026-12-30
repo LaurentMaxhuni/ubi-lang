@@ -45,6 +45,6 @@ async function poll() {
       revision = state.revision;
     }
   } catch { /* Keep the current page when the dev server stops. */ }
-  setTimeout(poll, 350);
+  setTimeout(poll, 100);
 }
 poll();

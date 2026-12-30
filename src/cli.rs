@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use ubi_lang::{
     format_source, terminal, BuildResult, CheckResult, CliInvocationError, Compiler, Diagnostic,
-    EditError, FunctionBodyEdit, RustTarget, Severity, SourceError, Span, MAX_MODULES,
+    EditError, FunctionBodyEdit, ParseCache, RustTarget, Severity, SourceError, Span, MAX_MODULES,
     MAX_PROJECT_BYTES, MAX_SOURCE_BYTES,
 };
 
@@ -437,9 +437,13 @@ fn run_inner(
                     );
                     writeln!(stdout, "{text}").map_err(|e| e.to_string())?;
                 }
+                let mut pause = ubi_lang::serve::watch_pause(std::time::Duration::ZERO);
                 std::thread::spawn(move || loop {
-                    std::thread::sleep(std::time::Duration::from_millis(350));
-                    if let Some(c) = changes() {
+                    std::thread::sleep(pause);
+                    let checked = Instant::now();
+                    let update = changes();
+                    pause = ubi_lang::serve::watch_pause(checked.elapsed());
+                    if let Some(c) = update {
                         if let Err(e) = crate::dev::check_ui(&c, &entry) {
                             terminal::report_failed(
                                 &format!("Reload rejected: {e}"),
@@ -1580,10 +1584,19 @@ fn edit_project(
 }
 
 pub(crate) fn load_compiler(root: &Path, entry: &str) -> Result<Compiler, String> {
+    reload_compiler(root, entry, ParseCache::default())
+}
+
+/// Load a project again without parsing files that have not changed.
+pub(crate) fn reload_compiler(
+    root: &Path,
+    entry: &str,
+    parses: ParseCache,
+) -> Result<Compiler, String> {
     let mut budget = SourceBudget::default();
     let bytes = load_source(root, entry, true, &mut budget)?
         .ok_or_else(|| format!("entry source not found within project root: {entry}"))?;
-    compiler_from_entry(root, entry, bytes)
+    load_from(Compiler::with_parse_cache(parses), root, entry, bytes)
 }
 
 pub(crate) fn compiler_from_entry(
@@ -1591,7 +1604,15 @@ pub(crate) fn compiler_from_entry(
     entry: &str,
     bytes: Vec<u8>,
 ) -> Result<Compiler, String> {
-    let mut compiler = Compiler::new();
+    load_from(Compiler::new(), root, entry, bytes)
+}
+
+fn load_from(
+    mut compiler: Compiler,
+    root: &Path,
+    entry: &str,
+    bytes: Vec<u8>,
+) -> Result<Compiler, String> {
     let mut budget = SourceBudget {
         bytes: bytes.len(),
         modules: 1,
