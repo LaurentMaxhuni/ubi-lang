@@ -1139,12 +1139,10 @@ fn named_type_span(syntax: &Type, name: &str) -> Span {
         }
         syntax.arguments.iter().find_map(|inner| find(inner, name))
     }
-    let mut span = syntax.span.clone();
-    if let Some(found) = find(syntax, name) {
-        span.start = found.span.start;
-        span.end = span.start + name.len();
+    match find(syntax, name) {
+        Some(found) => found.name_span.clone(),
+        None => syntax.span.clone(),
     }
-    span
 }
 
 fn check_public_type(

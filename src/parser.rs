@@ -90,6 +90,8 @@ pub(crate) struct Parameter {
 pub(crate) struct Type {
     pub(crate) name: String,
     pub(crate) arguments: Vec<Type>,
+    /// The name alone, without type arguments or grouping parentheses.
+    pub(crate) name_span: Span,
     pub(crate) span: Span,
 }
 
@@ -643,10 +645,12 @@ impl Parser<'_> {
         }
         if let Some(open) = self.eat_symbol(Symbol::LParen) {
             if let Some(close) = self.eat_symbol(Symbol::RParen) {
+                let span = cover(&open.span, &close.span);
                 return Ok(Type {
                     name: "unit".to_owned(),
                     arguments: Vec::new(),
-                    span: cover(&open.span, &close.span),
+                    name_span: span.clone(),
+                    span,
                 });
             }
             let first = self.parse_type()?;
@@ -664,10 +668,12 @@ impl Parser<'_> {
                 }
             }
             let close = self.expect_symbol(Symbol::RParen)?.span;
+            let span = cover(&open.span, &close);
             return Ok(Type {
                 name: "$tuple".to_owned(),
                 arguments: elements,
-                span: cover(&open.span, &close),
+                name_span: span.clone(),
+                span,
             });
         }
         if let Some(start) = self.eat_keyword("fn") {
@@ -690,6 +696,7 @@ impl Parser<'_> {
             return Ok(Type {
                 name: "fn".to_owned(),
                 arguments,
+                name_span: span.clone(),
                 span,
             });
         }
@@ -707,7 +714,8 @@ impl Parser<'_> {
             _ => return Err(self.error_previous("Expected a type name")),
         };
         let mut arguments = Vec::new();
-        let mut span = token.span;
+        let name_span = token.span;
+        let mut span = name_span.clone();
         if let Some(open) = self.eat_symbol(Symbol::Less) {
             self.type_brackets.push(open.span.start);
             loop {
@@ -723,6 +731,7 @@ impl Parser<'_> {
         Ok(Type {
             name,
             arguments,
+            name_span,
             span,
         })
     }
@@ -1497,6 +1506,7 @@ impl Parser<'_> {
                 name: "$item".into(),
                 arguments: vec![],
                 span: name.span.clone(),
+                name_span: name.span.clone(),
             },
             name,
         }

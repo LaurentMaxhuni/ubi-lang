@@ -98,6 +98,11 @@ enum Secret<T> { A(T) }
 export fn make(x: Option<«Secret»<int>>) -> int { 1 }
 export fn main() -> int { 1 }
 
+## UBI0013 private type in parentheses
+record Secret { n: int }
+export fn make(x: (/*💧*/«Secret»)) -> int { 1 }
+export fn main() -> int { 1 }
+
 ## UBI0020 mixed numeric types
 export fn main() -> float { 1.0 + «1» }
 

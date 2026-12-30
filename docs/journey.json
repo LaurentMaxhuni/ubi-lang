@@ -662,7 +662,7 @@
     {
       "state": "active",
       "title": "Pin down type inference and exhaustiveness",
-      "detail": "84 invalid programs are rejected with the code and position SPEC.md states, and 21 valid ones run on every backend. Private type errors now point at the type name. Next: a wider search for checker mistakes.",
+      "detail": "85 invalid programs are rejected with the code and position SPEC.md states, and 21 valid ones run on every backend. Private type errors now point at the type name. Next: a wider search for checker mistakes.",
       "category": "Language",
       "phase": "Roadmap",
       "target": "0.5"
