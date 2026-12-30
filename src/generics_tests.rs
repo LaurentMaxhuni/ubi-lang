@@ -237,6 +237,19 @@ fn ordinary_functions_do_not_count_as_generic_instances() {
 }
 
 #[test]
+fn the_type_limit_grows_with_the_project() {
+    // 1,100 records, lists, options and functions exceed the 4,096 base.
+    let source: String = (0..1100)
+        .map(|i| {
+            format!(
+                "record R{i} {{ id: int }}\nfn f{i}(x: List<R{i}>) -> Option<R{i}> {{ find(x, (r: R{i}) => r.id == 1) }}\n"
+            )
+        })
+        .collect();
+    checked(&[("main.ubi", &source)]);
+}
+
+#[test]
 fn too_many_generic_instances_are_rejected() {
     // Each step asks the next function for two different list depths.
     let mut source = String::from("fn g0<T>(x: T) -> int { 0 }\n");

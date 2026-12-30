@@ -106,7 +106,42 @@ pub(crate) enum TypeInfo {
     },
 }
 
-fn intern_type(types: &mut Vec<TypeInfo>, info: TypeInfo) -> ValueType {
+/// Every type in the project. Generic expansion stops once the table is full.
+struct TypeTable {
+    infos: Vec<TypeInfo>,
+    limit: usize,
+}
+
+impl TypeTable {
+    /// Larger projects declare more types. The ceiling keeps expansion finite.
+    fn for_project(modules: &BTreeMap<String, Module>) -> Self {
+        let declarations: usize = modules.values().map(|m| m.declarations.len()).sum();
+        Self {
+            infos: Vec::new(),
+            limit: (4096 + 4 * declarations).min(65_536),
+        }
+    }
+
+    fn is_full(&self, records: &[RecordInfo]) -> bool {
+        records.len() + self.infos.len() > self.limit
+    }
+}
+
+impl std::ops::Deref for TypeTable {
+    type Target = Vec<TypeInfo>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.infos
+    }
+}
+
+impl std::ops::DerefMut for TypeTable {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.infos
+    }
+}
+
+fn intern_type(types: &mut TypeTable, info: TypeInfo) -> ValueType {
     let id = types.iter().position(|ty| *ty == info).unwrap_or_else(|| {
         types.push(info.clone());
         types.len() - 1
@@ -444,7 +479,7 @@ fn analyze_with(sources: &SourceSet, field_calls: &mut BTreeSet<Span>) -> Analys
         };
     }
 
-    let mut types = Vec::new();
+    let mut types = TypeTable::for_project(&modules);
     let (mut records, record_keys) =
         collect_records(&modules, &mut module_symbols, &mut types, &mut diagnostics);
     let mut dot_calls = BTreeSet::new();
@@ -549,7 +584,7 @@ fn analyze_with(sources: &SourceSet, field_calls: &mut BTreeSet<Span>) -> Analys
     }
     sort_diagnostics(&mut diagnostics);
     let mut analysis = Analysis {
-        types,
+        types: types.infos,
         diagnostics,
         modules,
         module_symbols,
@@ -761,7 +796,7 @@ fn report_import_cycles<'a>(
 fn generic_parameters(
     key: &FunctionKey,
     names: &[TypeParameter],
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<ValueType> {
     let mut seen = BTreeSet::new();
@@ -825,7 +860,7 @@ fn generic_parameters(
 fn collect_records(
     modules: &BTreeMap<String, Module>,
     module_symbols: &mut BTreeMap<String, BTreeMap<String, FunctionKey>>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> (Vec<RecordInfo>, BTreeMap<FunctionKey, usize>) {
     let mut records = Vec::new();
@@ -1169,7 +1204,7 @@ fn collect_signatures<'a>(
     module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
     records: &mut Vec<RecordInfo>,
     record_keys: &BTreeMap<FunctionKey, usize>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> (
     BTreeMap<FunctionKey, &'a Function>,
@@ -1260,7 +1295,7 @@ fn type_from_syntax(
     record_keys: &BTreeMap<FunctionKey, usize>,
     parameters: &[ValueType],
     records: &mut Vec<RecordInfo>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> ValueType {
     let result = (|| {
@@ -1637,7 +1672,7 @@ fn substitute_type(
     ty: ValueType,
     mapping: &BTreeMap<usize, ValueType>,
     records: &mut Vec<RecordInfo>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
 ) -> Result<ValueType, SubstitutionError> {
     for (id, actual) in mapping {
         if let Some(bound) = violated_bound(*id, *actual, records, types) {
@@ -1651,7 +1686,7 @@ fn substitute_type_unchecked(
     ty: ValueType,
     mapping: &BTreeMap<usize, ValueType>,
     records: &mut Vec<RecordInfo>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
 ) -> Result<ValueType, SubstitutionError> {
     substitute_inner(ty, mapping, records, types, 0, &mut BTreeMap::new())
         .map_err(|()| SubstitutionError::Limit)
@@ -1661,11 +1696,11 @@ fn substitute_inner(
     ty: ValueType,
     mapping: &BTreeMap<usize, ValueType>,
     records: &mut Vec<RecordInfo>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     depth: usize,
     cache: &mut BTreeMap<(ValueType, usize), ValueType>,
 ) -> Result<ValueType, ()> {
-    if depth > 32 || records.len() + types.len() > 4096 {
+    if depth > 32 || types.is_full(records) {
         return Err(());
     }
     if let Some(result) = cache.get(&(ty, depth)) {
@@ -1816,7 +1851,7 @@ fn substitute_inner(
         }
         _ => ty,
     };
-    if records.len() + types.len() > 4096 {
+    if types.is_full(records) {
         return Err(());
     }
     cache.insert((ty, depth), result);
@@ -1939,7 +1974,7 @@ fn substitute_nominal_type(
     ty: ValueType,
     mapping: &BTreeMap<usize, ValueType>,
     records: &mut Vec<RecordInfo>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     constraint_failed: &mut Option<Constraint>,
 ) -> Result<ValueType, SubstitutionError> {
     match substitute_type(ty, mapping, records, types) {
@@ -1954,13 +1989,13 @@ fn substitute_nominal_type(
 fn refresh_nominals(
     keys: &BTreeMap<FunctionKey, usize>,
     records: &mut Vec<RecordInfo>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
 ) -> Result<(), SubstitutionError> {
     let mut record_id = 0;
     let mut enum_id = 0;
     let mut constraint_failed = None;
     while record_id < records.len() || enum_id < types.len() {
-        if records.len() + types.len() > 4096 {
+        if types.is_full(records) {
             return Err(SubstitutionError::Limit);
         }
         if record_id < records.len() {
@@ -2046,7 +2081,7 @@ fn materialize_calls(
     expression_types: &BTreeMap<(FunctionKey, Span), ValueType>,
     references: &BTreeMap<(FunctionKey, Span), FunctionKey>,
     records: &mut Vec<RecordInfo>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut pending: Vec<_> = signatures
@@ -2509,7 +2544,7 @@ fn check_function(
     module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
     records: &mut Vec<RecordInfo>,
     record_keys: &BTreeMap<FunctionKey, usize>,
-    types: &mut Vec<TypeInfo>,
+    types: &mut TypeTable,
     dot_calls: &BTreeSet<Span>,
     field_calls: &mut BTreeSet<Span>,
 ) -> (
@@ -2598,7 +2633,7 @@ struct FunctionChecker<'a> {
     type_parameters: Vec<ValueType>,
     locals: BTreeMap<Span, usize>,
     reference_targets: BTreeMap<Span, FunctionKey>,
-    types: &'a mut Vec<TypeInfo>,
+    types: &'a mut TypeTable,
     expected_expr: Option<ValueType>,
     loop_depth: usize,
     module_id: &'a str,
