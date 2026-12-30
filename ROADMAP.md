@@ -28,6 +28,7 @@ One-line edits should stay fast as projects grow. The check times are analysis o
 | Desktop builds during development | `ubi package --target desktop --fast` skips optimizing the app in 0.5 development. A one-line edit took about 7 s instead of 9.5 s on a busy PC. | Done: releases stay optimized. |
 | Check a project after an edit | 0.06 s at 18,000 lines and 0.38 s at 90,000 in 0.5 development. 0.4 took 0.27 s at 18,000 and rejected the larger project. Sessions such as `ubi dev` recheck an edit in 0.05 s and 0.3 s by reusing parsed files. | Recheck only affected modules if real projects need it. |
 | Project size | 1,024 modules or 16 MiB of source in 0.5 development, up from 128 modules or 4 MiB | Done: a test checks and builds 250 modules with 10,000 functions. |
+| Start `ubi` on Windows | 0.12 s in 0.5 development, down from 0.18 s on the same busy PC | Done: load graphics libraries only when a window opens. |
 | Compile through Rust | Rust optimization takes most of a cached desktop rebuild | 0.6: measure the direct LLVM backend against it, and compare equivalent programs with Blood. |
 
 ## Build a full app

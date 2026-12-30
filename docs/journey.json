@@ -436,6 +436,14 @@
     },
     {
       "state": "done",
+      "title": "Start commands faster on Windows",
+      "detail": "0.5 development. Graphics libraries load when a window opens, not on every command. Startup fell from 0.18 s to 0.12 s on a busy PC. Verified CLI, packaged and ubi dev windows.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
       "title": "Add a fast desktop build for development",
       "detail": "0.5 development. Package with --fast to skip optimizing app code. A one-line edit took about 7 s instead of 9.5 s on a busy Windows PC. Recursion limits and release packages verified unchanged. Applies to CLIs built from a checkout.",
       "category": "Performance",

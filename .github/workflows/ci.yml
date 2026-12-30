@@ -157,6 +157,10 @@ jobs:
       - name: Verify native counter reload and rollback
         if: matrix.node == '22'
         run: cargo test --locked --features native-ui --test native_ui reload_preserves_live_state_and_rejects_invalid_views_atomically -- --exact
+      - name: Open a window with graphics libraries loaded on demand
+        if: matrix.os == 'windows-latest' && matrix.node == '22'
+        timeout-minutes: 10
+        run: cargo run --locked --features native-ui --bin ubi -- ui examples/tasks.ubi --root ubi-ui --smoke
       - name: Run a packaged desktop app without Rust or Node.js on PATH
         if: matrix.node == '22'
         run: cargo test --locked --features native-ui --test package standalone_
