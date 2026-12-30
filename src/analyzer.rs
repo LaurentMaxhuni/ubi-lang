@@ -1450,11 +1450,33 @@ fn contains_parameters(
     records: &[RecordInfo],
     types: &[TypeInfo],
 ) -> bool {
+    contains_type(
+        ty,
+        |ty| matches!(ty, ValueType::Parameter(id) if parameters.contains(&id)),
+        records,
+        types,
+    )
+}
+
+/// Whether a hint has parts that inference has not established yet.
+fn has_unknown(ty: ValueType, records: &[RecordInfo], types: &[TypeInfo]) -> bool {
+    contains_type(ty, |ty| ty == ValueType::Never, records, types)
+}
+
+fn contains_type(
+    ty: ValueType,
+    wanted: impl Fn(ValueType) -> bool,
+    records: &[RecordInfo],
+    types: &[TypeInfo],
+) -> bool {
     let mut pending = vec![ty];
     let mut visited = BTreeSet::new();
     while let Some(ty) = pending.pop() {
         if !visited.insert(ty) {
             continue;
+        }
+        if wanted(ty) {
+            return true;
         }
         match ty {
             ValueType::Tuple(id) => {
@@ -1462,7 +1484,6 @@ fn contains_parameters(
                     pending.extend(elements.iter().copied());
                 }
             }
-            ValueType::Parameter(id) if parameters.contains(&id) => return true,
             ValueType::Record(id) => pending.extend(records[id].arguments.iter().copied()),
             ValueType::Enum(id) => {
                 if let TypeInfo::Enum { arguments, .. } = &types[id] {
@@ -1497,7 +1518,10 @@ fn contains_parameters(
 
 fn needs_context(expression: &Expr) -> bool {
     match &expression.kind {
-        ExprKind::Arrow { parameters, .. } => parameters.iter().any(|p| p.ty.name == "$item"),
+        ExprKind::Arrow { parameters, body } => {
+            parameters.iter().any(|p| p.ty.name == "$item") || needs_context(body)
+        }
+        ExprKind::Match { arms, .. } => arms.iter().any(|arm| needs_context(&arm.body)),
         ExprKind::Await(operand) => needs_context(operand),
         ExprKind::List(values) => values.is_empty() || values.iter().any(needs_context),
         ExprKind::Tuple(values) => values.iter().any(needs_context),
@@ -1517,6 +1541,24 @@ fn needs_context(expression: &Expr) -> bool {
                 || needs_context(else_branch)
         }
         ExprKind::Block(block) => block.tail.as_ref().is_some_and(|tail| needs_context(tail)),
+        _ => false,
+    }
+}
+
+/// A list expression whose elements cannot supply their own type.
+fn lacks_element_type(expression: &Expr) -> bool {
+    match &expression.kind {
+        ExprKind::List(values) => values.iter().all(lacks_element_type),
+        ExprKind::If {
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            let tail = then_branch.tail.as_deref();
+            tail.is_some_and(lacks_element_type) || lacks_element_type(else_branch)
+        }
+        ExprKind::Match { arms, .. } => arms.iter().any(|arm| lacks_element_type(&arm.body)),
+        ExprKind::Block(block) => block.tail.as_deref().is_some_and(lacks_element_type),
         _ => false,
     }
 }
@@ -1556,12 +1598,18 @@ pub(crate) fn infer_type_arguments(
             continue;
         }
         if let ValueType::Parameter(id) = template {
-            if let Some(previous) = mapping.get(&id) {
-                if *previous != actual {
-                    return false;
+            match mapping.get(&id).copied() {
+                None => {
+                    mapping.insert(id, actual);
                 }
-            } else {
-                mapping.insert(id, actual);
+                Some(previous) if previous == actual => {}
+                // A partly known type came from an outer hint, which is checked
+                // again once this value has its full type.
+                Some(previous) if has_unknown(previous, records, types) => {
+                    mapping.insert(id, actual);
+                }
+                Some(_) if has_unknown(actual, records, types) => {}
+                Some(_) => return false,
             }
             continue;
         }
@@ -2894,7 +2942,7 @@ impl FunctionChecker<'_> {
         expected: Option<ValueType>,
     ) -> Option<ValueType> {
         let previous = self.expected_expr;
-        self.expected_expr = expected;
+        self.expected_expr = expected.filter(|ty| *ty != ValueType::Never);
         let result = self.check_expr(expression);
         self.expected_expr = previous;
         result
@@ -3110,8 +3158,8 @@ impl FunctionChecker<'_> {
                     return Some(ValueType::Error);
                 }
                 if self.option_namespace(object) && name.name == "None" {
-                    if matches!(expected, Some(ValueType::Option(_))) {
-                        return expected;
+                    if let Some(ty @ ValueType::Option(_)) = self.known(expected) {
+                        return Some(ty);
                     }
                     self.error(
                         &expression.span,
@@ -3207,7 +3255,10 @@ impl FunctionChecker<'_> {
                 }
                 self.expected_expr = expected;
                 let then_type = self.check_block(then_branch);
-                let else_type = self.check_expr_expected(else_branch, expected.or(then_type));
+                let else_type = self.check_expr_expected(
+                    else_branch,
+                    self.known(expected).or(then_type).or(expected),
+                );
                 condition_type?;
                 match (then_type, else_type) {
                     (None, None) => None,
@@ -3344,7 +3395,7 @@ impl FunctionChecker<'_> {
     fn resolved(&self, parameters: &[ValueType], mapping: &BTreeMap<usize, ValueType>) -> bool {
         parameters
             .iter()
-            .all(|p| matches!(p,ValueType::Parameter(id) if mapping.contains_key(id)))
+            .all(|p| matches!(p, ValueType::Parameter(id) if self.known(mapping.get(id).copied()).is_some()))
     }
 
     fn hint(
@@ -3353,41 +3404,21 @@ impl FunctionChecker<'_> {
         parameters: &[ValueType],
         mapping: &BTreeMap<usize, ValueType>,
         expr: &Expr,
-    ) -> Option<ValueType> {
-        let value = self.substitute_for_hint(ty, mapping, &expr.span);
-        let unresolved: BTreeSet<_> = parameters
-            .iter()
-            .filter_map(|p| {
-                if let ValueType::Parameter(id) = p {
-                    (!mapping.contains_key(id)).then_some(*id)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        if !contains_parameters(value, &unresolved, self.records, self.types) {
-            return Some(value);
-        }
-        // In fn(T) -> U the input may already be known. Let the arrow body
-        // establish U, just as map does when its output has no constraint.
-        if let (ExprKind::Arrow { .. }, ValueType::Function(id)) = (&expr.kind, value) {
-            if let TypeInfo::Function { parameters, .. } = &self.types[id] {
-                if parameters
-                    .iter()
-                    .all(|&p| !contains_parameters(p, &unresolved, self.records, self.types))
-                {
-                    let parameters = parameters.clone();
-                    return Some(intern_type(
-                        self.types,
-                        TypeInfo::Function {
-                            parameters,
-                            return_type: ValueType::Error,
-                        },
-                    ));
-                }
+    ) -> ValueType {
+        let mut mapping = mapping.clone();
+        for parameter in parameters {
+            if let ValueType::Parameter(id) = parameter {
+                mapping.entry(*id).or_insert(ValueType::Never);
             }
         }
-        None
+        self.substitute_for_hint(ty, &mapping, &expr.span)
+    }
+
+    /// The expected type if every part of it is known. A hint marks the parts
+    /// that inference has not established yet with `Never`. They may guide
+    /// nested expressions but must not become the type of a value.
+    fn known(&self, expected: Option<ValueType>) -> Option<ValueType> {
+        expected.filter(|ty| !has_unknown(*ty, self.records, self.types))
     }
 
     fn generic_values(
@@ -3405,8 +3436,10 @@ impl FunctionChecker<'_> {
                 let value = values[*index];
                 let hint = templates
                     .get(*index)
-                    .and_then(|ty| self.hint(*ty, parameters, mapping, value));
-                let speculative = hint.is_none() && needs_context(value);
+                    .map(|ty| self.hint(*ty, parameters, mapping, value));
+                // Retrying only helps if another value can supply more types.
+                let speculative =
+                    pending.len() > 1 && self.known(hint).is_none() && needs_context(value);
                 let diagnostic_count = self.diagnostics.len();
                 let old_types = speculative.then(|| self.expression_types.clone());
                 let old_references = speculative.then(|| self.reference_targets.clone());
@@ -3433,7 +3466,7 @@ impl FunctionChecker<'_> {
                     let value = values[index];
                     let hint = templates
                         .get(index)
-                        .and_then(|ty| self.hint(*ty, parameters, mapping, value));
+                        .map(|ty| self.hint(*ty, parameters, mapping, value));
                     let actual = self.check_expr_expected(value, hint);
                     if let (Some(template), Some(actual)) = (templates.get(index), actual) {
                         if !infer_type_arguments(
@@ -3503,7 +3536,7 @@ impl FunctionChecker<'_> {
         let mut completes = true;
         if let Some(base) = base {
             let hint = self.hint(ValueType::Record(id), &record.arguments, &mapping, base);
-            let actual = self.check_expr_expected(base, hint);
+            let actual = self.check_expr_expected(base, Some(hint));
             if let Some(actual) = actual {
                 if !infer_type_arguments(
                     ValueType::Record(id),
@@ -3860,7 +3893,7 @@ impl FunctionChecker<'_> {
                 .copied();
             if let Some(actual) = self.check_expr_expected(value, expected) {
                 self.aggregate_allowed(actual, &value.span);
-                if let Some(expected) = expected {
+                if let Some(expected) = self.known(expected) {
                     self.require_same_type(
                         expected,
                         actual,
@@ -3882,7 +3915,8 @@ impl FunctionChecker<'_> {
         values: &[Expr],
         expected: Option<ValueType>,
     ) -> Option<ValueType> {
-        let mut inner = expected.and_then(|ty| self.list_inner(ty));
+        let hint = expected.and_then(|ty| self.list_inner(ty));
+        let mut inner = self.known(hint);
         let mut completes = true;
         // Delay only elements that cannot supply their own type. The AST
         // stays in source order for evaluation and code generation.
@@ -3900,7 +3934,7 @@ impl FunctionChecker<'_> {
         };
         let (deferred, rest) = values.split_at(first);
         for value in rest.iter().chain(deferred) {
-            let actual = self.check_expr_expected(value, inner);
+            let actual = self.check_expr_expected(value, inner.or(hint));
             if let Some(actual) = actual {
                 self.aggregate_allowed(actual, &value.span);
                 if let Some(expected) = inner {
@@ -3954,6 +3988,7 @@ impl FunctionChecker<'_> {
                         },
                         _ => None,
                     })
+                    .filter(|ty| self.known(Some(*ty)).is_some())
                     .unwrap_or_else(|| {
                         self.error(&parameter.name.span, &format!(
                             "Cannot infer type of closure parameter {}. Add a type annotation, for example ({}: int) => ...",
@@ -3999,7 +4034,7 @@ impl FunctionChecker<'_> {
         let previous_return = self.expected_return.take();
         let previous_inferred = self.inferred_return.take();
         let previous_loop = std::mem::replace(&mut self.loop_depth, 0);
-        let expected_return = expected.and_then(|ty| match ty {
+        let return_hint = expected.and_then(|ty| match ty {
             ValueType::Function(id) => match self.types[id] {
                 TypeInfo::Function { return_type, .. } if return_type != ValueType::Error => {
                     Some(return_type)
@@ -4008,8 +4043,9 @@ impl FunctionChecker<'_> {
             },
             _ => None,
         });
+        let expected_return = self.known(return_hint);
         self.expected_return = expected_return;
-        if let Some(ty) = self.check_expr_expected(body, expected_return) {
+        if let Some(ty) = self.check_expr_expected(body, return_hint) {
             self.record_return(ty, body.span.clone());
         }
         let return_type = expected_return
@@ -4038,7 +4074,7 @@ impl FunctionChecker<'_> {
     ) -> Option<ValueType> {
         let subject_type = self.check_expr(subject);
         let subject_ty = subject_type.unwrap_or(ValueType::Error);
-        let mut result = expected;
+        let mut result = self.known(expected);
         let mut completes = false;
         for arm in arms {
             self.scopes.push(BTreeMap::new());
@@ -4053,7 +4089,7 @@ impl FunctionChecker<'_> {
                     );
                 }
             }
-            if let Some(ty) = self.check_expr_expected(&arm.body, result) {
+            if let Some(ty) = self.check_expr_expected(&arm.body, result.or(expected)) {
                 if let Some(expected) = result {
                     self.require_same_type(
                         expected,
@@ -4313,6 +4349,9 @@ impl FunctionChecker<'_> {
             expected
         } else if name == "set" {
             expected.and_then(|ty| self.option_inner(ty))
+        } else if name == "find" {
+            let item = expected.and_then(|ty| self.option_inner(ty));
+            item.map(|item| intern_type(self.types, TypeInfo::List(item)))
         } else if name == "sortedInts" {
             Some(intern_type(self.types, TypeInfo::List(Int)))
         } else if name == "join" {
@@ -4320,11 +4359,51 @@ impl FunctionChecker<'_> {
         } else {
             None
         };
+        // Without a list type, a later argument may establish the element type.
+        // Check that argument first, and only once. Evaluation order is unchanged.
+        let mut early = None;
+        let mut list_hint = list_expected;
+        if self.known(list_expected).is_none() && lacks_element_type(&arguments[0]) {
+            let callback = |parameters: usize, return_type| TypeInfo::Function {
+                parameters: vec![ValueType::Never; parameters],
+                return_type,
+            };
+            let source = match name {
+                "append" => Some((1, None)),
+                "set" => Some((2, None)),
+                "concatLists" if !lacks_element_type(&arguments[1]) => Some((1, None)),
+                "map" => {
+                    let item = expected.and_then(|ty| self.list_inner(ty));
+                    Some((1, Some(callback(1, item.unwrap_or(ValueType::Never)))))
+                }
+                "filter" | "find" | "anyMatch" | "allMatch" | "countWhere" | "findIndex" => {
+                    Some((1, Some(callback(1, Bool))))
+                }
+                "fold" => Some((2, Some(callback(2, expected.unwrap_or(ValueType::Never))))),
+                _ => None,
+            };
+            if let Some((index, hint)) = source {
+                let hint = hint.map(|hint| intern_type(self.types, hint));
+                let ty = self.check_expr_expected(&arguments[index], hint);
+                early = Some((index, ty));
+                let item = match ty {
+                    Some(ValueType::Function(id)) if hint.is_some() => match &self.types[id] {
+                        TypeInfo::Function { parameters, .. } => parameters.last().copied(),
+                        _ => None,
+                    },
+                    Some(list) if name == "concatLists" => self.list_inner(list),
+                    ty => ty,
+                };
+                if let Some(item) = item.filter(|ty| *ty != Error) {
+                    list_hint = Some(intern_type(self.types, TypeInfo::List(item)));
+                }
+            }
+        }
         let mut checked = Vec::new();
         let mut completes = true;
         for (index, arg) in arguments.iter().enumerate() {
             let hint = if index == 0 {
-                list_expected
+                list_hint
             } else if name == "jsonDecodeAt" {
                 Some(intern_type(self.types, TypeInfo::List(String)))
             } else if name == "concatLists" {
@@ -4372,7 +4451,10 @@ impl FunctionChecker<'_> {
             } else {
                 None
             };
-            let ty = self.check_expr_expected(arg, hint);
+            let ty = match early {
+                Some((checked, ty)) if checked == index => ty,
+                _ => self.check_expr_expected(arg, hint),
+            };
             completes &= ty.is_some();
             checked.push(ty.unwrap_or(Error));
         }
@@ -4535,7 +4617,7 @@ impl FunctionChecker<'_> {
                         _ => None,
                     })
                     .collect();
-                if let Some(ty) = expected.filter(|ty| {
+                if let Some(ty) = self.known(expected).filter(|ty| {
                     self.option_inner(*ty).is_some()
                         && is_equatable(*ty, self.records, self.types)
                         && !contains_parameters(*ty, &parameters, self.records, self.types)
@@ -4841,8 +4923,8 @@ impl FunctionChecker<'_> {
             return Some(ValueType::Error);
         }
         if name == "mapEmpty" {
-            if matches!(expected, Some(ValueType::Map(_))) {
-                return expected;
+            if let Some(ty @ ValueType::Map(_)) = self.known(expected) {
+                return Some(ty);
             }
             self.error(&call.span, "Empty map requires an expected Map type");
             return Some(ValueType::Error);

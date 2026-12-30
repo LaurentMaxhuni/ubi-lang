@@ -35,6 +35,12 @@ type Low = int where value >= -2147483648
 fn shadowed(Option: Shadow) -> int { Option.None + Option.Some(1) }
 fn callLocal(x: int, g: fn(int, int) -> int) -> int { x.g(2).g(3) }
 fn defaults(a: int = 7 % 4, b: int = -2147483648) -> int { a + b }
+fn okCode<T>(r: Result<T, int>) -> int { match (r) { Result.Ok(_) => 1, Result.Err(e) => e } }
+fn pairLength<T>(p: (T, List<int>)) -> int { let (_, xs) = p; length(xs) }
+fn lengths<T>(a: List<T>, b: List<T>) -> int { length(a) * 10 + length(b) }
+fn second<T>(a: T, b: T) -> T { b }
+fn call<T>(f: fn() -> T, other: T) -> T { f() }
+fn swapIn<T>(f: fn(T) -> T, x: T) -> T { f(x) }
 // expect 6
 export fn privateFunctionInfersResult() -> int { infer(5) }
 // expect true
@@ -102,3 +108,39 @@ export fn localWinsOverPlainField() -> int { let n = (s: Sized) => s.n + 3; Size
 export fn defaultRemainderAndMinimum() -> int { defaults() }
 // expect -2147483648
 export fn refinementMinimum() -> int { Low { value: -2147483648 }.value }
+// expect 1
+export fn knownErrorTypeCompletesResult() -> int { okCode(Result.Ok("a")) }
+// expect 7
+export fn knownErrorTypeForErr() -> int { okCode(second(Result.Err(7), Result.Ok("a"))) + 6 }
+// expect 0
+export fn knownTupleSlot() -> int { pairLength((1, [])) }
+// expect 1
+export fn matchUsesLaterArgument() -> int { length(second(match (true) { _ => [] }, [1])) }
+// expect 0
+export fn arrowResultUsesLaterArgument() -> int { length(call(() => [], [1])) }
+// expect 5
+export fn arrowParameterUsesLaterArgument() -> int { swapIn(x => x + 1, 4) }
+// expect null
+export fn findUsesExpectedResult() -> unit {
+    let found: Option<int> = find([], x => x > 1);
+    match (found) { Option.Some(_) => (), Option.None => () }
+}
+// expect true
+export fn findUsesCallback() -> bool { find([], (x: int) => true) == Option.None }
+// expect 1
+export fn appendUsesItem() -> int { length(append([], 1)) }
+// expect 3
+export fn nestedAppendUsesItems() -> int { length(append(append(append([], 1), 2), 3)) }
+// expect 2
+export fn appendListItem() -> int { length(append([], [1, 2])[0] ?? []) }
+// expect 1
+export fn setUsesItem() -> int { match (set([], 0, "a")) { Option.Some(_) => 0, Option.None => 1 } }
+// expect 1
+export fn concatUsesOtherList() -> int { length(concatLists([], [1])) }
+// expect 4
+export fn foldUsesCallback() -> int { fold([], 4, (sum: int, x: int) => sum + x) }
+// expect 0
+export fn mapAndFilterUseCallback() -> int { length(map(filter([], (x: int) => x > 1), x => x * 2)) }
+// The item is checked first but still evaluated second.
+// fault UBI-R0002
+export fn evaluationOrderIsUnchanged() -> int { length(append(if (1 / 0 == 1) { [] } else { [] }, 2147483647 + 1)) }

@@ -670,7 +670,7 @@
     {
       "state": "active",
       "title": "Pin down type inference and exhaustiveness",
-      "detail": "96 invalid programs are rejected with the code and position SPEC.md states, and 27 type cases run on every backend. A wider search found 27 checker mistakes. 20 are fixed. Next: inference.",
+      "detail": "104 invalid programs are rejected with the code and position SPEC.md states, and 43 type cases run on every backend. A wider search found 27 checker mistakes. 26 are fixed. Next: decide whether code after a return is checked.",
       "category": "Language",
       "phase": "Roadmap",
       "target": "0.5"

@@ -357,3 +357,32 @@ export fn main() -> int { let f = (x: int, «x»: int) => x; f(1, 2) }
 ## UBI0030 local name shadows the Option type
 fn f(Option: int) -> int { Option.«Some»(1); 1 }
 export fn main() -> int { f(1) }
+
+## UBI0020 known tuple slot does not fix the other
+fn f<T>(x: (T, List<int>)) -> int { 1 }
+export fn main() -> int { f((«[]», [])) }
+
+## UBI0020 known error type does not fix the success type
+fn f<T>(x: Result<T, int>) -> int { 1 }
+export fn main() -> int { f(Result.Err(1)) }
+
+## UBI0020 no argument gives a type
+fn f<T>(a: T, b: T) -> int { 1 }
+export fn main() -> int { f(Option.None, Option.None) }
+
+## UBI0020 no argument gives an element type
+export fn main() -> int { length(append([], [])) }
+
+## UBI0020 later argument conflicts
+fn f<T>(g: fn() -> T, x: T) -> int { 1 }
+export fn main() -> int { f(() => "a", 1) }
+
+## UBI0020 item does not fit the other list
+export fn main() -> int { length(concatLists(["a"], [1])) }
+
+## UBI0020 callback parameter without a type
+export fn main() -> int { length(filter([], x => true)) }
+
+## UBI0020 mapEmpty with half a type
+fn f<T>(m: Map<string, T>) -> int { 1 }
+export fn main() -> int { f(«mapEmpty()») }

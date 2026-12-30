@@ -674,6 +674,10 @@ payloads, and expected result types. Expected types propagate through annotated
 bindings, returns, function tails, branches, and constructor arguments. Multiple
 constraints must agree; unresolved parameters and conflicting substitutions use
 `UBI0020`. There are no default types or explicit call-site type arguments.
+In 0.5 development, an argument that cannot supply its own type is checked with
+what the other arguments establish, in any order. List helpers given an empty
+list take its element type from their item, other list or callback, so
+`append([], 1)` is a `List<int>`. Evaluation order does not change.
 Empty lists and payload-free variants need enough context to resolve their
 types. Generic callbacks may be specialized from an established callback type;
 unresolved generic function values are rejected. Types retain nominal source/
