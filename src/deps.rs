@@ -771,6 +771,7 @@ fn library(
     }
     let mut compiler = Compiler::new();
     let mut budget = SourceBudget::default();
+    let mut package_bytes = 0;
     let mut pending = BTreeSet::from([ENTRY.to_owned()]);
     let mut files = BTreeMap::new();
     while !pending.is_empty() {
@@ -825,6 +826,12 @@ fn library(
                 load_source(base, &id, true, &mut budget)?
                     .ok_or_else(|| format!("missing library source: {id}"))?
             };
+            if dependency.is_none() {
+                package_bytes += bytes.len();
+                if package_bytes > MAX_PACKAGE_BYTES {
+                    return Err(format!("{name} exceeds the 4 MiB package limit"));
+                }
+            }
             compiler
                 .add_source(&id, bytes)
                 .map_err(|e| format!("invalid library source: {e:?}"))?;
