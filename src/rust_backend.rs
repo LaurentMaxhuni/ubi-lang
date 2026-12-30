@@ -83,6 +83,11 @@ struct Emitter<'a> {
     boxed: std::collections::BTreeSet<(&'a FunctionKey, &'a str, usize)>,
     codecs: std::cell::RefCell<BTreeMap<ValueType, (usize, Span)>>,
     writes_json: std::cell::Cell<bool>,
+    phantoms: BTreeMap<&'a FunctionKey, Vec<ValueType>>,
+    // How many loops surround the code being emitted, and whether that code is a
+    // `while` condition.
+    loops: std::cell::Cell<usize>,
+    in_condition: std::cell::Cell<bool>,
     desktop: bool,
     native: bool,
     ids: BTreeMap<&'a FunctionKey, usize>,
@@ -118,6 +123,9 @@ pub(crate) fn emit(
         boxed: types::recursive_payloads(program),
         codecs: Default::default(),
         writes_json: Default::default(),
+        phantoms: types::phantom_parameters(program),
+        loops: Default::default(),
+        in_condition: Default::default(),
         desktop: target == RustTarget::Desktop,
         native: target == RustTarget::Native,
         ids: program
@@ -420,25 +428,33 @@ impl Emitter<'_> {
                 } => {
                     let modifier = if *mutable { "mut " } else { "" };
                     format!(
-                        "let {modifier}v_{name}: {} = {}",
+                        "let {modifier}{}: {} = {}",
+                        local_name(name),
                         self.ty(value.ty),
                         self.expr(value)?
                     )
                 }
                 S::Assign { name, value } => format!(
-                    "v_{name} = {}",
+                    "{} = {}",
+                    local_name(name),
                     self.emit_expr(value, LastUse::Replaced(name))?
                 ),
                 S::Return(Some(value)) => format!("return Ok({})", self.expr(value)?),
                 S::Return(None) => "return Ok(())".into(),
                 S::Expression(value) => self.expr(value)?,
-                S::While { condition, body } => format!(
-                    "while {} {{ {}; }}",
-                    self.expr(condition)?,
-                    self.block(body)?
-                ),
-                S::Break => "break".into(),
-                S::Continue => "continue".into(),
+                S::While { condition, body } => {
+                    // An exit in the condition belongs to the loop outside.
+                    let outer = self.in_condition.replace(true);
+                    let condition = self.expr(condition);
+                    self.in_condition.set(outer);
+                    self.labelled(format!(
+                        "while {} {{ {}; }}",
+                        condition?,
+                        self.loop_body(body)?
+                    ))
+                }
+                S::Break => self.exit("break"),
+                S::Continue => self.exit("continue"),
                 S::For {
                     name,
                     iterable,
@@ -453,8 +469,9 @@ impl Emitter<'_> {
                     let checked = format!(
                         "for v_{name} in {}{scalars} {{{};}}",
                         self.expr(iterable)?,
-                        self.block(body)?
+                        self.loop_body(body)?
                     );
+                    let checked = self.labelled(checked);
                     reduction::bounded_loop(name, iterable, body, &checked).unwrap_or(checked)
                 }
                 S::LetPattern { pattern, value } => format!(
@@ -479,6 +496,73 @@ impl Emitter<'_> {
         Ok(reduction::optimize(block, out))
     }
 
+    fn loop_body(&self, body: &BlockIr) -> Result<String, Diagnostic> {
+        self.loops.set(self.loops.get() + 1);
+        let outer = self.in_condition.replace(false);
+        let body = self.block(body);
+        self.in_condition.set(outer);
+        self.loops.set(self.loops.get() - 1);
+        body
+    }
+
+    /// Rust needs a label to leave the outer loop from an inner loop's condition.
+    fn exit(&self, keyword: &str) -> String {
+        if self.in_condition.get() {
+            format!("{keyword} 'loop{}", self.loops.get().saturating_sub(1))
+        } else {
+            keyword.into()
+        }
+    }
+
+    fn labelled(&self, code: String) -> String {
+        let label = format!("'loop{}", self.loops.get());
+        if code.contains(&label) {
+            format!("{label}: {code}")
+        } else {
+            code
+        }
+    }
+
+    /// An operand that never completes ends the whole expression. Run the operands
+    /// before it, then the operand, because Rust cannot type the unused operation.
+    fn diverging(&self, expr: &ExprIr) -> Result<Option<String>, Diagnostic> {
+        let operands: Vec<&ExprIr> = match &expr.kind {
+            E::Binary {
+                operator: Symbol::AndAnd | Symbol::OrOr,
+                left,
+                ..
+            } => vec![left],
+            E::Binary { left, right, .. } => vec![left, right],
+            E::Index { object, index } => vec![object, index],
+            E::Unary { operand, .. } => vec![operand],
+            E::Member { object, .. } => vec![object],
+            E::Match { subject, .. } => vec![subject],
+            E::Some(value) | E::Propagate(value) => vec![value],
+            E::Builtin { arguments, .. } => arguments.iter().collect(),
+            E::List(items) | E::Tuple(items) => items.iter().collect(),
+            E::Enum { values, .. } => values.iter().collect(),
+            E::Invoke { callee, arguments } => {
+                std::iter::once(&**callee).chain(arguments).collect()
+            }
+            E::Record { base, fields } => base
+                .iter()
+                .map(|base| &**base)
+                .chain(fields.iter().map(|(_, value)| value))
+                .collect(),
+            _ => return Ok(None),
+        };
+        let Some(end) = operands.iter().position(|v| v.ty == ValueType::Never) else {
+            return Ok(None);
+        };
+        let mut out = String::from("({ ");
+        for operand in &operands[..end] {
+            let ty = self.ty(operand.ty);
+            write!(out, "let _: {ty} = {}; ", self.expr(operand)?).unwrap();
+        }
+        write!(out, "{} }})", self.expr(operands[end])?).unwrap();
+        Ok(Some(out))
+    }
+
     // Retain each completed result until every sibling finishes, then
     // propagate faults in order.
     fn join(&self, branches: &[ExprIr], list: bool) -> Result<String, Diagnostic> {
@@ -498,7 +582,7 @@ impl Emitter<'_> {
         let result = if list {
             format!("vec![{values}]")
         } else {
-            format!("({values})")
+            format!("{}({values})", types::tuple_name(branches.len()))
         };
         write!(code,"std::future::poll_fn(|cx|{{let mut ready=true;{polls} if ready {{Poll::Ready(())}} else {{Poll::Pending}}}}).await;{result}").unwrap();
         Ok(code)
@@ -524,7 +608,8 @@ impl Emitter<'_> {
         };
         let mut result = String::new();
         for name in captures {
-            write!(result, "let v_{name}=v_{name}.clone();").unwrap();
+            let name = local_name(name);
+            write!(result, "let {name}={name}.clone();").unwrap();
         }
         if boxed {
             result.push_str("std::rc::Rc::new(");
@@ -552,6 +637,9 @@ impl Emitter<'_> {
 
     fn emit_expr(&self, expr: &ExprIr, last_use: LastUse<'_>) -> Result<String, Diagnostic> {
         use Symbol::*;
+        if let Some(code) = self.diverging(expr)? {
+            return Ok(code);
+        }
         let value = match &expr.kind {
             E::Integer(i32::MIN) => "i32::MIN".into(),
             E::Integer(n) => format!("{n}i32"),
@@ -636,7 +724,9 @@ impl Emitter<'_> {
             }
             E::Builtin { name, arguments } => self.builtin(expr, name, arguments, last_use)?,
             E::List(items) => format!("vec![{}]", self.args(items)?),
-            E::Tuple(items) => format!("({})", self.args(items)?),
+            E::Tuple(items) => {
+                format!("{}({})", types::tuple_name(items.len()), self.args(items)?)
+            }
             E::Some(v) => format!("Some({})", self.expr(v)?),
             E::None => "None".into(),
             E::Await(v) => match &v.kind {
@@ -677,6 +767,8 @@ impl Emitter<'_> {
                 }
                 if base.is_some() {
                     result.push_str("..base");
+                } else {
+                    result.push_str(self.phantom_value(expr.ty));
                 }
                 result.push('}');
                 result

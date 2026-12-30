@@ -545,7 +545,8 @@ when start >= end. Range is an opaque iteration value, not a list or exportable
 value. It allocates no element buffer. Iterable evaluates once; list/string
 iterations use that immutable snapshot. Loop variable is immutable and scoped to
 the iteration. Break/continue target the innermost loop and cannot cross a
-function/closure boundary. Return inside a loop returns from its function.
+function/closure boundary. A `while` condition is outside its own loop, so there
+they target the enclosing loop. Return inside a loop returns from its function.
 Where the host sets a work limit, each condition/iteration consumes a step even
 for empty bodies. Each loop body has a fresh lexical scope.
 `if (condition) { ... }` without else is permitted as a statement/unit expression;
@@ -1101,7 +1102,11 @@ arithmetic constraints remain deferred.
   JSON or incompatible data. No host authority, closure or range can be decoded.
   Use exact record shapes, tagged options/enums, arrays for tuples/lists/maps.
   Object order and numeric spelling are not contracts. Text limit 4 MiB,
-  100,000 values and existing aggregate depth limits apply.
+  100,000 values and existing aggregate depth limits apply. Values under repeated
+  object keys count too, although only the last one is kept (0.5 development).
+  Every string and object key must hold Unicode scalar values, so an escaped
+  lone surrogate such as `"\ud800"` makes the whole document invalid. Before 0.5
+  development, JavaScript accepted one in a key that was not read.
 - `jsonDecodeAt(text: string, path: List<string>)` uses the same concrete
   `Option<T>` context and validates the entire JSON document against the same
   limits. Each segment selects an exact object key or a zero-based array
@@ -1331,6 +1336,13 @@ Recursive enum payloads that would create an infinite Rust layout use
 including generic enums. Lists and maps already provide indirection.
 Boxes add no Ubi aggregate levels and do not change the JSON representation.
 Pattern matching checks nested payloads and guards before moving bindings.
+
+In 0.5 development, tuples of more than 12 elements are generated structs
+such as `Tuple13(a, b, ...)`, because Rust implements equality for at most 12.
+Records and enums with a type parameter that no field stores carry a
+`PhantomData` marker. For such records, Rust hosts set the extra field with
+`phantom: std::marker::PhantomData`. JSON omits it. In 0.4 these programs
+pass `ubi check` but compiled builds fail.
 
 Rust library hosts use the same `Host` callback for synchronous and
 asynchronous storage. The operation names `storageGet`, `storageSet` and

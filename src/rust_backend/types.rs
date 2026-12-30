@@ -1,7 +1,111 @@
 use super::*;
 use crate::analyzer::{contains_function, Constraint, TypeInfo as T, ValueType as V};
 use crate::parser::{Pattern, PatternKind as P};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Rust implements equality and formatting for tuples of at most 12 items.
+/// Longer ones use a generated struct. Its name goes before the parentheses.
+pub(super) fn tuple_name(length: usize) -> String {
+    if length > 12 {
+        format!("Tuple{length}")
+    } else {
+        String::new()
+    }
+}
+
+/// Type parameters that no field stores, by the declaration that names them.
+/// Rust rejects them, and also those that only reach the declaration itself.
+pub(super) fn phantom_parameters(program: &Program) -> BTreeMap<&FunctionKey, Vec<V>> {
+    let mut declarations: BTreeMap<&FunctionKey, (&[V], Vec<V>)> = BTreeMap::new();
+    for record in &program.records {
+        declarations
+            .entry(&record.key)
+            .or_insert_with(|| (&record.arguments, record.fields.values().copied().collect()));
+    }
+    for ty in &program.types {
+        if let T::Enum {
+            key,
+            arguments,
+            variants,
+            ..
+        } = ty
+        {
+            declarations
+                .entry(key)
+                .or_insert_with(|| (arguments, variants.values().flatten().copied().collect()));
+        }
+    }
+    let mut stored: BTreeSet<V> = BTreeSet::new();
+    loop {
+        let before = stored.len();
+        for (_, fields) in declarations.values() {
+            let mut pending = fields.clone();
+            while let Some(ty) = pending.pop() {
+                let (key, arguments) = match ty {
+                    V::Parameter(_) => {
+                        stored.insert(ty);
+                        continue;
+                    }
+                    V::Record(id) => (&program.records[id].key, &program.records[id].arguments),
+                    V::List(id)
+                    | V::Map(id)
+                    | V::Option(id)
+                    | V::Tuple(id)
+                    | V::Function(id)
+                    | V::Enum(id) => match &program.types[id] {
+                        T::Enum { key, arguments, .. } => (key, arguments),
+                        T::List(t) | T::Option(t) => {
+                            pending.push(*t);
+                            continue;
+                        }
+                        T::Map { key, value } => {
+                            pending.extend([*key, *value]);
+                            continue;
+                        }
+                        T::Tuple(ts) => {
+                            pending.extend(ts);
+                            continue;
+                        }
+                        T::Function {
+                            parameters,
+                            return_type,
+                        } => {
+                            pending.extend(parameters);
+                            pending.push(*return_type);
+                            continue;
+                        }
+                        T::Parameter { .. } => continue,
+                    },
+                    _ => continue,
+                };
+                // Only follow arguments that the named type stores itself.
+                let names = declarations[key].0;
+                pending.extend(
+                    arguments
+                        .iter()
+                        .zip(names)
+                        .filter(|(_, name)| key.0.is_empty() || stored.contains(name))
+                        .map(|(argument, _)| *argument),
+                );
+            }
+        }
+        if stored.len() == before {
+            break;
+        }
+    }
+    declarations
+        .into_iter()
+        .filter(|(key, _)| !key.0.is_empty())
+        .filter_map(|(key, (names, _))| {
+            let unused: Vec<_> = names
+                .iter()
+                .filter(|name| matches!(name, V::Parameter(_)) && !stored.contains(name))
+                .copied()
+                .collect();
+            (!unused.is_empty()).then_some((key, unused))
+        })
+        .collect()
+}
 
 // Decide layout once per declaration, before substituting generic arguments.
 // Lists, maps and functions already store their contents indirectly.
@@ -81,6 +185,24 @@ impl Emitter<'_> {
         }
     }
 
+    fn phantom_type(&self, key: &FunctionKey) -> Option<String> {
+        let names = self.phantoms.get(key)?;
+        Some(format!(
+            "std::marker::PhantomData<({},)>",
+            self.types(names)
+        ))
+    }
+
+    /// The extra field a record literal needs when it has unused type parameters.
+    pub(super) fn phantom_value(&self, ty: V) -> &'static str {
+        match ty {
+            V::Record(id) if self.phantoms.contains_key(&self.program.records[id].key) => {
+                "phantom:std::marker::PhantomData,"
+            }
+            _ => "",
+        }
+    }
+
     fn nominal(&self, key: &FunctionKey) -> String {
         if key.0.is_empty() {
             return key.1.clone();
@@ -138,7 +260,10 @@ impl Emitter<'_> {
                 T::List(t) => format!("Vec<{}>", self.ty(*t)),
                 T::Option(t) => format!("Option<{}>", self.ty(*t)),
                 T::Map { key, value } => format!("UbiMap<{},{}>", self.ty(*key), self.ty(*value)),
-                T::Tuple(ts) => format!("({})", self.types(ts)),
+                T::Tuple(ts) if ts.len() > 12 => {
+                    format!("{}<{}>", tuple_name(ts.len()), self.types(ts))
+                }
+                T::Tuple(ts) => format!("({},)", self.types(ts)),
                 T::Enum { key, arguments, .. } => self.applied(key, arguments),
                 T::Function {
                     parameters,
@@ -168,7 +293,7 @@ impl Emitter<'_> {
         let mut arities = std::collections::BTreeSet::new();
         if self.writes_json.get() {
             // Map entries use the JSON representation of a pair.
-            out.push_str("tuple_json!(A0:0,A1:1);\n");
+            out.push_str("tuple_json!((A0,A1); A0:0,A1:1);\n");
         }
         for t in &self.program.types {
             if let T::Tuple(ts) = t {
@@ -176,9 +301,25 @@ impl Emitter<'_> {
                     let params = (0..ts.len())
                         .map(|i| format!("A{i}:{i}"))
                         .collect::<Vec<_>>();
-                    writeln!(out, "tuple_depth!({});", params.join(",")).unwrap();
+                    let names = (0..ts.len()).map(|i| format!("A{i},")).collect::<String>();
+                    let target = if ts.len() > 12 {
+                        if self.desktop {
+                            writeln!(out, "{serde}").unwrap();
+                        }
+                        let fields = names.replace('A', "pub A");
+                        let name = tuple_name(ts.len());
+                        writeln!(
+                            out,
+                            "#[derive(Clone,Debug,PartialEq)] pub struct {name}<{names}>({fields});"
+                        )
+                        .unwrap();
+                        format!("{name}<{names}>")
+                    } else {
+                        format!("({names})")
+                    };
+                    writeln!(out, "tuple_depth!({target}; {});", params.join(",")).unwrap();
                     if self.writes_json.get() && ts.len() != 2 {
-                        writeln!(out, "tuple_json!({});", params.join(",")).unwrap();
+                        writeln!(out, "tuple_json!({target}; {});", params.join(",")).unwrap();
                     }
                 }
             }
@@ -214,6 +355,12 @@ impl Emitter<'_> {
                 }
                 let visibility = if r.bounds.is_some() { "" } else { "pub " };
                 writeln!(out, "{visibility}v_{name}: {},", self.ty(*t)).unwrap();
+            }
+            if let Some(marker) = self.phantom_type(&r.key) {
+                if self.desktop {
+                    out.push_str("#[serde(skip)]");
+                }
+                writeln!(out, "pub phantom: {marker},").unwrap();
             }
             out.push_str("}\n");
             if let Some(bounds) = r.bounds {
@@ -336,6 +483,19 @@ impl Emitter<'_> {
                     .collect::<Vec<_>>();
                 writeln!(out, "V_{tag}({single}{}),", fields.join(",")).unwrap();
             }
+            // No value of this variant can exist.
+            let phantom = self.phantom_type(key);
+            if let Some(marker) = &phantom {
+                if self.desktop {
+                    out.push_str("#[serde(skip)]");
+                }
+                writeln!(out, "Phantom({marker},std::convert::Infallible),").unwrap();
+            }
+            let phantom_arm = if phantom.is_some() {
+                "Self::Phantom(_,never)=>match *never {},"
+            } else {
+                ""
+            };
             out.push_str("}\n");
             writeln!(
                 out,
@@ -352,6 +512,7 @@ impl Emitter<'_> {
                 }
                 out.push_str(",\n");
             }
+            out.push_str(phantom_arm);
             out.push_str("} } }\n");
             if self.writes_json.get()
                 && !contains_function(V::Enum(id), &self.program.records, &self.program.types)
@@ -373,6 +534,7 @@ impl Emitter<'_> {
                     }
                     out.push_str("},");
                 }
+                out.push_str(phantom_arm);
                 out.push_str("} w.s.push_str(\"]}\");Some(()) } }\n");
             }
         }
@@ -432,7 +594,7 @@ impl Emitter<'_> {
                     .zip(ts)
                     .map(|(p, t)| self.pattern(p, *t, guards, nested))
                     .collect::<Result<Vec<_>, _>>()?;
-                format!("({})", parts.join(","))
+                format!("{}({},)", tuple_name(ts.len()), parts.join(","))
             }
             (P::Variant { name, payloads, .. }, V::Enum(id)) => {
                 let T::Enum { key, variants, .. } = &self.program.types[id] else {

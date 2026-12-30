@@ -18,8 +18,8 @@ macro_rules! leaf {
 }
 leaf!(i32, f64, bool, String, ());
 macro_rules! tuple_depth {
-    ($($t:ident:$i:tt),+) => {
-        impl<$($t: Aggregate),+> Aggregate for ($($t,)+) {
+    ($target:ty; $($t:ident:$i:tt),+) => {
+        impl<$($t: Aggregate),+> Aggregate for $target {
             fn fits(&self, n: u8) -> bool { n > 0 $(&& self.$i.fits(n - 1))+ }
         }
     };

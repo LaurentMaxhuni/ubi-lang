@@ -2,7 +2,11 @@
 import { scale } from "./lib/shapes.ubi";
 
 record Rule { test: fn(int) -> bool }
+record Id<T> { n: int }
+enum Signal<T> { Off, On(int) }
+record Chain<T> { next: List<Chain<T>> }
 type Age = int where 0 <= value && value <= 150
+fn read<T>(id: Id<T>) -> int { id.n }
 fn twice<T>(x: T, f: fn(T) -> T) -> T { f(f(x)) }
 fn adder(n: int) -> fn(int) -> int { (x: int) => x + n }
 fn number(s: string) -> Result<int, string> { match (parseInt(s)) { Option.Some(n) => Result.Ok(n), Option.None => Result.Err("bad " + s) } }
@@ -55,5 +59,21 @@ export fn findStopsEarly() -> int { find([1, 0], (n: int) => 1 / n == 1) ?? -5 }
 export fn foldRunsLeftToRight() -> string { fold([1, 2, 3, 4], "", (s: string, n: int) => toString(n) + s) }
 // expect 298
 export fn refinementBounds() -> int { age(0) + age(150) + age(151) + age(-1) + age(150) }
+// Type parameters that no field stores still tell types apart.
+// expect 5
+export fn unusedRecordParameter() -> int { let id: Id<string> = Id { n: 5 }; let same = Id { ...id, n: id.n }; read(same) }
+// expect true
+export fn unusedEnumParameter() -> bool { let x: Signal<int> = Signal.Off; x == x && x != Signal.On(1) }
+// expect 2
+export fn selfReferencingParameter() -> int {
+    let leaf: Chain<bool> = Chain { next: [] };
+    length(Chain { next: [leaf, leaf] }.next)
+}
+// expect true
+export fn unusedParameterJson() -> bool {
+    let id: Id<bool> = Id { n: 5 };
+    let decoded: Option<Id<bool>> = jsonDecode("{\"n\":5}");
+    jsonEncode(id) == Option.Some("{\"n\":5}") && decoded == Option.Some(id)
+}
 // expect "4 16"
 export fn comprehension() -> string { join([for x in [1, 2, 3, 4] if x % 2 == 0 => toString(x * x)], " ") }

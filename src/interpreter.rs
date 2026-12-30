@@ -1226,7 +1226,9 @@ impl Interpreter<'_> {
                         literal_span,
                     } = &operand.kind
                     {
-                        if operand.span == *literal_span && value == "2147483648" {
+                        if operand.span == *literal_span
+                            && value.trim_start_matches('0') == "2147483648"
+                        {
                             self.step()?;
                             return Ok(Completion::Value(Value::Int(i32::MIN)));
                         }

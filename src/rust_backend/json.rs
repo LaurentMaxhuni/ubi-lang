@@ -71,6 +71,7 @@ impl Emitter<'_> {
                     let f = codec(*t);
                     write!(dec, "v_{k}:{f}_read(o.get({k:?})?,d+1)?,").unwrap();
                 }
+                dec.push_str(self.phantom_value(ty));
                 dec.push('}');
             }
             V::List(id) | V::Map(id) | V::Option(id) | V::Tuple(id) | V::Enum(id) => {
@@ -93,8 +94,9 @@ impl Emitter<'_> {
                     T::Tuple(ts) => {
                         write!(
                             dec,
-                            "let a=j.array()?;if a.len()!={}{{return None}}(",
-                            ts.len()
+                            "let a=j.array()?;if a.len()!={}{{return None}}{}(",
+                            ts.len(),
+                            types::tuple_name(ts.len())
                         )
                         .unwrap();
                         for (i, t) in ts.iter().enumerate() {
