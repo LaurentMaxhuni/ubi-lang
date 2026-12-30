@@ -257,6 +257,10 @@ fn render_elements(out: &mut String, elements: &[Element]) -> Result<(), String>
         write!(out, "<{tag}").unwrap();
         attributes(out, &element.attributes)?;
         out.push('>');
+        // HTML parsers drop one line break directly after these start tags.
+        if matches!(lower.as_str(), "pre" | "textarea" | "listing") {
+            out.push('\n');
+        }
         if !void {
             render_elements(out, &element.children)?;
             write!(out, "</{tag}>").unwrap();
@@ -322,6 +326,18 @@ mod tests {
             .unwrap();
         assert!(html.contains("<title>&lt;/title&gt;&lt;script&gt;</title>"));
         assert!(!html.contains("</title><script>"));
+    }
+
+    #[test]
+    fn keeps_leading_line_breaks_in_code() {
+        let node = r#"el("pre", [], [el("code", [], [text("\nlet a")])]), el("textarea", [], [text("\nb")])"#;
+        let html = example(r#"text("Hello")"#, node)
+            .unwrap()
+            .render("/")
+            .unwrap()
+            .unwrap();
+        assert!(html.contains("<pre>\n<code>\nlet a</code></pre>"), "{html}");
+        assert!(html.contains("<textarea>\n\nb</textarea>"), "{html}");
     }
 
     #[test]
