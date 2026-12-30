@@ -442,6 +442,20 @@ impl Emitter<'_> {
                 S::Return(Some(value)) => format!("return Ok({})", self.expr(value)?),
                 S::Return(None) => "return Ok(())".into(),
                 S::Expression(value) => self.expr(value)?,
+                // The loop never starts, and Rust would treat it as completing.
+                S::While {
+                    condition: value, ..
+                }
+                | S::For {
+                    iterable: value, ..
+                } if value.ty == ValueType::Never => {
+                    let outer = self
+                        .in_condition
+                        .replace(self.in_condition.get() || matches!(stmt.kind, S::While { .. }));
+                    let value = self.expr(value);
+                    self.in_condition.set(outer);
+                    value?
+                }
                 S::While { condition, body } => {
                     // An exit in the condition belongs to the loop outside.
                     let outer = self.in_condition.replace(true);
@@ -537,8 +551,9 @@ impl Emitter<'_> {
             E::Unary { operand, .. } => vec![operand],
             E::Member { object, .. } => vec![object],
             E::Match { subject, .. } => vec![subject],
+            E::If { condition, .. } => vec![condition],
             E::Some(value) | E::Propagate(value) => vec![value],
-            E::Builtin { arguments, .. } => arguments.iter().collect(),
+            E::Builtin { arguments, .. } | E::Call { arguments, .. } => arguments.iter().collect(),
             E::List(items) | E::Tuple(items) => items.iter().collect(),
             E::Enum { values, .. } => values.iter().collect(),
             E::Invoke { callee, arguments } => {

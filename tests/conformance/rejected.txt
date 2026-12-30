@@ -319,3 +319,18 @@ export fn main() -> int { match (1) { _ => 1, 2 => «"a"» } }
 ## UBI0020 refinement needs a literal in range
 type Age = int where 0 <= value && value <= 150
 export fn main() -> int { let a = Age { value: 151 }; a.value }
+
+## UBI0020 skipped return leaves a bool
+export fn main() -> int { «false && { return 1; }» }
+
+## UBI0020 left operand of a returning right side
+export fn main() -> int { «1» && { return 1; }; 2 }
+
+## UBI0020 arithmetic before a return
+export fn main() -> int { «true» + { return 1; } }
+
+## UBI0020 argument before a returning argument
+export fn main() -> bool { contains(«1», { return true; }) }
+
+## UBI0020 indexed value before a returning index
+export fn main() -> int { «1»[{ return 1; }] }

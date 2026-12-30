@@ -2829,6 +2829,7 @@ impl FunctionChecker<'_> {
                         },
                         Some(ValueType::String) => ValueType::String,
                         Some(ValueType::Range) => ValueType::Int,
+                        None => ValueType::Error,
                         _ => {
                             self.error(&iterable.span, "For requires List, string, or range");
                             ValueType::Error
@@ -3045,8 +3046,16 @@ impl FunctionChecker<'_> {
                     None
                 };
                 let right_type = self.check_expr_expected(right, right_expected);
-                let (Some(left_type), Some(right_type)) = (left_type, right_type) else {
-                    return None;
+                let left_type = left_type?;
+                let Some(right_type) = right_type else {
+                    // The left operand still runs, so check it alone.
+                    let ty = self.binary_type(*operator, left_type, left_type, left, left);
+                    // Skipping the right operand completes the expression.
+                    return matches!(
+                        operator,
+                        crate::lexer::Symbol::AndAnd | crate::lexer::Symbol::OrOr
+                    )
+                    .then_some(ty);
                 };
                 Some(self.binary_type(*operator, left_type, right_type, left, right))
             }
@@ -3111,7 +3120,11 @@ impl FunctionChecker<'_> {
                     return Some(ValueType::Error);
                 }
                 let (ty, optional) = if let ExprKind::Propagate(inner) = &object.kind {
-                    let input = self.check_expr(inner)?;
+                    let Some(input) = self.check_expr(inner) else {
+                        self.expression_types
+                            .insert(object.span.clone(), ValueType::Never);
+                        return None;
+                    };
                     if let Some(item) = self.option_inner(input) {
                         self.expression_types.insert(object.span.clone(), input);
                         (item, true)
@@ -3152,10 +3165,10 @@ impl FunctionChecker<'_> {
             ExprKind::Index { object, index } => {
                 let object_ty = self.check_expr(object);
                 let index_ty = self.check_expr(index);
-                let (Some(object_ty), Some(index_ty)) = (object_ty, index_ty) else {
-                    return None;
-                };
-                self.require_same_type(ValueType::Int, index_ty, &index.span, "Index must be int");
+                let object_ty = object_ty?;
+                if let Some(ty) = index_ty {
+                    self.require_same_type(ValueType::Int, ty, &index.span, "Index must be int");
+                }
                 let item = match object_ty {
                     ValueType::List(id) => match self.types[id] {
                         TypeInfo::List(inner) => inner,
@@ -3167,6 +3180,7 @@ impl FunctionChecker<'_> {
                         ValueType::Error
                     }
                 };
+                index_ty?;
                 Some(intern_type(self.types, TypeInfo::Option(item)))
             }
             ExprKind::Propagate(operand) => {
@@ -3308,6 +3322,23 @@ impl FunctionChecker<'_> {
                 ValueType::Error
             }
         }
+    }
+
+    /// Type arguments fixed by the surrounding type, and whether the template can
+    /// have that type at all. A mismatch only matters if the value is produced.
+    fn expected_mapping(
+        &self,
+        template: ValueType,
+        expected: Option<ValueType>,
+    ) -> (BTreeMap<usize, ValueType>, bool) {
+        let mut mapping = BTreeMap::new();
+        let fits = expected.is_none_or(|expected| {
+            infer_type_arguments(template, expected, &mut mapping, self.records, self.types)
+        });
+        if !fits {
+            mapping.clear();
+        }
+        (mapping, fits)
     }
 
     fn resolved(&self, parameters: &[ValueType], mapping: &BTreeMap<usize, ValueType>) -> bool {
@@ -3468,18 +3499,7 @@ impl FunctionChecker<'_> {
                 }
             }
         }
-        let mut mapping = BTreeMap::new();
-        if let Some(expected) = expected {
-            if !infer_type_arguments(
-                ValueType::Record(id),
-                expected,
-                &mut mapping,
-                self.records,
-                self.types,
-            ) {
-                self.error(&expression.span, "Record has the wrong nominal type");
-            }
-        }
+        let (mut mapping, fits) = self.expected_mapping(ValueType::Record(id), expected);
         let mut completes = true;
         if let Some(base) = base {
             let hint = self.hint(ValueType::Record(id), &record.arguments, &mapping, base);
@@ -3535,11 +3555,17 @@ impl FunctionChecker<'_> {
                 ));
             }
         }
+        if !completes {
+            return None;
+        }
+        if !fits {
+            self.error(&expression.span, "Record has the wrong nominal type");
+        }
         if !self.resolved(&record.arguments, &mapping) {
             self.error(&expression.span, "Unresolved record type arguments");
             return Some(ValueType::Error);
         }
-        completes.then(|| self.substitute(ValueType::Record(id), &mapping, &expression.span))
+        Some(self.substitute(ValueType::Record(id), &mapping, &expression.span))
     }
 
     fn check_call(
@@ -3594,28 +3620,16 @@ impl FunctionChecker<'_> {
                 {
                     if !signature.type_parameters.is_empty() {
                         self.arity(call, arguments, signature.parameters.len());
-                        let mut mapping = BTreeMap::new();
-                        if let (Some(template), Some(actual)) = (signature.return_type, expected) {
-                            if !infer_type_arguments(
-                                template,
-                                actual,
-                                &mut mapping,
-                                self.records,
-                                self.types,
-                            ) {
-                                self.error(&call.span, "Generic result has the wrong type");
-                            }
-                        }
+                        let (mut mapping, fits) = self.expected_mapping(
+                            signature.return_type.unwrap_or(ValueType::Error),
+                            expected,
+                        );
                         let completes = self.generic_values(
                             &arguments.iter().collect::<Vec<_>>(),
                             &signature.parameters,
                             &signature.type_parameters,
                             &mut mapping,
                         );
-                        if !self.resolved(&signature.type_parameters, &mapping) {
-                            self.error(&call.span, "Unresolved function type arguments");
-                            return Some(ValueType::Error);
-                        }
                         let template = intern_type(
                             self.types,
                             TypeInfo::Function {
@@ -3623,6 +3637,20 @@ impl FunctionChecker<'_> {
                                 return_type: signature.return_type.unwrap_or(ValueType::Error),
                             },
                         );
+                        if !completes {
+                            // The interpreter still evaluates the callee first.
+                            let ty = self.substitute_for_hint(template, &mapping, &callee.span);
+                            self.expression_types.insert(callee.span.clone(), ty);
+                            self.reference_targets.insert(callee.span.clone(), target);
+                            return None;
+                        }
+                        if !fits {
+                            self.error(&call.span, "Generic result has the wrong type");
+                        }
+                        if !self.resolved(&signature.type_parameters, &mapping) {
+                            self.error(&call.span, "Unresolved function type arguments");
+                            return Some(ValueType::Error);
+                        }
                         let function_type = self.substitute(template, &mapping, &callee.span);
                         self.expression_types
                             .insert(callee.span.clone(), function_type);
@@ -3634,7 +3662,7 @@ impl FunctionChecker<'_> {
                             },
                             _ => ValueType::Error,
                         };
-                        return completes.then_some(return_type);
+                        return Some(return_type);
                     }
                 }
             }
@@ -3660,30 +3688,24 @@ impl FunctionChecker<'_> {
                     self.error(&callee.span, "Payload-free enum variant cannot be called");
                 }
                 self.arity(call, arguments, payloads.len());
-                let mut mapping = BTreeMap::new();
-                if let Some(expected) = expected {
-                    if !infer_type_arguments(
-                        ValueType::Enum(id),
-                        expected,
-                        &mut mapping,
-                        self.records,
-                        self.types,
-                    ) {
-                        self.error(&call.span, "Enum result has the wrong type");
-                    }
-                }
+                let (mut mapping, fits) = self.expected_mapping(ValueType::Enum(id), expected);
                 let completes = self.generic_values(
                     &arguments.iter().collect::<Vec<_>>(),
                     payloads,
                     &parameters,
                     &mut mapping,
                 );
+                if !completes {
+                    return None;
+                }
+                if !fits {
+                    self.error(&call.span, "Enum result has the wrong type");
+                }
                 if !self.resolved(&parameters, &mapping) {
                     self.error(&call.span, "Unresolved enum type arguments");
                     return Some(ValueType::Error);
                 }
-                return completes
-                    .then(|| self.substitute(ValueType::Enum(id), &mapping, &call.span));
+                return Some(self.substitute(ValueType::Enum(id), &mapping, &call.span));
             }
             if is_option_member(object, "Option") && name.name == "Some" {
                 self.arity(call, arguments, 1);
@@ -3890,6 +3912,9 @@ impl FunctionChecker<'_> {
                 completes = false;
             }
         }
+        if !completes {
+            return None;
+        }
         let Some(inner) = inner else {
             self.error(
                 &expression.span,
@@ -3897,7 +3922,7 @@ impl FunctionChecker<'_> {
             );
             return Some(ValueType::Error);
         };
-        completes.then(|| intern_type(self.types, TypeInfo::List(inner)))
+        Some(intern_type(self.types, TypeInfo::List(inner)))
     }
 
     fn check_arrow(
@@ -4342,9 +4367,8 @@ impl FunctionChecker<'_> {
             completes &= ty.is_some();
             checked.push(ty.unwrap_or(Error));
         }
-        if !completes {
-            return None;
-        }
+        // An argument that never completes has type Error here, so the checks
+        // below still cover the others.
         let a = checked[0];
         let item = self.list_inner(a);
         let check = |this: &mut Self, index: usize, ty: ValueType| {
@@ -4369,8 +4393,10 @@ impl FunctionChecker<'_> {
             }
             "append" | "set" => {
                 let Some(item) = item else {
-                    self.error(&arguments[0].span, "Collection helper requires List");
-                    return Some(Error);
+                    if a != Error {
+                        self.error(&arguments[0].span, "Collection helper requires List");
+                    }
+                    return completes.then_some(Error);
                 };
                 if name == "append" {
                     check(self, 1, item);
@@ -4383,8 +4409,10 @@ impl FunctionChecker<'_> {
             }
             "sliceList" | "concatLists" => {
                 if item.is_none() {
-                    self.error(&arguments[0].span, "Collection helper requires List");
-                    return Some(Error);
+                    if a != Error {
+                        self.error(&arguments[0].span, "Collection helper requires List");
+                    }
+                    return completes.then_some(Error);
                 }
                 if name == "concatLists" {
                     check(self, 1, a);
@@ -4397,13 +4425,17 @@ impl FunctionChecker<'_> {
             "map" | "filter" | "find" | "fold" | "anyMatch" | "allMatch" | "countWhere"
             | "findIndex" => {
                 let Some(item) = item else {
-                    self.error(&arguments[0].span, "Collection helper requires List");
-                    return Some(Error);
+                    if a != Error {
+                        self.error(&arguments[0].span, "Collection helper requires List");
+                    }
+                    return completes.then_some(Error);
                 };
                 let index = if name == "fold" { 2 } else { 1 };
                 let ValueType::Function(id) = checked[index] else {
-                    self.error(&arguments[index].span, "Callback must be a function");
-                    return Some(Error);
+                    if checked[index] != Error {
+                        self.error(&arguments[index].span, "Callback must be a function");
+                    }
+                    return completes.then_some(Error);
                 };
                 let TypeInfo::Function {
                     parameters,
@@ -4417,7 +4449,9 @@ impl FunctionChecker<'_> {
                 } else {
                     vec![item]
                 };
-                if parameters != required {
+                let fits = |(a, b): (&ValueType, &ValueType)| a == b || *b == Error;
+                if parameters.len() != required.len() || !parameters.iter().zip(&required).all(fits)
+                {
                     self.error(
                         &arguments[index].span,
                         "Callback parameters have the wrong types",
@@ -4462,6 +4496,7 @@ impl FunctionChecker<'_> {
                     check(self, 0, self.records[id].fields["value"]);
                     expected.unwrap()
                 }
+                _ if !completes => Error,
                 _ => {
                     self.error(
                         &call.span,
@@ -4497,6 +4532,8 @@ impl FunctionChecker<'_> {
                         && !contains_parameters(*ty, &parameters, self.records, self.types)
                 }) {
                     ty
+                } else if !completes {
+                    Error
                 } else {
                     self.error(
                         &call.span,
@@ -4596,7 +4633,7 @@ impl FunctionChecker<'_> {
             }
             _ => unreachable!(),
         };
-        Some(result)
+        completes.then_some(result)
     }
     fn check_assignment_target(&mut self, target: &Expr) -> Option<ValueType> {
         let ExprKind::Name(name) = &target.kind else {
@@ -4672,12 +4709,14 @@ impl FunctionChecker<'_> {
         match operator {
             Symbol::AndAnd | Symbol::OrOr => {
                 self.require_same_type(Bool, left_type, &left.span, "Boolean operator needs bool");
-                self.require_same_type(
-                    Bool,
-                    right_type,
-                    &right.span,
-                    "Boolean operator needs bool",
-                );
+                if left.span != right.span {
+                    self.require_same_type(
+                        Bool,
+                        right_type,
+                        &right.span,
+                        "Boolean operator needs bool",
+                    );
+                }
                 if left_type == Bool && right_type == Bool {
                     Bool
                 } else {
@@ -4824,16 +4863,17 @@ impl FunctionChecker<'_> {
             "mapValues" => intern_type(self.types, TypeInfo::List(value)),
             _ => map,
         };
-        let mut mapping = BTreeMap::new();
-        if let Some(expected) = expected {
-            if !infer_type_arguments(result, expected, &mut mapping, self.records, self.types) {
-                self.error(&call.span, "Map result has the wrong type");
-            }
-        }
+        let (mut mapping, fits) = self.expected_mapping(result, expected);
         let templates = [map, key, value];
         let values: Vec<_> = arguments.iter().collect();
         let completes =
             self.generic_values(&values, &templates[..count], &parameters, &mut mapping);
+        if !completes {
+            return None;
+        }
+        if !fits {
+            self.error(&call.span, "Map result has the wrong type");
+        }
         if !self.resolved(&parameters, &mapping) {
             self.error(&call.span, "Cannot infer map key/value types");
             return Some(ValueType::Error);
@@ -4847,7 +4887,7 @@ impl FunctionChecker<'_> {
             self.error(&call.span, "Map keys must be int, bool, or string");
         }
         self.aggregate_allowed(concrete_value, &call.span);
-        completes.then(|| self.substitute(result, &mapping, &call.span))
+        Some(self.substitute(result, &mapping, &call.span))
     }
 
     fn check_host_builtin(
