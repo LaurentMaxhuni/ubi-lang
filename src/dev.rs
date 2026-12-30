@@ -47,11 +47,12 @@ pub(crate) fn changes(
     let (root, entry) = (root.to_owned(), entry.to_owned());
     let mut previous = Ok(initial.source_revisions());
     let mut inputs = Inputs::capture(initial, &[]);
+    let parses = initial.parse_cache();
     move || {
         if !inputs.changed(&root) {
             return None;
         }
-        let loaded = crate::cli::load_compiler(&root, &entry);
+        let loaded = crate::cli::reload_compiler(&root, &entry, parses.clone());
         let next = loaded
             .as_ref()
             .map(ubi_lang::Compiler::source_revisions)
@@ -95,6 +96,7 @@ struct State {
     revision: u64,
     modules: BTreeMap<String, String>,
     errors: Vec<String>,
+    parses: ubi_lang::ParseCache,
 }
 
 impl State {
@@ -104,7 +106,7 @@ impl State {
         self.errors.clear();
         // The caller shows a returned error in a terminal.
         let pretty = terminal::stderr().pretty();
-        match crate::cli::load_compiler(root, entry) {
+        match crate::cli::reload_compiler(root, entry, self.parses.clone()) {
             Ok(compiler) => {
                 let result = compiler.build();
                 if self.embedded {
@@ -291,6 +293,7 @@ pub(crate) fn serve(
                         entry: state.entry.clone(),
                         revision: state.revision,
                         assets: state.assets + u64::from(assets_changed),
+                        parses: state.parses.clone(),
                         ..Default::default()
                     };
                     let (root, entry) = (root.to_owned(), entry.to_owned());
