@@ -93,6 +93,8 @@ pub fn editor_tokens(source: &str) -> Vec<Span> {
 pub const MAX_SOURCE_BYTES: usize = source::MAX_SOURCE_BYTES;
 pub const MAX_PROJECT_BYTES: usize = source::MAX_PROJECT_BYTES;
 pub const MAX_MODULES: usize = source::MAX_MODULES;
+pub const MAX_PACKAGE_BYTES: usize = source::MAX_PACKAGE_BYTES;
+pub const MAX_PACKAGE_MODULES: usize = source::MAX_PACKAGE_MODULES;
 
 /// Filesystem-independent entry point for checking and compiling supplied sources.
 #[derive(Default)]

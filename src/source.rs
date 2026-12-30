@@ -35,6 +35,9 @@ mod module_budget_tests {
 pub(crate) const MAX_SOURCE_BYTES: usize = 1_048_576;
 pub(crate) const MAX_PROJECT_BYTES: usize = 4_194_304;
 pub(crate) const MAX_MODULES: usize = 128;
+/// Packages are downloaded, so their limits stay below a project's.
+pub(crate) const MAX_PACKAGE_BYTES: usize = 4_194_304;
+pub(crate) const MAX_PACKAGE_MODULES: usize = 128;
 pub(crate) const MAX_TOKENS: usize = 500_000;
 pub(crate) const MAX_NESTING: usize = 32;
 

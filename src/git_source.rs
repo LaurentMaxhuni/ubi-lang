@@ -3,7 +3,7 @@ use super::{source_dir, validate_path};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{fs, time::SystemTime};
-use ubi_lang::MAX_PROJECT_BYTES;
+use ubi_lang::MAX_PACKAGE_BYTES;
 
 pub(super) fn parse(path: &str) -> Result<(&str, &str), String> {
     let (repo, commit) = path
@@ -131,7 +131,7 @@ impl Snapshot {
             || !String::from_utf8_lossy(&size.stdout)
                 .trim()
                 .parse::<usize>()
-                .is_ok_and(|n| n <= MAX_PROJECT_BYTES)
+                .is_ok_and(|n| n <= MAX_PACKAGE_BYTES)
         {
             return Err(format!("missing or oversized Git file: {id}"));
         }
