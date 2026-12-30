@@ -14,7 +14,7 @@ publish an update.
 
 Publish the matching release first. The build copies `scripts/install.ps1`, which
 downloads the latest release, and its guides link to the release tag for the
-version in `Cargo.toml`.
+version in `Cargo.toml`, or to `main` for files that are newer than that tag.
 
 The output includes the compiled Ubi modules under `/modules/` (Vercel rewrites older
 `/__ubi/modules/` links to this directory), the
