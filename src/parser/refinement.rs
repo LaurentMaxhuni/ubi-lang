@@ -1,3 +1,4 @@
+use super::sugar::{literal_out_of_range, range_error};
 use super::{Expr, ExprKind, ParseError, Symbol};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +45,9 @@ impl Bounds {
             } else {
                 return Err(invalid());
             };
+            if let Some(span) = literal_out_of_range(if reversed { left } else { right }) {
+                return Err(range_error(span));
+            }
             let n = limit.ok_or_else(invalid)?;
             let empty = || error("Refinement has no valid values".into());
             match (operator, reversed) {

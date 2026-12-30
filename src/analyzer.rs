@@ -2404,8 +2404,8 @@ fn collect_expression_calls(
                 if !namespace
                     && callee.span.end == name.span.end
                     && !calls.field_calls.contains(&name.span)
-                    && !local(&name.name)
-                    && (builtin_name(&name.name)
+                    && (local(&name.name)
+                        || builtin_name(&name.name)
                         || symbol(&name.name).is_some_and(|key| calls.layouts.contains_key(key)))
                 {
                     calls.dot_calls.insert(name.span.clone());
@@ -3109,7 +3109,7 @@ impl FunctionChecker<'_> {
                     }
                     return Some(ValueType::Error);
                 }
-                if is_option_member(object, "Option") && name.name == "None" {
+                if self.option_namespace(object) && name.name == "None" {
                     if matches!(expected, Some(ValueType::Option(_))) {
                         return expected;
                     }
@@ -3707,7 +3707,7 @@ impl FunctionChecker<'_> {
                 }
                 return Some(self.substitute(ValueType::Enum(id), &mapping, &call.span));
             }
-            if is_option_member(object, "Option") && name.name == "Some" {
+            if self.option_namespace(object) && name.name == "Some" {
                 self.arity(call, arguments, 1);
                 let inner_expected = expected.and_then(|ty| self.option_inner(ty));
                 let Some(value) = arguments.first() else {
@@ -3795,6 +3795,11 @@ impl FunctionChecker<'_> {
             return None;
         }
         self.enum_id(&name.name)
+    }
+
+    fn option_namespace(&self, object: &Expr) -> bool {
+        matches!(&object.kind, ExprKind::Name(name)
+            if name.name == "Option" && self.lookup_local("Option").is_none())
     }
 
     fn enum_id(&self, name: &str) -> Option<usize> {
@@ -3983,7 +3988,11 @@ impl FunctionChecker<'_> {
                 )
                 .is_some()
             {
-                self.error(&parameter.name.span, "Duplicate closure parameter");
+                self.diagnostics.push(Diagnostic::error(
+                    "UBI0011",
+                    format!("Duplicate parameter: {}", parameter.name.name),
+                    parameter.name.span.clone(),
+                ));
             }
         }
         let previous_propagation = std::mem::replace(&mut self.propagation_allowed, false);
@@ -5049,10 +5058,6 @@ impl FunctionChecker<'_> {
             }
         }
     }
-}
-
-fn is_option_member(expression: &Expr, name: &str) -> bool {
-    matches!(&expression.kind, ExprKind::Name(value) if value.name == name)
 }
 
 pub(crate) fn enum_type(types: &[TypeInfo], target: &FunctionKey) -> Option<usize> {

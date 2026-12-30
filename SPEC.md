@@ -1523,6 +1523,8 @@ type, `x.f(a)` calls that field instead, so new builtins cannot change
 existing field calls. Use `f(x, a)` to call the function in that case.
 Fields of other types do not take part. Plain field access and enum
 constructors keep their existing meaning. Evaluate the receiver once.
+In 0.5 development, `f` can also be a local function value, which shadows a
+declaration or builtin of the same name. A function field still takes priority.
 
 The pipeline `x |> f |> g` evaluates as `g(f(x))`. A stage may supply
 additional arguments. `x |> f(a, b)` means `f(x, a, b)`, with the input
