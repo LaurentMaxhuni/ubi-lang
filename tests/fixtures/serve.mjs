@@ -41,6 +41,10 @@ await serve(db, async request => {
     yield Buffer.alloc(1048576);
     yield Buffer.from("a");
   })()});
+  // The refusal must arrive even while the client is still sending.
+  for (let i = 0; i < 20; i++) {
+    await request("tasks/a", 413, {method: "PUT", body: "x".repeat(4194304)});
+  }
   await request("tasks/a", 403, {method: "DELETE", headers: {Origin: "https://example.org"}});
   assert.deepEqual(await request("tasks/a", 200, {method: "PUT", body: JSON.stringify(task)}), task);
 });

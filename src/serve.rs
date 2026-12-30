@@ -1,7 +1,7 @@
 use crate::terminal::{report_done, report_failed, report_notice};
 use crate::{Compiler, DeclarationSummary, Runtime};
 use axum::{
-    body::{to_bytes, Body},
+    body::{Body, HttpBody},
     http::{header, Request, StatusCode},
     response::{IntoResponse, Response},
     Router,
@@ -696,6 +696,40 @@ async fn handle(api: Arc<Api>, req: Request<Body>) -> Response {
     response
 }
 
+/// How long a refused upload may keep sending before the connection closes.
+const DISCARD: Duration = Duration::from_secs(2);
+
+/// Reads a whole body, or `None` when it is larger than `max`. Closing while the
+/// client still sends can reset the connection and lose the reply, so the rest
+/// of a refused body is read and dropped for a short time.
+async fn read_body(mut body: Body, max: usize) -> Result<Option<Vec<u8>>, axum::Error> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = next_chunk(&mut body).await {
+        let chunk = chunk?;
+        if chunk.len() > max - bytes.len() {
+            drop(bytes);
+            let rest = async { while let Some(Ok(_)) = next_chunk(&mut body).await {} };
+            let _ = tokio::time::timeout(DISCARD, rest).await;
+            return Ok(None);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(Some(bytes))
+}
+
+async fn next_chunk(body: &mut Body) -> Option<Result<axum::body::Bytes, axum::Error>> {
+    loop {
+        let frame =
+            std::future::poll_fn(|cx| std::pin::Pin::new(&mut *body).poll_frame(cx)).await?;
+        match frame.map(|frame| frame.into_data()) {
+            Ok(Ok(data)) => return Some(Ok(data)),
+            // Trailers carry no body data.
+            Ok(Err(_)) => {}
+            Err(error) => return Some(Err(error)),
+        }
+    }
+}
+
 async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Body) -> Response {
     use axum::extract::{ws::Message, FromRequestParts, WebSocketUpgrade};
     let headers = &parts.headers;
@@ -703,9 +737,10 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
         return fail(StatusCode::BAD_REQUEST, "Invalid path");
     };
     let bytes =
-        match tokio::time::timeout(Duration::from_secs(30), to_bytes(body, api.max_body)).await {
-            Ok(Ok(bytes)) => bytes,
-            Ok(Err(_)) => return fail(StatusCode::PAYLOAD_TOO_LARGE, "Body too large"),
+        match tokio::time::timeout(Duration::from_secs(30), read_body(body, api.max_body)).await {
+            Ok(Ok(Some(bytes))) => bytes,
+            Ok(Ok(None)) => return fail(StatusCode::PAYLOAD_TOO_LARGE, "Body too large"),
+            Ok(Err(_)) => return fail(StatusCode::BAD_REQUEST, "Incomplete request body"),
             Err(_) => return fail(StatusCode::REQUEST_TIMEOUT, "Request timed out"),
         };
     let Ok(body) = std::str::from_utf8(&bytes) else {
