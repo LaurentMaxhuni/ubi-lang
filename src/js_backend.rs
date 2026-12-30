@@ -1145,14 +1145,18 @@ function $ubi_decode(data, type, depth) {
   if (!valid) throw new TypeError("Invalid aggregate element type");
   return type === "int" && data === 0 ? 0 : data;
 }
-// Count every value in valid JSON text. JSON.parse drops repeated object keys.
+// Check every string and count every value in valid JSON text. JSON.parse accepts
+// lone surrogates and drops repeated object keys.
 function $ubi_json_fits(text) {
   let left = 100000, depth = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === "]" || c === "}") { depth--; continue; }
     if (c === '"') {
-      while (text[++i] !== '"') if (text[i] === "\\") i++;
+      const start = i;
+      let escaped = false;
+      while (text[++i] !== '"') if (text[i] === "\\") { escaped = true; i++; }
+      if (escaped && !$ubi_is_scalar_string(JSON.parse(text.slice(start, i + 1)))) return false;
       let next = i + 1;
       while (" \t\r\n".includes(text[next] ?? "-")) next++;
       if (text[next] === ":") continue;

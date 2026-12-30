@@ -1076,6 +1076,9 @@ arithmetic constraints remain deferred.
   Object order and numeric spelling are not contracts. Text limit 4 MiB,
   100,000 values and existing aggregate depth limits apply. Values under repeated
   object keys count too, although only the last one is kept (0.5 development).
+  Every string and object key must hold Unicode scalar values, so an escaped
+  lone surrogate such as `"\ud800"` makes the whole document invalid. Before 0.5
+  development, JavaScript accepted one in a key that was not read.
 - `jsonDecodeAt(text: string, path: List<string>)` uses the same concrete
   `Option<T>` context and validates the entire JSON document against the same
   limits. Each segment selects an exact object key or a zero-based array
