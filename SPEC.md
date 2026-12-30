@@ -6,7 +6,7 @@ Version: 0.9 draft. Current work: Equatable generic constraints and reusable col
 
 Milestone 1 implements the core profile: primitive values, immutable local bindings, operators, named functions, calls, `if`, blocks, returns, and named imports/exports. Milestone 2 adds `let mut`, records, enums, lists, generics, `match`, `?`, and pure closures. Sections 15-20 define current foundations, maps, and synchronous console/storage capabilities. Examples identify their required profile; later-profile examples remain contracts. Async and platform packaging require later revisions.
 
-A conforming implementation preserves specified values, evaluation order, recoverable errors, and fatal faults on every backend. Invalid programs are rejected before either execution path runs. Compiler optimizations cannot change observable behavior. The interpreter evaluates source syntax independently of JavaScript lowering; agreement alone does not establish correctness. Public expectations and an evaluator-owned hidden corpus establish expected behavior separately.
+A conforming implementation preserves specified values, evaluation order, recoverable errors, and fatal faults on every backend. Invalid programs are rejected before either execution path runs. Compiler optimizations cannot change observable behavior. The interpreter evaluates source syntax independently of JavaScript lowering; agreement alone does not establish correctness. The programs in `tests/conformance` run on the interpreter, JavaScript, Rust and WebAssembly, and each result is compared with one written from this specification. Public expectations and an evaluator-owned hidden corpus establish expected behavior separately.
 
 ## 2. Source and grammar
 
@@ -1274,7 +1274,9 @@ errors take precedence. No host bindings or application packaging are implied.
 This section extends §30. Rust builds support owned lists, insertion-ordered
 maps, records, enums, tuples, Option and Result, pattern matching, for loops,
 generic functions, function references and captured closures. The typed Rust
-library keeps the ubi_ export prefix. Standard library coverage includes
+library keeps the ubi_ export prefix. Loops over a string visit one
+scalar at a time (0.5 development; 0.4 checks them but Rust, native and
+WebAssembly builds fail). Standard library coverage includes
 toString for int/bool/string, parseInt, length, join, append, map, filter,
 fold, find, mapEmpty/Set/Get/Has/Remove/Keys/Values and range. Unsupported
 builtins still produce UBI0091. JSON codecs use the shapes and limits of

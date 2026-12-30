@@ -1,0 +1,50 @@
+// SPEC §§2, 4 and 15: strings are sequences of Unicode scalar values.
+
+// expect 3
+export fn lengthCountsScalars() -> int { length("a💧λ") }
+// expect 2
+export fn combiningMarksStaySeparate() -> int { length("e\u{301}") }
+// expect false
+export fn noNormalization() -> bool { "é" == "e\u{301}" }
+// expect "💧"
+export fn indexReturnsOneScalar() -> string { "a💧λ"[1] ?? "none" }
+// expect "none"
+export fn indexPastEnd() -> string { "a💧λ"[3] ?? "none" }
+// expect "none"
+export fn negativeIndex() -> string { "abc"[-1] ?? "none" }
+// expect "\"\\\n\r\t💧"
+export fn escapes() -> string { "\"\\\n\r\t\u{1F4A7}" }
+// expect "💧"
+export fn sliceUsesScalars() -> string { slice("a💧λ", 1, 2) }
+// expect "a💧λ"
+export fn sliceClamps() -> string { slice("a💧λ", -5, 99) }
+// expect ""
+export fn sliceReversed() -> string { slice("abc", 2, 1) }
+// expect "x"
+export fn trimAscii() -> string { trim(" \t\r\nx\n ") }
+// expect "\u00a0x\u000b"
+export fn trimKeepsOtherSpaces() -> string { trim("\u{A0}x\u{B}") }
+// expect "|a||b|"
+export fn splitKeepsEmptyFields() -> string { join(split(",a,,b,", ","), "|") }
+// expect "a|💧|b"
+export fn splitScalars() -> string { join(split("a💧b", ""), "|") }
+// expect 0
+export fn splitEmptyByEmpty() -> int { length(split("", "")) }
+// expect 1
+export fn splitEmptyBySeparator() -> int { length(split("", ",")) }
+// expect "ba"
+export fn replaceDoesNotOverlap() -> string { replace("aaa", "aa", "b") }
+// expect "-a-💧-"
+export fn replaceEmptyNeedle() -> string { replace("a💧", "", "-") }
+// expect "$&$1"
+export fn replacementIsLiteral() -> string { replace("x", "x", "$&$1") }
+// expect ".b"
+export fn needleIsLiteral() -> string { replace("a.b", "a.", ".") }
+// expect true
+export fn emptyNeedleMatches() -> bool { contains("", "") && startsWith("a", "") && endsWith("a", "") }
+// expect "12 true text"
+export fn toStringScalars() -> string { toString(12) + " " + toString(true) + " " + toString("text") }
+// expect "Hi Jo {3} true"
+export fn interpolation() -> string { let name = "Jo"; f"Hi {name} {{{(1 + 2)}}} {(1 < 2)}" }
+// expect "λ-💧-"
+export fn iteration() -> string { let mut out = ""; for (c in "λ💧") { out = out + c + "-"; } out }

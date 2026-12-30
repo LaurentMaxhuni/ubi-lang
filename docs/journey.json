@@ -676,9 +676,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "active",
       "title": "Run a cross-backend conformance suite",
-      "detail": "Compare interpreter, JavaScript, Rust and WebAssembly on their shared subset. Check errors, side effects and edge cases. Report unsupported features explicitly.",
+      "detail": "138 programs with results from SPEC.md pass on the interpreter, JavaScript, Rust and WebAssembly. Found and fixed string loops that broke Rust builds. Next: a wider search for mismatches.",
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "0.5"
