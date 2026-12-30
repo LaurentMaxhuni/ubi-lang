@@ -2877,7 +2877,7 @@ impl FunctionChecker<'_> {
                         },
                         Some(ValueType::String) => ValueType::String,
                         Some(ValueType::Range) => ValueType::Int,
-                        None => ValueType::Error,
+                        None | Some(ValueType::Error) => ValueType::Error,
                         _ => {
                             self.error(&iterable.span, "For requires List, string, or range");
                             ValueType::Error
@@ -4088,12 +4088,19 @@ impl FunctionChecker<'_> {
         expected: Option<ValueType>,
     ) -> Option<ValueType> {
         let subject_type = self.check_expr(subject);
-        let subject_ty = subject_type.unwrap_or(ValueType::Error);
+        let mut subject_ty = subject_type.unwrap_or(ValueType::Error);
+        if let Some(message) = self.shorthand_mismatch(arms, subject_ty) {
+            self.error(&subject.span, message);
+            subject_ty = ValueType::Error;
+        }
         let mut result = self.known(expected);
         let mut completes = false;
+        let mut patterns_fit = true;
         for arm in arms {
             self.scopes.push(BTreeMap::new());
+            let errors = self.diagnostics.len();
             self.check_pattern(&arm.pattern, subject_ty);
+            patterns_fit &= self.diagnostics.len() == errors;
             if let Some(guard) = &arm.guard {
                 if let Some(ty) = self.check_expr(guard) {
                     self.require_same_type(
@@ -4124,7 +4131,7 @@ impl FunctionChecker<'_> {
             .filter(|arm| arm.guard.is_none())
             .map(|arm| &arm.pattern)
             .collect();
-        if subject_ty != ValueType::Error {
+        if subject_ty != ValueType::Error && patterns_fit {
             match patterns_exhaustive(subject_ty, &patterns, self.types) {
                 Ok(true) => {}
                 Ok(false) => self.error(&expression.span, "Match patterns are not exhaustive"),
@@ -4196,6 +4203,29 @@ impl FunctionChecker<'_> {
         }
     }
 
+    /// `??` and `try ... catch` become a match, so a wrong subject is reported once
+    /// in the words of the source instead of once for each hidden arm.
+    fn shorthand_mismatch(&self, arms: &[MatchArm], subject: ValueType) -> Option<&'static str> {
+        let hidden = |pattern: &Pattern, hidden: &str| matches!(&pattern.kind, PatternKind::Binding(name) if name.name == hidden);
+        match &arms.first()?.pattern.kind {
+            _ if subject == ValueType::Error => None,
+            PatternKind::Some(inner) if hidden(inner, "$present") => self
+                .option_inner(subject)
+                .is_none()
+                .then_some("The left side of `??` must be an Option"),
+            PatternKind::Variant { payloads, .. }
+                if payloads.first().is_some_and(|inner| hidden(inner, "$ok")) =>
+            {
+                let result = matches!(subject, ValueType::Enum(id)
+                    if matches!(&self.types[id], TypeInfo::Enum { key, .. } if key.0.is_empty() && key.1 == "Result"));
+                (!result).then_some("`try ... catch` requires a Result")
+            }
+            _ => None,
+        }
+    }
+
+    /// A pattern that does not fit still binds its names, so later uses are not
+    /// reported as unknown.
     fn check_pattern(&mut self, pattern: &Pattern, expected: ValueType) {
         match &pattern.kind {
             PatternKind::Tuple(patterns) => {
@@ -4210,11 +4240,12 @@ impl FunctionChecker<'_> {
                     },
                     _ => None,
                 };
-                if let Some(elements) = elements {
-                    for (pattern, ty) in patterns.iter().zip(elements) {
-                        self.check_pattern(pattern, ty);
-                    }
-                } else {
+                let fits = elements.is_some();
+                let elements = elements.unwrap_or_else(|| vec![ValueType::Error; patterns.len()]);
+                for (pattern, ty) in patterns.iter().zip(elements) {
+                    self.check_pattern(pattern, ty);
+                }
+                if !fits {
                     self.diagnostics.push(Diagnostic::error(
                         "UBI0031",
                         "Tuple pattern requires a tuple of the same arity",
@@ -4269,14 +4300,14 @@ impl FunctionChecker<'_> {
                 "Pattern has the wrong type",
             ),
             PatternKind::Some(inner) => {
-                if let Some(ty) = self.option_inner(expected) {
-                    self.check_pattern(inner, ty);
-                } else {
+                let ty = self.option_inner(expected);
+                if ty.is_none() && expected != ValueType::Error {
                     self.error(&pattern.span, "Option pattern requires Option subject");
                 }
+                self.check_pattern(inner, ty.unwrap_or(ValueType::Error));
             }
             PatternKind::None => {
-                if self.option_inner(expected).is_none() {
+                if self.option_inner(expected).is_none() && expected != ValueType::Error {
                     self.error(&pattern.span, "Option pattern requires Option subject");
                 }
             }
@@ -4297,7 +4328,8 @@ impl FunctionChecker<'_> {
                 } else {
                     None
                 };
-                if id.is_none() {
+                // An unknown subject was already reported.
+                if id.is_none() && (template.is_none() || expected != ValueType::Error) {
                     self.error(&qualifier.span, "Enum pattern has the wrong nominal type");
                 }
                 let declared = id.and_then(|id| {
@@ -4313,10 +4345,11 @@ impl FunctionChecker<'_> {
                     Some(_) => {
                         self.error(&pattern.span, "Enum pattern has the wrong payload arity")
                     }
-                    None => self.error(
+                    None if id.is_some() => self.error(
                         &name.span,
                         &format!("Unknown enum pattern variant {}", name.name),
                     ),
+                    None => {}
                 }
                 for (index, payload) in payloads.iter().enumerate() {
                     let ty = declared

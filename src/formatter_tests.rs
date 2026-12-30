@@ -113,3 +113,18 @@ fn note(x: List</* item */int>) -> int { 1 }
     assert_eq!(spellings(source), spellings(&formatted));
     assert_eq!(format_source(&formatted).unwrap(), formatted);
 }
+
+#[test]
+fn fallbacks_are_spaced_and_stay_apart_from_propagation() {
+    let source = "fn f(a: Option<int>, b: Option<List<int>>) -> Option<int> { let c = a? ?? 1; let d = b??[1]; let e = a??(c); Option.Some(a??-1) }";
+    let formatted = format_source(source).unwrap();
+    for text in [
+        "let c = a? ?? 1;",
+        "let d = b ?? [1];",
+        "let e = a ?? (c);",
+        "Option.Some(a ?? -1)",
+    ] {
+        assert!(formatted.contains(text), "{text}\n{formatted}");
+    }
+    assert_eq!(format_source(&formatted).unwrap(), formatted);
+}
