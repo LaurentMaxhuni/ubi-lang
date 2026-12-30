@@ -1224,6 +1224,8 @@ impl Parser<'_> {
             }
             if self.at_symbol(Symbol::Question)
                 && self.tokens[self.position + 1].kind == TokenKind::Symbol(Symbol::Question)
+                // `a? ?? b` propagates, then falls back.
+                && self.tokens[self.position + 1].span.start == self.current().span.end
             {
                 if min_binding_power != 0 {
                     break;

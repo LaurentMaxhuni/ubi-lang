@@ -401,3 +401,45 @@ export fn main() -> int { return 1; let x = 1 + «"a"»; x }
 
 ## UBI0022 assignment after a return
 export fn main() -> int { let x = 1; return x; «x» = 2; }
+
+## UBI0001 unterminated block comment
+export fn main() -> int { 1 } /* open
+
+## UBI0001 raw line break in a string
+export fn main() -> string { "one
+two" }
+
+## UBI0002 keyword as a name
+export fn main() -> int { let «from» = 1; 1 }
+
+## UBI0002 default before a required parameter
+fn f(a: int = 1, b: int) -> int { a + b }
+export fn main() -> int { f(1, 2) }
+
+## UBI0002 positional argument after a named one
+fn f(a: int, b: int) -> int { a + b }
+export fn main() -> int { f(b: 1, 2) }
+
+## UBI0012 import cycle
+import { helper } from "./lib.ubi";
+export fn main() -> int { helper() }
+--- lib.ubi
+import { main } from "./main.ubi";
+export fn helper() -> int { 1 }
+
+## UBI0012 import path leaves the project
+import { helper } from «"../lib.ubi"»;
+export fn main() -> int { helper() }
+
+## UBI0020 fail without a Result
+export fn main() -> int { fail "no" }
+
+## UBI0020 catch on an Option
+export fn main() -> int { try «Option.Some(1)» catch e { 2 } }
+
+## UBI0020 fallback on a Result
+fn f() -> Result<int, string> { Result.Ok(1) }
+export fn main() -> int { «f()» ?? 2 }
+
+## UBI0023 named argument to a function value
+export fn main() -> int { let f = (n: int) => n; f(n: 1) }

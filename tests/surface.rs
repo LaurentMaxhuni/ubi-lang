@@ -349,3 +349,39 @@ fn interpolation_expressions() {
     );
     check(r#"export fn main() string { f"{(1 + )}" }"#, false);
 }
+
+#[test]
+fn a_wrong_subject_is_one_error_without_hidden_names() {
+    for (body, message) in [
+        ("5 ?? 3", "The left side of `??` must be an Option"),
+        (
+            "try Option.Some(1) catch e { length(e) }",
+            "`try ... catch` requires a Result",
+        ),
+        ("missing() ?? 3", "Unknown name: missing"),
+        (
+            "try missing() catch e { length(e) }",
+            "Unknown name: missing",
+        ),
+        (
+            "match (5) { Option.Some(n) => n, _ => 3 }",
+            "Option pattern requires Option subject",
+        ),
+        (
+            "match (5) { (a, b) => a + b }",
+            "Tuple pattern requires a tuple of the same arity",
+        ),
+        (
+            "for x in missing() { toString(x); } 1",
+            "Unknown name: missing",
+        ),
+    ] {
+        let mut compiler = ubi_lang::Compiler::new();
+        compiler
+            .add_source("main.ubi", format!("export fn main() -> int {{ {body} }}"))
+            .unwrap();
+        let errors = compiler.check().diagnostics;
+        let messages: Vec<_> = errors.iter().map(|d| d.message.as_str()).collect();
+        assert_eq!(messages, [message], "{body}");
+    }
+}

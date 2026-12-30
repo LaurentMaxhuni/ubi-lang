@@ -186,3 +186,9 @@ export fn skippedCodeSeesBindings() -> int { let x = { return 1; }; let (a, b) =
 export fn skippedArrowKeepsItsType() -> int { return 2; let f = (n: int) => { if (n > 1) { return n; } 0 }; f(1) + 1 }
 // expect 1
 export fn skippedAfterBreak() -> int { while (true) { break; let n = 1; n + 1; } 1 }
+// expect 1
+export fn returnBeforeFallback() -> int { { return 1; } ?? 3 }
+// expect 1
+export fn returnBeforeCatch() -> int { try { return 1; } catch e { 3 } }
+// expect 1
+export fn returnBeforeMatch() -> int { match ({ return 1; }) { Option.Some(n) => n + 1, _ => 3 } }

@@ -77,3 +77,8 @@ export fn unusedParameterJson() -> bool {
 }
 // expect "4 16"
 export fn comprehension() -> string { join([for x in [1, 2, 3, 4] if x % 2 == 0 => toString(x * x)], " ") }
+// The marks of `??` touch, so this propagates the Result and then falls back.
+fn maybe(present: bool) -> Result<Option<int>, string> { if (present) { Result.Ok(Option.Some(4)) } else { Result.Ok(Option.None) } }
+fn either() -> Result<int, string> { Result.Ok((maybe(true)? ?? 1) * 10 + (try maybe(false) ?? 2)) }
+// expect 42
+export fn propagateThenFallBack() -> int { try either() catch err { 0 } }
