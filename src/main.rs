@@ -3,10 +3,12 @@ mod cli;
 mod desktop_cache;
 mod dev;
 mod lsp;
+mod mcp;
 mod package;
 mod project;
 #[cfg(feature = "native-ui")]
 mod setup;
+mod skill;
 mod standalone;
 mod web_host;
 mod web_imports;
@@ -42,13 +44,33 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lsp")) {
+    if let Some(name @ ("lsp" | "mcp")) = std::env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(|a| a.to_str())
+    {
         if std::env::args_os().len() != 2 {
-            eprintln!("ubi: lsp accepts no arguments");
+            eprintln!("ubi: {name} accepts no arguments");
             return ExitCode::from(2);
         }
-        return match lsp::run() {
+        return match if name == "lsp" {
+            lsp::run()
+        } else {
+            mcp::run()
+        } {
             Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("ubi: {error}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("skill")) {
+        return match skill::run(std::env::args_os().skip(2)) {
+            Ok(report) => {
+                print!("{report}");
+                ExitCode::SUCCESS
+            }
             Err(error) => {
                 eprintln!("ubi: {error}");
                 ExitCode::from(2)

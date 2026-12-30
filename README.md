@@ -133,7 +133,7 @@ Windows adds `.exe`. Store writable data such as `tasks.sqlite` separately. See 
 | Build a screen | [App guide](docs/APP-GUIDE.md) · [Ubi UI components](ubi-ui/README.md) |
 | Explore working programs | [Examples](examples/README.md) · [Ubi website source](examples/landing-page/README.md) |
 | Find a command or backend | [CLI and language reference](docs/REFERENCE.md) |
-| Write Ubi with an assistant | [Guide for AI coding agents](docs/AI.md) |
+| Write Ubi with an assistant | [Guide for AI coding agents](docs/AI.md) · [Agent skill and MCP server](docs/REFERENCE.md#connect-an-ai-agent) |
 | Work on the compiler | [Developer guide](docs/DEVELOPER.md) · [Design decisions](DECISIONS.md) |
 
 AI coding agents wrote much of Ubi’s code under the author’s direction. [Report a bug or ask a question](https://github.com/LaurentMaxhuni/ubi-lang/issues). Include your OS, CLI version and a small reproducer.

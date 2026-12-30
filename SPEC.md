@@ -1584,6 +1584,15 @@ arithmetic constraints remain deferred.
   diagnostics for unsaved edits, completion, hover, definition and formatting.
   Resolve imports only inside the workspace. VS Code extension associates
   .ubi, provides syntax highlighting and starts the configurable local server.
+- ubi mcp serves Model Context Protocol over stdio, one JSON message per line.
+  Support stateless 2026-07-28 requests with server/discover, and initialize
+  for 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. Each tool runs this
+  CLI in a child process with a time limit of 1 to 600 seconds, 60 by default.
+  Nonzero exits set isError. Cancellation or closed stdin stops a running tool.
+  Only ubi_format writes to a project. run grants no host services.
+- ubi skill [--global | --dir FOLDER] [--force] writes the embedded skill to
+  ubi/ below .agents/skills and .claude/skills in the current or home folder,
+  or below FOLDER. A differing file stops all writes unless --force is given.
 - ubi add NAME PATH [--root dir] records a local library directory containing
   lib.ubi. Resolve PATH relative to the project. Install the checked reachable
   source graph under ubi_modules/NAME, imported via ordinary relative paths.

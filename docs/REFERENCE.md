@@ -1338,6 +1338,70 @@ Registration follows Microsoft's [file association guidance](https://learn.micro
 `ubi test --watch` reruns the selected suite when the entry or its imported
 sources change. Add `--filter NAME` to narrow the suite. Ctrl+C stops polling.
 
+## Connect an AI agent
+
+`ubi skill` and `ubi mcp` are 0.5 development commands. Ubi 0.4.0 doesn't have them. Build Ubi from source to try them.
+
+### `ubi skill`
+
+An agent skill is a folder of instructions that an AI agent opens when a task needs it. `ubi skill` writes the Ubi skill into the current project, once for each place agents look:
+
+| Folder | Read by |
+| --- | --- |
+| `.agents/skills/ubi` | Codex, Cursor, GitHub Copilot, Gemini CLI, Cline, OpenCode, Windsurf, Zed and other agents that share this folder |
+| `.claude/skills/ubi` | Claude Code |
+
+| Option | Effect |
+| --- | --- |
+| `--global` | Installs into your home folder, so every project has it |
+| `--dir <folder>` | Installs into another skills folder, for agents that use their own, such as `.continue/skills` |
+| `--force` | Replaces copies that you edited or that came from another version |
+
+Without `--force`, Ubi stops before changing anything if an installed file differs. After updating Ubi, run `ubi skill --force` to update the skill.
+
+The skill is plain Markdown in [`skills/ubi`](../skills/ubi/SKILL.md). It follows the open [Agent Skills format](https://agentskills.io), so you can also copy the folder by hand. That works with Ubi 0.4.0 too.
+
+### `ubi mcp`
+
+`ubi mcp` is a server for the [Model Context Protocol](https://modelcontextprotocol.io). It gives an agent these tools:
+
+| Tool | What it does |
+| --- | --- |
+| `ubi_docs` | Finds how something is written, with examples |
+| `ubi_check` | Finds errors in a project or in a piece of code |
+| `ubi_run` | Runs a function and returns its result |
+| `ubi_test` | Runs a project's tests |
+| `ubi_api` | Shows real signatures from a project and its packages |
+| `ubi_format` | Formats files. The only tool that changes your project. |
+| `ubi_packages` | Lists packages by name |
+
+Your agent's program starts the server. You don't run it yourself.
+
+```sh
+# Claude Code
+claude mcp add ubi -- ubi mcp
+
+# Codex
+codex mcp add ubi -- ubi mcp
+```
+
+Most other programs use a JSON file, such as `.cursor/mcp.json` for Cursor:
+
+```json
+{
+  "mcpServers": {
+    "ubi": { "command": "ubi", "args": ["mcp"] }
+  }
+}
+```
+
+VS Code uses `.vscode/mcp.json` and calls the outer key `servers`.
+
+- The server runs on your computer and talks only to the program that started it. It has no network port.
+- Tools take `root`, the absolute path of a project. Without it they use the folder the server was started in.
+- Programs run in the interpreter without files, network or console access. They stop after 60 seconds, or after `timeout_seconds`, up to 600.
+- It supports protocol version 2026-07-28 and the older versions that start with `initialize`, from 2024-11-05 to 2025-11-25.
+
 ## Registry updates
 
 With `UBI_REGISTRY` set, `ubi add @local/math@^1.2.3` accepts compatible
