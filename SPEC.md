@@ -669,9 +669,12 @@ declaration identity plus their argument types. `Box<int>` differs from
 compiler and runtime limits. Growing instantiation must report `UBI0090` rather
 than overflow the compiler stack or hang.
 
-Substitution nesting is capped at 32 and the combined interned record/type pool
-at 4,096 entries during expansion. Reachable generic call materialization permits
-at most 4,096 instances and 32 successive expanding call substitutions. Exceeding
+Substitution nesting is capped at 32. During expansion, the combined interned
+record/type pool is capped at 4,096 entries plus four per declaration in the
+project, up to 65,536. Reachable generic call materialization permits at most
+4,096 instances and 32 successive expanding call substitutions. Functions without
+type parameters are not instances. In 0.4 the pool is fixed at 4,096 entries and
+ordinary functions count as instances. Exceeding
 these limits uses `UBI0090`; existing parser limits remain independent of runtime
 aggregate depth. `effects` is contextual syntax in a function signature and
 otherwise remains an ordinary identifier.
