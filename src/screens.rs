@@ -43,11 +43,13 @@ const COMMANDS: &[(&str, &[(&str, &str)])] = &[
             ("setup", "Install Ubi and platform tools"),
             ("doctor", "Show which tools are on PATH"),
             ("repl", "Try expressions"),
+            ("skill", "Teach your AI agent Ubi"),
+            ("mcp", "Give AI agents Ubi tools"),
         ],
     ),
 ];
 
-const ALSO: &str = "init, script, ui, inspect, edit, doc, lsp, list, remove, update, outdated,\n  info, tree, verify, publish, --version";
+const ALSO: &str = "init, script, ui, inspect, edit, doc, lsp, list, remove, update,\n  outdated, info, tree, verify, publish, --version";
 
 pub(super) fn help(style: Style) -> String {
     let mut text = style.banner("One language for every app", &[], "");
@@ -187,7 +189,10 @@ mod tests {
             .flat_map(|(_, commands)| commands.iter().map(|(command, _)| *command));
         for command in listed.chain(ALSO.split([',', '\n']).map(str::trim)) {
             let name = command.split(' ').next().unwrap();
-            if matches!(name, "" | "setup" | "repl" | "script" | "lsp") {
+            if matches!(
+                name,
+                "" | "setup" | "repl" | "script" | "lsp" | "skill" | "mcp"
+            ) {
                 continue;
             }
             let error = super::super::parse_arguments([name.into()]).err();

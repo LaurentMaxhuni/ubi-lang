@@ -2,6 +2,12 @@
 
 Use this guide when editing a Ubi application. For compiler work, follow the checkout’s [contribution guide](../CONTRIBUTING.md) and [developer guide](DEVELOPER.md).
 
+## Install the skill or connect the tools
+
+The [Ubi skill](../skills/ubi/SKILL.md) is a shorter guide in the format that most AI agents load by themselves. It has tested examples of the whole language and a complete app that saves data. Copy the `skills/ubi` folder into `.agents/skills/` in your project, or into `.claude/skills/` for Claude Code.
+
+In 0.5 development builds, `ubi skill` does this for you, and `ubi mcp` gives agents tools to check, run and test Ubi. See [Connect an AI agent](REFERENCE.md#connect-an-ai-agent).
+
 ## Build a first app
 
 Give the agent this file alongside the project. For a new project, tell it
