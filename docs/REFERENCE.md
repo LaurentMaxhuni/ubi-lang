@@ -569,6 +569,18 @@ delete the folder to free the space. Simultaneous packages take turns.
 `CARGO_TARGET_DIR` still chooses where compiled dependencies go. In 0.4, set it
 to an absolute directory to reuse them.
 
+While developing, add `--fast` to skip optimizing your app's own code (0.5
+development builds):
+
+```powershell
+ubi package src/main.ubi --target desktop --fast
+```
+
+On a busy Windows PC, a one-line edit took about 7 seconds with it and 9.5
+without. The app behaves the same but runs slower, so leave `--fast` off for
+releases. It can't be combined with `--msi`. Packages that embed sources compile
+nothing, so it changes nothing there.
+
 `--standalone` is implied for desktop. Without it, `--target cli` packages the
 JavaScript host.
 
