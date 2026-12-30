@@ -535,7 +535,8 @@ when start >= end. Range is an opaque iteration value, not a list or exportable
 value. It allocates no element buffer. Iterable evaluates once; list/string
 iterations use that immutable snapshot. Loop variable is immutable and scoped to
 the iteration. Break/continue target the innermost loop and cannot cross a
-function/closure boundary. Return inside a loop returns from its function.
+function/closure boundary. A `while` condition is outside its own loop, so there
+they target the enclosing loop. Return inside a loop returns from its function.
 Where the host sets a work limit, each condition/iteration consumes a step even
 for empty bodies. Each loop body has a fresh lexical scope.
 `if (condition) { ... }` without else is permitted as a statement/unit expression;
@@ -1303,6 +1304,13 @@ Recursive enum payloads that would create an infinite Rust layout use
 including generic enums. Lists and maps already provide indirection.
 Boxes add no Ubi aggregate levels and do not change the JSON representation.
 Pattern matching checks nested payloads and guards before moving bindings.
+
+In 0.5 development, tuples of more than 12 elements are generated structs
+such as `Tuple13(a, b, ...)`, because Rust implements equality for at most 12.
+Records and enums with a type parameter that no field stores carry a
+`PhantomData` marker. For such records, Rust hosts set the extra field with
+`phantom: std::marker::PhantomData`. JSON omits it. In 0.4 these programs
+pass `ubi check` but compiled builds fail.
 
 Rust library hosts use the same `Host` callback for synchronous and
 asynchronous storage. The operation names `storageGet`, `storageSet` and

@@ -678,7 +678,7 @@
     {
       "state": "active",
       "title": "Run a cross-backend conformance suite",
-      "detail": "138 programs with results from SPEC.md pass on the interpreter, JavaScript, Rust and WebAssembly. Found and fixed string loops that broke Rust builds. Next: a wider search for mismatches.",
+      "detail": "153 programs with results from SPEC.md pass on the interpreter, JavaScript, Rust and WebAssembly. A wider search found 14 mismatches. All 9 Rust build failures are fixed. Next: the 5 differences when programs run.",
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "0.5"
