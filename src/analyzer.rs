@@ -2642,6 +2642,7 @@ fn check_function(
         types,
         expected_expr: None,
         loop_depth: 0,
+        skipped: false,
         expected_return: signature.return_type,
         inferred_return: None,
         scopes: vec![BTreeMap::new()],
@@ -2709,6 +2710,9 @@ struct FunctionChecker<'a> {
     types: &'a mut TypeTable,
     expected_expr: Option<ValueType>,
     loop_depth: usize,
+    /// Set while checking code that a return, break or continue skips. It is
+    /// checked in full, but its returns do not affect the function's type.
+    skipped: bool,
     module_id: &'a str,
     signatures: &'a BTreeMap<FunctionKey, Signature>,
     module_symbols: &'a BTreeMap<String, BTreeMap<String, FunctionKey>>,
@@ -2725,11 +2729,10 @@ impl FunctionChecker<'_> {
     fn check_block(&mut self, block: &Block) -> Option<ValueType> {
         let expected = self.expected_expr.take();
         self.scopes.push(BTreeMap::new());
+        let outer_skipped = self.skipped;
         let mut completes = true;
         for statement in &block.statements {
-            if !completes {
-                break;
-            }
+            self.skipped = outer_skipped || !completes;
             match &statement.kind {
                 StatementKind::Let {
                     name,
@@ -2750,10 +2753,9 @@ impl FunctionChecker<'_> {
                         )
                     });
                     let value_type = self.check_expr_expected(value, bound_type);
-                    let Some(value_type) = value_type else {
-                        completes = false;
-                        continue;
-                    };
+                    // Later code can still name a binding that is never created.
+                    completes &= value_type.is_some();
+                    let value_type = value_type.unwrap_or(ValueType::Error);
                     if let Some(bound_type) = bound_type {
                         self.require_same_type(
                             bound_type,
@@ -2799,10 +2801,8 @@ impl FunctionChecker<'_> {
                         )
                     });
                     let actual = self.check_expr_expected(value, expected);
-                    let Some(actual) = actual else {
-                        completes = false;
-                        continue;
-                    };
+                    completes &= actual.is_some();
+                    let actual = actual.unwrap_or(ValueType::Error);
                     if let Some(expected) = expected {
                         self.require_same_type(
                             expected,
@@ -2840,7 +2840,7 @@ impl FunctionChecker<'_> {
                     completes = false;
                 }
                 StatementKind::Expression(expression) => {
-                    completes = self.check_expr(expression).is_some();
+                    completes &= self.check_expr(expression).is_some();
                 }
                 StatementKind::While { condition, body } => {
                     let ty = self.check_expr_expected(condition, Some(ValueType::Bool));
@@ -2916,17 +2916,30 @@ impl FunctionChecker<'_> {
             }
         }
 
-        let result = if completes {
-            if let Some(tail) = &block.tail {
-                self.check_expr_expected(tail, expected)
-            } else {
-                Some(ValueType::Unit)
+        self.skipped = outer_skipped || !completes;
+        let result = match &block.tail {
+            Some(tail) if self.skipped && !outer_skipped => {
+                self.check_skipped_tail(tail, expected);
+                None
             }
-        } else {
-            None
-        };
+            Some(tail) => self.check_expr_expected(tail, expected),
+            None => Some(ValueType::Unit),
+        }
+        .filter(|_| completes);
+        self.skipped = outer_skipped;
         self.scopes.pop();
         result
+    }
+
+    /// A tail that never runs may have any type. Use the expected type only if
+    /// the tail needs it, as `[]` does. Nested blocks do not repeat this.
+    fn check_skipped_tail(&mut self, tail: &Expr, expected: Option<ValueType>) {
+        let count = self.diagnostics.len();
+        self.check_expr(tail);
+        if expected.is_some() && self.diagnostics.len() > count {
+            self.diagnostics.truncate(count);
+            self.check_expr_expected(tail, expected);
+        }
     }
 
     fn check_expr(&mut self, expression: &Expr) -> Option<ValueType> {
@@ -4034,6 +4047,7 @@ impl FunctionChecker<'_> {
         let previous_return = self.expected_return.take();
         let previous_inferred = self.inferred_return.take();
         let previous_loop = std::mem::replace(&mut self.loop_depth, 0);
+        let previous_skipped = std::mem::replace(&mut self.skipped, false);
         let return_hint = expected.and_then(|ty| match ty {
             ValueType::Function(id) => match self.types[id] {
                 TypeInfo::Function { return_type, .. } if return_type != ValueType::Error => {
@@ -4055,6 +4069,7 @@ impl FunctionChecker<'_> {
         self.expected_return = previous_return;
         self.inferred_return = previous_inferred;
         self.loop_depth = previous_loop;
+        self.skipped = previous_skipped;
         self.scopes = previous_scopes;
         Some(intern_type(
             self.types,
@@ -4152,6 +4167,7 @@ impl FunctionChecker<'_> {
             PatternKind::Tuple(patterns) => {
                 let elements = match expected {
                     ValueType::Unit if patterns.is_empty() => Some(Vec::new()),
+                    ValueType::Error => Some(vec![ValueType::Error; patterns.len()]),
                     ValueType::Tuple(id) => match &self.types[id] {
                         TypeInfo::Tuple(elements) if elements.len() == patterns.len() => {
                             Some(elements.clone())
@@ -4185,6 +4201,7 @@ impl FunctionChecker<'_> {
             PatternKind::Tuple(patterns) => {
                 let elements = match expected {
                     ValueType::Unit if patterns.is_empty() => Some(Vec::new()),
+                    ValueType::Error => Some(vec![ValueType::Error; patterns.len()]),
                     ValueType::Tuple(id) => match &self.types[id] {
                         TypeInfo::Tuple(elements) if elements.len() == patterns.len() => {
                             Some(elements.clone())
@@ -5069,7 +5086,7 @@ impl FunctionChecker<'_> {
     }
 
     fn record_return(&mut self, ty: ValueType, span: Span) {
-        if ty == ValueType::Error {
+        if ty == ValueType::Error || self.skipped {
             return;
         }
         if let Some(expected) = self.expected_return {
