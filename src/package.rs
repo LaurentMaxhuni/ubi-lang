@@ -156,8 +156,23 @@ pub(crate) fn package(
             contents.as_bytes().to_vec(),
         );
     }
-    let built_in = target == "web" && !has_web_host(&root)?;
-    if built_in {
+    let website = if target == "web" {
+        crate::website::Website::load(compiler, entry)?
+    } else {
+        None
+    };
+    let built_in = target == "web" && website.is_none() && !has_web_host(&root)?;
+    if let Some(mut site) = website {
+        let web = root.join("web");
+        if web.try_exists().map_err(|e| e.to_string())? {
+            collect(&root, &web, "", &mut files)?;
+        }
+        site.check_assets(files.keys())?;
+        for (name, contents) in site.files()? {
+            // Only exact robots.txt and sitemap.xml overrides passed validation.
+            files.entry(name).or_insert(contents);
+        }
+    } else if built_in {
         crate::dev::check_ui(compiler, entry)?;
         if root.join("web").is_dir() {
             let text = "using the built-in UI host; files in web/ are not packaged";

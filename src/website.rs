@@ -9,6 +9,7 @@ pub(crate) struct Website {
     site: Site,
     metadata: BTreeMap<String, Vec<u8>>,
     routes: BTreeMap<String, usize>,
+    outputs: BTreeMap<String, String>,
 }
 
 impl Website {
@@ -74,7 +75,20 @@ impl Website {
             site,
             metadata,
             routes,
+            outputs,
         }))
+    }
+
+    pub(crate) fn check_assets<'a>(
+        &mut self,
+        names: impl Iterator<Item = &'a String>,
+    ) -> Result<(), String> {
+        for name in names {
+            if !self.metadata.contains_key(name) {
+                check_output(&mut self.outputs, name, name)?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn render(&self, path: &str) -> Result<Option<String>, String> {
@@ -131,10 +145,10 @@ fn output_name(path: &str) -> Result<String, String> {
 }
 
 // Compare full names and their ancestors in either insertion order.
-fn check_output<'a>(
-    outputs: &mut BTreeMap<String, &'a str>,
+fn check_output(
+    outputs: &mut BTreeMap<String, String>,
     name: &str,
-    source: &'a str,
+    source: &str,
 ) -> Result<(), String> {
     let key = name.to_lowercase();
     let prefix = format!("{key}/");
@@ -154,7 +168,7 @@ fn check_output<'a>(
     if let Some(other) = conflict {
         return Err(format!("website output conflict: {other} and {source}"));
     }
-    outputs.insert(key, source);
+    outputs.insert(key, source.to_owned());
     Ok(())
 }
 

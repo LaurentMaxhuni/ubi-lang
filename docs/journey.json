@@ -5,7 +5,7 @@
     {
       "state": "active",
       "title": "Write web pages in Ubi",
-      "detail": "0.5 development. Verified web records, route validation, safe HTML and interpreter limits.",
+      "detail": "0.5 development. Verified HTML packaging without Node, asset conflicts and module imports.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.5"

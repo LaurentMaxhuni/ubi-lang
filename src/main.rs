@@ -10,9 +10,7 @@ mod setup;
 mod standalone;
 mod web_host;
 mod web_imports;
-#[cfg(test)]
 mod website;
-#[cfg(test)]
 mod website_html;
 
 use std::io;

@@ -1,0 +1,13 @@
+import { Site, Page, Element, page, el, text } from "@ubi/web";
+
+export fn site() Site {
+    Site { origin: "https://example.com", language: "en", head: [], pages: [
+        Page { ...page("/", "Home", "Welcome"), scripts: ["/page.js"] },
+        page("/café/", "Coffee", "Menu")
+    ] }
+}
+
+export fn view(path: string) List<Element> {
+    if (path == "/") { [el("main", [], [text("Home page")])] }
+    else { [text("Menu")] }
+}
