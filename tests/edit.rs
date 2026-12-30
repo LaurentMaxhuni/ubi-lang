@@ -572,13 +572,12 @@ fn library_body_source_and_project_budgets_reject_before_any_mutation() {
         Err(EditError::Request(_))
     ));
     let mut checked = Compiler::new();
-    for (name, size) in [
-        ("main.ubi", 500_000),
-        ("a.ubi", 900_000),
-        ("b.ubi", 900_000),
-        ("c.ubi", 900_000),
-        ("d.ubi", 900_000),
-    ] {
+    // Leave less than 100,000 bytes free in the project.
+    let main = 500_000;
+    let fill = ubi_lang::MAX_PROJECT_BYTES - main - 50_000;
+    let files = fill.div_ceil(1_000_000);
+    let sizes = (0..files).map(|i| (format!("part{i}.ubi"), fill / files));
+    for (name, size) in std::iter::once(("main.ubi".to_owned(), main)).chain(sizes) {
         checked
             .add_source(
                 name,

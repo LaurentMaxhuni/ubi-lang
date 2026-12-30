@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use ubi_lang::{Compiler, Severity, MAX_MODULES, MAX_PROJECT_BYTES};
+use ubi_lang::{Compiler, Severity, MAX_PACKAGE_BYTES, MAX_PACKAGE_MODULES};
 
 #[path = "generate.rs"]
 mod generate;
@@ -216,7 +216,7 @@ impl Manifest {
         }
         for (key, files) in &self.generators {
             validate_name(key)?;
-            if key.starts_with('@') || files.is_empty() || files.len() > MAX_MODULES {
+            if key.starts_with('@') || files.is_empty() || files.len() > MAX_PACKAGE_MODULES {
                 return Err(format!("invalid generator {key}"));
             }
             let mut seen = BTreeSet::new();
@@ -656,7 +656,7 @@ fn dependency_tree(lock: &Lock, out: &mut impl Write) -> std::io::Result<()> {
 fn encode(lock: &Lock) -> Result<Vec<u8>, String> {
     let mut bytes = serde_json::to_vec_pretty(lock).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
-    if bytes.len() > MAX_PROJECT_BYTES {
+    if bytes.len() > MAX_PACKAGE_BYTES {
         return Err("ubi.lock.json exceeds size limit".into());
     }
     Ok(bytes)
@@ -771,6 +771,7 @@ fn library(
     }
     let mut compiler = Compiler::new();
     let mut budget = SourceBudget::default();
+    let mut package_bytes = 0;
     let mut pending = BTreeSet::from([ENTRY.to_owned()]);
     let mut files = BTreeMap::new();
     while !pending.is_empty() {
@@ -825,6 +826,12 @@ fn library(
                 load_source(base, &id, true, &mut budget)?
                     .ok_or_else(|| format!("missing library source: {id}"))?
             };
+            if dependency.is_none() {
+                package_bytes += bytes.len();
+                if package_bytes > MAX_PACKAGE_BYTES {
+                    return Err(format!("{name} exceeds the 4 MiB package limit"));
+                }
+            }
             compiler
                 .add_source(&id, bytes)
                 .map_err(|e| format!("invalid library source: {e:?}"))?;
@@ -963,7 +970,7 @@ fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     let Some(meta) = metadata(path)? else {
         return Ok(None);
     };
-    if !meta.is_file() || meta.len() > MAX_PROJECT_BYTES as u64 {
+    if !meta.is_file() || meta.len() > MAX_PACKAGE_BYTES as u64 {
         return Err(format!(
             "expected a bounded regular file: {}",
             path.display()
@@ -971,9 +978,9 @@ fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
     let mut bytes = Vec::new();
     fs::File::open(path)
-        .and_then(|f| f.take(MAX_PROJECT_BYTES as u64 + 1).read_to_end(&mut bytes))
+        .and_then(|f| f.take(MAX_PACKAGE_BYTES as u64 + 1).read_to_end(&mut bytes))
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    if bytes.len() > MAX_PROJECT_BYTES {
+    if bytes.len() > MAX_PACKAGE_BYTES {
         return Err(format!("file too large: {}", path.display()));
     }
     Ok(Some(bytes))
@@ -1066,7 +1073,7 @@ fn portable(part: &str) -> bool {
 }
 
 fn validate_files(files: &BTreeMap<String, String>) -> Result<(), String> {
-    if !files.contains_key(ENTRY) || files.len() > MAX_MODULES {
+    if !files.contains_key(ENTRY) || files.len() > MAX_PACKAGE_MODULES {
         return Err("invalid library source graph".into());
     }
     let mut paths = BTreeSet::new();

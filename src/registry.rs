@@ -6,7 +6,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use ubi_lang::MAX_PROJECT_BYTES;
+use ubi_lang::MAX_PACKAGE_BYTES;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -73,7 +73,7 @@ pub(super) fn publish(root: &Path, lock: &Lock) -> Result<String, String> {
     }
     let spec = format!("{}@{}", manifest.name, manifest.version);
     let bytes = serde_json::to_vec(&Release { manifest, sources }).map_err(|e| e.to_string())?;
-    if bytes.len() > MAX_PROJECT_BYTES {
+    if bytes.len() > MAX_PACKAGE_BYTES {
         return Err("release too large".into());
     }
     create(&dir, Path::new(&file), &bytes)?;

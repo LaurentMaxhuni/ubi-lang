@@ -40,6 +40,37 @@ fn package_verify() {
     assert_eq!(fs::read_to_string(path).unwrap(), "edited");
 }
 
+#[test]
+fn a_package_is_limited_by_the_total_size_of_its_files() {
+    let p = Project::new("package-size");
+    fs::create_dir(p.0.join("vendor")).unwrap();
+    let manifest = json!({"name": "@demo/big", "version": "1.0.0", "exports": "lib.ubi"});
+    fs::write(p.0.join("vendor/ubi-package.json"), manifest.to_string()).unwrap();
+    let write = |size: usize| {
+        let mut entry = String::new();
+        for i in 0..5 {
+            entry += &format!("import {{ f{i} }} from \"./part{i}.ubi\";\n");
+            let code = format!("export fn f{i}() -> int {{ {i} }}\n//{}", "x".repeat(size));
+            fs::write(p.0.join(format!("vendor/part{i}.ubi")), code).unwrap();
+        }
+        entry += "export fn total() -> int { f0() + f1() + f2() + f3() + f4() }\n";
+        fs::write(p.0.join("vendor/lib.ubi"), entry).unwrap();
+    };
+
+    write(900 * 1024);
+    let refused = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&p.0)
+        .args(["add", "@demo/big", "vendor"])
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(message.contains("package limit"), "{message}");
+
+    write(700 * 1024);
+    p.ubi(&["add", "@demo/big", "vendor"]);
+}
+
 impl Project {
     fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("ubi-{name}-{}", std::process::id()));
