@@ -34,7 +34,7 @@ export fn appPackagingGuide() -> Guide {
             ] },
             Section { title: "Where to go next", parts: [
                 Part.Points([
-                    "Browse [every Ubi UI component](/components.html), such as tabs, dialogs and charts of progress.",
+                    "Browse [every Ubi UI component](/components.html), such as tabs, dialogs and progress bars.",
                     "Add a category to each expense. Which types need a new field? Ubi's errors will lead you through the rest.",
                     "Fetch data with [web requests](/docs/services.html), and start the app with `--allow-origin https://example.com` for each site it may use.",
                     "See [the other platforms](/platforms.html) for websites, servers and command-line programs."

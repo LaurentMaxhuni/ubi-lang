@@ -584,3 +584,8 @@ dialog button {
     font-size: 15px;
   }
 }
+/* Typed text would otherwise take the colour of the word it lands in. */
+.topic code[contenteditable]:focus :is(b, i, em) {
+  color: inherit;
+  font: inherit;
+}

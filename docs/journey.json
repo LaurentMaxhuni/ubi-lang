@@ -5,7 +5,7 @@
     {
       "state": "active",
       "title": "Rewrite the website docs",
-      "detail": "0.5 development. Nineteen pages: Learn Ubi, Build an app and Tools. Every example is tested with the CLI and the browser build. Reference and how-to guides come next.",
+      "detail": "0.5 development. Nineteen pages: Learn Ubi, Build an app and Tools. CI replays the examples and checks their results. Window and package commands are tried by hand. Reference and how-to guides come next.",
       "category": "Documentation",
       "phase": "Roadmap",
       "target": "0.5"
