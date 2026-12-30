@@ -3,6 +3,14 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Write web pages in Ubi",
+      "detail": "0.5 development. Verified web records, route validation, safe HTML and interpreter limits.",
+      "category": "Web",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
       "state": "done",
       "title": "Ship Ubi 0.4",
       "detail": "Published v0.4.0 in run 52617240324. All archive checksums match. The live site, its Windows installer and the VS Code extension install were checked.",

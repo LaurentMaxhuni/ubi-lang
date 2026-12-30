@@ -8,6 +8,25 @@ use ubi_lang::Compiler;
 struct Project(PathBuf);
 
 #[test]
+fn web_records_and_helpers_install() {
+    let p = Project::new("web-library");
+    p.ubi(&["add", "@ubi/web"]);
+    p.ubi(&["verify"]);
+    fs::write(
+        p.0.join("main.ubi"),
+        r#"
+import { Site, Page, Attribute, Element, page, attr, el, text } from "@ubi/web";
+export fn site() Site {
+    Site { language: "en", origin: "", pages: [page("/", "Home", "")],
+        head: [el("title", [attr("id", "title")], [text("Home")])] }
+}
+"#,
+    )
+    .unwrap();
+    p.ubi(&["check", "main.ubi"]);
+}
+
+#[test]
 fn package_info() {
     let p = Project::new("info-cli");
     let info: Value = serde_json::from_slice(&p.ubi(&["info", "@ubi/math"])).unwrap();
