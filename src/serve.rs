@@ -188,6 +188,11 @@ impl Limits {
     }
 }
 
+/// How long a watcher waits after a check. Slow checks wait longer to save power.
+pub fn watch_pause(check: Duration) -> Duration {
+    (check * 9).clamp(Duration::from_millis(100), Duration::from_millis(350))
+}
+
 fn prepare(compiler: &Compiler, entry: &str, max_steps: u64) -> Result<Prepared, String> {
     let expected = "serve expects export fn handle(req: Request) -> Response from @ubi/server, optionally with a second store: Storage parameter and effects(storage)";
     let inspection = compiler.inspect().map_err(|_| "cannot inspect API")?;
@@ -473,9 +478,13 @@ fn listen(
             let app = if let Some(mut changes) = changes {
                 let (publish, current) = tokio::sync::watch::channel(api);
                 std::thread::spawn(move || {
+                    let mut pause = watch_pause(Duration::ZERO);
                     while !publish.is_closed() {
-                        std::thread::sleep(Duration::from_millis(350));
-                        let Some(compiler) = changes() else { continue };
+                        std::thread::sleep(pause);
+                        let checked = std::time::Instant::now();
+                        let update = changes();
+                        pause = watch_pause(checked.elapsed());
+                        let Some(compiler) = update else { continue };
                         let previous = publish.borrow().clone();
                         let next = match prepare(&compiler, &previous.entry, max_steps) {
                             Ok(next) => next,

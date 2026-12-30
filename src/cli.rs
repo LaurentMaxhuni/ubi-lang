@@ -437,9 +437,13 @@ fn run_inner(
                     );
                     writeln!(stdout, "{text}").map_err(|e| e.to_string())?;
                 }
+                let mut pause = ubi_lang::serve::watch_pause(std::time::Duration::ZERO);
                 std::thread::spawn(move || loop {
-                    std::thread::sleep(std::time::Duration::from_millis(350));
-                    if let Some(c) = changes() {
+                    std::thread::sleep(pause);
+                    let checked = Instant::now();
+                    let update = changes();
+                    pause = ubi_lang::serve::watch_pause(checked.elapsed());
+                    if let Some(c) = update {
                         if let Err(e) = crate::dev::check_ui(&c, &entry) {
                             terminal::report_failed(
                                 &format!("Reload rejected: {e}"),

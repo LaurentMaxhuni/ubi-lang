@@ -156,9 +156,13 @@ pub(crate) fn run(root: &Path, entry: &str, platform: &str, port: u16) -> Result
     let weak = Arc::downgrade(&session);
     drop(session);
     std::thread::spawn(move || {
+        let mut pause = ubi_lang::serve::watch_pause(Duration::ZERO);
         while let Some(session) = weak.upgrade() {
-            std::thread::sleep(Duration::from_millis(350));
-            if let Some(compiler) = changes() {
+            std::thread::sleep(pause);
+            let checked = std::time::Instant::now();
+            let update = changes();
+            pause = ubi_lang::serve::watch_pause(checked.elapsed());
+            if let Some(compiler) = update {
                 let Ok(mut live) = session.lock() else { break };
                 match live.reload(&compiler) {
                     Ok(()) => terminal::report_done("Native mobile preview reloaded", "Reloaded"),

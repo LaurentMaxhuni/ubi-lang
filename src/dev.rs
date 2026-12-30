@@ -290,6 +290,7 @@ pub(crate) fn serve(
     .map_err(|error| error.to_string())?;
     let preview = open_preview(platform, port, stderr)?;
     let mut checked = Instant::now();
+    let mut pause = ubi_lang::serve::watch_pause(Duration::ZERO);
     let mut watch_failed = false;
     let mut pending: Option<std::thread::JoinHandle<(State, Vec<u8>)>> = None;
     loop {
@@ -308,7 +309,8 @@ pub(crate) fn serve(
             let _ = stderr.write_all(&diagnostics);
             state = updated;
         }
-        if pending.is_none() && checked.elapsed() >= Duration::from_millis(350) {
+        if pending.is_none() && checked.elapsed() >= pause {
+            let started = Instant::now();
             let next = if embedded {
                 Ok(Snapshot::new())
             } else {
@@ -378,6 +380,7 @@ pub(crate) fn serve(
                 }
             }
             checked = Instant::now();
+            pause = ubi_lang::serve::watch_pause(started.elapsed());
         }
         match listener.accept() {
             Ok((mut stream, _)) => {
