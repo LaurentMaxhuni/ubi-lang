@@ -284,7 +284,9 @@ arbitrary build-directory files. A developer script injected into index.html pol
 `/__ubi/status` for revision/error state; errors appear as text in an overlay.
 
 Embedded UI and native preview watchers track imported source contents, including
-missing import targets. Every 350ms between builds, custom web hosts check regular
+missing import targets. They compare size and modified time on each check and
+contents every five seconds. Every 100 to 350ms between builds, depending on how
+long a check takes (350ms in 0.4), custom web hosts check regular
 .ubi files and public web assets for metadata
 changes, including creations/deletions, and rebuilds the reachable graph when
 changes occur. Watch traversal skips symlinks and hidden directories, target, and
