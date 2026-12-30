@@ -1315,10 +1315,7 @@ fn run_interpreter(
             }
         }
         Ok(value) => {
-            let output = match value {
-                serde_json::Value::String(text) => text,
-                other => other.to_string(),
-            };
+            let output = runtime.run_output(entry, function, &value);
             writeln!(stdout, "{output}")
                 .map_err(|error| format!("cannot write run output: {error}"))?;
             Ok(0)
@@ -1919,7 +1916,10 @@ const NODE_RUNNER: &str = r#"
 (async () => {
   const [file, name, text, rejects] = process.argv.slice(1);
   try {
-    const module = await import(require('node:url').pathToFileURL(file).href);
+    // A program may export `then`, and awaiting its module directly would call it.
+    const url = JSON.stringify(require('node:url').pathToFileURL(file).href);
+    const { module } = await import('data:text/javascript,' +
+      encodeURIComponent('import * as module from ' + url + '; export { module };'));
     if (!Object.prototype.hasOwnProperty.call(module, name) || typeof module[name] !== 'function') {
       console.error('[error: Ubi CLI]');
       console.error('Exported function ' + JSON.stringify(name) + ' not found; use export fn main() or --function <name>');

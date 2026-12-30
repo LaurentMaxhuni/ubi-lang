@@ -2,6 +2,10 @@
 
 // expect -2147483648
 export fn minimumLiteral() -> int { - 2147483648 }
+// expect -2147483648
+export fn minimumWithLeadingZero() -> int { -002147483648 }
+// expect true
+export fn minimumPattern() -> bool { match (-2147483648) { -02147483648 => true, _ => false } }
 // fault UBI-R0001
 export fn addOverflow() -> int { 2147483647 + 1 }
 // fault UBI-R0001
