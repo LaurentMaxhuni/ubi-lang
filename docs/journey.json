@@ -20,6 +20,13 @@
     },
     {
       "state": "done",
+      "title": "Update archive dependencies",
+      "detail": "Setup uses zip 9.10.1. Both mobile examples use tar 8.2.3 and minimatch 11.0.31. Windows CLI and starter tests passed, and both npm audits were clean.",
+      "category": "Security",
+      "phase": "Foundations"
+    },
+    {
+      "state": "done",
       "title": "Restore bundled libraries from released locks",
       "detail": "Projects locked with 0.3.0 can reinstall color, url and validation after their comments change. A test covers every bundled package.",
       "category": "Packages",
