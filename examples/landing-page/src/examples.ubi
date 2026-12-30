@@ -17,7 +17,7 @@ fn browser(first: Example, choices: List<Element>) List<Element> {
             finder("Example", "examples", choices),
             el("article", [attr("id", "detail"), attr("tabindex", "-1")], concat(liveDemo(
                 first.name, first.category, first.description, "/playground.html?example=" + first.slug,
-                [link(first.sample, "main.ubi")]
+                [link(first.sample, "Open main.ubi")]
             ), [
                 box("adjacent", [el("a", [attr("id", "previous")], []), el("a", [attr("id", "next")], [])])
             ]))

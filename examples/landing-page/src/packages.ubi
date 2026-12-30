@@ -35,7 +35,7 @@ fn browser(first: Package, choices: List<Element>) List<Element> {
                         ]),
                         el("button", [attr("class", "copy"), attr("aria-label", "Copy example")], [text("Copy")])
                     ]),
-                    el("pre", [attr("tabindex", "0"), attr("aria-label", "Example source")], [el("code", [], [link(first.sample, "main.ubi")])]),
+                    el("pre", [attr("tabindex", "0"), attr("aria-label", "Example source")], [el("code", [], [link(first.sample, "Open main.ubi")])]),
                     box("demo-bar", [
                         el("strong", [attr("id", "output-label")], [text("Output")]),
                         action("restart", "Run again")

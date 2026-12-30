@@ -2,6 +2,10 @@
   "rewrites": [{ "source": "/__ubi/modules/:path*", "destination": "/modules/:path*" }],
   "headers": [
     {
+      "source": "/samples/:path*",
+      "headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }]
+    },
+    {
       "source": "/install.ps1",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },

@@ -24,7 +24,7 @@ for (const [page, items] of [['packages', packages], ['examples', apps]]) {
     }
     const [first] = items;
     assert.ok(html.includes(first.description));
-    assert.ok(html.includes(`<a href="${first.sample}">main.ubi</a>`));
+    assert.ok(html.includes(`<a href="${first.sample}">Open main.ubi</a>`));
   });
 }
 
