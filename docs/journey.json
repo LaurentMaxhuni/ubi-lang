@@ -668,9 +668,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "active",
       "title": "Pin down type inference and exhaustiveness",
-      "detail": "Cover generic constraints, callbacks, refinements, pattern matching, module visibility and incompatible types. Record expected source spans for diagnostics.",
+      "detail": "85 invalid programs are rejected with the code and position SPEC.md states, and 21 valid ones run on every backend. Private type errors now point at the type name. Next: a wider search for checker mistakes.",
       "category": "Language",
       "phase": "Roadmap",
       "target": "0.5"
