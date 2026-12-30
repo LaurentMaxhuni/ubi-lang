@@ -1,0 +1,131 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn enumsGuide() -> Guide {
+    Guide {
+        path: "/docs/enums.html",
+        group: "Learn Ubi",
+        title: "Enums and matching",
+        about: "Model data that can be one of several things, and let the compiler make sure you handle each one.",
+        lead: "Say that a value is one of several things, and handle every case.",
+        sections: [
+            Section { title: "One of several things", parts: [
+                Part.Text("An enum lists every form a value can take. A form can carry its own data."),
+                Part.File("main.ubi", [
+                    "enum Payment { Cash, Card(string), Transfer(string, int) }",
+                    "",
+                    "fn describe(payment: Payment) -> string {",
+                    "    match (payment) {",
+                    "        Payment.Cash => \"cash\",",
+                    "        Payment.Card(last4) => f\"card ending in {last4}\",",
+                    "        Payment.Transfer(bank, days) => f\"{bank}, arrives in {days} days\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let payments = [Payment.Cash, Payment.Card(\"4242\"), Payment.Transfer(\"Caixa\", 2)]",
+                    "    payments.map(describe).join(\"; \")",
+                    "}"
+                ]),
+                Part.Output(["cash; card ending in 4242; Caixa, arrives in 2 days"]),
+                Part.Text("`match` compares the value with each pattern from top to bottom and uses the first one that fits. Names in a pattern, like `last4`, receive the data.")
+            ] },
+            Section { title: "Ubi checks that you covered everything", parts: [
+                Part.Text("Leave out a case and the program doesn't compile:"),
+                Part.File("main.ubi", [
+                    "enum Light { Red, Yellow, Green }",
+                    "",
+                    "export fn main() -> string {",
+                    "    match (Light.Red) {",
+                    "        Light.Red => \"stop\",",
+                    "        Light.Green => \"go\"",
+                    "    }",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0020: Type error]",
+                    "Match patterns are not exhaustive",
+                    "  --> main.ubi:4:5"
+                ]),
+                Part.Text("This is the main reason to use enums. When you add a case later, Ubi shows you each `match` that has to learn about it.")
+            ] },
+            Section { title: "Patterns for other values", parts: [
+                Part.Text("You can match numbers, texts and tuples too. `_` fits everything else."),
+                Part.File("main.ubi", [
+                    "fn rank(place: int) -> string {",
+                    "    match (place) {",
+                    "        1 => \"gold\",",
+                    "        2 => \"silver\",",
+                    "        3 => \"bronze\",",
+                    "        _ => \"thanks for playing\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    f\"{(rank(1))}, {(rank(7))}\"",
+                    "}"
+                ]),
+                Part.Output(["gold, thanks for playing"])
+            ] },
+            Section { title: "Add a condition", parts: [
+                Part.Text("A condition after a pattern goes in `if ( )`. If it is false, matching continues with the next pattern."),
+                Part.File("main.ubi", [
+                    "enum Order { Open(int), Shipped }",
+                    "",
+                    "fn status(order: Order) -> string {",
+                    "    match (order) {",
+                    "        Order.Open(days) if (days > 7) => \"late\",",
+                    "        Order.Open(_) => \"on time\",",
+                    "        Order.Shipped => \"shipped\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    [Order.Open(2), Order.Open(9), Order.Shipped].map(status).join(\", \")",
+                    "}"
+                ]),
+                Part.Output(["on time, late, shipped"])
+            ] },
+            Section { title: "Look at two values at once", parts: [
+                Part.Text("Put them in a tuple. Mind the double parentheses."),
+                Part.File("main.ubi", [
+                    "fn play(left: string, right: string) -> string {",
+                    "    if left == right { return \"draw\" }",
+                    "    match ((left, right)) {",
+                    "        (\"rock\", \"scissors\") => \"left wins\",",
+                    "        (\"paper\", \"rock\") => \"left wins\",",
+                    "        (\"scissors\", \"paper\") => \"left wins\",",
+                    "        _ => \"right wins\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    f\"{(winner(1))}, {(winner(2))}\"",
+                    "}",
+                    "",
+                    "fn winner(round: int) -> string {",
+                    "    if round == 1 { play(\"rock\", \"scissors\") } else { play(\"rock\", \"paper\") }",
+                    "}"
+                ]),
+                Part.Output(["left wins, right wins"])
+            ] },
+            Section { title: "Enums that contain themselves", parts: [
+                Part.Text("An enum can use itself, which gives you trees. A function that calls itself is the natural way to walk one."),
+                Part.File("main.ubi", [
+                    "enum Folder { File(int), Folder(List<Folder>) }",
+                    "",
+                    "fn size(item: Folder) -> int {",
+                    "    match (item) {",
+                    "        Folder.File(bytes) => bytes,",
+                    "        Folder.Folder(items) => items.fold(0, (sum, child) => sum + size(child))",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> int {",
+                    "    size(Folder.Folder([Folder.File(100), Folder.Folder([Folder.File(20), Folder.File(3)])]))",
+                    "}"
+                ]),
+                Part.Output(["123"])
+            ] }
+        ]
+    }
+}

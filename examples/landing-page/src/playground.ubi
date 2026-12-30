@@ -64,7 +64,7 @@ export fn playgroundPage() List<Element> {
                 text(". Import files with "),
                 inlineCode("./name.ubi"),
                 text(". Drafts stay in this browser. "),
-                link("/docs.html#playground", "Playground guide →")
+                link("/docs/playground.html", "Playground guide →")
             ])
         ]),
         el("dialog", [attr("id", "catalog"), attr("aria-labelledby", "catalog-title")], [

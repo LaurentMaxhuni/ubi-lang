@@ -1,0 +1,113 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn functionsGuide() -> Guide {
+    Guide {
+        path: "/docs/functions.html",
+        group: "Learn Ubi",
+        title: "Functions",
+        about: "Parameters, default values, short functions, functions as values, and calling with a dot.",
+        lead: "Split a program into named steps, and pass functions around like any other value.",
+        sections: [
+            Section { title: "Parameters and results", parts: [
+                Part.Text("Every parameter has a type. The type after `->` is what comes back."),
+                Part.File("main.ubi", [
+                    "fn area(width: int, height: int) -> int {",
+                    "    width * height",
+                    "}",
+                    "",
+                    "export fn main() -> int {",
+                    "    area(4, 3)",
+                    "}"
+                ]),
+                Part.Output(["12"]),
+                Part.Text("For a function that is one expression, use the short form. This does the same: `fn area(width: int, height: int) -> int = width * height`.")
+            ] },
+            Section { title: "Leave early", parts: [
+                Part.Text("`return` ends the function at once. Use it for special cases at the top."),
+                Part.File("main.ubi", [
+                    "fn shipping(cents: int) -> int {",
+                    "    if cents >= 5000 { return 0 }",
+                    "    let base = 390",
+                    "    base + cents / 100",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    f\"{(shipping(2000))} and {(shipping(9000))}\"",
+                    "}"
+                ]),
+                Part.Output(["410 and 0"])
+            ] },
+            Section { title: "Default values and names", parts: [
+                Part.Text("A parameter can have a default. You can also name the values in a call, which helps when there are several of the same type."),
+                Part.File("main.ubi", [
+                    "fn price(cents: int, count: int = 1, discount: int = 0) -> int {",
+                    "    cents * count - discount",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let one = price(250)",
+                    "    let sale = price(250, count: 4, discount: 100)",
+                    "    f\"{one} and {sale}\"",
+                    "}"
+                ]),
+                Part.Output(["250 and 900"]),
+                Part.Text("Parameters with a default come last. In a call, named values come after the others.")
+            ] },
+            Section { title: "Call with a dot", parts: [
+                Part.Text("`value.f(x)` means `f(value, x)`. It works for your own functions and the built-in ones, and lets you read steps from left to right."),
+                Part.File("main.ubi", [
+                    "fn double(n: int) -> int { n * 2 }",
+                    "",
+                    "export fn main() -> string {",
+                    "    let shout = \"  hello \".trim().asciiUpper()",
+                    "    f\"{shout} {(5.double())}\"",
+                    "}"
+                ]),
+                Part.Output(["HELLO 10"])
+            ] },
+            Section { title: "Functions as values", parts: [
+                Part.Text("An arrow is a small function without a name: `n => n * 2`. Pass one to another function to say what should happen to each item."),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let prices = [120, 80, 300]",
+                    "    let cheap = prices.filter(p => p < 200)",
+                    "    let labels = cheap.map(p => f\"{p} cents\")",
+                    "    labels.join(\", \")",
+                    "}"
+                ]),
+                Part.Output(["120 cents, 80 cents"]),
+                Part.Text("Ubi knows that `p` is an `int` because `prices` is a list of `int`. When nothing tells it the type, write it: `(p: int) => p < 200`.")
+            ] },
+            Section { title: "Take and return functions", parts: [
+                Part.Text("The type of a function is written `fn(int) -> int`. Use it for parameters, results and fields."),
+                Part.File("main.ubi", [
+                    "fn twice(f: fn(int) -> int, n: int) -> int { f(f(n)) }",
+                    "",
+                    "fn adder(amount: int) -> fn(int) -> int {",
+                    "    n => n + amount",
+                    "}",
+                    "",
+                    "export fn main() -> int {",
+                    "    twice(adder(5), 1)",
+                    "}"
+                ]),
+                Part.Output(["11"])
+            ] },
+            Section { title: "Arrows keep the value they saw", parts: [
+                Part.Text("An arrow remembers the names around it as they were when it was created. Later changes don't reach it, and it can't change them."),
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    var bonus = 1",
+                    "    let add = (n: int) => n + bonus",
+                    "    bonus = 100",
+                    "    add(10)",
+                    "}"
+                ]),
+                Part.Output(["11"])
+            ] },
+            Section { title: "When you must write the result type", parts: [
+                Part.Text("Ubi can work out the result of a private function by itself. Exported, generic, async and recursive functions must state it. Stating it everywhere is a good habit, because mistakes are then reported in the right function.")
+            ] }
+        ]
+    }
+}

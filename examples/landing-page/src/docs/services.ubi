@@ -1,0 +1,133 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn servicesGuide() -> Guide {
+    Guide {
+        path: "/docs/services.html",
+        group: "Learn Ubi",
+        title: "Printing, saving and requests",
+        about: "Print to the terminal, save data and make web requests with services that your program must ask for.",
+        lead: "Ubi code can only reach the outside world through services it is given.",
+        sections: [
+            Section { title: "Ask for a service", parts: [
+                Part.Text("A plain function can't print, save files or use the network. A function that does must take the service as a parameter and name it in `effects( )`."),
+                Part.File("main.ubi", [
+                    "export fn main(console: Console) -> Result<unit, HostError> effects(console) {",
+                    "    consoleLog(console, \"Counting…\")?;",
+                    "    for n in 1..=3 {",
+                    "        consoleLog(console, toString(n))?;",
+                    "    }",
+                    "    Result.Ok(())",
+                    "}"
+                ]),
+                Part.Text("Printing can fail, for example when the terminal was closed, so `consoleLog` returns a `Result`. The `?` stops the program if it does. `Result.Ok(())` means \"finished, with nothing to give back\"."),
+                Part.Text("`ubi run` shows what `main` returns, but it can't give a program the console. Build a program that prints, then start it. This kind of build needs Rust, which `ubi setup` can install for you."),
+                Part.Terminal(["ubi build main.ubi --backend native"]),
+                Part.Text("The program is `.ubi-build/ubi-app`, or `ubi-app.exe` on Windows. It prints:"),
+                Part.Printed([
+                    "Counting…",
+                    "1",
+                    "2",
+                    "3"
+                ]),
+                Part.Text("So the first line of a function tells you what it can touch. A library you install can't quietly use the network, because you would have to hand it the service."),
+                Part.Rows([
+                    ["Service", "What it does", "Effect"],
+                    ["`Console`", "Prints lines", "`console`"],
+                    ["`Storage`", "Saves text under a key", "`storage`"],
+                    ["`Http`", "Makes web requests", "`http`"]
+                ]),
+                Part.Text("Forget the effect, and the program doesn't compile:"),
+                Part.File("main.ubi", [
+                    "export fn main(console: Console) -> Result<unit, HostError> {",
+                    "    consoleLog(console, \"Hi\")",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0040: Capability error]",
+                    "Call requires declared effects",
+                    "  --> main.ubi:2:5"
+                ])
+            ] },
+            Section { title: "Save and load", parts: [
+                Part.Text("`Storage` keeps text. `@ubi/storage` adds functions that turn your own types into text and back."),
+                Part.File("main.ubi", [
+                    "import { readJson, writeJson } from \"@ubi/storage\";",
+                    "",
+                    "export record Settings { name: string, dark: bool }",
+                    "",
+                    "fn decode(text: string) -> Option<Settings> { jsonDecode(text) }",
+                    "",
+                    "export fn save(store: Storage, settings: Settings) -> bool effects(storage) {",
+                    "    match (writeJson(store, \"settings\", settings)) {",
+                    "        Result.Ok(_) => true,",
+                    "        Result.Err(_) => false",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn load(store: Storage) -> Settings effects(storage) {",
+                    "    let fresh = Settings { name: \"\", dark: false }",
+                    "    match (readJson(store, \"settings\", decode)) {",
+                    "        Result.Ok(saved) => saved ?? fresh,",
+                    "        Result.Err(_) => fresh",
+                    "    }",
+                    "}"
+                ]),
+                Part.Terminal([
+                    "ubi add @ubi/storage",
+                    "ubi check main.ubi"
+                ]),
+                Part.Text("Both calls return a `Result`, because a disk can be full or a file locked. `readJson` gives `Option.None` when nothing was saved yet."),
+                Part.Text("[Save your data](/docs/app-saving.html) uses this in a real app.")
+            ] },
+            Section { title: "Turn data into JSON", parts: [
+                Part.Text("`jsonEncode` and `jsonDecode` work for records, lists, maps and enums. The type you ask for decides what is accepted."),
+                Part.File("main.ubi", [
+                    "record User { name: string, age: int }",
+                    "",
+                    "fn decode(text: string) -> Option<User> { jsonDecode(text) }",
+                    "",
+                    "export fn main() -> string {",
+                    "    let text = jsonEncode(User { name: \"Ada\", age: 36 }) ?? \"\"",
+                    "    let user = decode(text) ?? User { name: \"?\", age: 0 }",
+                    "    let wrong = decode(\"{\\\"name\\\": \\\"Ada\\\"}\")",
+                    "    let missing = wrong == Option.None",
+                    "    f\"{text} {user.age} {missing}\"",
+                    "}"
+                ]),
+                Part.Output(["{\"age\":36,\"name\":\"Ada\"} 36 true"])
+            ] },
+            Section { title: "Wait for slow work", parts: [
+                Part.Text("A web request takes time, so it runs in an `async` function. `await` waits for the answer."),
+                Part.File("main.ubi", [
+                    "import { getJson } from \"@ubi/http\";",
+                    "",
+                    "record Weather { city: string, degrees: int }",
+                    "",
+                    "fn decode(text: string) -> Option<Weather> { jsonDecode(text) }",
+                    "",
+                    "export async fn report(client: Http, url: string) -> string effects(http) {",
+                    "    match (await getJson(client, url, decode)) {",
+                    "        Result.Ok(weather) => f\"{weather.degrees} degrees in {weather.city}\",",
+                    "        Result.Err(_) => \"No weather right now\"",
+                    "    }",
+                    "}"
+                ]),
+                Part.Terminal([
+                    "ubi add @ubi/http",
+                    "ubi check main.ubi"
+                ]),
+                Part.Text("To make two requests at the same time, await them together:"),
+                Part.File("main.ubi", [
+                    "async fn left() -> int { 1 }",
+                    "async fn right() -> int { 2 }",
+                    "",
+                    "export async fn main() -> int {",
+                    "    let (a, b) = await (left(), right())",
+                    "    a + b",
+                    "}"
+                ]),
+                Part.Output(["3"])
+            ] }
+        ]
+    }
+}

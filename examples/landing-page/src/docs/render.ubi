@@ -1,0 +1,159 @@
+import { Element, el, attr, text } from "@ubi/web";
+import { box, concat, icon, inlineCode, link } from "../dom.ubi";
+import { Guide, Part, Section, anchor } from "./guide.ubi";
+
+// Splits on a mark, so that every second piece was between two marks.
+fn marked(
+    value: string, mark: string,
+    inside: fn(string) -> List<Element>, outside: fn(string) -> List<Element>
+) -> List<Element> {
+    let mut nodes: List<Element> = [];
+    let mut index = 0;
+    for piece in split(value, mark) {
+        if (piece != "") {
+            nodes = concat(nodes, if (index % 2 == 1) { inside(piece) } else { outside(piece) });
+        }
+        index = index + 1;
+    }
+    nodes
+}
+
+fn links(value: string) -> List<Element> {
+    let mut nodes: List<Element> = [];
+    let mut first = true;
+    for piece in split(value, "[") {
+        if (first) {
+            first = false;
+            if (piece != "") { nodes = append(nodes, text(piece)); }
+        } else {
+            let label = split(piece, "](")[0] ?? "";
+            let target = split(split(piece, "](")[1] ?? "", ")")[0] ?? "";
+            let rest = slice(piece, length(label) + length(target) + 3, length(piece));
+            nodes = append(nodes, link(target, label));
+            if (rest != "") { nodes = append(nodes, text(rest)); }
+        }
+    }
+    nodes
+}
+
+export fn rich(value: string) -> List<Element> {
+    marked(value, "`", (code: string) => [inlineCode(code)], (prose: string) =>
+        marked(prose, "**", (bold: string) => [el("strong", [], [text(bold)])], links))
+}
+
+fn code(kind: string, label: string, name: string, lines: List<string>) -> Element {
+    el("div", [attr("class", "source"), attr("data-kind", kind), attr("data-file", name)], [
+        box("bar", [
+            el("span", [], [text(label)]),
+            el("button", [attr("class", "copy")], [text("Copy")])
+        ]),
+        el("pre", [attr("tabindex", "0"), attr("aria-label", label)], [inlineCode(join(lines, "\n"))])
+    ])
+}
+
+fn row(cells: List<string>, tag: string) -> Element {
+    el("tr", [], map(cells, (cell: string) =>
+        el(tag, if (tag == "th") { [attr("scope", "col")] } else { [] }, rich(cell))))
+}
+
+fn table(rows: List<List<string>>) -> Element {
+    let head = rows[0] ?? [];
+    let mut body: List<Element> = [];
+    for index in 1..length(rows) {
+        body = append(body, row(rows[index] ?? [], "td"));
+    }
+    box("table", [el("table", [], [el("thead", [], [row(head, "th")]), el("tbody", [], body)])])
+}
+
+fn part(value: Part) -> Element {
+    match (value) {
+        Part.Text(words) => el("p", [], rich(words)),
+        Part.Points(items) => el("ul", [], map(items, (item: string) => el("li", [], rich(item)))),
+        Part.Note(words) => el("p", [attr("class", "note")], rich(words)),
+        Part.Rows(rows) => table(rows),
+        Part.File(name, lines) => code("file", name, name, lines),
+        Part.Excerpt(name, lines) => code("excerpt", "Part of " + name, name, lines),
+        Part.Output(lines) => code("output", "Output", "", lines),
+        Part.Printed(lines) => code("printed", "Output", "", lines),
+        Part.Error(lines) => code("error", "Error", "", lines),
+        Part.Terminal(lines) => code("terminal", "Terminal", "", lines),
+        Part.Plain(label, lines) => code("plain", label, "", lines)
+    }
+}
+
+fn section(value: Section) -> Element {
+    let id = anchor(value.title);
+    el("div", [attr("class", "topic"), attr("id", id)],
+        concat([el("h2", [], [link("#" + id, value.title)])], map(value.parts, part)))
+}
+
+fn sidebarLink(guide: Guide, path: string) -> List<Element> {
+    if (guide.path != path) { [link(guide.path, guide.title)] } else {
+        [
+            el("a", [attr("href", guide.path), attr("aria-current", "page")], [text(guide.title)]),
+            el("div", [attr("id", "sections")], map(guide.sections, (item: Section) =>
+                link("#" + anchor(item.title), item.title)))
+        ]
+    }
+}
+
+export fn groups(guides: List<Guide>) -> List<string> {
+    let mut names: List<string> = [];
+    for guide in guides {
+        if (length(filter(names, (name: string) => name == guide.group)) == 0) {
+            names = append(names, guide.group);
+        }
+    }
+    names
+}
+
+export fn inGroup(guides: List<Guide>, group: string) -> List<Guide> {
+    filter(guides, (guide: Guide) => guide.group == group)
+}
+
+export fn sidebar(guides: List<Guide>, path: string) -> Element {
+    let mut nodes: List<Element> = [];
+    for group in groups(guides) {
+        nodes = append(nodes, el("strong", [], [text(group)]));
+        for guide in inGroup(guides, group) {
+            nodes = concat(nodes, sidebarLink(guide, path));
+        }
+    }
+    el("aside", [attr("aria-label", "Documentation pages")], [
+        el("button", [attr("id", "browse"), attr("aria-expanded", "false"), attr("aria-controls", "contents")], [
+            text("Browse docs "), icon("chevron-down")
+        ]),
+        el("div", [attr("id", "contents")], nodes)
+    ])
+}
+
+fn step(guide: Option<Guide>, way: string, label: string) -> List<Element> {
+    match (guide) {
+        Option.Some(target) => [
+            el("a", [attr("href", target.path), attr("class", way), attr("rel", way)], [
+                el("small", [], [text(label)]), text(target.title)
+            ])
+        ],
+        Option.None => []
+    }
+}
+
+export fn reading(guides: List<Guide>, guide: Guide) -> Element {
+    let mut place = 0;
+    for index in 0..length(guides) {
+        if (guides[index] == Option.Some(guide)) { place = index; }
+    }
+    let steps = concat(
+        step(guides[place - 1], "prev", "Previous"),
+        step(guides[place + 1], "next", "Next")
+    );
+    let intro = [
+        el("p", [attr("class", "group")], [text(guide.group)]),
+        el("h1", [], [text(guide.title)]),
+        el("p", [attr("class", "lead")], rich(guide.lead))
+    ];
+    el("article", [attr("id", "reading")], append(
+        concat(intro, map(guide.sections, section)),
+        el("div", [attr("class", "steps"), attr("role", "navigation"), attr("aria-label", "More pages")], steps)
+    ))
+}

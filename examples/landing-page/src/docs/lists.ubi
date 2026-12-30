@@ -1,0 +1,128 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn listsGuide() -> Guide {
+    Guide {
+        path: "/docs/lists.html",
+        group: "Learn Ubi",
+        title: "Lists and maps",
+        about: "Work with many values in order, look values up by key, and change them without surprises.",
+        lead: "Keep many values together, transform them and look them up.",
+        sections: [
+            Section { title: "Make a list", parts: [
+                Part.Text("All items in a list have one type. `List<string>` is a list of texts."),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let cities = [\"Porto\", \"Lisbon\", \"Faro\"]",
+                    "    let first = cities[0] ?? \"none\"",
+                    "    let tenth = cities[9] ?? \"none\"",
+                    "    f\"{(length(cities))} cities, first {first}, tenth {tenth}\"",
+                    "}"
+                ]),
+                Part.Output(["3 cities, first Porto, tenth none"]),
+                Part.Text("Counting starts at 0. Reading an item gives an `Option`, because the item may not exist. That way a wrong index can't crash your program."),
+                Part.Text("An empty list needs a type, because there is no item to learn it from: `let names: List<string> = []`.")
+            ] },
+            Section { title: "Add and replace", parts: [
+                Part.Text("Lists never change. `append` and `set` give you a new list and leave the old one as it was."),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let first = [\"a\", \"b\"]",
+                    "    let longer = append(first, \"c\")",
+                    "    let changed = set(longer, 0, \"z\") ?? longer",
+                    "    f\"{(first.join(\"\"))} {(longer.join(\"\"))} {(changed.join(\"\"))}\"",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0002: Syntax error]",
+                    "Unclosed interpolation",
+                    "  --> main.ubi:5:6"
+                ]),
+                Part.Text("That one is a mistake worth seeing once: the `{ }` in an `f` text can't contain quotes. Give the value a name first."),
+                Part.File("main.ubi", [
+                    "fn joined(items: List<string>) -> string { items.join(\"\") }",
+                    "",
+                    "export fn main() -> string {",
+                    "    let first = [\"a\", \"b\"]",
+                    "    let longer = append(first, \"c\")",
+                    "    let changed = set(longer, 0, \"z\") ?? longer",
+                    "    f\"{(joined(first))} {(joined(longer))} {(joined(changed))}\"",
+                    "}"
+                ]),
+                Part.Output(["ab abc zbc"]),
+                Part.Text("`set` gives an `Option` too: `Option.None` if there is no item at that place.")
+            ] },
+            Section { title: "Transform a list", parts: [
+                Part.Text("Three functions replace most loops:"),
+                Part.Points([
+                    "`map` turns every item into something else.",
+                    "`filter` keeps the items that pass a test.",
+                    "`fold` combines all items into one value. It takes a start value and a function that adds one item."
+                ]),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let cents = [250, 1200, 80, 990]",
+                    "    let big = cents.filter(c => c >= 200)",
+                    "    let halved = big.map(c => c / 2)",
+                    "    let total = halved.fold(0, (sum, c) => sum + c)",
+                    "    f\"{(length(big))} items, {total} cents\"",
+                    "}"
+                ]),
+                Part.Output(["3 items, 1220 cents"]),
+                Part.Text("`find` gives the first item that passes a test, as an `Option`."),
+                Part.Text("You can also write `filter` and `map` together:"),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let squares = [for n in [1, 2, 3, 4] if n % 2 == 0 => toString(n * n)]",
+                    "    squares.join(\" \")",
+                    "}"
+                ]),
+                Part.Output(["4 16"])
+            ] },
+            Section { title: "Look up by key", parts: [
+                Part.Text("A map connects keys to values. Keys are `string`, `int` or `bool`."),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let empty: Map<string, int> = mapEmpty()",
+                    "    let ages = empty.mapSet(\"Ada\", 36).mapSet(\"Linus\", 21).mapSet(\"Ada\", 37)",
+                    "    let ada = mapGet(ages, \"Ada\") ?? 0",
+                    "    let names = mapKeys(ages).join(\", \")",
+                    "    f\"Ada is {ada}. Known: {names}\"",
+                    "}"
+                ]),
+                Part.Output(["Ada is 37. Known: Ada, Linus"]),
+                Part.Rows([
+                    ["Function", "What it does"],
+                    ["`mapSet(m, key, value)`", "A new map with the value added or replaced"],
+                    ["`mapGet(m, key)`", "The value, as an `Option`"],
+                    ["`mapHas(m, key)`", "Whether the key is there"],
+                    ["`mapRemove(m, key)`", "A new map without the key"],
+                    ["`mapKeys(m)`, `mapValues(m)`", "Lists, in the order the keys were added"],
+                    ["`length(m)`", "How many keys there are"]
+                ])
+            ] },
+            Section { title: "Count words", parts: [
+                Part.Text("Lists, loops and maps together:"),
+                Part.File("main.ubi", [
+                    "fn countWords(text: string) -> Map<string, int> {",
+                    "    var counts: Map<string, int> = mapEmpty()",
+                    "    for word in text.split(\" \") {",
+                    "        let before = mapGet(counts, word) ?? 0",
+                    "        counts = mapSet(counts, word, before + 1)",
+                    "    }",
+                    "    counts",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let counts = countWords(\"the cat and the hat and the bat\")",
+                    "    let lines = mapKeys(counts).map(word => {",
+                    "        let count = mapGet(counts, word) ?? 0",
+                    "        f\"{word} {count}\"",
+                    "    })",
+                    "    lines.join(\", \")",
+                    "}"
+                ]),
+                Part.Output(["the 3, cat 1, and 2, hat 1, bat 1"])
+            ] }
+        ]
+    }
+}

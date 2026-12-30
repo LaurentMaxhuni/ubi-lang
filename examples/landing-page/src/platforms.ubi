@@ -228,7 +228,7 @@ export fn platformsPage() List<Element> {
                     ]),
                     el("p", [attr("class", "more")], [
                         link("/examples.html", "Explore Ubi apps →"),
-                        link("/docs.html#build", "Build documentation →")
+                        link("/docs/commands.html#package-it", "Build documentation →")
                     ])
                 ])
             ])

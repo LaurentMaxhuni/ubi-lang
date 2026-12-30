@@ -3,6 +3,22 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Rewrite the website docs",
+      "detail": "0.5 development. Nineteen pages: Learn Ubi, Build an app and Tools. Every example is tested with the CLI and the browser build. Reference and how-to guides come next.",
+      "category": "Documentation",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Open saved-data apps with a double click",
+      "detail": "A packaged desktop app that uses storage needs --db FILE at launch. Give it a default data file in the user's app folder.",
+      "category": "Desktop",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
       "state": "done",
       "title": "Write web pages in Ubi",
       "detail": "0.5 development. Verified eleven generated pages, twelve runnable samples, local preview and the full test suite. Packages and Examples work without scripts.",

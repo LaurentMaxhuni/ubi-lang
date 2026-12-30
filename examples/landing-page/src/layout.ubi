@@ -3,7 +3,7 @@ import { concat, box, link, heading, icon } from "./dom.ubi";
 
 fn navLink(route: string, url: string, label: string, symbol: string) Element {
     let props = [attr("href", url)];
-    let attributes = if (route == url) { append(props, attr("aria-current", "page")) } else { props };
+    let attributes = if (url == "/docs.html" && startsWith(route, "/docs/")) { append(props, attr("aria-current", "true")) } else if (route == url) { append(props, attr("aria-current", "page")) } else { props };
     el("a", attributes, [
         icon(symbol),
         text(label)

@@ -1,0 +1,151 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn errorsGuide() -> Guide {
+    Guide {
+        path: "/docs/errors.html",
+        group: "Learn Ubi",
+        title: "Missing values and errors",
+        about: "Work with values that may be missing and steps that can fail, without crashes or hidden surprises.",
+        lead: "Handle what can go wrong where you can see it.",
+        sections: [
+            Section { title: "A value that may be missing", parts: [
+                Part.Text("`Option<int>` is either `Option.Some(5)` or `Option.None`. Ubi has no `null`, so a type without `Option` always has a value."),
+                Part.File("main.ubi", [
+                    "fn findAge(name: string) -> Option<int> {",
+                    "    if name == \"Ada\" { Option.Some(36) } else { Option.None }",
+                    "}",
+                    "",
+                    "fn describe(name: string) -> string {",
+                    "    match (findAge(name)) {",
+                    "        Option.Some(age) => f\"{name} is {age}\",",
+                    "        Option.None => f\"no age for {name}\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    [describe(\"Ada\"), describe(\"Bob\")].join(\", \")",
+                    "}"
+                ]),
+                Part.Output(["Ada is 36, no age for Bob"]),
+                Part.Text("You can't use the value by accident. `findAge(\"Ada\") + 1` doesn't compile until you deal with `None`.")
+            ] },
+            Section { title: "Fall back to another value", parts: [
+                Part.Text("`??` takes the value if there is one, or the right side if not."),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let typed = parseInt(\"12\") ?? 0",
+                    "    let broken = parseInt(\"twelve\") ?? 0",
+                    "    f\"{typed} {broken}\"",
+                    "}"
+                ]),
+                Part.Output(["12 0"])
+            ] },
+            Section { title: "A step that can fail", parts: [
+                Part.Text("When the caller needs to know why something failed, return a `Result`. It is `Result.Ok(value)` or `Result.Err(reason)`."),
+                Part.Text("`fail reason` returns an error at once:"),
+                Part.File("main.ubi", [
+                    "fn parseAge(text: string) -> Result<int, string> {",
+                    "    let age = parseInt(text) ?? -1",
+                    "    if age < 0 { fail f\"\\\"{text}\\\" is not an age\" }",
+                    "    if age > 150 { fail \"that is too old\" }",
+                    "    Result.Ok(age)",
+                    "}",
+                    "",
+                    "fn report(text: string) -> string {",
+                    "    match (parseAge(text)) {",
+                    "        Result.Ok(age) => f\"age {age}\",",
+                    "        Result.Err(reason) => f\"error: {reason}\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    [report(\"36\"), report(\"abc\"), report(\"200\")].join(\"; \")",
+                    "}"
+                ]),
+                Part.Output(["age 36; error: \"abc\" is not an age; error: that is too old"])
+            ] },
+            Section { title: "Pass an error on", parts: [
+                Part.Text("Often the caller of your function should decide. `?` after a call takes the value, or returns the error from the current function."),
+                Part.File("main.ubi", [
+                    "fn parseAge(text: string) -> Result<int, string> {",
+                    "    match (parseInt(text)) {",
+                    "        Option.Some(age) => Result.Ok(age),",
+                    "        Option.None => Result.Err(\"not a number: \" + text)",
+                    "    }",
+                    "}",
+                    "",
+                    "fn combined(first: string, second: string) -> Result<int, string> {",
+                    "    let a = parseAge(first)?",
+                    "    let b = parseAge(second)?",
+                    "    Result.Ok(a + b)",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    match (combined(\"30\", \"x\")) {",
+                    "        Result.Ok(sum) => toString(sum),",
+                    "        Result.Err(reason) => reason",
+                    "    }",
+                    "}"
+                ]),
+                Part.Output(["not a number: x"]),
+                Part.Text("The function must return a `Result` with the same type of error. For an `Option`, it must return an `Option`. An arrow can't use `?`.")
+            ] },
+            Section { title: "Deal with an error on the spot", parts: [
+                Part.Text("`try` with `catch` gives a value in both cases:"),
+                Part.File("main.ubi", [
+                    "fn load(name: string) -> Result<string, string> {",
+                    "    if name == \"home\" { Result.Ok(\"Welcome\") } else { fail \"no page \" + name }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let home = try load(\"home\") catch reason { \"Sorry: \" + reason }",
+                    "    let shop = try load(\"shop\") catch reason { \"Sorry: \" + reason }",
+                    "    home + \". \" + shop",
+                    "}"
+                ]),
+                Part.Output(["Welcome. Sorry: no page shop"])
+            ] },
+            Section { title: "Your own error type", parts: [
+                Part.Text("Text is fine for a message. If the caller has to react differently to each error, use an enum:"),
+                Part.File("main.ubi", [
+                    "enum LoginError { UnknownUser, WrongPassword(int) }",
+                    "",
+                    "fn login(user: string, password: string) -> Result<string, LoginError> {",
+                    "    if user != \"ada\" { fail LoginError.UnknownUser }",
+                    "    if password != \"secret\" { fail LoginError.WrongPassword(2) }",
+                    "    Result.Ok(\"Welcome, \" + user)",
+                    "}",
+                    "",
+                    "fn message(error: LoginError) -> string {",
+                    "    match (error) {",
+                    "        LoginError.UnknownUser => \"No such user\",",
+                    "        LoginError.WrongPassword(left) => f\"Wrong password, {left} tries left\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    try login(\"ada\", \"guess\") catch error { message(error) }",
+                    "}"
+                ]),
+                Part.Output(["Wrong password, 2 tries left"])
+            ] },
+            Section { title: "Faults stop the program", parts: [
+                Part.Text("Some mistakes are bugs, not situations to handle: dividing by zero, or a number too large for `int`. Ubi stops the program with a code such as `UBI-R0002`. `catch` doesn't catch these. Check the value first if it can happen."),
+                Part.Rows([
+                    ["Code", "Meaning"],
+                    ["`UBI-R0001`", "A whole number got too large or too small"],
+                    ["`UBI-R0002`", "Division by zero"],
+                    ["`UBI-R0003`", "A length that is too large, or `clamp` with its limits swapped"],
+                    ["`UBI-R0005`", "Too many calls inside each other, or another limit"]
+                ])
+            ] },
+            Section { title: "Which one to use", parts: [
+                Part.Points([
+                    "`Option` when a value can simply be absent, like a search without a match.",
+                    "`Result` when the reason matters to the caller.",
+                    "`??` or `catch` when you have a sensible value to continue with."
+                ])
+            ] }
+        ]
+    }
+}

@@ -1,0 +1,108 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn controlFlowGuide() -> Guide {
+    Guide {
+        path: "/docs/control-flow.html",
+        group: "Learn Ubi",
+        title: "Decisions and loops",
+        about: "Choose between values with if, repeat work with for and while, and leave a loop early.",
+        lead: "Choose what happens, and repeat work without repeating code.",
+        sections: [
+            Section { title: "Choose with if", parts: [
+                Part.Text("`if` gives a value, so you can put it directly into a name. Both sides must have the same type."),
+                Part.File("main.ubi", [
+                    "fn label(score: int) -> string {",
+                    "    if score >= 90 {",
+                    "        \"great\"",
+                    "    } else if score >= 50 {",
+                    "        \"passed\"",
+                    "    } else {",
+                    "        \"try again\"",
+                    "    }",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    f\"{(label(95))}, {(label(60))}, {(label(10))}\"",
+                    "}"
+                ]),
+                Part.Output(["great, passed, try again"]),
+                Part.Text("The condition must be a `bool`. A number or text doesn't count as true."),
+                Part.Text("Without `else`, an `if` only does something. It can't give a value:"),
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    let bonus = if true { 5 }",
+                    "    10",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0020: Type error]",
+                    "If branches have different types: int and unit",
+                    "  --> main.ubi:2:30"
+                ])
+            ] },
+            Section { title: "Repeat for each item", parts: [
+                Part.Text("`for` goes through a list, a range of numbers or the characters of a text."),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    var total = 0",
+                    "    for price in [120, 80, 300] {",
+                    "        total += price",
+                    "    }",
+                    "",
+                    "    var stars = \"\"",
+                    "    for n in 1..=3 {",
+                    "        stars += toString(n) + \"*\"",
+                    "    }",
+                    "    f\"{total} {stars}\"",
+                    "}"
+                ]),
+                Part.Output(["500 1*2*3*"]),
+                Part.Text("`1..=3` counts 1, 2, 3. `1..3` stops before the end, so it counts 1, 2.")
+            ] },
+            Section { title: "Repeat while something is true", parts: [
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    var years = 0",
+                    "    var savings = 1000",
+                    "    while savings < 2000 {",
+                    "        savings += savings / 10",
+                    "        years += 1",
+                    "    }",
+                    "    years",
+                    "}"
+                ]),
+                Part.Output(["8"])
+            ] },
+            Section { title: "Skip and stop", parts: [
+                Part.Text("`continue` goes on with the next item. `break` leaves the loop."),
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    var sum = 0",
+                    "    for n in 1..=100 {",
+                    "        if n % 2 == 0 { continue }",
+                    "        if n > 9 { break }",
+                    "        sum += n",
+                    "    }",
+                    "    sum",
+                    "}"
+                ]),
+                Part.Output(["25"])
+            ] },
+            Section { title: "Names end with their block", parts: [
+                Part.Text("A name made inside `{ }` is gone after the `}`. An inner block may reuse a name without touching the outer one."),
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    let n = 1",
+                    "    for step in 0..3 {",
+                    "        let n = step * 10",
+                    "    }",
+                    "    n",
+                    "}"
+                ]),
+                Part.Output(["1"]),
+                Part.Text("To carry a value out of a loop, make a `var` before it and assign to it inside."),
+                Part.Note("Many loops are shorter with `map`, `filter` and `fold`. [Lists and maps](/docs/lists.html) shows how.")
+            ] }
+        ]
+    }
+}

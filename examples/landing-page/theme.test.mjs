@@ -39,7 +39,7 @@ test('live tokens normalize user input and keep custom colors separate for each 
 
 test('every page sets the day or night theme before its styles load',()=>{
   const web=process.env.UBI_SITE_DIR;
-  const pages=readdirSync(web).filter(name=>name.endsWith('.html'));
+  const pages=readdirSync(web,{recursive:true}).filter(name=>name.endsWith('.html'));
   assert.ok(pages.length, 'No built HTML pages');
   for(const file of pages){
     const html=readFileSync(join(web,file),'utf8');

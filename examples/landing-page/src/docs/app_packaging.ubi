@@ -1,0 +1,45 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn appPackagingGuide() -> Guide {
+    Guide {
+        path: "/docs/app-packaging.html",
+        group: "Build an app",
+        title: "4. Share the app",
+        about: "Package the Ubi expense tracker as one program file that runs without Ubi installed.",
+        lead: "Turn the project into one file that runs on a computer without Ubi.",
+        sections: [
+            Section { title: "Package it", parts: [
+                Part.Text("Close the app window, then run:"),
+                Part.Terminal([
+                    "ubi check",
+                    "ubi test",
+                    "ubi package --target desktop --services --app-name expenses"
+                ]),
+                Part.Text("The finished program is in `.ubi-dist/desktop/standalone/`. On Windows it is called `expenses.exe`, on macOS and Linux `expenses`."),
+                Part.Text("`--services` lets the app use storage and web requests.")
+            ] },
+            Section { title: "Start it", parts: [
+                Part.Text("A packaged app gets its services when it starts, just like with `ubi ui`. On Windows:"),
+                Part.Plain("PowerShell", [".\\.ubi-dist\\desktop\\standalone\\expenses.exe --db expenses.sqlite"]),
+                Part.Text("On macOS or Linux:"),
+                Part.Plain("Terminal", ["./.ubi-dist/desktop/standalone/expenses --db expenses.sqlite"]),
+                Part.Text("The app needs `--db`, so opening the file with a double-click isn't enough. On Windows, make a shortcut to the program and add `--db` and the full path of your data file to its **Target**.")
+            ] },
+            Section { title: "Before you give it to someone", parts: [
+                Part.Points([
+                    "The file only runs on the kind of computer you built it on. Package on Windows for Windows, on a Mac for Mac.",
+                    "Your Ubi source is inside the file. Never put passwords or keys in it.",
+                    "The file isn't signed, so Windows and macOS may warn people who download it."
+                ])
+            ] },
+            Section { title: "Where to go next", parts: [
+                Part.Points([
+                    "Browse [every Ubi UI component](/components.html), such as tabs, dialogs and charts of progress.",
+                    "Add a category to each expense. Which types need a new field? Ubi's errors will lead you through the rest.",
+                    "Fetch data with [web requests](/docs/services.html), and start the app with `--allow-origin https://example.com` for each site it may use.",
+                    "See [the other platforms](/platforms.html) for websites, servers and command-line programs."
+                ])
+            ] }
+        ]
+    }
+}

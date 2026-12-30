@@ -1,0 +1,83 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn firstProgramGuide() -> Guide {
+    Guide {
+        path: "/docs/first-program.html",
+        group: "Learn Ubi",
+        title: "Your first program",
+        about: "Write, run and fix your first Ubi program, and learn how a Ubi file is put together.",
+        lead: "Write a small program, run it, break it on purpose and fix it.",
+        sections: [
+            Section { title: "Before you start", parts: [
+                Part.Text("You can start without installing anything. Examples with a **Run** button run in your browser, and you can edit the code first."),
+                Part.Text("To work on your own computer, [install Ubi](/get-started.html) and check it from a new terminal:"),
+                Part.Terminal(["ubi --version"])
+            ] },
+            Section { title: "Say hello", parts: [
+                Part.Text("Make an empty folder and save this as `main.ubi`:"),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    \"Hello from Ubi\"",
+                    "}"
+                ]),
+                Part.Output(["Hello from Ubi"]),
+                Part.Text("Run the file from the same folder:"),
+                Part.Terminal(["ubi run main.ubi --engine interpreter"]),
+                Part.Text("Here is what each part does:"),
+                Part.Points([
+                    "`fn main()` declares a function called `main`. Ubi starts there.",
+                    "`export` lets code outside the file use the function. `ubi run` is outside the file, so `main` needs it.",
+                    "`-> string` says what the function gives back. Here that is text.",
+                    "The last line of the block is the result. You don't need to write `return`."
+                ]),
+                Part.Text("`--engine interpreter` runs the program with Ubi alone. Without it, `ubi run` uses Node.js.")
+            ] },
+            Section { title: "Add another function", parts: [
+                Part.Text("A file can hold as many functions as you like, in any order. Text after `//` is a comment, and Ubi ignores it."),
+                Part.File("main.ubi", [
+                    "// Greets one person by name.",
+                    "fn greet(name: string) -> string {",
+                    "    f\"Hello, {name}!\"",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    greet(\"Ada\")",
+                    "}"
+                ]),
+                Part.Output(["Hello, Ada!"]),
+                Part.Text("`name: string` is a parameter: a name and the type of value it takes. The `f` before the text lets you put values inside `{ }`."),
+                Part.Text("`greet` has no `export`, so only this file can use it.")
+            ] },
+            Section { title: "Read an error", parts: [
+                Part.Text("Ubi checks the whole program before it runs any of it. Try passing a number where `greet` wants text:"),
+                Part.File("main.ubi", [
+                    "fn greet(name: string) -> string {",
+                    "    f\"Hello, {name}!\"",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    greet(42)",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0020: Type error]",
+                    "Function argument has the wrong type: expected string, found int",
+                    "  --> main.ubi:6:11"
+                ]),
+                Part.Text("Read an error from the top:"),
+                Part.Points([
+                    "`UBI0020` is the kind of mistake. The code stays the same between versions, so you can search for it.",
+                    "The next line says what was wrong.",
+                    "`main.ubi:6:11` is the place: line 6, column 11."
+                ]),
+                Part.Text("To look for mistakes without running the program, use `ubi check main.ubi`.")
+            ] },
+            Section { title: "Try it yourself", parts: [
+                Part.Points([
+                    "Change `42` back to a name in quotes and run it again.",
+                    "Give `greet` a second parameter, `place: string`, and use it in the text."
+                ])
+            ] }
+        ]
+    }
+}

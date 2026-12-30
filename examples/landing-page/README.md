@@ -44,6 +44,21 @@ with site-specific helpers in `src/dom.ubi`. The classic theme script runs befor
 styles load. The first module fills the icon placeholders, then page scripts
 attach interactions to the existing HTML. Interactive demos use the Ubi UI renderer.
 
+## Documentation pages
+
+Each page under `/docs/` is one module in `src/docs/`. It returns a `Guide`
+with sections made of the parts in `src/docs/guide.ubi`. To add a page, write
+the module and list it in `src/docs/contents.ubi`. The sidebar, the overview at
+`/docs.html`, the previous and next links, search and the sitemap follow that list.
+
+`docs.test.mjs` replays every page in order with the real CLI. It saves each
+`Part.File`, runs the commands in `Part.Terminal` and compares `Part.Output`,
+`Part.Printed` and `Part.Error` with the actual result. It then repeats the
+outputs and errors in the playground's WebAssembly build, which the Run buttons
+use. Commands that open a window or package an app are not run, so try those by
+hand before a release. Use `Part.Excerpt` and `Part.Plain` for text that no test
+should run. Set `UBI` to test with another CLI.
+
 `ubi package --target web` generates pages, canonical links, sitemap, robots
 file and modules. The production script also includes the installer, font
 license and Markdown guides listed in /llms.txt and checks the playground.
