@@ -10,29 +10,68 @@ use ubi_lang::terminal;
 // Check only compiler inputs, including unresolved imports. Keep unrelated trees
 // (documentation, asset caches, etc.) out of native and embedded UI watches.
 #[derive(Default)]
-struct Inputs(BTreeMap<String, Option<Vec<u8>>>);
+struct Inputs {
+    files: BTreeMap<String, Input>,
+    read_all: Option<Instant>,
+}
+
+struct Input {
+    bytes: Option<Vec<u8>>,
+    // Set once these bytes were compared with the file.
+    stamp: Option<Stamp>,
+}
+
+/// Size and modified time, or none for a missing file.
+type Stamp = Option<(u64, Option<SystemTime>)>;
+
+/// Some tools keep the old modified time, so compare contents now and then.
+const READ_ALL: Duration = Duration::from_secs(5);
+
 impl Inputs {
     fn capture(compiler: &ubi_lang::Compiler, imports: &[ubi_lang::ImportRequest]) -> Self {
         let mut files = BTreeMap::new();
         for revision in compiler.source_revisions() {
             files.insert(
                 revision.id.clone(),
-                compiler.source_bytes(&revision.id).map(<[u8]>::to_vec),
+                Input {
+                    bytes: compiler.source_bytes(&revision.id).map(<[u8]>::to_vec),
+                    stamp: None,
+                },
             );
         }
         for id in imports.iter().filter_map(|i| i.target_id.as_ref()) {
-            files.entry(id.clone()).or_default();
+            files.entry(id.clone()).or_insert(Input {
+                bytes: None,
+                stamp: None,
+            });
         }
-        Self(files)
+        Self {
+            files,
+            read_all: None,
+        }
     }
 
-    fn changed(&self, root: &Path) -> bool {
+    fn changed(&mut self, root: &Path) -> bool {
+        let read_all = self.read_all.is_none_or(|last| last.elapsed() >= READ_ALL);
+        if read_all {
+            self.read_all = Some(Instant::now());
+        }
         let mut budget = crate::cli::SourceBudget::default();
-        self.0.is_empty()
-            || self.0.iter().any(|(id, old)| {
+        self.files.is_empty()
+            || self.files.iter_mut().any(|(id, known)| {
+                // Taken before reading, so a later write always looks new.
+                let stamp = fs::metadata(root.join(id))
+                    .ok()
+                    .map(|file| (file.len(), file.modified().ok()));
+                if !read_all && known.stamp == Some(stamp) {
+                    return false;
+                }
                 match crate::cli::load_source(root, id, false, &mut budget) {
-                    Ok(next) => &next != old,
-                    Err(_) => true,
+                    Ok(next) if next == known.bytes => {
+                        known.stamp = Some(stamp);
+                        false
+                    }
+                    _ => true,
                 }
             })
     }
@@ -774,6 +813,35 @@ mod tests {
                 samples[0][3], samples[1][3]
             );
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn unchanged_files_are_compared_by_size_and_time_between_full_reads() {
+        let root = std::env::temp_dir().join(format!("ubi-stamp-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        let main = root.join("main.ubi");
+        fs::write(&main, "export fn main() int = 1").unwrap();
+        let compiler = crate::cli::load_compiler(&root, "main.ubi").unwrap();
+        let mut inputs = Inputs::capture(&compiler, &[]);
+        assert!(!inputs.changed(&root));
+
+        // An edit that keeps the size and time waits for the next full read.
+        let time = fs::metadata(&main).unwrap().modified().unwrap();
+        fs::write(&main, "export fn main() int = 2").unwrap();
+        let file = fs::File::options().write(true).open(&main).unwrap();
+        file.set_modified(time).unwrap();
+        drop(file);
+        assert!(!inputs.changed(&root));
+        inputs.read_all = None;
+        assert!(inputs.changed(&root));
+
+        // An ordinary edit is noticed at once.
+        fs::write(&main, "export fn main() int = 1").unwrap();
+        assert!(!inputs.changed(&root));
+        fs::write(&main, "export fn main() int = 10").unwrap();
+        assert!(inputs.changed(&root));
         fs::remove_dir_all(root).unwrap();
     }
 
