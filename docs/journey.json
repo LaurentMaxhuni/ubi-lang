@@ -435,9 +435,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Add a fast desktop build for development",
-      "detail": "Skip optimization of the app code and keep dependencies optimized. A Windows trial rebuilt a one-line edit in about 3 s. Releases stay fully optimized.",
+      "detail": "0.5 development. Package with --fast to skip optimizing app code. A one-line edit took about 7 s instead of 9.5 s on a busy Windows PC. Recursion limits and release packages verified unchanged. Applies to CLIs built from a checkout.",
       "category": "Performance",
       "phase": "Roadmap",
       "target": "0.5"
