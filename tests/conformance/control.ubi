@@ -173,3 +173,16 @@ export fn breakInInnerIterable() -> int {
     while (true) { n += 1; if (n == 3) { for (x in { break; }) {} } }
     n
 }
+// Code after a return is checked, but its type does not matter.
+// expect 1
+export fn skippedTailMayDiffer() -> int { return 1; "a" }
+// expect 1
+export fn skippedReturnMayDiffer() -> int { return 1; if (true) { return "a"; } "b" }
+// expect 1
+export fn skippedTailUsesExpectedType() -> int { let f: fn() -> List<int> = () => { return [1]; [] }; length(f()) }
+// expect 1
+export fn skippedCodeSeesBindings() -> int { let x = { return 1; }; let (a, b) = { return 2; }; let y = 3; x + a + b + y }
+// expect 2
+export fn skippedArrowKeepsItsType() -> int { return 2; let f = (n: int) => { if (n > 1) { return n; } 0 }; f(1) + 1 }
+// expect 1
+export fn skippedAfterBreak() -> int { while (true) { break; let n = 1; n + 1; } 1 }
