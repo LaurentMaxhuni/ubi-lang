@@ -1145,6 +1145,25 @@ function $ubi_decode(data, type, depth) {
   if (!valid) throw new TypeError("Invalid aggregate element type");
   return type === "int" && data === 0 ? 0 : data;
 }
+// Count every value in valid JSON text. JSON.parse drops repeated object keys.
+function $ubi_json_fits(text) {
+  let left = 100000, depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "]" || c === "}") { depth--; continue; }
+    if (c === '"') {
+      while (text[++i] !== '"') if (text[i] === "\\") i++;
+      let next = i + 1;
+      while (" \t\r\n".includes(text[next] ?? "-")) next++;
+      if (text[next] === ":") continue;
+    } else if (/[-\w]/.test(c)) {
+      while (/[-+.\w]/.test(text[i + 1] ?? "")) i++;
+    } else if (c !== "[" && c !== "{") continue;
+    if (--left < 0 || depth > 64) return false;
+    if (c === "[" || c === "{") depth++;
+  }
+  return true;
+}
 function $ubi_json(value, target, path = []) {
   const limit = 4194304, encoder = new TextEncoder();
   let remaining = 100000, bytes = limit;
@@ -1160,6 +1179,7 @@ function $ubi_json(value, target, path = []) {
     if (target !== undefined) {
       if (value.length > limit || encoder.encode(value).length > limit) return $ubi_none;
       let data = JSON.parse(value);
+      if (!$ubi_json_fits(value)) return $ubi_none;
       check(data,0);
       for (const key of path) {
         if (data === null || typeof data !== "object" ||

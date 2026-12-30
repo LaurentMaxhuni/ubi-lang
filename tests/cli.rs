@@ -271,10 +271,39 @@ export fn finite() -> float { 1.5 }
         ("positiveZero", "0\n"),
         ("finite", "1.5\n"),
     ] {
-        assert_run_success(
-            ubi_in(project.path(), &["run", "main.ubi", "--function", function]),
-            expected,
-        );
+        for engine in ["interpreter", "node"] {
+            let run = [
+                "run",
+                "main.ubi",
+                "--engine",
+                engine,
+                "--function",
+                function,
+            ];
+            assert_run_success(ubi_in(project.path(), &run), expected);
+        }
+    }
+}
+
+#[test]
+fn run_accepts_an_export_named_then() {
+    let project = TempDir::new();
+    project.write(
+        "main.ubi",
+        "export fn then() -> int { 0 } export fn main() -> int { 1 }",
+    );
+    for engine in ["interpreter", "node"] {
+        for (function, expected) in [("main", "1\n"), ("then", "0\n")] {
+            let run = [
+                "run",
+                "main.ubi",
+                "--engine",
+                engine,
+                "--function",
+                function,
+            ];
+            assert_run_success(ubi_in(project.path(), &run), expected);
+        }
     }
 }
 
