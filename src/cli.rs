@@ -2467,6 +2467,20 @@ fn desktop_project(
     state_key: Option<&str>,
     services: bool,
 ) -> Result<(), String> {
+    let files = desktop_files(source, title, state_key, services)?;
+    let dir = out_dir.join("desktop");
+    fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+    fs::create_dir(&dir)
+        .map_err(|e| format!("cannot create a new project in {}: {e}", dir.display()))?;
+    write_artifacts(&dir, &files)
+}
+
+fn desktop_files(
+    source: &str,
+    title: Option<&str>,
+    state_key: Option<&str>,
+    services: bool,
+) -> Result<BTreeMap<String, String>, String> {
     let checkout = env!("CARGO_MANIFEST_DIR");
     if !Path::new(checkout)
         .join("ubi-ui/crates/ubi-ui-platform/Cargo.toml")
@@ -2490,36 +2504,29 @@ ubi-lang = {{ path = {checkout:?}, features = ["native-ui"] }}
     );
     let lock = fs::read_to_string(Path::new(checkout).join("Cargo.lock"))
         .map_err(|e| format!("cannot read native UI dependency versions: {e}"))?;
-    let dir = out_dir.join("desktop");
-    fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
-    fs::create_dir(&dir)
-        .map_err(|e| format!("cannot create a new project in {}: {e}", dir.display()))?;
-    write_artifacts(
-        &dir,
-        &BTreeMap::from([
-            ("Cargo.toml".into(), manifest),
-            ("Cargo.lock".into(), lock),
-            (
-                "build.rs".into(),
-                include_str!("rust_backend/desktop_build.rs.in").into(),
-            ),
-            (
-                "src/main.rs".into(),
-                (if services {
-                    include_str!("rust_backend/services.rs.in")
-                } else {
-                    include_str!("rust_backend/desktop.rs.in")
-                })
-                .replace("__UBI_STATE_KEY__", state_key.unwrap_or(""))
-                .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
-            ),
-            ("src/ubi.rs".into(), source.to_owned()),
-            (
-                "src/single.rs".into(),
-                include_str!("rust_backend/single.rs.in").into(),
-            ),
-        ]),
-    )
+    Ok(BTreeMap::from([
+        ("Cargo.toml".into(), manifest),
+        ("Cargo.lock".into(), lock),
+        (
+            "build.rs".into(),
+            include_str!("rust_backend/desktop_build.rs.in").into(),
+        ),
+        (
+            "src/main.rs".into(),
+            (if services {
+                include_str!("rust_backend/services.rs.in")
+            } else {
+                include_str!("rust_backend/desktop.rs.in")
+            })
+            .replace("__UBI_STATE_KEY__", state_key.unwrap_or(""))
+            .replace("UBI_APP_TITLE", &format!("{:?}", title.unwrap_or("Ubi UI"))),
+        ),
+        ("src/ubi.rs".into(), source.to_owned()),
+        (
+            "src/single.rs".into(),
+            include_str!("rust_backend/single.rs.in").into(),
+        ),
+    ]))
 }
 
 const MOBILE_HEADER: &[u8] = br#"#pragma once
@@ -2765,22 +2772,27 @@ fn compile_platform(
             };
             compile_mobile_ui(&dir, source, triple)?
         } else if target == RustTarget::Desktop {
-            desktop_project(
-                &dir,
+            let cache =
+                crate::desktop_cache::Cache::open(&crate::project::home().join("cache/desktop"))?;
+            cache.sync(desktop_files(
                 source,
                 branding.name.as_deref(),
                 arguments.state_key.as_deref(),
                 arguments.services,
-            )?;
+            )?)?;
             let mut cmd = std::process::Command::new("cargo");
-            cmd.current_dir(dir.join("desktop")).args([
+            cmd.current_dir(cache.project()).args([
                 "rustc",
                 "--release",
                 "--message-format=json-render-diagnostics",
             ]);
-            if let Some(flag) = icon {
-                cmd.arg("--").arg(flag);
+            if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+                cmd.arg("--target-dir").arg(cache.target());
             }
+            // Only the app itself changes between packages, so only it is incremental.
+            cmd.arg("--")
+                .arg(format!("-Cincremental={}", cache.incremental().display()))
+                .args(icon);
             let result = cmd.output().map_err(|e| rust_missing("cargo", &e))?;
             if !result.status.success() {
                 return Err(format!(
@@ -2788,7 +2800,7 @@ fn compile_platform(
                     String::from_utf8_lossy(&result.stderr)
                 ));
             }
-            String::from_utf8_lossy(&result.stdout)
+            let built = String::from_utf8_lossy(&result.stdout)
                 .lines()
                 .find_map(|line| {
                     let msg: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -2800,7 +2812,10 @@ fn compile_platform(
                         None
                     }
                 })
-                .ok_or("cargo did not produce a desktop executable")?
+                .ok_or("cargo did not produce a desktop executable")?;
+            let staged = dir.join(name);
+            fs::copy(built, &staged).map_err(|e| format!("cannot stage desktop app: {e}"))?;
+            staged
         } else {
             fs::write(dir.join("app.rs"), source)
                 .map_err(|e| format!("cannot stage Rust source: {e}"))?;

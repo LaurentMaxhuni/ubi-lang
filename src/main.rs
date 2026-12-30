@@ -1,5 +1,6 @@
 mod bundle;
 mod cli;
+mod desktop_cache;
 mod dev;
 mod lsp;
 mod package;

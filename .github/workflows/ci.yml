@@ -142,6 +142,11 @@ jobs:
           cargo run --locked -- package examples/components/button.ubi --root ubi-ui --target desktop --standalone --out-dir target/standalone-button
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (!(Test-Path target/standalone-button/ubi-app.exe -PathType Leaf)) { throw 'Missing desktop executable' }
+          # A second app shares the build cache and must not reuse the first executable.
+          cargo run --locked -- package examples/components/select.ubi --root ubi-ui --target desktop --standalone --out-dir target/standalone-select
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hashes = 'button', 'select' | ForEach-Object { (Get-FileHash "target/standalone-$_/ubi-app.exe").Hash }
+          if ($hashes[0] -eq $hashes[1]) { throw 'The build cache returned the wrong app' }
       - name: Verify native counter reload and rollback
         if: matrix.node == '22'
         run: cargo test --locked --features native-ui --test native_ui reload_preserves_live_state_and_rejects_invalid_views_atomically -- --exact
