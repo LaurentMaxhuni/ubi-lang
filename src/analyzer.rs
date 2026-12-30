@@ -2066,9 +2066,15 @@ fn materialize_calls(
             ));
             return;
         }
-        for ((owner, span), ty) in expression_types {
+        // Entries sort by function, so start at this one's first and stop after its last.
+        let first = Span {
+            source_id: String::new(),
+            start: 0,
+            end: 0,
+        };
+        for ((owner, span), ty) in expression_types.range((key.clone(), first)..) {
             if owner != &key {
-                continue;
+                break;
             }
             let actual = match substitute_type(*ty, &mapping, records, types) {
                 Ok(ty) => ty,
