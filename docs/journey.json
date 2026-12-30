@@ -420,6 +420,38 @@
       "target": "0.5"
     },
     {
+      "state": "done",
+      "title": "Keep the desktop build cache between packages",
+      "detail": "0.5 development. A one-line edit repackages in 5 s on Windows, down from 65 s. Verified that edits land, simultaneous packages stay separate and the app starts. Applies to CLIs built from a checkout.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Add a fast desktop build for development",
+      "detail": "Skip optimization of the app code and keep dependencies optimized. A Windows trial rebuilt a one-line edit in about 3 s. Releases stay fully optimized.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Recheck only changed modules",
+      "detail": "Reuse results across edits and recheck a changed module plus the modules that depend on it. Today check time grows with the project: about 0.2 s at 3,600 lines and 0.5 s at 18,000.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
+      "title": "Raise the project size limit",
+      "detail": "Projects stop at 128 modules or 4 MiB of source. Raise both after rechecks reuse work. Test check time and memory on a generated 250-module project.",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
       "state": "next",
       "title": "Compare performance with Blood",
       "detail": "Use equivalent programs and publish build time, executable size, memory and throughput with reproducible commands.",
@@ -528,6 +560,14 @@
       "title": "Build a shared full-stack showcase",
       "detail": "Connect a real-time app, persistent API, desktop, phone, web and CLI clients through shared Ubi types.",
       "category": "Data & APIs",
+      "phase": "Roadmap",
+      "target": "0.8"
+    },
+    {
+      "state": "next",
+      "title": "Build a full app with Ubi",
+      "detail": "Start once language rules, one-line edits and packaging feel dependable. Ship an app people can use every day, and turn each problem found into a tracked fix.",
+      "category": "Platforms",
       "phase": "Roadmap",
       "target": "0.8"
     },

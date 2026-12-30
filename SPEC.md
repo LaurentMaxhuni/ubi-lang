@@ -1320,7 +1320,8 @@ fail before output. JS remains the default for all application packages.
 CLI or compiled desktop entry contract respectively. It writes a host
 executable named `ubi-app` (`ubi-app.exe` on Windows) under
 `.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
-`--target desktop` implies `--standalone`.
+`--target desktop` implies `--standalone`. Compiled desktop packages keep a
+build cache in `cache/desktop` under Ubi's data folder (0.5 development).
 `--target cli --standalone` embeds the checked
 sources with the interpreter and needs no Rust toolchain. Entry shapes, printed
 values and exit codes match the native backend. A lone `--licenses` argument
