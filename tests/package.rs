@@ -445,7 +445,12 @@ fn fast_packages_are_only_for_desktop_apps_without_an_installer() {
         (&["--target", "web"], "--fast requires"),
         (
             &["--target", "desktop", "--msi", "--app-name", "Demo"],
-            "--fast requires",
+            // Installers are refused earlier on other systems.
+            if cfg!(windows) {
+                "--fast requires"
+            } else {
+                "Windows build host"
+            },
         ),
         (&["--target", "desktop", "--fast"], "--fast"),
         // A desktop package accepts it and goes on to check the entry.
