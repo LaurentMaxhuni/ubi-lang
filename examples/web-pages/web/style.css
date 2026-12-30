@@ -1,0 +1,28 @@
+body {
+    margin: 0;
+    background: #f8f6ef;
+    color: #223c35;
+    font: 1.25rem/1.6 Georgia, serif;
+}
+
+main {
+    max-width: 32rem;
+    margin: 12vh auto;
+    padding: 0 1.5rem;
+}
+
+h1 {
+    border-top: 3px solid;
+    padding-top: 0.5em;
+    font-size: clamp(2.5rem, 9vw, 4rem);
+    line-height: 1.1;
+}
+
+a {
+    color: #864329;
+    text-underline-offset: 0.2em;
+}
+
+a:hover, a:focus-visible {
+    text-decoration-thickness: 0.15em;
+}

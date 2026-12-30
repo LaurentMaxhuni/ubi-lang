@@ -156,8 +156,25 @@ pub(crate) fn package(
             contents.as_bytes().to_vec(),
         );
     }
-    let built_in = target == "web" && !has_web_host(&root)?;
-    if built_in {
+    let website = if target == "web" {
+        crate::website::Website::load(compiler, entry)?
+    } else {
+        None
+    };
+    let built_in = target == "web" && website.is_none() && !has_web_host(&root)?;
+    if let Some(mut site) = website {
+        let web = root.join("web");
+        if web.try_exists().map_err(|e| e.to_string())? {
+            collect(&root, &web, "", &mut files)?;
+        }
+        for name in files.keys() {
+            site.check_asset(name)?;
+        }
+        for (name, contents) in site.files()? {
+            // Only exact robots.txt and sitemap.xml overrides passed validation.
+            files.entry(name).or_insert(contents);
+        }
+    } else if built_in {
         crate::dev::check_ui(compiler, entry)?;
         if root.join("web").is_dir() {
             let text = "using the built-in UI host; files in web/ are not packaged";
@@ -304,6 +321,22 @@ fn collect(
     prefix: &str,
     files: &mut BTreeMap<String, Vec<u8>>,
 ) -> Result<(), String> {
+    visit_assets(root, source, prefix, &mut |key, path| {
+        let data =
+            fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        if files.insert(key.clone(), data).is_some() {
+            return Err(format!("asset collides with generated artifact: {key}"));
+        }
+        Ok(())
+    })
+}
+
+pub(crate) fn visit_assets(
+    root: &Path,
+    source: &Path,
+    prefix: &str,
+    visit: &mut impl FnMut(String, &Path) -> Result<(), String>,
+) -> Result<(), String> {
     reject_links(source)?;
     let canonical = fs::canonicalize(source)
         .map_err(|error| format!("cannot read package assets {}: {error}", source.display()))?;
@@ -335,13 +368,9 @@ fn collect(
             .map_err(|error| format!("cannot inspect asset: {error}"))?;
         let key = format!("{prefix}{name}");
         if metadata.is_dir() {
-            collect(root, &path, &format!("{key}/"), files)?;
+            visit_assets(root, &path, &format!("{key}/"), visit)?;
         } else if metadata.is_file() {
-            let data = fs::read(&path)
-                .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-            if files.insert(key.clone(), data).is_some() {
-                return Err(format!("asset collides with generated artifact: {key}"));
-            }
+            visit(key, &path)?;
         } else {
             return Err(format!("asset is not a regular file: {}", path.display()));
         }

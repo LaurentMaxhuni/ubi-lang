@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "name": "field-notes",
+  "entry": "src/main.ubi",
+  "targets": ["web"]
+}

@@ -1,0 +1,16 @@
+import { site, view } from "../src/main.ubi";
+export fn test_pages() bool {
+    let pages = site().pages;
+    for (page in pages) {
+        let nodes = view(page.path);
+        if (length(nodes) != 1) {
+            return false;
+        }
+        for (node in nodes) {
+            if (node.tag != "main") {
+                return false;
+            }
+        }
+    }
+    length(pages) == 2
+}

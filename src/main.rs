@@ -10,6 +10,8 @@ mod setup;
 mod standalone;
 mod web_host;
 mod web_imports;
+mod website;
+mod website_html;
 
 use std::io;
 use std::process::ExitCode;

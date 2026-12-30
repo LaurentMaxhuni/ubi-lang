@@ -7,6 +7,157 @@ use std::sync::atomic::{AtomicU64, Ordering};
 struct Project(PathBuf);
 
 #[test]
+fn web_pages_example_packages_both_pages() {
+    let p = Project::new();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/web-pages");
+    let out = p.0.join("dist");
+    let packaged = package_web(&root, "src/main.ubi", &out);
+    assert!(
+        packaged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packaged.stderr)
+    );
+    for (name, title, link) in [
+        ("index.html", "Field notes", "/about.html"),
+        ("about.html", "About the notebook", "/"),
+    ] {
+        let html = fs::read_to_string(out.join(name)).unwrap();
+        assert!(html.contains(&format!("<h1>{title}</h1>")));
+        assert!(html.contains(&format!("href=\"{link}\"")));
+        assert!(html.contains("href=\"/style.css\""));
+        assert!(!html.contains("<script"));
+    }
+    for name in [
+        "style.css",
+        "robots.txt",
+        "sitemap.xml",
+        "modules/src/main.mjs",
+    ] {
+        assert!(out.join(name).is_file(), "{name}");
+    }
+}
+
+fn website() -> Project {
+    let p = Project::new();
+    assert!(p.run(&["add", "@ubi/web"]).status.success());
+    fs::create_dir(p.0.join("src")).unwrap();
+    fs::write(
+        p.0.join("src/main.ubi"),
+        include_str!("fixtures/web-pages.ubi"),
+    )
+    .unwrap();
+    p
+}
+
+const PACKAGE_SITE: &[&str] = &["package", "src/main.ubi", "--target", "web"];
+
+#[test]
+fn website_packages_without_node_or_host_and_preserves_old_outputs() {
+    let p = website();
+    let out = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&p.0)
+        .env("PATH", "")
+        .args(PACKAGE_SITE)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let dist = p.0.join(".ubi-dist/web");
+    let read = |name: &str| fs::read_to_string(dist.join(name)).unwrap();
+    assert!(read("index.html").contains("<main>Home page</main>"));
+    assert!(read("café/index.html").contains("Menu"));
+    assert!(read("sitemap.xml").contains("/caf%C3%A9/"));
+    assert!(read("robots.txt").contains("https://example.com/sitemap.xml"));
+    assert!(dist.join("modules/src/main.mjs").is_file());
+    let src = p.0.join("src/main.ubi");
+    fs::write(
+        &src,
+        fs::read_to_string(&src).unwrap().replace("/café/", "/new/"),
+    )
+    .unwrap();
+    fs::create_dir(p.0.join("web")).unwrap();
+    fs::write(p.0.join("web/style.css"), "body {}").unwrap();
+    assert!(p.run(PACKAGE_SITE).status.success());
+    assert_eq!(read("style.css"), "body {}");
+    assert!(read("café/index.html").contains("Menu"));
+    assert!(read("new/index.html").contains("Menu"));
+    assert!(!read("sitemap.xml").contains("caf"));
+}
+
+#[test]
+fn website_preflights_assets_before_writing() {
+    for name in [
+        "index.html",
+        "Index.html",
+        "café",
+        "café/index.html/file",
+        "Robots.txt",
+        "MODULES/src/Main.mjs",
+    ] {
+        let p = website();
+        let path = p.0.join("web").join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "conflict").unwrap();
+        let out = p.run(PACKAGE_SITE);
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && error.contains("conflict") && error.contains(name),
+            "{name}: {error}"
+        );
+        assert!(!p.0.join(".ubi-dist/web/index.html").exists());
+    }
+}
+
+#[test]
+fn website_overrides_metadata_and_rewrites_scripts() {
+    let p = website();
+    let web = p.0.join("web");
+    fs::create_dir(&web).unwrap();
+    fs::write(web.join("robots.txt"), "custom robots").unwrap();
+    fs::write(web.join("sitemap.xml"), "custom sitemap").unwrap();
+    fs::write(web.join("page.js"), "import '/__ubi/modules/src/main.mjs';").unwrap();
+    let out = p.run(PACKAGE_SITE);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let read = |name: &str| fs::read_to_string(p.0.join(".ubi-dist/web").join(name)).unwrap();
+    assert_eq!(read("robots.txt"), "custom robots");
+    assert_eq!(read("sitemap.xml"), "custom sitemap");
+    assert_eq!(read("page.js"), "import './modules/src/main.mjs';");
+}
+
+#[test]
+fn website_detection_ignores_local_site_records() {
+    let p = website();
+    fs::write(
+        p.0.join("src/main.ubi"),
+        r#"import { text } from "@ubi/web";
+        export record Site { name: string }
+        export fn site() Site { Site { name: "Local" } }"#,
+    )
+    .unwrap();
+    fs::create_dir(p.0.join("web")).unwrap();
+    for name in ["index.html", "app.js", "style.css", "storage.js"] {
+        fs::write(p.0.join("web").join(name), "custom").unwrap();
+    }
+    let out = p.run(PACKAGE_SITE);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(p.0.join(".ubi-dist/web/index.html")).unwrap(),
+        "custom"
+    );
+}
+
+#[test]
 fn universal_starter_checks_one_entry_across_targets() {
     let project = Project::new();
     let made = project.run(&["new", "counter", "--template", "universal"]);
