@@ -436,6 +436,34 @@ fn standalone_msi_contains_an_installer_database() {
 }
 
 #[test]
+fn fast_packages_are_only_for_desktop_apps_without_an_installer() {
+    let project = Project::new();
+    fs::write(project.0.join("main.ubi"), "export fn main() int = 42").unwrap();
+    for (args, expected) in [
+        (&["--target", "cli", "--standalone"][..], "--fast requires"),
+        (&["--target", "server", "--standalone"], "--fast requires"),
+        (&["--target", "web"], "--fast requires"),
+        (
+            &["--target", "desktop", "--msi", "--app-name", "Demo"],
+            "--fast requires",
+        ),
+        (&["--target", "desktop", "--fast"], "--fast"),
+        // A desktop package accepts it and goes on to check the entry.
+        (&["--target", "desktop"], "UBI0091"),
+    ] {
+        let all = [&["package", "main.ubi", "--fast"], args].concat();
+        let output = project.run(&all);
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(!output.status.success(), "{all:?}");
+        assert!(text.contains(expected), "{all:?}: {text}");
+    }
+}
+
+#[test]
 fn standalone_package_rejects_bad_options_and_non_ui_desktop_entries() {
     let project = Project::new();
     fs::write(project.0.join("main.ubi"), "export fn main() int = 42").unwrap();

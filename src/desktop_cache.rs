@@ -45,8 +45,13 @@ impl Cache {
         self.root.join("target")
     }
 
-    pub fn incremental(&self) -> PathBuf {
-        self.root.join("incremental")
+    /// Fast and optimized builds discard each other's work, so each gets a folder.
+    pub fn incremental(&self, fast: bool) -> PathBuf {
+        self.root.join(if fast {
+            "incremental-fast"
+        } else {
+            "incremental"
+        })
     }
 
     /// Writes only what changed. Cargo rebuilds files with newer timestamps.

@@ -70,6 +70,7 @@ struct Arguments {
     native_preview: bool,
     state_key: Option<String>,
     services: bool,
+    fast: bool,
     mobile_config: Option<mobile_profile::Profile>,
     branding: crate::standalone::Branding,
     json: bool,
@@ -804,6 +805,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut standalone = false;
     let mut compiled = false;
     let mut services = false;
+    let mut fast = false;
     let mut app = false;
     let mut mobile_ui = false;
     let mut native_preview = false;
@@ -1017,6 +1019,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--services" if matches!(command, Command::Package | Command::Build) && !services => {
                 services = true
             }
+            "--fast" if command == Command::Package && !fast => fast = true,
             "--standalone" if command == Command::Package => {
                 if standalone {
                     return Err("`--standalone` may be specified only once".into());
@@ -1193,6 +1196,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if services && (backend != Some(Some(RustTarget::Desktop)) || state_key.is_some()) {
         return Err("--services requires a desktop build without --state-key".into());
     }
+    if fast && (backend != Some(Some(RustTarget::Desktop)) || branding.msi) {
+        return Err("--fast requires a desktop package without --msi".into());
+    }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
         return Err(
             "expected `ui <entry.ubi> [--root <directory>] [--style <snapshot>] [--allow-origin <origin>] [--db <file>] [--smoke | --capture <new.png>]`".into(),
@@ -1240,6 +1246,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         native_preview,
         state_key,
         services,
+        fast,
         mobile_config,
         branding,
         json,
@@ -2564,6 +2571,14 @@ uint8_t ubi_byte(uint32_t index);
 #endif
 "#;
 
+/// Skips optimizing the app crate. Its dependencies stay optimized. Without
+/// optimization rustc turns on debug checks, which would change behavior.
+const FAST_APP: &[&str] = &[
+    "-Copt-level=0",
+    "-Cdebug-assertions=off",
+    "-Coverflow-checks=off",
+];
+
 /// Explains how to get Rust, which only some builds need.
 fn rust_missing(tool: &str, error: &std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::NotFound {
@@ -2812,7 +2827,11 @@ fn compile_platform(
             }
             // Only the app itself changes between packages, so only it is incremental.
             cmd.arg("--")
-                .arg(format!("-Cincremental={}", cache.incremental().display()))
+                .arg(format!(
+                    "-Cincremental={}",
+                    cache.incremental(arguments.fast).display()
+                ))
+                .args(if arguments.fast { FAST_APP } else { &[] })
                 .args(icon);
             let result = cmd.output().map_err(|e| rust_missing("cargo", &e))?;
             if !result.status.success() {
