@@ -1,4 +1,5 @@
-import { Element, concat, el, attr, box, heading } from "./dom.ubi";
+import { Element, el, attr } from "@ubi/web";
+import { concat, box, heading } from "./dom.ubi";
 import { page, sky, finder, liveDemo } from "./layout.ubi";
 
 export fn componentsPage() List<Element> {

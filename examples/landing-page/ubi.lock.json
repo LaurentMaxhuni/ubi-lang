@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "@ubi/web": {
+      "path": "bundled:",
+      "manifest": {
+        "name": "@ubi/web",
+        "version": "0.1.0",
+        "exports": "lib.ubi"
+      },
+      "files": {
+        "lib.ubi": "sha256:488ef28f4099c0231e4fd855fc4b2220d71309985c3afb6f0038cf39436b04d2"
+      }
+    }
+  }
+}

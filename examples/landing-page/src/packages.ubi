@@ -1,4 +1,5 @@
-import { Element, el, attr, text, box, action } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { box, action } from "./dom.ubi";
 import { page, sky, finder } from "./layout.ubi";
 
 export fn packagesPage() List<Element> {

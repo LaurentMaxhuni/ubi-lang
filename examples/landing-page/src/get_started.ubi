@@ -1,4 +1,5 @@
-import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { concat, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 record Step { id: string, title: string, body: List<Element> }

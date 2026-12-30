@@ -1,4 +1,5 @@
 {
+  "rewrites": [{ "source": "/__ubi/modules/:path*", "destination": "/modules/:path*" }],
   "headers": [
     {
       "source": "/install.ps1",

@@ -1,4 +1,5 @@
-import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, topic } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { box, paragraph, link, inlineCode, heading, snippet, topic } from "./dom.ubi";
 import { page } from "./layout.ubi";
 
 export fn docsPage() List<Element> {

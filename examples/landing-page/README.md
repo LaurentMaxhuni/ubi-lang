@@ -2,6 +2,8 @@
 
 [Live site](https://ubi-lang.vercel.app/) · [Playground](https://ubi-lang.vercel.app/playground.html)
 
+**0.5 development only.** Use the CLI built from this checkout. The published 0.4 CLI cannot generate these pages.
+
 ## Static production build
 
 Run `node examples/landing-page/build-site.mjs` from the repository root with
@@ -14,7 +16,8 @@ Publish the matching release first. The build copies `scripts/install.ps1`, whic
 downloads the latest release, and its guides link to the release tag for the
 version in `Cargo.toml`.
 
-The output includes the compiled Ubi modules under `/__ubi/modules/`, the
+The output includes the compiled Ubi modules under `/modules/` (Vercel rewrites older
+`/__ubi/modules/` links to this directory), the
 browser worker, the checked-in WebAssembly compiler and local assets. Serve
 `.wasm` as `application/wasm` and `.mjs` as JavaScript. Verify the live
 playground by running `export fn main() int = 6 * 7` in Output mode and
@@ -25,30 +28,30 @@ checking for 42, then open the Stars example and click its increment button.
 From the repository root, run the Ubi development server.
 
 ```powershell
+cargo run --locked -- install --root examples/landing-page
 cargo run --locked -- dev --root examples/landing-page --port 3027
 ```
 
-Open http://127.0.0.1:3027/. The dev server serves the browser host in
-`web/` and the compiled module at `/__ubi/modules/src/main.mjs`.
-Opening the HTML file directly skips compilation and module serving.
+Open http://127.0.0.1:3027/. The dev server generates HTML for each
+address and serves assets from `web/` and modules at `/__ubi/modules/`.
 
 ## Page source
 
-Edit the views in `src/*.ubi`. The `view` function in `src/main.ubi` selects
-the page. Shared navigation, galleries and footers live in `src/layout.ubi`.
-The site uses its own typed web elements in `src/dom.ubi` for semantic document
-structure and SVG. The interactive demos use the separate Ubi UI renderer.
+Edit `site()` in `src/main.ubi` for addresses, metadata, stylesheets and scripts.
+Its `view(path)` selects the page. Shared navigation, galleries and footers live
+in `src/layout.ubi`. Views use [@ubi/web](../../docs/REFERENCE.md#web-pages)
+with site-specific helpers in `src/dom.ubi`. The classic theme script runs before
+styles load. The first module fills the icon placeholders, then page scripts
+attach interactions to the existing HTML. Interactive demos use the Ubi UI renderer.
 
-The HTML files keep route metadata and stylesheet links. `web/host.js` renders
-the compiled view into browser nodes, then loads the page's event handlers.
-Production HTML includes the compiled views, canonical links and a sitemap. Interactive controls require JavaScript. The production build also publishes the Markdown guides listed in /llms.txt. Browser storage, search,
-animation and editor controls still use JavaScript. The setup guide and
-platform selector call compiled Ubi functions for their state.
+`ubi package --target web` generates pages, canonical links, sitemap, robots
+file and modules. The production script also includes the installer, font
+license and Markdown guides listed in /llms.txt and checks the playground.
 
 The homepage passes heat to `altitude` in `src/main.ubi`. Its result moves
 both balloons. Keep the visible code snippet in sync with that function.
 The platform selector uses the same module's `targetNote` export.
-The host draws both landscapes locally. Geist is bundled under the
+JavaScript draws both landscapes locally. Geist is bundled under the
 [SIL Open Font License](Geist-LICENSE.txt).
 
 ## Browser playground
@@ -87,7 +90,6 @@ WebAssembly memory limit. Node is only needed for rebuilding and testing.
 ```powershell
 rustup target add wasm32-unknown-unknown
 node examples/landing-page/build-playground.mjs
-node --test examples/landing-page/playground.test.mjs
 cargo test --locked --example playground --test native_runtime --test dev
 ```
 
@@ -96,7 +98,8 @@ cargo test --locked --example playground --test native_runtime --test dev
 ```powershell
 cargo run --locked -- check --root examples/landing-page
 cargo run --locked -- test --root examples/landing-page
-cargo run --locked -- build --root examples/landing-page
+$env:UBI_SITE_DIR = node examples/landing-page/build-site.mjs | Select-Object -Last 1
+node --test "examples/landing-page/*.test.mjs"
 ```
 
 Check that heat values 0, 55 and 100 display 0, 660 and 1200 metres.

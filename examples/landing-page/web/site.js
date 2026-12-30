@@ -129,3 +129,7 @@ for (const button of document.querySelectorAll('.copy')) {
     timer = setTimeout(() => (status.textContent = ''), 3000);
   };
 }
+
+window.addEventListener('load', () => {
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+});
