@@ -206,7 +206,10 @@ await serve(["faults.ubi", "--max-steps", "1000000"], async request => {
   // A runaway storage handler is stopped, rolled back and does not block storage.
   await request("spin", 500, {method: "POST"});
   assert.equal(await request("read", 200), "kept");
-  // The slow handler runs until its budget ends. Other requests finish first.
+});
+// The slow handler runs until its budget ends. Other requests finish first.
+// Its budget is large so a busy machine can't finish it during the wait.
+await serve(["faults.ubi", "--max-steps", "20000000"], async request => {
   let slowDone = false;
   const slow = request("slow", 500).then(() => { slowDone = true; });
   await new Promise(resolve => setTimeout(resolve, 20));
