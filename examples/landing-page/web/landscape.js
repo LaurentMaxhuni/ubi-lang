@@ -38,7 +38,7 @@ function draw(canvas) {
   const ctx = background.getContext('2d');
 
   const h = (canvas.height = 320);
-  const w = (canvas.width = Math.round((h * canvas.clientWidth) / canvas.clientHeight));
+  const w = (canvas.width = Math.max(1, Math.round((h * canvas.clientWidth) / canvas.clientHeight)));
   background.width = w;
   background.height = h;
   const small = w < 340;
