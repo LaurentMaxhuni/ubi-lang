@@ -342,6 +342,11 @@ fn mcp_tools_work_on_a_project_from_another_folder() {
     assert!(!failed && text.contains("1 passed"), "{text}");
     let call = json!({"root":root,"file":"src/main.ubi","function":"next","args":[41]});
     assert_eq!(mcp.tool("ubi_run", call), ("42".into(), false));
+    let absolute = project.0.join("src").join("main.ubi");
+    for file in [absolute.to_str().unwrap(), "./src/main.ubi"] {
+        let call = json!({"root":root,"file":file,"target":"cli"});
+        assert_eq!(mcp.tool("ubi_check", call).0, "No errors found.");
+    }
     let (text, failed) = mcp.tool("ubi_api", json!({"root":root,"name":"nex"}));
     assert!(!failed && text.contains("fn next(n: int) -> int"), "{text}");
     assert!(
@@ -358,6 +363,8 @@ fn mcp_tools_work_on_a_project_from_another_folder() {
         !mcp.tool("ubi_format", json!({"root":root,"check_only":true}))
             .1
     );
+    let (text, failed) = mcp.tool("ubi_format", json!({}));
+    assert!(failed && text.contains("needs `root`"), "{text}");
 
     let (text, failed) = mcp.tool("ubi_packages", json!({"query":"storage"}));
     assert!(!failed && text.contains("@ubi/storage"), "{text}");
@@ -381,6 +388,7 @@ fn mcp_reports_mistakes_to_the_agent() {
         (json!({"path":"x"}), "Unknown argument `path`"),
         (json!({"file":3}), "must be of type string"),
         (json!({"file":"a.ubi","source":""}), "not both"),
+        (json!({"root":".","source":""}), "leave out `root`"),
         (json!({"source":"","timeout_seconds":0}), "from 1 to 600"),
     ] {
         let (text, failed) = mcp.tool("ubi_check", arguments);
@@ -410,6 +418,16 @@ fn mcp_stops_endless_programs() {
     let start = Instant::now();
     mcp.modern(9, "tools/list", json!({}));
     assert!(start.elapsed() < Duration::from_secs(20));
+
+    // So does a cancelled call that was still waiting for its turn.
+    let slow = json!({"jsonrpc":"2.0","id":"first","method":"tools/call","params":{"name":"ubi_run","arguments":{"source":ENDLESS,"timeout_seconds":2},"_meta":meta}});
+    mcp.send(slow.to_string().as_bytes());
+    mcp.send(call.to_string().as_bytes());
+    mcp.send(
+        br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"slow"}}"#,
+    );
+    assert_eq!(mcp.reply()["id"], "first");
+    mcp.modern(10, "tools/list", json!({}));
 
     // Closing the client ends a running program and the server.
     mcp.send(call.to_string().as_bytes());

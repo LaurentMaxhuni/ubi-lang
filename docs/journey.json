@@ -3,7 +3,7 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Connect AI agents to Ubi",
       "detail": "0.5 development. ubi skill installs a tested guide for Claude Code, Codex, Cursor and others. ubi mcp offers docs, check, run, test and API lookup. Checked with both official MCP clients.",
       "category": "Tooling",

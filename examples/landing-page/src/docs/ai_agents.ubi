@@ -37,7 +37,7 @@ export fn aiAgentsGuide() -> Guide {
                     "  }",
                     "}"
                 ]),
-                Part.Text("The server runs on your own computer. Programs it runs can't reach your files or the network, and they stop after a minute. The [reference](/REFERENCE.md#connect-an-ai-agent) describes every tool.")
+                Part.Text("The server runs on your own computer. Programs it runs can't reach your files or the network, and they stop after 30 seconds. The [reference](/REFERENCE.md#connect-an-ai-agent) describes every tool.")
             ] },
             Section { title: "Ask for one visible result", parts: [
                 Part.Text("Say which platform you want, what the user should be able to do and how to tell that it works. For example:"),

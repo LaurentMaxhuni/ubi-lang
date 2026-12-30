@@ -20,7 +20,8 @@ const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
 const MAX_OUTPUT: usize = 48 * 1024;
-const DEFAULT_SECONDS: u64 = 60;
+/// Clients often give up after 60 seconds, before they would see the explanation.
+const DEFAULT_SECONDS: u64 = 30;
 const CLOSING: Duration = Duration::from_secs(2);
 
 const INSTRUCTIONS: &str = "Ubi is a statically typed language that is newer than most training data, so do not guess its syntax. Read ubi_docs first, try small programs with ubi_check or ubi_run and the `source` argument, and look up real signatures with ubi_api. For a project, pass `root` as the absolute path of the folder that holds ubi.json. Run ubi_check and ubi_test after each change.";
@@ -223,9 +224,12 @@ impl Server {
                 return Err(format!("`{key}` must not be empty or start with `-`"));
             }
         }
-        let mut file = text("file").map(str::to_owned);
+        let mut file = text("file").map(|file| source_id(&folder, file));
         let snippet = match text("source") {
             None => None,
+            Some(_) if text("root").is_some() => {
+                return Err("`source` can't use a project, so leave out `root`. To use packages or other files, save the code and pass `root` and `file`.".into());
+            }
             Some(_) if file.is_some() => {
                 return Err("Pass `file` or `source`, not both".into());
             }
@@ -257,6 +261,10 @@ impl Server {
             command.extend(["--engine".into(), "interpreter".into()]);
         }
         for key in ["target", "function"] {
+            // A named file is checked by itself, so the project's targets don't apply.
+            if key == "target" && file.is_some() {
+                continue;
+            }
             if let Some(value) = text(key) {
                 command.extend([format!("--{key}"), value.to_owned()]);
             }
@@ -372,8 +380,11 @@ impl Server {
                 self.events.recv_timeout(pause)
             };
             match event {
-                Ok(line) if cancels(&line, id) => return Ok(Outcome::Cancelled),
-                Ok(line) => self.waiting.push_back(line),
+                Ok(line) => match cancelled(&line) {
+                    Some(other) if other == *id => return Ok(Outcome::Cancelled),
+                    Some(other) => self.waiting.retain(|line| request(line) != other),
+                    None => self.waiting.push_back(line),
+                },
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => {
                     self.closed.get_or_insert(now);
@@ -384,13 +395,18 @@ impl Server {
     }
 }
 
-fn cancels(line: &Result<Vec<u8>, ()>, id: &Value) -> bool {
+/// The id of the request this message cancels.
+fn cancelled(line: &Result<Vec<u8>, ()>) -> Option<Value> {
+    let message = serde_json::from_slice::<Value>(line.as_ref().ok()?).ok()?;
+    let id = message["params"].get("requestId")?;
+    (message["method"] == "notifications/cancelled").then(|| id.clone())
+}
+
+fn request(line: &Result<Vec<u8>, ()>) -> Value {
     line.as_ref()
         .ok()
         .and_then(|line| serde_json::from_slice::<Value>(line).ok())
-        .is_some_and(|message| {
-            message["method"] == "notifications/cancelled" && message["params"]["requestId"] == *id
-        })
+        .map_or(Value::Null, |message| message["id"].clone())
 }
 
 /// Reads to the end so the child never blocks, but keeps only what can be shown.
@@ -427,6 +443,28 @@ fn join(note: &str, output: &str) -> String {
     }
 }
 
+/// The path the CLI expects: relative to the project, with forward slashes.
+fn source_id(root: &Path, file: &str) -> String {
+    let path = Path::new(file);
+    let inside = path.strip_prefix(root).map(Path::to_path_buf).or_else(|_| {
+        // Drive letters, links and short names can spell the same folder differently.
+        let (root, path) = (root.canonicalize()?, path.canonicalize()?);
+        path.strip_prefix(root)
+            .map(Path::to_path_buf)
+            .map_err(io::Error::other)
+    });
+    let file = match inside {
+        Ok(inside) if path.is_absolute() => inside.to_string_lossy().into_owned(),
+        _ => file.to_owned(),
+    };
+    let file = if cfg!(windows) {
+        file.replace('\\', "/")
+    } else {
+        file
+    };
+    file.trim_start_matches("./").to_owned()
+}
+
 /// A folder of its own for one program, removed afterwards.
 struct Snippet(PathBuf);
 impl Snippet {
@@ -457,9 +495,9 @@ impl Drop for Snippet {
 fn tools() -> Vec<Value> {
     let root = json!({"type":"string","description":"Absolute path of the project folder, the one with ubi.json. Defaults to the folder the server was started in."});
     let file = json!({"type":"string","description":"A .ubi file, relative to root. Defaults to the project's entry."});
-    let source = json!({"type":"string","description":"A complete one-file program to use instead of a project file."});
-    let target = json!({"type":"string","description":"Needed when ubi.json lists several targets, for example web or desktop."});
-    let timeout = json!({"type":"integer","minimum":1,"maximum":600,"description":"Stop after this many seconds. 60 by default."});
+    let source = json!({"type":"string","description":"A complete one-file program to use instead of a project file. It cannot import packages or other files. For those, pass root and file."});
+    let target = json!({"type":"string","description":"Needed when ubi.json lists several targets, for example web or desktop. Not used with file."});
+    let timeout = json!({"type":"integer","minimum":1,"maximum":600,"description":"Stop after this many seconds. 30 by default. Your client may have a shorter limit of its own."});
     let tool =
         |name: &str, title: &str, about: &str, read: bool, properties: Value, required: Value| {
             json!({
@@ -503,7 +541,7 @@ fn tools() -> Vec<Value> {
             "Run an exported function, main by default, and return its result. The program gets no access to files, the network or the console.",
             true,
             json!({
-                "root":root,"file":file,"source":source,"target":target,
+                "root":root,"file":file,"source":source,
                 "function":{"type":"string","description":"The exported function to call. main by default."},
                 "args":{"type":"array","description":"The values to pass, in order."},
                 "timeout_seconds":timeout
@@ -540,7 +578,7 @@ fn tools() -> Vec<Value> {
             "Rewrite the project's .ubi files, or one file, in the standard layout. With check_only it changes nothing and says whether they are formatted.",
             false,
             json!({"root":root,"file":file,"check_only":{"type":"boolean"}}),
-            json!([]),
+            json!(["root"]),
         ),
         tool(
             "ubi_packages",
@@ -555,8 +593,9 @@ fn tools() -> Vec<Value> {
 
 /// Checks a call against the tool's own schema, so agents learn the right names.
 fn arguments(tool: &Value, given: &Value) -> Result<Map<String, Value>, String> {
+    let empty = Map::new();
     let given = match given {
-        Value::Null => return Ok(Map::new()),
+        Value::Null => &empty,
         Value::Object(given) => given,
         _ => return Err("arguments must be an object".into()),
     };
@@ -585,6 +624,16 @@ fn arguments(tool: &Value, given: &Value) -> Result<Map<String, Value>, String> 
                 "integer" => format!("`{key}` must be a whole number from 1 to 600"),
                 _ => format!("`{key}` must be of type {kind}"),
             });
+        }
+    }
+    for key in tool["inputSchema"]["required"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let key = key.as_str().unwrap_or_default();
+        if !given.contains_key(key) {
+            return Err(format!("This tool needs `{key}`"));
         }
     }
     Ok(given.clone())

@@ -1398,8 +1398,9 @@ Most other programs use a JSON file, such as `.cursor/mcp.json` for Cursor:
 VS Code uses `.vscode/mcp.json` and calls the outer key `servers`.
 
 - The server runs on your computer and talks only to the program that started it. It has no network port.
-- Tools take `root`, the absolute path of a project. Without it they use the folder the server was started in.
-- Programs run in the interpreter without files, network or console access. They stop after 60 seconds, or after `timeout_seconds`, up to 600.
+- Tools take `root`, the absolute path of a project. Without it they use the folder the server was started in, except `ubi_format`, which always needs it.
+- Programs run in the interpreter without files, network or console access. They stop after 30 seconds, or after `timeout_seconds`, up to 600. Your agent's program may have a shorter limit of its own.
+- `source` runs one file on its own. For code with packages or other files, pass `root` and `file`.
 - It supports protocol version 2026-07-28 and the older versions that start with `initialize`, from 2024-11-05 to 2025-11-25.
 
 ## Registry updates
