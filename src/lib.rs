@@ -10,6 +10,7 @@ mod interpreter;
 mod ir;
 mod js_backend;
 mod lexer;
+mod parse_cache;
 mod parser;
 mod runtime;
 mod rust_backend;
@@ -40,6 +41,7 @@ pub use inspect::{
     ParameterSummary, TypeParameterSummary, VariantSummary,
 };
 pub use lexer::KEYWORDS;
+pub use parse_cache::ParseCache;
 #[cfg(not(target_arch = "wasm32"))]
 pub use runtime::{
     CliInvocationError, ConsoleHost, ProgramHost, ProgramInput, ProgramOutput, StorageHost,
@@ -101,6 +103,7 @@ pub const MAX_PACKAGE_MODULES: usize = source::MAX_PACKAGE_MODULES;
 pub struct Compiler {
     sources: SourceSet,
     analysis: OnceLock<Arc<Analysis>>,
+    parses: ParseCache,
 }
 
 impl std::fmt::Debug for Compiler {
@@ -114,7 +117,7 @@ impl std::fmt::Debug for Compiler {
 impl Compiler {
     fn analysis(&self) -> &Arc<Analysis> {
         self.analysis
-            .get_or_init(|| Arc::new(analyzer::analyze(&self.sources)))
+            .get_or_init(|| Arc::new(analyzer::analyze_reusing(&self.sources, &self.parses)))
     }
 
     /// Checked types of unannotated bindings directly inside each function.
@@ -215,6 +218,18 @@ impl Compiler {
 
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Start a compiler that reuses files parsed by earlier ones.
+    pub fn with_parse_cache(parses: ParseCache) -> Self {
+        Self {
+            parses,
+            ..Self::default()
+        }
+    }
+
+    pub fn parse_cache(&self) -> ParseCache {
+        self.parses.clone()
     }
 
     pub fn add_source(

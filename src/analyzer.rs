@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::diagnostics::{sort_diagnostics, Diagnostic, RelatedDiagnostic};
+use crate::parse_cache::ParseCache;
 use crate::parser::{
     Block, Declaration, Expr, ExprKind, Function, Identifier, MatchArm, Module, Parameter,
     ParseError, Pattern, PatternKind, StatementKind, Type, TypeParameter,
@@ -394,16 +395,21 @@ pub(crate) fn check(sources: &SourceSet) -> Vec<Diagnostic> {
 /// Dot calls resolve to functions before types are known. The checker reports
 /// receivers whose own callback field has that name, then analysis repeats with
 /// those calls left as field calls. Each pass must find a new one to continue.
+#[cfg(test)]
 pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
+    analyze_reusing(sources, &ParseCache::default())
+}
+
+pub(crate) fn analyze_reusing(sources: &SourceSet, parses: &ParseCache) -> Analysis {
     let mut field_calls = BTreeSet::new();
     for _ in 0..MAX_FIELD_CALL_PASSES {
         let known = field_calls.len();
-        let analysis = analyze_with(sources, &mut field_calls);
+        let analysis = analyze_with(sources, parses, &mut field_calls);
         if field_calls.len() == known {
             return analysis;
         }
     }
-    let mut analysis = analyze_with(sources, &mut field_calls);
+    let mut analysis = analyze_with(sources, parses, &mut field_calls);
     if let Some(span) = field_calls.into_iter().next() {
         analysis.diagnostics.push(Diagnostic::error(
             "UBI0090",
@@ -418,7 +424,11 @@ pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
 const MAX_FIELD_CALL_PASSES: usize = 16;
 const MAX_GENERIC_INSTANCES: usize = 4096;
 
-fn analyze_with(sources: &SourceSet, field_calls: &mut BTreeSet<Span>) -> Analysis {
+fn analyze_with(
+    sources: &SourceSet,
+    parses: &ParseCache,
+    field_calls: &mut BTreeSet<Span>,
+) -> Analysis {
     let mut diagnostics = Vec::new();
     let mut modules = BTreeMap::<String, Module>::new();
 
@@ -430,7 +440,7 @@ fn analyze_with(sources: &SourceSet, field_calls: &mut BTreeSet<Span>) -> Analys
                 continue;
             }
         };
-        match crate::parser::parse(file.id(), text) {
+        match parses.module(file, text) {
             Ok(module) => {
                 modules.insert(file.id().to_owned(), module);
             }
