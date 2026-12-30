@@ -1,0 +1,5 @@
+import { regexMatch } from "@ubi/pattern";
+
+export fn main() Option<bool> {
+    regexMatch("UB204", "UB\\d+")
+}

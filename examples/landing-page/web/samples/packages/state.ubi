@@ -1,0 +1,7 @@
+import { history, commit, value, undo, redo } from "@ubi/state";
+
+export fn main() Option<string> {
+    let draft = history("First draft")
+    let saved = commit(draft, "Flight log")
+    value(undo(saved))
+}

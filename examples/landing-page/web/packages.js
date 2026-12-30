@@ -1,11 +1,13 @@
 import { feedback } from './site.js';
-import { packages, outputText } from './packages-data.js';
+import { packages } from '/__ubi/modules/src/main.mjs';
+import { loadSample, outputText } from './samples.js';
 import { explorer } from './explorer.js';
 import { createRuntime } from './runtime.js';
 
 const $ = (selector) => document.querySelector(selector);
 const sample = $('#sample');
 const message = $('#message');
+const catalog = await Promise.all(packages().map(loadSample));
 let current;
 function fail(text) {
   runtime.cancel();
@@ -33,6 +35,7 @@ const runtime = createRuntime(
 );
 
 function run() {
+  if (!current.source) return fail('Could not load ' + current.sample);
   runtime.cancel();
   sample.hidden = true;
   message.hidden = false;
@@ -54,7 +57,7 @@ function render(item) {
         : 'Output';
   $('#restart').textContent = item.slug === 'ui' ? 'Reset' : 'Run again';
   $('#api-title').textContent = item.slug === 'ui' ? 'In this example' : 'API';
-  for (const [signature, description] of item.api) {
+  for (const { signature, description } of item.api) {
     const row = document.createElement('div');
     const name = document.createElement('dt');
     const code = document.createElement('code');
@@ -79,4 +82,4 @@ function render(item) {
   run();
 }
 
-explorer(packages, 'package', 'date', render);
+explorer(catalog, 'package', null, render);

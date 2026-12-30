@@ -1,0 +1,32 @@
+import { View, Event, Prop, Space, ButtonVariant } from "./ubi_modules/@ubi/ui/core.ubi";
+import { window, card, heading, button, text } from "@ubi/ui";
+
+export record Score { a: int, b: int }
+export enum Message { Blue, Red, Restart }
+export fn init() Score = Score { a: 0, b: 0 }
+
+fn won(a: int, b: int) bool = a >= 11 && a - b >= 2
+
+export fn update(s: Score, event: Event<Message>) Score {
+    let done = won(s.a, s.b) || won(s.b, s.a);
+    match (event) {
+        Event.Activate(Message.Restart) => init(),
+        Event.Activate(Message.Blue) => if (done) { s } else { Score { ...s, a: s.a + 1 } },
+        Event.Activate(Message.Red) => if (done) { s } else { Score { ...s, b: s.b + 1 } },
+        _ => s
+    }
+}
+
+export fn view(s: Score) View<Message> {
+    let done = won(s.a, s.b) || won(s.b, s.a);
+    let status = if (won(s.a, s.b)) { "Blue wins!" } else if (won(s.b, s.a)) { "Red wins!" } else { "Playing" };
+    window("app", [Prop.Center(true)], [
+        card("game", [Prop.Width(320), Prop.Gap(Space.Md)], [
+            text("status", status),
+            heading("score", toString(s.a) + "  –  " + toString(s.b), 1),
+            button("blue", "Blue +1", Message.Blue, [Prop.Disabled(done)]),
+            button("red", "Red +1", Message.Red, [Prop.Disabled(done), Prop.Variant(ButtonVariant.Outline)]),
+            button("reset", "New game", Message.Restart, [Prop.Variant(ButtonVariant.Ghost)])
+        ])
+    ])
+}

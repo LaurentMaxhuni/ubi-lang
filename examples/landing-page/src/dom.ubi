@@ -1,26 +1,13 @@
-export record Attribute { name: string, value: string }
-export record Element {
-    tag: string,
-    attributes: List<Attribute>,
-    children: List<Element>,
-    content: string
-}
-
-export fn attr(name: string, value: string) Attribute = Attribute { name: name, value: value }
-
-export fn el(tag: string, attributes: List<Attribute>, children: List<Element>) Element {
-    Element { tag: tag, attributes: attributes, children: children, content: "" }
-}
-
-export fn text(value: string) Element {
-    Element { tag: "", attributes: [], children: [], content: value }
-}
+import { Element, el, attr, text } from "@ubi/web";
 
 export fn box(style: string, children: List<Element>) Element = el("div", [attr("class", style)], children)
 
 export fn paragraph(children: List<Element>) Element = el("p", [], children)
 
-export fn icon(name: string) Element = el("span", [attr("data-site-icon", name), attr("aria-hidden", "true")], [])
+export fn icon(name: string) Element = el("svg", [
+    attr("class", "ubi-icon"), attr("data-site-icon", name), attr("aria-hidden", "true"),
+    attr("width", "16"), attr("height", "16")
+], [])
 
 export fn link(url: string, label: string) Element = el("a", [attr("href", url)], [text(label)])
 

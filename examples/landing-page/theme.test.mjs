@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { defaults, presets, normalize, themeTokens, serializeTheme, contrast } from './web/theme.mjs';
 
@@ -37,13 +38,15 @@ test('live tokens normalize user input and keep custom colors separate for each 
 });
 
 test('every page sets the day or night theme before its styles load',()=>{
-  const web=new URL('web/',import.meta.url);
-  for(const file of readdirSync(web).filter(name=>name.endsWith('.html'))){
-    const html=readFileSync(new URL(file,web),'utf8');
+  const web=process.env.UBI_SITE_DIR;
+  const pages=readdirSync(web).filter(name=>name.endsWith('.html'));
+  assert.ok(pages.length, 'No built HTML pages');
+  for(const file of pages){
+    const html=readFileSync(join(web,file),'utf8');
     const boot=html.indexOf('<script src="/theme-boot.js"></script>');
     assert.ok(boot>0 && boot<html.search(/<link rel=["']stylesheet/),file);
   }
-  const source=readFileSync(new URL('theme-boot.js',web),'utf8');
+  const source=readFileSync(join(web,'theme-boot.js'),'utf8');
   const night=(time,saved={})=>{
     let on;
     const now=class extends Date{constructor(){super(time);}};

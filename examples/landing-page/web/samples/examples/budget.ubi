@@ -1,0 +1,34 @@
+import { View, Event, Prop, Space, ButtonVariant } from "./ubi_modules/@ubi/ui/core.ubi";
+import { window, card, heading, slider, text } from "@ubi/ui";
+
+export record Plan { needs: int, savings: int }
+export enum Message { Needs, Savings }
+export fn init() Plan = Plan { needs: 50, savings: 20 }
+
+export fn update(p: Plan, event: Event<Message>) Plan {
+    match (event) {
+        Event.Select(which, value) => match (parseInt(value)) {
+            Option.Some(n) => match (which) {
+                Message.Needs => Plan { ...p, needs: clamp(n, 0, 100 - p.savings) },
+                Message.Savings => Plan { ...p, savings: clamp(n, 0, 100 - p.needs) }
+            },
+            Option.None => p
+        },
+        _ => p
+    }
+}
+
+export fn view(p: Plan) View<Message> {
+    let needs = 20 * p.needs;
+    let saved = 20 * p.savings;
+    let left = 2000 - needs - saved;
+    window("app", [Prop.Center(true)], [
+        card("plan", [Prop.Width(360), Prop.Gap(Space.Md)], [
+            heading("left", f"${left} to spend", 2),
+            text("bills", f"Essentials · ${needs}"),
+            slider("needs", "Essentials (%)", p.needs, Message.Needs, []),
+            text("bank", f"Savings · ${saved}"),
+            slider("savings", "Savings (%)", p.savings, Message.Savings, [])
+        ])
+    ])
+}
