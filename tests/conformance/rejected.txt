@@ -1,0 +1,19 @@
+# SPEC §9. Each program must be rejected with this code at the text between « and ».
+
+## UBI0010 unknown name
+export fn main() -> int { «missing» }
+
+## UBI0011 duplicate name in one scope
+export fn main() -> int { let x = 1; let «x» = 2; x }
+
+## UBI0020 mixed numeric types
+export fn main() -> float { 1.0 + «1» }
+
+## UBI0020 match misses a case
+export fn main() -> int { «match (Option.Some(1)) { Option.Some(n) => n }» }
+
+## UBI0022 assignment to an immutable name
+export fn main() -> int { let x = 1; «x» = 2; x }
+
+## UBI0033 propagation from a function without a Result
+export fn main() -> int { let r: Result<int, string> = Result.Ok(1); r«?» }

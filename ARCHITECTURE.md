@@ -34,4 +34,15 @@ The intermediate representation (IR) is the shared form used by the emitters. A 
 | UI interaction | [Ubi UI](ubi-ui/README.md) and [UI host](src/ui_host.rs) | Model update and actual rendered behavior |
 | Editor feedback | [Language server](src/lsp.rs) | Source spans, including non-ASCII input |
 
-When behavior differs between targets, minimize the program and compare the same inputs. Check [the language specification](SPEC.md) and [decision history](DECISIONS.md) before changing semantics. Bring a new language contract through the [RFC process](rfcs/README.md).
+When behavior differs between targets, minimize the program and add it to the [conformance programs](tests/conformance/). Each one is an exported function without parameters, with its result on the line above:
+
+```ubi
+// expect -3
+export fn divisionTruncates() -> int { -7 / 2 }
+// fault UBI-R0002
+export fn divideByZero() -> int { 1 / 0 }
+```
+
+Take the result from the specification, not from a backend. `cargo test --locked --test conformance` runs every program on the interpreter, JavaScript, Rust and WebAssembly, and lists each difference. It needs Node.js 22. WebAssembly also needs `rustup target add wasm32-unknown-unknown`, and is skipped without it. Programs that must be rejected go in [rejected.txt](tests/conformance/rejected.txt).
+
+Check [the language specification](SPEC.md) and [decision history](DECISIONS.md) before changing semantics. Bring a new language contract through the [RFC process](rfcs/README.md).

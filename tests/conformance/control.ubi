@@ -1,0 +1,83 @@
+// SPEC §§3, 7 and 15: scope, evaluation order, loops and fatal faults.
+
+record Pair { a: int, b: int }
+fn overflow() -> int { 2147483647 + 1 }
+fn zero() -> int { 1 / 0 }
+fn both(a: int, b: int) -> int { a + b }
+fn defaults(a: int, b: int = 10, c: int = 100) -> int { a + b * 2 + c * 3 }
+fn depth(n: int) -> int { if (n == 0) { 0 } else { depth(n - 1) } }
+
+// The first fault wins, so its code shows which operand ran first.
+// fault UBI-R0001
+export fn operandsRunLeftToRight() -> int { overflow() + zero() }
+// fault UBI-R0002
+export fn argumentsRunLeftToRight() -> int { both(zero(), overflow()) }
+// fault UBI-R0001
+export fn listItemsRunLeftToRight() -> int { length([overflow(), zero()]) }
+// fault UBI-R0002
+export fn tupleItemsRunLeftToRight() -> int { let (a, b) = (zero(), overflow()); a + b }
+// fault UBI-R0002
+export fn fieldsRunInWrittenOrder() -> int { let p = Pair { b: zero(), a: overflow() }; p.a }
+// fault UBI-R0001
+export fn updateFieldsRunInWrittenOrder() -> int {
+    let p = Pair { a: 1, b: 2 };
+    let q = Pair { ...p, b: overflow(), a: zero() };
+    q.a
+}
+// SPEC §28: named arguments run in parameter order.
+// fault UBI-R0001
+export fn namedArgumentsRunInParameterOrder() -> int { defaults(b: zero(), a: overflow()) }
+// fault UBI-R0002
+export fn discardedValuesStillFault() -> int { zero(); 1 }
+// fault UBI-R0001
+export fn callbackArgumentsRunFirst() -> int { fold([1], overflow(), (a: int, b: int) => 1 / 0) }
+// expect false
+export fn andSkipsRight() -> bool { false && zero() == 0 }
+// expect true
+export fn orSkipsRight() -> bool { true || zero() == 0 }
+// expect 4
+export fn fallbackIsLazy() -> int { Option.Some(4) ?? zero() }
+// expect 1
+export fn branchIsLazy() -> int { if (true) { 1 } else { zero() } }
+// expect 14
+export fn pipelinePassesFirstArgument() -> int { 4 |> both(3) |> both(7) }
+// expect 131
+export fn namedArguments() -> int { defaults(1, c: 0) + defaults(c: 10, a: 40, b: 20) }
+
+// expect 1
+export fn shadowingEndsWithBlock() -> int { let x = 1; { let x = x + 1; x; }; x }
+// expect 12
+export fn assignmentReachesOuterBlock() -> int { let mut x = 1; { x = x + 1; x = x * 6; }; x }
+// expect 8
+export fn returnLeavesNestedExpression() -> int { let x = 1 + { if (true) { return 8; } 2 }; x }
+// expect 3
+export fn returnLeavesLoop() -> int { for (i in range(0, 9)) { if (i == 3) { return i; } } -1 }
+// expect 0
+export fn emptyRange() -> int { let mut n = 0; for (i in range(3, 1)) { n = n + 1; } n }
+// expect 9
+export fn inclusiveRange() -> int { let mut n = 0; for (i in 2..=4) { n += i; } n }
+// expect 25
+export fn breakAndContinueUseInnerLoop() -> int {
+    let mut n = 0;
+    for (i in range(0, 5)) {
+        for (j in range(0, 10)) { if (j == 1) { continue; } if (j == 3) { break; } n = n + j; }
+        n = n + 3;
+    }
+    n
+}
+// expect 3
+export fn loopUsesSnapshot() -> int {
+    let mut xs = [1, 2, 3];
+    let mut n = 0;
+    for (x in xs) { xs = append(xs, x); n = n + 1; }
+    n
+}
+// expect 21
+export fn tupleAssignmentReadsFirst() -> int { let mut a = 1; let mut b = 2; (a, b) = (b, a); a * 10 + b }
+// Entry call, then depth(998) down to depth(0): 1,000 active calls.
+// expect 0
+export fn deepestCall() -> int { depth(998) }
+// fault UBI-R0005
+export fn tooManyCalls() -> int { depth(999) }
+// expect null
+export fn unitResult() -> unit { () }

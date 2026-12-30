@@ -1,0 +1,12 @@
+// Compare the lines written, their order and the final fault.
+fn say(c: Console, text: string, n: int) -> int effects(console) {
+    let written = consoleLog(c, text);
+    n
+}
+export fn main(c: Console) -> int effects(console) {
+    let sum = say(c, "left", 1) + say(c, "right 💧", 2);
+    let skipped = false && say(c, "never", 1) == 1;
+    let pair = (say(c, "first", 1), say(c, "second", 2));
+    for (i in range(0, 5)) { if (i == 2) { break; } say(c, toString(i), i); }
+    say(c, "before", 1) / 0 + say(c, "after", 1)
+}

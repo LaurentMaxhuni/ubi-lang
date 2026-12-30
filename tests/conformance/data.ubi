@@ -1,0 +1,87 @@
+// SPEC §§5, 15, 16, 19, 24 and 31: immutable aggregates and pattern matching.
+import { Point, Shape, area, swap } from "./lib/shapes.ubi";
+
+enum Tree { Leaf(int), Node(Tree, Tree) }
+record Empty {}
+record Holder { items: List<int>, best: Option<int> }
+record Nest { children: List<Nest> }
+fn sum(t: Tree) -> int { match (t) { Tree.Leaf(n) => n, Tree.Node(a, b) => sum(a) + sum(b) } }
+fn ages() -> Map<string, int> { mapSet(mapSet(mapSet(mapEmpty(), "b", 2), "a", 1), "c", 3) }
+fn nest(levels: int) -> int {
+    let mut n = Nest { children: [] };
+    for (i in range(0, levels)) { n = Nest { children: [n] }; }
+    length(n.children)
+}
+fn kind(n: Option<int>) -> string {
+    match (n) { Option.Some(0) => "zero", Option.Some(-1) => "minus", Option.Some(x) if (x > 9) => "big", Option.Some(_) => "small", Option.None => "none" }
+}
+
+// expect "1,2|1,2,3"
+export fn appendCopies() -> string {
+    let a = [1, 2];
+    let b = append(a, 3);
+    join(map(a, (n: int) => toString(n)), ",") + "|" + join(map(b, (n: int) => toString(n)), ",")
+}
+// expect true
+export fn setChecksBounds() -> bool { set([1], 1, 5) == Option.None && set([1], -1, 5) == Option.None && set([1], 0, 5) == Option.Some([5]) }
+// expect "1 2 9"
+export fn updateLeavesOriginal() -> string {
+    let p = Point { x: 1, y: 2 };
+    let q = Point { ...p, y: 9 };
+    f"{p.x} {p.y} {q.y}"
+}
+// expect true
+export fn recordsCompareByValue() -> bool { Point { x: 1, y: 2 } == Point { y: 2, x: 1 } && Empty {} == Empty {} }
+// expect true
+export fn nestedEquality() -> bool {
+    Holder { items: [1, 2], best: Option.Some(2) } == Holder { items: append([1], 2), best: [1, 2][1] }
+}
+// expect false
+export fn listOrderMatters() -> bool { [1, 2] == [2, 1] }
+// expect false
+export fn nanMakesListsUnequal() -> bool { let xs = [0.0 / 0.0]; xs == xs }
+// expect 10
+export fn recursiveEnum() -> int { sum(Tree.Node(Tree.Leaf(1), Tree.Node(Tree.Leaf(4), Tree.Leaf(5)))) }
+// expect 18
+export fn importedEnum() -> int { area(Shape.Box(3, 5)) + area(Shape.Tag("a💧b")) + area(Shape.Dot) }
+// expect "zero minus big small none"
+export fn patternsAndGuards() -> string {
+    join(map([Option.Some(0), Option.Some(-1), Option.Some(10), Option.Some(9), Option.None], kind), " ")
+}
+// expect "x"
+export fn stringPatterns() -> string { match ("💧") { "λ" => "l", "💧" => "x", _ => "?" } }
+// expect "second"
+export fn tuplePatterns() -> string {
+    match ((false, Option.Some(3))) { (true, _) => "first", (false, Option.Some(3)) => "second", _ => "third" }
+}
+// expect "b1"
+export fn genericTuple() -> string { let (s, n) = swap((1, "b")); s + toString(n) }
+// expect "6"
+export fn nestedDestructuring() -> string { let (a, (b, _, c)) = (1, (2, "skip", 3)); toString(a + b + c) }
+
+// expect "b,a,c"
+export fn mapsKeepInsertionOrder() -> string { join(mapKeys(ages()), ",") }
+// expect "b,a,c"
+export fn replacingKeepsPosition() -> string { join(mapKeys(mapSet(ages(), "b", 9)), ",") }
+// expect "a,c,b"
+export fn reinsertingMovesToEnd() -> string { join(mapKeys(mapSet(mapRemove(ages(), "b"), "b", 2)), ",") }
+// expect true
+export fn mapEqualityIgnoresOrder() -> bool { ages() == mapSet(mapRemove(ages(), "b"), "b", 2) }
+// expect "10,9,-1"
+export fn intKeysKeepInsertionOrder() -> string {
+    let m: Map<int, bool> = mapSet(mapSet(mapSet(mapEmpty(), 10, true), 9, true), -1, true);
+    join(map(mapKeys(m), (n: int) => toString(n)), ",")
+}
+// expect 3
+export fn prototypeNamesAreOrdinaryKeys() -> int {
+    let empty: Map<string, int> = mapEmpty();
+    if (mapHas(empty, "__proto__") || mapHas(empty, "constructor")) { return -1; }
+    let m = mapSet(mapSet(empty, "__proto__", 1), "constructor", 2);
+    (mapGet(m, "__proto__") ?? 0) + (mapGet(m, "constructor") ?? 0)
+}
+
+// A record and its list each add a level. Fifteen wraps around the inner pair make 32.
+// expect 1
+export fn deepestAggregate() -> int { nest(15) }
+// fault UBI-R0005
+export fn aggregateTooDeep() -> int { nest(16) }

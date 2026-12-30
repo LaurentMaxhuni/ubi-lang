@@ -444,8 +444,14 @@ impl Emitter<'_> {
                     iterable,
                     body,
                 } => {
+                    // Rust strings are not iterable. Ubi visits one scalar at a time.
+                    let scalars = if iterable.ty == ValueType::String {
+                        ".chars().map(|c| c.to_string())"
+                    } else {
+                        ""
+                    };
                     let checked = format!(
-                        "for v_{name} in {} {{{};}}",
+                        "for v_{name} in {}{scalars} {{{};}}",
                         self.expr(iterable)?,
                         self.block(body)?
                     );
