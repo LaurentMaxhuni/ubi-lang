@@ -1,5 +1,5 @@
-//! Runs every program in tests/conformance on each backend and compares it with the
-//! result written beside it. Expected results come from SPEC.md, never from a backend.
+//! Runs every program in tests/conformance, and every example in SPEC.md sections 2-7,
+//! on each backend and compares it with the result written beside it. Expected results come from SPEC.md, never from a backend.
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -9,13 +9,15 @@ use std::{fs, rc::Rc};
 use serde_json::{json, Value as Json};
 use ubi_lang::{Compiler, ProgramHost, Severity};
 
-const TOPICS: [&str; 6] = [
+/// `rules` holds the examples from SPEC.md.
+const TOPICS: [&str; 7] = [
     "numbers",
     "strings",
     "control",
     "data",
     "functions",
     "types",
+    "rules",
 ];
 const EFFECTS: &str = include_str!("conformance/effects.ubi");
 const EFFECT_LINES: [&str; 7] = ["left", "right 💧", "first", "second", "0", "1", "before"];
@@ -54,10 +56,41 @@ fn folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/conformance")
 }
 
+/// The Ubi examples of the core language, as the label after "ubi" and the program.
+fn examples() -> Vec<(String, String)> {
+    let spec = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("SPEC.md")).unwrap();
+    let spec = spec.replace("\r\n", "\n");
+    let (core, _) = spec
+        .split_once("\n## 8. ")
+        .expect("SPEC.md has a section 8");
+    core.split("\n```ubi")
+        .skip(1)
+        .map(|block| {
+            let (label, rest) = block.split_once('\n').unwrap();
+            let (program, _) = rest.split_once("\n```").unwrap();
+            (label.trim().to_owned(), program.to_owned())
+        })
+        .collect()
+}
+
+fn source(file: &str) -> String {
+    if file != "rules" {
+        return fs::read_to_string(folder().join(format!("{file}.ubi"))).unwrap();
+    }
+    // Examples share one module, so later ones can use earlier declarations.
+    let accepted: Vec<_> = examples()
+        .into_iter()
+        .filter(|(label, _)| label.is_empty())
+        .map(|(_, program)| program)
+        .collect();
+    assert!(!accepted.is_empty());
+    accepted.join("\n")
+}
+
 fn cases() -> Vec<Case> {
     let mut cases = Vec::new();
     for topic in TOPICS {
-        let source = fs::read_to_string(folder().join(format!("{topic}.ubi"))).unwrap();
+        let source = source(topic);
         let mut expected = None;
         for line in source.lines() {
             if let Some(found) = directive(line) {
@@ -82,9 +115,9 @@ fn cases() -> Vec<Case> {
 fn compiler() -> Compiler {
     let mut compiler = Compiler::new();
     for file in TOPICS.into_iter().chain(["lib/shapes"]) {
-        let id = format!("{file}.ubi");
-        let source = fs::read(folder().join(&id)).unwrap();
-        compiler.add_source(&id, source).unwrap();
+        compiler
+            .add_source(format!("{file}.ubi"), source(file))
+            .unwrap();
     }
     compiler
 }
@@ -409,7 +442,20 @@ fn side_effects_run_in_order_and_stop_at_a_fault() {
 #[test]
 fn invalid_programs_are_rejected_before_any_backend_runs() {
     let text = fs::read_to_string(folder().join("rejected.txt")).unwrap();
-    let text = text.replace("\r\n", "\n");
+    let mut text = text.replace("\r\n", "\n");
+    for (index, (label, program)) in examples().iter().enumerate() {
+        if !label.is_empty() {
+            let code = label
+                .strip_prefix("reject ")
+                .unwrap_or_else(|| panic!("unknown example label: {label}"));
+            write!(
+                text,
+                "\n## {code} SPEC.md example {}\n{program}\n",
+                index + 1
+            )
+            .unwrap();
+        }
+    }
     let mut seen = BTreeSet::new();
     let mut wrong = String::new();
     for section in text.split("\n## ").skip(1) {

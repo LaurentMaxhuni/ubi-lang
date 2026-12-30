@@ -660,15 +660,15 @@
       "target": "0.4"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Publish executable language rules",
-      "detail": "Specify tokens, grammar, scope, evaluation order, numeric overflow, strings, collections and error propagation. Pair each rule with positive and negative tests.",
+      "detail": "SPEC.md sections 2-7 now give the current grammar, scope, values, functions, matching, errors and evaluation order. The tests run 53 examples on every backend and check that 28 wrong ones are rejected.",
       "category": "Language",
       "phase": "Roadmap",
       "target": "0.5"
     },
     {
-      "state": "active",
+      "state": "done",
       "title": "Pin down type inference and exhaustiveness",
       "detail": "109 invalid programs are rejected with the code and position SPEC.md states, and 43 type cases run on every backend. A wider search found 27 checker mistakes. All are fixed. Code after a return is now checked too.",
       "category": "Language",

@@ -43,6 +43,6 @@ export fn divisionTruncates() -> int { -7 / 2 }
 export fn divideByZero() -> int { 1 / 0 }
 ```
 
-Take the result from the specification, not from a backend. `cargo test --locked --test conformance` runs every program on the interpreter, JavaScript, Rust and WebAssembly, and lists each difference. It needs Node.js 22. WebAssembly also needs `rustup target add wasm32-unknown-unknown`, and is skipped without it. Programs that must be rejected go in [rejected.txt](tests/conformance/rejected.txt).
+Take the result from the specification, not from a backend. `cargo test --locked --test conformance` runs every program on the interpreter, JavaScript, Rust and WebAssembly, and lists each difference. It needs Node.js 22. WebAssembly also needs `rustup target add wasm32-unknown-unknown`, and is skipped without it. Programs that must be rejected go in [rejected.txt](tests/conformance/rejected.txt). The Ubi examples in sections 2-7 of [SPEC.md](SPEC.md) run in the same way, so a changed rule needs a changed example.
 
 Check [the language specification](SPEC.md) and [decision history](DECISIONS.md) before changing semantics. Bring a new language contract through the [RFC process](rfcs/README.md).
