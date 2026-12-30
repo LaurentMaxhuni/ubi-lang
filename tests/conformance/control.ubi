@@ -52,6 +52,37 @@ export fn assignmentReachesOuterBlock() -> int { let mut x = 1; { x = x + 1; x =
 export fn returnLeavesNestedExpression() -> int { let x = 1 + { if (true) { return 8; } 2 }; x }
 // expect 3
 export fn returnLeavesLoop() -> int { for (i in range(0, 9)) { if (i == 3) { return i; } } -1 }
+// An operand that returns ends the expression. Operands before it still run.
+// expect 2
+export fn returnInsideAddition() -> int { 1 + { return 2; } }
+// expect 2
+export fn returnInsideBuiltin() -> int { min({ return 2; }, 0) }
+// fault UBI-R0002
+export fn faultBeforeReturn() -> int { zero() + { return 2; } }
+// expect 3
+export fn returnInsideAggregates() -> int {
+    let mut n = 0;
+    for (i in range(0, 3)) { n = n + leave(i); }
+    n
+}
+fn leave(kind: int) -> int {
+    if (kind == 0) { let xs = [1, { return 0; }]; length(xs); }
+    if (kind == 1) { let p = Pair { a: 1, b: { return 1; } }; p.a; }
+    if (kind == 2) { let x = [1][{ return 2; }]; }
+    9
+}
+// A loop's condition is outside that loop, so `break` leaves the one around it.
+// expect 0
+export fn breakInsideCondition() -> int {
+    for (i in [0]) { while ({ break; false }) {} return 1; }
+    0
+}
+// expect 6
+export fn continueInsideCondition() -> int {
+    let mut n = 0;
+    for (i in range(0, 4)) { n = n + i; while (n > 0) { n = n + 0; while ({ if (n > 0) { break; } false }) {} } }
+    n
+}
 // expect 0
 export fn emptyRange() -> int { let mut n = 0; for (i in range(3, 1)) { n = n + 1; } n }
 // expect 9

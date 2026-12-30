@@ -104,8 +104,8 @@ scalar_json!((), self, w, w.s.push_str("null"));
 scalar_json!(f64, self, w, w.float(*self));
 
 macro_rules! tuple_json {
-    ($($t:ident:$i:tt),+) => {
-        impl<$($t: JsonWrite),+> JsonWrite for ($($t,)+) {
+    ($target:ty; $($t:ident:$i:tt),+) => {
+        impl<$($t: JsonWrite),+> JsonWrite for $target {
             fn write_json(&self, w:&mut Writer) -> Option<()> {
                 w.add(1)?;
                 w.s.push('[');
