@@ -167,7 +167,9 @@ pub(crate) fn package(
         if web.try_exists().map_err(|e| e.to_string())? {
             collect(&root, &web, "", &mut files)?;
         }
-        site.check_assets(files.keys())?;
+        for name in files.keys() {
+            site.check_asset(name)?;
+        }
         for (name, contents) in site.files()? {
             // Only exact robots.txt and sitemap.xml overrides passed validation.
             files.entry(name).or_insert(contents);
@@ -319,6 +321,22 @@ fn collect(
     prefix: &str,
     files: &mut BTreeMap<String, Vec<u8>>,
 ) -> Result<(), String> {
+    visit_assets(root, source, prefix, &mut |key, path| {
+        let data =
+            fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        if files.insert(key.clone(), data).is_some() {
+            return Err(format!("asset collides with generated artifact: {key}"));
+        }
+        Ok(())
+    })
+}
+
+pub(crate) fn visit_assets(
+    root: &Path,
+    source: &Path,
+    prefix: &str,
+    visit: &mut impl FnMut(String, &Path) -> Result<(), String>,
+) -> Result<(), String> {
     reject_links(source)?;
     let canonical = fs::canonicalize(source)
         .map_err(|error| format!("cannot read package assets {}: {error}", source.display()))?;
@@ -350,13 +368,9 @@ fn collect(
             .map_err(|error| format!("cannot inspect asset: {error}"))?;
         let key = format!("{prefix}{name}");
         if metadata.is_dir() {
-            collect(root, &path, &format!("{key}/"), files)?;
+            visit_assets(root, &path, &format!("{key}/"), visit)?;
         } else if metadata.is_file() {
-            let data = fs::read(&path)
-                .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-            if files.insert(key.clone(), data).is_some() {
-                return Err(format!("asset collides with generated artifact: {key}"));
-            }
+            visit(key, &path)?;
         } else {
             return Err(format!("asset is not a regular file: {}", path.display()));
         }

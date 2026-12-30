@@ -11,6 +11,118 @@ use std::time::{Duration, Instant};
 
 struct Project(PathBuf);
 
+const WEBSITE: &str = include_str!("fixtures/web-pages.ubi");
+
+fn website() -> Project {
+    let p = Project::new();
+    fs::remove_file(p.0.join("web/index.html")).unwrap();
+    fs::remove_dir(p.0.join("web")).unwrap();
+    p.write("src/main.ubi", WEBSITE);
+    assert!(bounded_command(&p.0, &["add", "@ubi/web"]).status.success());
+    p
+}
+
+#[test]
+fn website_serves_packaged_pages_and_watches_assets() {
+    let p = website();
+    assert!(bounded_command(&p.0, &["package", "--target", "web"])
+        .status
+        .success());
+    let server = Server::start(&p, &[], true);
+    for (path, name) in [
+        ("/", "index.html"),
+        ("/caf%C3%A9/", "café/index.html"),
+        ("/robots.txt", "robots.txt"),
+        ("/sitemap.xml", "sitemap.xml"),
+    ] {
+        let mut expected = fs::read_to_string(p.0.join(".ubi-dist/web").join(name)).unwrap();
+        if name.ends_with(".html") {
+            expected += "\n<script type=\"module\" src=\"/__ubi/dev.js\"></script>";
+        }
+        let page = server.request("GET", path);
+        assert_eq!(page.status, 200);
+        assert_eq!(page.text(), expected);
+    }
+    assert_eq!(server.request("GET", "/missing.html").status, 404);
+    let initial = server.request("GET", "/__ubi/status");
+    p.write("web/style.css", "body {}");
+    let added = server.changed_status(&initial.body);
+    assert!(added.text().contains("\"assets\":1"), "{}", added.text());
+    p.write("web/style.css", "body { color: red }");
+    let updated = server.changed_status(&added.body);
+    assert!(
+        updated.text().contains("\"assets\":2"),
+        "{}",
+        updated.text()
+    );
+    assert!(server.request("GET", "/style.css").text().contains("red"));
+    p.write("web/demo.ubi", "fn example() int = 42");
+    server.changed_status(&updated.body);
+    let sample = server.request("GET", "/demo.ubi");
+    assert_eq!(sample.header("Content-Type"), "text/plain; charset=utf-8");
+    assert!(sample.text().contains("42"));
+}
+
+#[test]
+fn website_keeps_last_good_snapshot_on_rejected_edits() {
+    let p = website();
+    let server = Server::start(&p, &[], true);
+    let mut status = server.request("GET", "/__ubi/status");
+    let page = server.request("GET", "/");
+    let module = server.request("GET", "/__ubi/modules/src/main.mjs");
+    assert_eq!(module.status, 200);
+    for bad in ["export fn site(", "export fn main() int = 1"] {
+        p.write("src/main.ubi", bad);
+        status = server.changed_status(&status.body);
+        assert!(
+            !status.text().contains("\"errors\":[]"),
+            "{}",
+            status.text()
+        );
+        assert_eq!(server.request("GET", "/").body, page.body);
+        assert_eq!(
+            server.request("GET", "/__ubi/modules/src/main.mjs").body,
+            module.body
+        );
+    }
+    p.write("src/main.ubi", &WEBSITE.replace("Home page", "Repaired"));
+    status = server.changed_status(&status.body);
+    assert!(status.text().contains("\"errors\":[]"), "{}", status.text());
+    assert!(server.request("GET", "/").text().contains("Repaired"));
+    assert_ne!(
+        server.request("GET", "/__ubi/modules/src/main.mjs").body,
+        module.body
+    );
+    p.write("web/Index.html", "conflict");
+    let rejected = server.changed_status(&status.body);
+    assert!(rejected.text().contains("conflict"), "{}", rejected.text());
+    assert!(server.request("GET", "/").text().contains("Repaired"));
+}
+
+#[test]
+fn website_view_error_is_local_and_reloadable() {
+    let p = website();
+    let server = Server::start(&p, &[], true);
+    let initial = server.request("GET", "/__ubi/status");
+    p.write(
+        "src/main.ubi",
+        &WEBSITE.replace("text(\"Menu\")", "el(\"<oops>\", [], [])"),
+    );
+    let status = server.changed_status(&initial.body);
+    let failed = server.request("GET", "/caf%C3%A9/");
+    assert_eq!(failed.status, 500);
+    assert!(
+        failed.text().contains("&lt;oops&gt;") && !failed.text().contains("<oops>"),
+        "{}",
+        failed.text()
+    );
+    assert!(failed.text().contains("/__ubi/dev.js"));
+    assert!(server.request("GET", "/").text().contains("Home page"));
+    p.write("src/main.ubi", WEBSITE);
+    server.changed_status(&status.body);
+    assert!(server.request("GET", "/caf%C3%A9/").text().contains("Menu"));
+}
+
 impl Project {
     fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);

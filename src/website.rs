@@ -79,16 +79,15 @@ impl Website {
         }))
     }
 
-    pub(crate) fn check_assets<'a>(
-        &mut self,
-        names: impl Iterator<Item = &'a String>,
-    ) -> Result<(), String> {
-        for name in names {
-            if !self.metadata.contains_key(name) {
-                check_output(&mut self.outputs, name, name)?;
-            }
+    pub(crate) fn check_asset(&mut self, name: &str) -> Result<(), String> {
+        if !self.metadata.contains_key(name) {
+            check_output(&mut self.outputs, name, name)?;
         }
         Ok(())
+    }
+
+    pub(crate) fn metadata(&self, name: &str) -> Option<&[u8]> {
+        self.metadata.get(name).map(Vec::as_slice)
     }
 
     pub(crate) fn render(&self, path: &str) -> Result<Option<String>, String> {
