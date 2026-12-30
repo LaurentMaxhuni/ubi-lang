@@ -20,14 +20,14 @@ A direct LLVM backend could replace the Rust compilation step for supported prog
 
 ## Build speed
 
-One-line edits should stay fast as projects grow. The check times used Ubi 0.3.0 on Windows. Downloaded releases embed sources in desktop packages instead of compiling them, so the desktop rows apply to CLIs built from a checkout.
+One-line edits should stay fast as projects grow. The check times are analysis only, on Windows, for generated projects. Downloaded releases embed sources in desktop packages instead of compiling them, so the desktop rows apply to CLIs built from a checkout.
 
 | Step | Today | Plan |
 | --- | --- | --- |
 | Repackage a compiled desktop app from a source checkout | 5 s after a one-line edit in 0.5 development, down from 65 s | Done: keep the build cache and compile the app incrementally. |
 | Desktop builds during development | Always fully optimized | 0.5: add a fast build. A trial took about 3 s. Releases stay optimized. |
-| Check a one-line edit | 0.2 s at 3,600 lines, 0.5 s at 18,000 | 0.5: recheck the changed module and the modules that depend on it. |
-| Project size | 128 modules or 4 MiB of source | 0.5: raise both limits and test a 250-module project. |
+| Check a project after an edit | 0.06 s at 18,000 lines and 0.38 s at 90,000 in 0.5 development. 0.4 took 0.27 s at 18,000 and rejected the larger project. | 0.5: reuse parsed files between edits. Recheck only affected modules if real projects need it. |
+| Project size | 1,024 modules or 16 MiB of source in 0.5 development, up from 128 modules or 4 MiB | Done: a test checks and builds 250 modules with 10,000 functions. |
 | Compile through Rust | Rust optimization takes most of a cached desktop rebuild | 0.6: measure the direct LLVM backend against it, and compare equivalent programs with Blood. |
 
 ## Build a full app

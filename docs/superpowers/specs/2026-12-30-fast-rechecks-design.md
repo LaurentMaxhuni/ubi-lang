@@ -1,6 +1,7 @@
 # Fast rechecks
 
-Status: proposed. Target: 0.5. No compiler code has changed yet.
+Status: steps 1 and 2 approved, step 3 on hold. Step 1 is implemented. Target: 0.5.
+The measurements below describe the code before step 1.
 
 ## Summary
 
