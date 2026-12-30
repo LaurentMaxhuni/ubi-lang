@@ -93,6 +93,20 @@ fn nestedKey(levels: int) -> string {
     let x: Option<int> = jsonDecodeAt("{\"x\":" + open + "0" + close + ", \"x\" : 1}", ["x"]);
     match (x) { Option.Some(n) => toString(n), Option.None => "none" }
 }
+// A lone surrogate anywhere makes the document invalid. A pair is one scalar.
+// expect "none none none 1"
+export fn jsonRejectsLoneSurrogates() -> string {
+    join(map([
+        "{\"\\ud800\":0,\"x\":1}",
+        "{\"y\":\"\\udca7\",\"x\":1}",
+        "{\"x\":\"\\ud83d\",\"x\":1}",
+        "{\"\\ud83d\\udca7\":0,\"\\\\ud800\":0,\"x\":1}"
+    ], readX), " ")
+}
+fn readX(text: string) -> string {
+    let x: Option<int> = jsonDecodeAt(text, ["x"]);
+    match (x) { Option.Some(n) => toString(n), Option.None => "none" }
+}
 // Exactly 100,000 values: the list and 99,999 items.
 // expect "99999 none"
 export fn jsonValueLimit() -> string { items(99999) + " " + items(100000) }
