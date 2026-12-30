@@ -147,6 +147,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hashes = 'button', 'select' | ForEach-Object { (Get-FileHash "target/standalone-$_/ubi-app.exe").Hash }
           if ($hashes[0] -eq $hashes[1]) { throw 'The build cache returned the wrong app' }
+          # A fast build must not leave its unoptimized app behind for the next package.
+          cargo run --locked -- package examples/components/select.ubi --root ubi-ui --target desktop --fast --out-dir target/fast-select
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo run --locked -- package examples/components/select.ubi --root ubi-ui --target desktop --out-dir target/again-select
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $sizes = 'fast', 'again' | ForEach-Object { (Get-Item "target/$_-select/ubi-app.exe").Length }
+          if ($sizes[0] -le $sizes[1]) { throw "Expected the optimized app to be smaller: $sizes" }
       - name: Verify native counter reload and rollback
         if: matrix.node == '22'
         run: cargo test --locked --features native-ui --test native_ui reload_preserves_live_state_and_rejects_invalid_views_atomically -- --exact
