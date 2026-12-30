@@ -195,18 +195,36 @@ impl Runtime {
     #[cfg(feature = "native-ui")]
     pub(crate) fn ui_uses_storage(&self, module: &str) -> bool {
         use crate::analyzer::{CapabilityKind, ValueType};
-        ["init", "update", "onStart", "background", "onComplete"]
-            .iter()
-            .filter_map(|name| {
-                self.analysis
-                    .signatures
-                    .get(&(module.to_owned(), (*name).to_owned()))
+        let load = self.ui_exports(module, "onStart", true);
+        let background = self.ui_exports(module, "background", true);
+        [
+            ("init", true),
+            ("update", true),
+            ("onStart", load),
+            ("background", background),
+            ("onComplete", background),
+        ]
+        .iter()
+        .filter(|(_, called)| *called)
+        .filter_map(|(name, _)| {
+            self.analysis
+                .signatures
+                .get(&(module.to_owned(), (*name).to_owned()))
+        })
+        .any(|signature| {
+            signature
+                .parameters
+                .contains(&ValueType::Capability(CapabilityKind::Storage))
+        })
+    }
+    /// The UI calls `onStart` and `background` only when they are exported and async.
+    #[cfg(feature = "native-ui")]
+    fn ui_exports(&self, module: &str, name: &str, asynchronous: bool) -> bool {
+        self.analysis.modules.get(module).is_some_and(|m| {
+            m.declarations.iter().any(|d| {
+                matches!(d, crate::parser::Declaration::Function(f) if f.exported && f.asynchronous == asynchronous && f.name.name == name && (asynchronous || f.effects.is_empty()))
             })
-            .any(|signature| {
-                signature
-                    .parameters
-                    .contains(&ValueType::Capability(CapabilityKind::Storage))
-            })
+        })
     }
     #[cfg(feature = "native-ui")]
     pub(crate) fn ui_grants(
@@ -216,11 +234,7 @@ impl Runtime {
         storage: bool,
     ) -> Result<(bool, bool), RuntimeError> {
         use crate::analyzer::{CapabilityKind, ValueType};
-        let exported = |name: &str, asynchronous: bool| {
-            self.analysis.modules.get(module).is_some_and(|m| m.declarations.iter().any(|d| {
-            matches!(d, crate::parser::Declaration::Function(f) if f.exported && f.asynchronous == asynchronous && f.name.name == name && (asynchronous || f.effects.is_empty()))
-        }))
-        };
+        let exported = |name: &str, asynchronous| self.ui_exports(module, name, asynchronous);
         let load = exported("onStart", true);
         let background = exported("background", true);
         if background && !(exported("update", false) && exported("onComplete", false)) {
