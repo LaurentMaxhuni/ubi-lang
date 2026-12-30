@@ -436,9 +436,17 @@
       "target": "0.5"
     },
     {
-      "state": "active",
+      "state": "done",
+      "title": "Reuse parsed files between edits",
+      "detail": "0.5 development. Rechecks take 50 ms at 18,000 lines and 302 ms at 90,000. Median hot reload of the Tasks app fell from about 350 ms to 220 ms. Results match a fresh compiler across 13 edits.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "next",
       "title": "Recheck only changed modules",
-      "detail": "An 18,000-line check fell from 274 ms to 63 ms, and 90,000 lines take 385 ms. Next: reuse parsed files between edits. Per-module rechecks wait until a real project needs them.",
+      "detail": "On hold until a real project needs it. Design it together with the shared typed IR, which also needs stable type names.",
       "category": "Performance",
       "phase": "Roadmap",
       "target": "0.5"
