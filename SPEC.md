@@ -266,12 +266,12 @@ Updates from a stale code revision cannot dispatch against a new binding.
 
 Browser previews bind IPv4 loopback, port 3000 by default or 0 for a free port.
 Android opens the browser through adb reverse and iOS opens the booted simulator.
-Without web/index.html, the embedded renderer requires pure init, view and update.
+For UI previews without web/index.html, the embedded renderer requires pure init, view and update.
 Initial compilation errors exit 1 and setup errors exit 2. The server prints its
 URL and runs until interrupted. It requires no Node.js.
 
-Only public web assets under `<root>/web` and the current compiler's generated
-modules are served. Import generated modules from `/__ubi/modules/<source-path>.mjs`.
+Hosts serve public web assets under `<root>/web` and generated modules.
+Import generated modules from `/__ubi/modules/<source-path>.mjs`.
 The server supports GET/HEAD, correct MIME types, no-cache responses, 8 KiB
 request headers, 200ms socket read/write timeouts, a 500ms total header-read limit,
 and an 8 MiB public-asset limit. Oversized headers close the connection without
@@ -279,7 +279,7 @@ a response, preserving the bound without writing into an unread request stream.
 Accepted connections use blocking I/O with these timeouts, regardless of whether
 the host inherits nonblocking mode from the listening socket.
 It refuses traversal, hidden paths, out-of-web-root
-symlinks, and non-loopback Host headers. It never serves source/config files or
+symlinks, and non-loopback Host headers. It never serves private source/config files or
 arbitrary build-directory files. A developer script injected into index.html polls
 `/__ubi/status` for revision/error state; errors appear as text in an overlay.
 
@@ -296,6 +296,16 @@ Custom hosts can register a synchronous `window.ubiHotReload(nextModule)` hook.
 Web assets and hosts without a hook trigger full-page reloads. Failed rebuilds
 preserve the running page and return 503 for generated modules until recovery.
 Versioned imports use `/__ubi/live/<revision>/<module>` and reject stale revisions.
+
+**0.5 development only.** For web previews the website exports in section 22
+take precedence over host files. The server selects the host once at startup.
+It renders each requested page, appends the reload script and watches public
+assets even without `web/index.html`. Public `.ubi` samples under `web/` are
+UTF-8 plain text in this mode. Unknown addresses return 404. A page evaluation
+error returns 500 with escaped text and the reload script for that page.
+If a build fails or removes the website export, the overlay reports the error
+and the previous routes, runtime and compiled modules remain available together.
+The next successful build replaces all three. Mobile previews are unchanged.
 
 Exit status `0` means success, `1` means the reachable graph has compiler errors, and `2` means invalid command/input, root or entry access failure, other source I/O failure, or artifact write failure. The CLI enforces source-byte, project-byte, and module-count budgets before reading additional input; exceeding those filesystem input budgets is an operational error that mentions `UBI0090`, writes to stderr (even with `--json`), and exits `2`. Parser/token/nesting resource diagnostics use the schema-v1 envelope and exit `1`. With `--json`, successful checks/builds and compiler diagnostics use the schema-v1 envelope from section 9 on stdout, with no human text mixed in; a compiler-error result exits `1`. Usage and operational errors are human-readable on stderr (also when `--json` is present) and exit `2`. Without `--json`, diagnostics are written to stderr as `<sourceId>:<start>-<end>: <severity>[<code>]: <message>`.
 
@@ -882,7 +892,8 @@ symlink protections apply to both aliases; unrelated existing files are preserve
 
 `ubi package [entry] --target <target>` checks/builds fresh code and
 produces a self-contained target directory in `.ubi-dist/<target>` by default;
-an output override follows build semantics. A web project with none of `index.html`,
+an output override follows build semantics. Outside the website mode below,
+a web project with none of `index.html`,
 `app.js`, `style.css` and `storage.js` in `web/` uses the built-in host. It requires
 the same pure `init`, `view` and `update` exports as the preview, and includes the
 renderer. Other files in `web/` are then left out with a notice on stderr. A project
@@ -898,6 +909,23 @@ with precise prerequisites and failure exit codes. Asset paths/symlinks must
 remain within the project root; output writes must preserve unrelated files.
 Host files and directories whose names start with a dot are skipped with a
 notice on stderr, except `.well-known`. Generated configurations never grant remote navigation.
+
+**Web pages (0.5 development only).** Before choosing a web host, the CLI
+checks the entry for an exported, synchronous, non-generic, effect-free
+`site() Site` with resolved result `ubi_modules/@ubi/web/lib.ubi::Site`.
+That signature requires an equally pure, synchronous, non-generic export
+`view(path: string) List<Element>` whose element resolves to
+`ubi_modules/@ubi/web/lib.ubi::Element`. Type identity uses the resolved name.
+Other targets and locally declared records keep their previous behavior.
+
+The interpreter calls `site` once per build and `view` separately for each
+page. Each call permits 10 million steps, 100,000 returned values, 4 MiB of
+string data and 32 aggregate levels (about 14 nested elements around text).
+The [web page contract](docs/REFERENCE.md#web-pages) defines address validation,
+head order and markup restrictions for both commands. Packaging validates
+all destinations before writing complete HTML, compiled modules, optional
+`web/` assets and, with an origin, sitemap and robots files. Use a fresh
+output directory to exclude obsolete pages. No Node.js process is required.
 
 `ubi fmt [entry] [--root <root>] [--check]` formats reachable source modules;
 since 0.4.0 it leaves installed packages in `ubi_modules` unchanged

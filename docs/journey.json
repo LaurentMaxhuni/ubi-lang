@@ -5,7 +5,7 @@
     {
       "state": "active",
       "title": "Write web pages in Ubi",
-      "detail": "0.5 development. Verified live page rendering, asset reloads and recovery after broken edits.",
+      "detail": "0.5 development. Verified the two-page example in a fresh folder. Migration of the main website is next.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.5"

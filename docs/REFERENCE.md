@@ -225,7 +225,7 @@ build your own, run `cargo build --locked --features native-ui --bin ubi`.
 | --- | --- |
 | `ubi dev` | Uses web when declared, otherwise the first configured target. API starters use server. |
 | `ubi dev --desktop` | Keeps the current model and reconciles keyed controls in the native window. Requires a pure UI. |
-| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. |
+| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. In 0.5 development it also serves [web pages](#web-pages). |
 | `ubi dev --android` | Opens the web preview in a connected device browser via adb. Select one device with ANDROID_SERIAL. |
 | `ubi dev --ios` | Opens the web preview in a booted iOS Simulator with xcrun on macOS. |
 | `ubi dev --cli` | Reruns main in the interpreter when the entry or an import changes. |
@@ -488,6 +488,62 @@ cargo run -- package --root examples/v1 --target mobile
 cargo run -- fmt --root examples/v1 --check
 cargo run -- --version
 ```
+
+### Web pages
+
+**0.5 development only.** Build the CLI from this checkout. In a project with
+a web target, run `ubi add @ubi/web`. The [two-page example](../examples/web-pages/README.md)
+includes a fresh-directory walkthrough. The published 0.4 CLI still uses
+the UI and custom hosts described below.
+
+Import `Site`, `Page`, `Element`, `Attribute` and the helpers from `@ubi/web`.
+Export both functions from the entry, without type parameters, async or effects.
+
+- `site() Site` returns `origin`, nonempty `language`, shared `head` elements and
+  `pages`. Use an HTTP or HTTPS origin without a path, such as `https://example.com`,
+  or an empty string.
+- `page(path, title, description)` creates a `Page` with empty `head`, `body`
+  attributes and `scripts`. Override fields with a record spread, for example
+  `Page { ...page("/", "Home", "News"), scripts: ["/home.js"] }`.
+- `view(path: string) List<Element>` returns the body children for one declared
+  address. Build them with `el(tag, attributes, children)`, `attr(name, value)`
+  and `text(value)`. A local record named `Site` does not select this host.
+
+Run `ubi dev` to preview or `ubi package --target web` to write complete pages
+to `.ubi-dist/web/` without Node. The optional `web/` folder holds public assets.
+Existing script import rewriting applies. The previous build stays available
+in preview after compilation errors. A failure inside `view` affects only that
+address. Keep private sources out of `web/` because the website preview serves
+`.ubi` files there as plain text.
+
+| Address | Output |
+| --- | --- |
+| `/` | `index.html` |
+| `/about.html` | `about.html` |
+| `/about/` | `about/index.html` |
+
+Start paths with `/` and end with `/` or `.html`. Avoid empty segments, segments
+starting with a dot, query strings, fragments, percent escapes, backslashes,
+colons, control characters and the reserved `/__ubi/` and `/modules/` prefixes.
+Use literal Unicode, such as `/café.html`. Generated URLs percent-encode it.
+Pages and assets cannot share an output name, differ only in case or use the
+same path as both file and directory. Remove leftover host files that conflict
+with generated pages. Packaging preserves old files, so use a new `--out-dir`
+after removing or renaming pages.
+
+The head contains UTF-8 charset, viewport, title, description, canonical link,
+`og:title`, `og:description`, `og:url`, `og:type`, shared head, page head and
+module scripts, in order. Empty origin omits canonical, `og:url`, `sitemap.xml`
+and `robots.txt`. Exact `web/sitemap.xml` and `web/robots.txt` files override
+generated copies.
+
+Keep tag names, attributes and script sources under author control. Use
+`text` for data. Text and attribute values are escaped. Unsafe names, duplicate
+attributes ignoring case, `on*`, `srcdoc`, JavaScript URLs, style elements,
+scripts without a source, children of scripts or void elements, and mixed
+text and tag fields are rejected. Each call has 10 million interpreter steps,
+100,000 returned values, 4 MiB of string data and 32 aggregate levels.
+Allow about 14 nested elements around a text node.
 
 ### Package a UI without web host files
 

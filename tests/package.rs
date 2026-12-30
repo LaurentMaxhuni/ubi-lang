@@ -6,6 +6,37 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 struct Project(PathBuf);
 
+#[test]
+fn web_pages_example_packages_both_pages() {
+    let p = Project::new();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/web-pages");
+    let out = p.0.join("dist");
+    let packaged = package_web(&root, "src/main.ubi", &out);
+    assert!(
+        packaged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packaged.stderr)
+    );
+    for (name, title, link) in [
+        ("index.html", "Field notes", "/about.html"),
+        ("about.html", "About the notebook", "/"),
+    ] {
+        let html = fs::read_to_string(out.join(name)).unwrap();
+        assert!(html.contains(&format!("<h1>{title}</h1>")));
+        assert!(html.contains(&format!("href=\"{link}\"")));
+        assert!(html.contains("href=\"/style.css\""));
+        assert!(!html.contains("<script"));
+    }
+    for name in [
+        "style.css",
+        "robots.txt",
+        "sitemap.xml",
+        "modules/src/main.mjs",
+    ] {
+        assert!(out.join(name).is_file(), "{name}");
+    }
+}
+
 fn website() -> Project {
     let p = Project::new();
     assert!(p.run(&["add", "@ubi/web"]).status.success());
