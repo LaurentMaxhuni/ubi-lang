@@ -604,6 +604,17 @@ run by the Rust interpreter. Keep secrets out of source. Outputs are
 and `.ubi-dist/cli/standalone/ubi-app` (`.exe` on Windows). Use `--app-name` to rename them or `--out-dir DIR` to write
 elsewhere. Desktop apps need graphics support and a CLI with native UI, which
 release builds include. Grant `--db FILE` and `--allow-origin ORIGIN` at launch.
+
+In 0.5 development builds, a desktop package that uses `Storage` starts without
+`--db`. It keeps its data in `ubi-apps/NAME/data.sqlite` inside `%LOCALAPPDATA%`
+on Windows, `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or
+`~/.local/share` on Linux. NAME is `--app-name`, or `name` from `ubi.json`. Two
+apps with the same name share this file, and a renamed app starts with a new one.
+`ubi new` names a project after its folder. Projects still called `ubi-desktop`
+or `ubi-universal` by the 0.4 starters need `--app-name`, a new `name` or `--db`.
+On Windows, a double-clicked app closes its console and shows startup errors in a
+message box. Apps that use `Http` still need `--allow-origin` at launch.
+
 Servers also accept `--port`, `--max-body`, `--max-steps` and `--shutdown-stdin`.
 
 CLI packages pass every argument to your program. The one exception is

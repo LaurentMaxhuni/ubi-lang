@@ -191,6 +191,23 @@ fn program_output(ty: &str, value: &Json) -> ProgramOutput {
 }
 
 impl Runtime {
+    /// Whether any function that the native UI calls takes Storage.
+    #[cfg(feature = "native-ui")]
+    pub(crate) fn ui_uses_storage(&self, module: &str) -> bool {
+        use crate::analyzer::{CapabilityKind, ValueType};
+        ["init", "update", "onStart", "background", "onComplete"]
+            .iter()
+            .filter_map(|name| {
+                self.analysis
+                    .signatures
+                    .get(&(module.to_owned(), (*name).to_owned()))
+            })
+            .any(|signature| {
+                signature
+                    .parameters
+                    .contains(&ValueType::Capability(CapabilityKind::Storage))
+            })
+    }
     #[cfg(feature = "native-ui")]
     pub(crate) fn ui_grants(
         &self,

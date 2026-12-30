@@ -9,7 +9,7 @@ pub(crate) struct Branding {
     pub publisher: Option<String>,
 }
 
-fn valid_name(s: &str) -> bool {
+pub(crate) fn valid_name(s: &str) -> bool {
     let reserved = [
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
@@ -29,6 +29,17 @@ fn valid_name(s: &str) -> bool {
 }
 
 impl Branding {
+    /// The name that tells this app apart from others: `--app-name`, or the project's own
+    /// name. Starters made before 0.5 share a name, so theirs doesn't count.
+    pub fn app(&self, root: &Path) -> Result<Option<String>, String> {
+        if self.name.is_some() {
+            return Ok(self.name.clone());
+        }
+        Ok(crate::project::name(root)?.filter(|name| {
+            valid_name(name) && !matches!(name.as_str(), "ubi-desktop" | "ubi-universal")
+        }))
+    }
+
     pub fn validate(&self, standalone: bool) -> Result<(), String> {
         if !standalone && (self.name.is_some() || self.icon.is_some() || self.msi) {
             return Err("app branding and --msi require --standalone".into());

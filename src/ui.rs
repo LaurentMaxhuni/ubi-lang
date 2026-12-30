@@ -3,6 +3,8 @@ use crate::Runtime;
 use serde_json::Value;
 pub use ubi_ui_platform as platform;
 use ubi_ui_platform::{Application, Changes, Error, Event, Tree, View};
+#[path = "ui_launch.rs"]
+pub mod launch;
 #[path = "ui_host.rs"]
 mod services;
 pub type FileAdapter = Box<dyn Fn(&str, &[String]) -> Result<String, ()> + Send>;

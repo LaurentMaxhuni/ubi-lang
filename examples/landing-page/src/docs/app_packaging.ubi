@@ -19,11 +19,18 @@ export fn appPackagingGuide() -> Guide {
                 Part.Text("`--services` lets the app use storage and web requests.")
             ] },
             Section { title: "Start it", parts: [
-                Part.Text("A packaged app gets its services when it starts, just like with `ubi ui`. On Windows:"),
+                Part.Text("In 0.5 development builds, open the file with a double-click. The app keeps its data in a folder of its own:"),
+                Part.Rows([
+                    ["System", "Data file"],
+                    ["Windows", "`%LOCALAPPDATA%\\ubi-apps\\expenses\\data.sqlite`"],
+                    ["macOS", "`~/Library/Application Support/ubi-apps/expenses/data.sqlite`"],
+                    ["Linux", "`~/.local/share/ubi-apps/expenses/data.sqlite`"]
+                ]),
+                Part.Text("The folder is named after `--app-name`, or after `name` in `ubi.json` if you leave that out. Keep the name the same in every version, or the app starts with an empty list."),
+                Part.Text("Ubi 0.4 needs the data file each time you start the app. You can still choose one yourself in 0.5. On Windows:"),
                 Part.Plain("PowerShell", [".\\.ubi-dist\\desktop\\standalone\\expenses.exe --db expenses.sqlite"]),
                 Part.Text("On macOS or Linux:"),
-                Part.Plain("Terminal", ["./.ubi-dist/desktop/standalone/expenses --db expenses.sqlite"]),
-                Part.Text("The app needs `--db`, so opening the file with a double-click isn't enough. On Windows, make a shortcut to the program and add `--db` and the full path of your data file to its **Target**.")
+                Part.Plain("Terminal", ["./.ubi-dist/desktop/standalone/expenses --db expenses.sqlite"])
             ] },
             Section { title: "Before you give it to someone", parts: [
                 Part.Points([
