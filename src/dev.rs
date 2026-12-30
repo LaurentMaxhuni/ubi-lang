@@ -5,6 +5,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::website::Website;
 use ubi_lang::terminal;
 
 // Check only compiler inputs, including unresolved imports. Keep unrelated trees
@@ -126,11 +127,18 @@ pub(crate) fn changes(
     }
 }
 
+enum WebsiteMode {
+    Detect,
+    Required,
+    Off,
+}
+
 #[derive(Default)]
 struct State {
     inputs: Inputs,
     entry: String,
     embedded: bool,
+    website: Option<Website>,
     assets: u64,
     revision: u64,
     modules: BTreeMap<String, String>,
@@ -139,7 +147,13 @@ struct State {
 }
 
 impl State {
-    fn rebuild(&mut self, root: &Path, entry: &str, stderr: &mut impl Write) -> Result<(), String> {
+    fn rebuild(
+        &mut self,
+        root: &Path,
+        entry: &str,
+        mode: WebsiteMode,
+        stderr: &mut impl Write,
+    ) -> Result<(), String> {
         self.revision += 1;
         self.modules.clear();
         self.errors.clear();
@@ -173,17 +187,15 @@ impl State {
                         self.errors.push(message);
                     }
                 }
-                if self.errors.is_empty() && self.embedded {
-                    if let Err(error) = check_ui(&compiler, entry) {
+                if self.errors.is_empty() {
+                    self.modules = result.javascript.unwrap_or_default();
+                    if let Err(error) = self.check_host(root, entry, &compiler, mode) {
                         if !pretty {
                             let _ = writeln!(stderr, "{error}");
                         }
                         self.errors.push(error.clone());
                         return Err(error);
                     }
-                }
-                if self.errors.is_empty() {
-                    self.modules = result.javascript.unwrap_or_default();
                 }
             }
             Err(error) => {
@@ -193,6 +205,38 @@ impl State {
                 self.errors.push(error.clone());
                 return Err(error);
             }
+        }
+        Ok(())
+    }
+
+    fn check_host(
+        &mut self,
+        root: &Path,
+        entry: &str,
+        compiler: &ubi_lang::Compiler,
+        mode: WebsiteMode,
+    ) -> Result<(), String> {
+        if !matches!(mode, WebsiteMode::Off) {
+            if let Some(mut site) = Website::load(compiler, entry)? {
+                for module in self.modules.keys() {
+                    site.check_asset(&format!("modules/{module}"))?;
+                }
+                let web = root.join("web");
+                if web.try_exists().map_err(|e| e.to_string())? {
+                    crate::package::visit_assets(root, &web, "", &mut |name, _| {
+                        site.check_asset(&name)
+                    })?;
+                }
+                self.website = Some(site);
+                self.embedded = false;
+                return Ok(());
+            }
+            if matches!(mode, WebsiteMode::Required) {
+                return Err("website must still export site() Site from @ubi/web".into());
+            }
+        }
+        if self.embedded {
+            check_ui(compiler, entry)?;
         }
         Ok(())
     }
@@ -238,10 +282,26 @@ pub(crate) fn serve(
         .join("web/index.html")
         .try_exists()
         .map_err(|e| e.to_string())?;
+    let mut state = State {
+        embedded,
+        entry: format!("{}.mjs", entry.strip_suffix(".ubi").unwrap()),
+        ..Default::default()
+    };
+    let started = Instant::now();
+    let mode = if platform == "web" {
+        WebsiteMode::Detect
+    } else {
+        WebsiteMode::Off
+    };
+    state.rebuild(root, entry, mode, stderr)?;
+    if !state.errors.is_empty() {
+        return Ok(1);
+    }
+    let embedded = state.embedded;
     let mut web = root.join("web");
-    if !embedded {
+    if !embedded && state.website.is_none() {
         web = fs::canonicalize(web).map_err(|e| e.to_string())?;
-        if !web.starts_with(root) || asset(&web, "index.html").is_none() {
+        if !web.starts_with(root) || asset(&web, "index.html", false).is_none() {
             return Err("web/index.html must be a public file within the project root".to_owned());
         }
     }
@@ -250,16 +310,6 @@ pub(crate) fn serve(
     } else {
         snapshot(root)?
     };
-    let mut state = State {
-        embedded,
-        entry: format!("{}.mjs", entry.strip_suffix(".ubi").unwrap()),
-        ..Default::default()
-    };
-    let started = Instant::now();
-    state.rebuild(root, entry, stderr)?;
-    if !state.errors.is_empty() {
-        return Ok(1);
-    }
     let listener = TcpListener::bind(("127.0.0.1", port))
         .map_err(|error| format!("cannot start dev server: {error}"))?;
     listener
@@ -307,7 +357,12 @@ pub(crate) fn serve(
                 .join()
                 .map_err(|_| "dev compiler stopped")?;
             let _ = stderr.write_all(&diagnostics);
-            state = updated;
+            if state.website.is_some() && !updated.errors.is_empty() {
+                state.revision = updated.revision;
+                state.errors = updated.errors;
+            } else {
+                state = updated;
+            }
         }
         if pending.is_none() && checked.elapsed() >= pause {
             let started = Instant::now();
@@ -338,13 +393,18 @@ pub(crate) fn serve(
                         ..Default::default()
                     };
                     let (root, entry) = (root.to_owned(), entry.to_owned());
+                    let mode = if state.website.is_some() {
+                        WebsiteMode::Required
+                    } else {
+                        WebsiteMode::Off
+                    };
                     pending = Some(std::thread::spawn(move || {
                         let mut diagnostics = Vec::new();
                         let started = Instant::now();
                         if terminal::stderr().pretty() {
                             diagnostics.push(b'\n');
                         }
-                        let rebuilt = candidate.rebuild(&root, &entry, &mut diagnostics);
+                        let rebuilt = candidate.rebuild(&root, &entry, mode, &mut diagnostics);
                         let style = terminal::stderr();
                         if style.pretty() {
                             let _ = match rebuilt {
@@ -368,7 +428,9 @@ pub(crate) fn serve(
                     watch_failed = true;
                     if state.errors != [error.clone()] {
                         state.revision += 1;
-                        state.modules.clear();
+                        if state.website.is_none() {
+                            state.modules.clear();
+                        }
                         state.errors = vec![error.clone()];
                         let style = terminal::stderr();
                         let _ = if style.pretty() {
@@ -573,7 +635,7 @@ fn decode_path(raw: &str) -> Option<String> {
     Some(path)
 }
 
-fn asset(web: &Path, relative: &str) -> Option<(Vec<u8>, &'static str)> {
+fn asset(web: &Path, relative: &str, website: bool) -> Option<(Vec<u8>, &'static str)> {
     if relative
         .split('/')
         .any(|part| part.is_empty() || part.starts_with('.'))
@@ -592,6 +654,8 @@ fn asset(web: &Path, relative: &str) -> Option<(Vec<u8>, &'static str)> {
         return None;
     }
     let mime = match path.extension()?.to_str()? {
+        "ubi" | "txt" if website => "text/plain; charset=utf-8",
+        "xml" if website => "application/xml; charset=utf-8",
         "html" => "text/html; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
@@ -700,7 +764,7 @@ fn respond(stream: &mut TcpStream, web: &Path, port: u16, state: &State) -> std:
         .strip_prefix("/__ubi/modules/")
         .or_else(|| versioned.map(|(_, name)| name))
     {
-        if !state.errors.is_empty() {
+        if !state.errors.is_empty() && state.website.is_none() {
             return response(
                 stream,
                 503,
@@ -723,21 +787,61 @@ fn respond(stream: &mut TcpStream, web: &Path, port: u16, state: &State) -> std:
     if state.embedded {
         return response(stream, 404, "text/plain", b"Asset not found", head);
     }
+    if let Some(site) = &state.website {
+        match site.render(&path) {
+            Ok(Some(mut html)) => {
+                html.push_str(RELOAD_TAG);
+                return response(
+                    stream,
+                    200,
+                    "text/html; charset=utf-8",
+                    html.as_bytes(),
+                    head,
+                );
+            }
+            Err(error) => {
+                let message = crate::website_html::escaped(&error);
+                let html = format!(
+                    "<!doctype html><meta charset=\"utf-8\"><pre>{message}</pre>{RELOAD_TAG}"
+                );
+                return response(
+                    stream,
+                    500,
+                    "text/html; charset=utf-8",
+                    html.as_bytes(),
+                    head,
+                );
+            }
+            Ok(None) => {}
+        }
+    }
     let relative = if path == "/" {
         "index.html"
     } else {
         &path[1..]
     };
-    match asset(web, relative) {
+    match asset(web, relative, state.website.is_some()) {
         Some((mut bytes, mime)) => {
             if relative == "index.html" {
-                bytes.extend_from_slice(
-                    b"\n<script type=\"module\" src=\"/__ubi/dev.js\"></script>",
-                );
+                bytes.extend_from_slice(RELOAD_TAG.as_bytes());
             }
             response(stream, 200, mime, &bytes, head)
         }
-        None => response(stream, 404, "text/plain", b"Public asset not found", head),
+        None => {
+            if let Some(bytes) = state
+                .website
+                .as_ref()
+                .and_then(|site| site.metadata(relative))
+            {
+                let mime = if relative == "robots.txt" {
+                    "text/plain; charset=utf-8"
+                } else {
+                    "application/xml; charset=utf-8"
+                };
+                return response(stream, 200, mime, bytes, head);
+            }
+            response(stream, 404, "text/plain", b"Public asset not found", head)
+        }
     }
 }
 
@@ -756,6 +860,7 @@ fn response(
 }
 
 const RELOAD: &str = include_str!("dev.js");
+const RELOAD_TAG: &str = "\n<script type=\"module\" src=\"/__ubi/dev.js\"></script>";
 
 fn embedded_asset(path: &str) -> Option<(&'static str, &'static str)> {
     if matches!(path, "/" | "/index.html") {
@@ -800,7 +905,9 @@ mod tests {
                 for (i, source) in [&original, &edited].into_iter().enumerate() {
                     fs::write(&path, source).unwrap();
                     let start = Instant::now();
-                    state.rebuild(&root, entry, &mut std::io::sink()).unwrap();
+                    state
+                        .rebuild(&root, entry, WebsiteMode::Off, &mut std::io::sink())
+                        .unwrap();
                     samples[i].push(start.elapsed());
                     assert!(state.errors.is_empty(), "{:?}", state.errors);
                     if let Some(old) = first.take() {

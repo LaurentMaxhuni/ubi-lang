@@ -1,0 +1,31 @@
+import { View, Event, Prop, Space, ButtonVariant } from "./ubi_modules/@ubi/ui/core.ubi";
+import { window, card, heading, button, text } from "@ubi/ui";
+
+export record Deck { index: int, flipped: bool }
+export enum Message { Flip, Next }
+export fn init() Deck = Deck { index: 0, flipped: false }
+
+export fn update(d: Deck, event: Event<Message>) Deck {
+    match (event) {
+        Event.Activate(Message.Flip) => Deck { ...d, flipped: !d.flipped },
+        Event.Activate(Message.Next) => Deck { index: (d.index + 1) % 4, flipped: false },
+        _ => d
+    }
+}
+
+export fn view(d: Deck) View<Message> {
+    let number = d.index + 1;
+    let front = ["Bom dia", "Por favor", "Quanto custa?", "Até amanhã"];
+    let back = ["Good morning", "Please", "How much is it?", "See you tomorrow"];
+    let entry = if (d.flipped) { back[d.index] } else { front[d.index] };
+    let phrase = match (entry) { Option.Some(word) => word, Option.None => "End of deck" };
+    let action = if (d.flipped) { "Show Portuguese" } else { "Reveal translation" };
+    window("app", [Prop.Center(true)], [
+        card("deck", [Prop.Width(340), Prop.Gap(Space.Md)], [
+            text("position", f"Card {number} of 4"),
+            heading("phrase", phrase, 2),
+            button("flip", action, Message.Flip, []),
+            button("next", "Next card", Message.Next, [Prop.Variant(ButtonVariant.Outline)])
+        ])
+    ])
+}

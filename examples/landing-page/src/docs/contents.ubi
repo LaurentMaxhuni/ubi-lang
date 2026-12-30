@@ -1,0 +1,45 @@
+import { Guide } from "./guide.ubi";
+import { firstProgramGuide } from "./first_program.ubi";
+import { valuesGuide } from "./values.ubi";
+import { functionsGuide } from "./functions.ubi";
+import { controlFlowGuide } from "./control_flow.ubi";
+import { listsGuide } from "./lists.ubi";
+import { recordsGuide } from "./records.ubi";
+import { enumsGuide } from "./enums.ubi";
+import { errorsGuide } from "./errors.ubi";
+import { genericsGuide } from "./generics.ubi";
+import { modulesAndTestsGuide } from "./modules_and_tests.ubi";
+import { servicesGuide } from "./services.ubi";
+import { appSetupGuide } from "./app_setup.ubi";
+import { appFeaturesGuide } from "./app_features.ubi";
+import { appSavingGuide } from "./app_saving.ubi";
+import { appPackagingGuide } from "./app_packaging.ubi";
+import { packagesGuide } from "./packages.ubi";
+import { commandsGuide } from "./commands.ubi";
+import { playgroundGuide } from "./playground.ubi";
+import { aiAgentsGuide } from "./ai_agents.ubi";
+
+// Pages appear in this order in the sidebar and in the previous and next links.
+export fn guides() -> List<Guide> {
+    [
+        firstProgramGuide(),
+        valuesGuide(),
+        functionsGuide(),
+        controlFlowGuide(),
+        listsGuide(),
+        recordsGuide(),
+        enumsGuide(),
+        errorsGuide(),
+        genericsGuide(),
+        modulesAndTestsGuide(),
+        servicesGuide(),
+        appSetupGuide(),
+        appFeaturesGuide(),
+        appSavingGuide(),
+        appPackagingGuide(),
+        packagesGuide(),
+        commandsGuide(),
+        playgroundGuide(),
+        aiAgentsGuide()
+    ]
+}

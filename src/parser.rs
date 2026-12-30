@@ -90,6 +90,8 @@ pub(crate) struct Parameter {
 pub(crate) struct Type {
     pub(crate) name: String,
     pub(crate) arguments: Vec<Type>,
+    /// The name alone, without type arguments or grouping parentheses.
+    pub(crate) name_span: Span,
     pub(crate) span: Span,
 }
 
@@ -514,6 +516,9 @@ impl Parser<'_> {
                 let ty = self.parse_type()?;
                 let default = if self.eat_symbol(Symbol::Equal).is_some() {
                     let value = self.parse_expression(0)?;
+                    if let Some(span) = sugar::literal_out_of_range(&value) {
+                        return Err(sugar::range_error(span));
+                    }
                     let valid = sugar::default_type(&value) == Some(ty.name.as_str());
                     if !valid || value.span.end - value.span.start > 1024 {
                         return Err(self.error_previous(
@@ -643,10 +648,12 @@ impl Parser<'_> {
         }
         if let Some(open) = self.eat_symbol(Symbol::LParen) {
             if let Some(close) = self.eat_symbol(Symbol::RParen) {
+                let span = cover(&open.span, &close.span);
                 return Ok(Type {
                     name: "unit".to_owned(),
                     arguments: Vec::new(),
-                    span: cover(&open.span, &close.span),
+                    name_span: span.clone(),
+                    span,
                 });
             }
             let first = self.parse_type()?;
@@ -664,10 +671,12 @@ impl Parser<'_> {
                 }
             }
             let close = self.expect_symbol(Symbol::RParen)?.span;
+            let span = cover(&open.span, &close);
             return Ok(Type {
                 name: "$tuple".to_owned(),
                 arguments: elements,
-                span: cover(&open.span, &close),
+                name_span: span.clone(),
+                span,
             });
         }
         if let Some(start) = self.eat_keyword("fn") {
@@ -690,6 +699,7 @@ impl Parser<'_> {
             return Ok(Type {
                 name: "fn".to_owned(),
                 arguments,
+                name_span: span.clone(),
                 span,
             });
         }
@@ -707,7 +717,8 @@ impl Parser<'_> {
             _ => return Err(self.error_previous("Expected a type name")),
         };
         let mut arguments = Vec::new();
-        let mut span = token.span;
+        let name_span = token.span;
+        let mut span = name_span.clone();
         if let Some(open) = self.eat_symbol(Symbol::Less) {
             self.type_brackets.push(open.span.start);
             loop {
@@ -723,6 +734,7 @@ impl Parser<'_> {
         Ok(Type {
             name,
             arguments,
+            name_span,
             span,
         })
     }
@@ -1212,6 +1224,8 @@ impl Parser<'_> {
             }
             if self.at_symbol(Symbol::Question)
                 && self.tokens[self.position + 1].kind == TokenKind::Symbol(Symbol::Question)
+                // `a? ?? b` propagates, then falls back.
+                && self.tokens[self.position + 1].span.start == self.current().span.end
             {
                 if min_binding_power != 0 {
                     break;
@@ -1497,6 +1511,7 @@ impl Parser<'_> {
                 name: "$item".into(),
                 arguments: vec![],
                 span: name.span.clone(),
+                name_span: name.span.clone(),
             },
             name,
         }

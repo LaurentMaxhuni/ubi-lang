@@ -2,6 +2,9 @@
 
 ## Run an example
 
+For a website without handwritten HTML, try [Field notes](web-pages/README.md)
+with the 0.5 development CLI. It builds two linked pages without Node.
+
 From the repository root, run [maps](maps/README.md):
 
 ```sh

@@ -3,6 +3,7 @@ use crate::analyzer::Analysis;
 use crate::interpreter::{
     decode_host_value, invoke_limited, InvocationError, Value, DEFAULT_STEPS,
 };
+use serde::de::{self, DeserializeSeed};
 use serde_json::{json, Value as Json};
 
 /// An immutable checked program. Calls own their evaluation scopes and budgets.
@@ -83,6 +84,20 @@ impl Runtime {
             end: 0,
         };
         crate::inspect::type_name(&self.analysis, signature.return_type?, &span).ok()
+    }
+
+    /// The text `ubi run` prints: strings as they are, everything else as JSON.
+    pub fn run_output(&self, module: &str, export: &str, value: &Json) -> String {
+        let float = self.return_type(module, export).as_deref() == Some("float");
+        match value {
+            // Floats without a JSON number use a quoted tag such as "NaN".
+            Json::String(text) if !float => text.clone(),
+            Json::Number(number) if float => {
+                let text = number.to_string();
+                text.strip_suffix(".0").unwrap_or(&text).to_owned()
+            }
+            other => other.to_string(),
+        }
     }
 
     /// Whether this is a `main` returning `Result<string, string>`. Hosts print
@@ -176,6 +191,23 @@ fn program_output(ty: &str, value: &Json) -> ProgramOutput {
 }
 
 impl Runtime {
+    /// Whether any function that the native UI calls takes Storage.
+    #[cfg(feature = "native-ui")]
+    pub(crate) fn ui_uses_storage(&self, module: &str) -> bool {
+        use crate::analyzer::{CapabilityKind, ValueType};
+        ["init", "update", "onStart", "background", "onComplete"]
+            .iter()
+            .filter_map(|name| {
+                self.analysis
+                    .signatures
+                    .get(&(module.to_owned(), (*name).to_owned()))
+            })
+            .any(|signature| {
+                signature
+                    .parameters
+                    .contains(&ValueType::Capability(CapabilityKind::Storage))
+            })
+    }
     #[cfg(feature = "native-ui")]
     pub(crate) fn ui_grants(
         &self,
@@ -492,8 +524,11 @@ pub(crate) fn json_decode(
     if text.len() > JSON_LIMIT {
         return None;
     }
-    let data = serde_json::from_str(text).ok()?;
-    BoundaryBudget::default().check(&data, 0).ok()?;
+    let mut reader = serde_json::Deserializer::from_str(text);
+    let data = Bounded(&mut BoundaryBudget::default(), 0)
+        .deserialize(&mut reader)
+        .ok()?;
+    reader.end().ok()?;
     let mut selected = &data;
     for segment in path {
         let Value::String(key) = segment else {
@@ -513,6 +548,57 @@ pub(crate) fn json_decode(
     }
     // Reserve one aggregate level for the returned Option.
     decode_host_value(selected, ty, analysis, 1)
+}
+
+/// Reads JSON at a depth while counting every value in the text. Repeated object
+/// keys keep only the last value, so counting the finished value misses the rest.
+struct Bounded<'a>(&'a mut BoundaryBudget, usize);
+
+impl<'de> DeserializeSeed<'de> for Bounded<'_> {
+    type Value = Json;
+    fn deserialize<D: de::Deserializer<'de>>(self, reader: D) -> Result<Json, D::Error> {
+        self.0.consume(0, self.1).map_err(de::Error::custom)?;
+        reader.deserialize_any(self)
+    }
+}
+
+impl<'de> de::Visitor<'de> for Bounded<'_> {
+    type Value = Json;
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+    fn visit_unit<E>(self) -> Result<Json, E> {
+        Ok(Json::Null)
+    }
+    fn visit_bool<E>(self, value: bool) -> Result<Json, E> {
+        Ok(json!(value))
+    }
+    fn visit_i64<E>(self, value: i64) -> Result<Json, E> {
+        Ok(json!(value))
+    }
+    fn visit_u64<E>(self, value: u64) -> Result<Json, E> {
+        Ok(json!(value))
+    }
+    fn visit_f64<E>(self, value: f64) -> Result<Json, E> {
+        Ok(json!(value))
+    }
+    fn visit_str<E>(self, value: &str) -> Result<Json, E> {
+        Ok(json!(value))
+    }
+    fn visit_seq<A: de::SeqAccess<'de>>(self, mut items: A) -> Result<Json, A::Error> {
+        let mut list = Vec::new();
+        while let Some(item) = items.next_element_seed(Bounded(self.0, self.1 + 1))? {
+            list.push(item);
+        }
+        Ok(Json::Array(list))
+    }
+    fn visit_map<A: de::MapAccess<'de>>(self, mut fields: A) -> Result<Json, A::Error> {
+        let mut object = serde_json::Map::new();
+        while let Some(key) = fields.next_key()? {
+            object.insert(key, fields.next_value_seed(Bounded(self.0, self.1 + 1))?);
+        }
+        Ok(Json::Object(object))
+    }
 }
 
 #[derive(Default)]

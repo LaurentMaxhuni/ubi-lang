@@ -1,13 +1,18 @@
+import { Example, Package, exampleList, packageList } from "./catalog.ubi";
 import { communityPage } from "./community.ubi";
-import { Element } from "./dom.ubi";
+import { Site, Page, Element, page, el, attr } from "@ubi/web";
 import { indexPage } from "./index.ubi";
 import { getStartedPage } from "./get_started.ubi";
 import { platformsPage } from "./platforms.ubi";
 import { componentsPage } from "./components.ubi";
 import { packagesPage } from "./packages.ubi";
 import { examplesPage } from "./examples.ubi";
-import { docsPage } from "./docs.ubi";
+import { docsGuides, docsPage, guidePage } from "./docs.ubi";
+import { Guide } from "./docs/guide.ubi";
 import { playgroundPage } from "./playground.ubi";
+
+export fn examples() List<Example> = exampleList()
+export fn packages() List<Package> = packageList()
 
 export fn altitude(heat: int) -> int {
     if (heat < 0) { 0 } else {
@@ -25,13 +30,88 @@ export fn targetNote(target: string) -> string {
     }
 }
 
-export fn view(route: string) List<Element> {
-    if (route == "community" || route == "roadmap" || route == "showcase") { communityPage(route) } else
-    if (route == "get-started") { getStartedPage() } else
-    if (route == "platforms") { platformsPage() } else
-    if (route == "components") { componentsPage() } else
-    if (route == "packages") { packagesPage() } else
-    if (route == "examples") { examplesPage() } else
-    if (route == "docs") { docsPage() } else
-    if (route == "playground") { playgroundPage() } else { indexPage() }
+fn css(url: string) Element =
+    el("link", [attr("rel", "stylesheet"), attr("href", url)], [])
+
+fn share(key: string, value: string) Element =
+    el("meta", [attr("property", "og:" + key), attr("content", value)], [])
+
+fn route(path: string, title: string, description: string, style: string, styles: List<Element>, script: string) Page {
+    Page {
+        ...page(path, title, description),
+        head: styles,
+        body: if (style == "") { [] } else { [attr("class", style)] },
+        scripts: ["/icons.js", script]
+    }
+}
+
+fn guideRoute(guide: Guide) -> Page {
+    route(guide.path, guide.title + " — Ubi docs", guide.about, "docs guide", [css("/docs.css")], "/docs.js")
+}
+
+export fn site() Site {
+    Site {
+        origin: "https://ubi-lang.vercel.app",
+        language: "en",
+        head: [
+            share("site_name", "Ubi"),
+            share("image", "https://ubi-lang.vercel.app/share.png"),
+            share("image:width", "1200"),
+            share("image:height", "630"),
+            share("image:alt", "Build anything. In Ubi."),
+            el("meta", [attr("name", "twitter:card"), attr("content", "summary_large_image")], []),
+            el("link", [attr("rel", "icon"), attr("href", "/mark.svg")], []),
+            el("link", [attr("rel", "preload"), attr("href", "/geist.woff2"), attr("as", "font"),
+                attr("type", "font/woff2"), attr("crossorigin", "")], []),
+            el("script", [attr("src", "/theme-boot.js")], []),
+            css("/style.css")
+        ],
+        pages: fold(docsGuides(), [
+            route("/", "Ubi — A general-purpose programming language",
+                "Build websites, desktop apps, APIs and CLI tools with Ubi, a statically typed programming language. Preview your UI on Android and iOS.",
+                "", [], "/app.js"),
+            route("/community.html", "Ubi community — Contribute to Ubi",
+                "Meet Ubi contributors, find beginner issues, write your first package and join GitHub Discussions.",
+                "gallery hub", [css("/ubi-ui/renderer.css"), css("/components.css"), css("/community.css")], "/community.js"),
+            route("/components.html", "Ubi UI — Component explorer",
+                "Explore live Ubi UI components, inspect their Ubi source and edit them in the browser playground.",
+                "gallery", [css("/ubi-ui/renderer.css"), css("/components.css")], "/components.js"),
+            route("/docs.html", "Ubi documentation — Learn the language and build an app",
+                "Learn Ubi with examples you can run and change on the page, then build a desktop app with saved data and tests.",
+                "docs", [css("/docs.css")], "/docs.js"),
+            route("/examples.html", "Examples — Ubi",
+                "Run interactive Ubi apps, read their source and edit them in the playground.",
+                "gallery examples", [css("/ubi-ui/renderer.css"), css("/components.css")], "/components.js"),
+            route("/get-started.html", "Get started — Ubi",
+                "Install Ubi on Windows, macOS or Linux and build your first task app step by step.",
+                "gallery platforms getting-started", [css("/components.css"), css("/platforms.css"), css("/get-started.css")], "/get-started.js"),
+            route("/packages.html", "Packages — Ubi",
+                "Search bundled Ubi libraries, copy install commands and run working examples in the playground.",
+                "gallery packages", [css("/ubi-ui/renderer.css"), css("/components.css"), css("/packages.css")], "/packages.js"),
+            route("/platforms.html", "Platforms — Ubi",
+                "Build and run Ubi apps on the web, desktop, Android, iOS and the command line.",
+                "gallery platforms", [css("/components.css"), css("/platforms.css")], "/platforms.js"),
+            route("/playground.html", "Ubi Playground — Write and run Ubi",
+                "Edit, format and run Ubi programs in your browser with the Ubi WebAssembly interpreter.",
+                "play", [css("/ubi-ui/renderer.css"), css("/playground.css")], "/playground.js"),
+            route("/roadmap.html", "Ubi roadmap — The path to 1.0",
+                "Follow Ubi from the 0.4 preview to 1.0, including language rules, the LLVM experiment, packages and compatibility checks.",
+                "gallery hub", [css("/ubi-ui/renderer.css"), css("/components.css"), css("/community.css")], "/community.js"),
+            route("/showcase.html", "Built with Ubi — Interactive project showcase",
+                "Try a packing list, Portuguese flashcards and a scorekeeper written in Ubi. Open the source and edit each app in your browser.",
+                "gallery hub", [css("/ubi-ui/renderer.css"), css("/components.css"), css("/community.css")], "/community.js")
+        ], (pages: List<Page>, guide: Guide) => append(pages, guideRoute(guide)))
+    }
+}
+
+export fn view(path: string) List<Element> {
+    if (path == "/community.html" || path == "/roadmap.html" || path == "/showcase.html") { communityPage(path) } else
+    if (path == "/get-started.html") { getStartedPage() } else
+    if (path == "/platforms.html") { platformsPage() } else
+    if (path == "/components.html") { componentsPage() } else
+    if (path == "/packages.html") { packagesPage() } else
+    if (path == "/examples.html") { examplesPage() } else
+    if (path == "/docs.html") { docsPage() } else
+    if (startsWith(path, "/docs/")) { guidePage(path) } else
+    if (path == "/playground.html") { playgroundPage() } else { indexPage() }
 }

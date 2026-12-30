@@ -91,15 +91,13 @@
 #run.busy {
   background: #ac3144;
 }
-#run span {
-  background: white;
-  width: 12px;
-  height: 14px;
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-#run.busy span {
-  clip-path: none;
-  height: 12px;
+@media (scripting: none) {
+  #run .ubi-icon[data-site-icon] {
+    background: white;
+    width: 12px;
+    height: 14px;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
 }
 kbd {
   font:
@@ -365,9 +363,6 @@ kbd {
   }
   .play[data-paused='false'] .toolbar button:hover:not(:disabled) {
     translate: 0 -2px;
-  }
-  #run span {
-    transition: clip-path 0.2s;
   }
 }
 

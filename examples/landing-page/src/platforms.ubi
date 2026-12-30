@@ -1,4 +1,5 @@
-import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 export record Target { target: string, system: string, label: string, title: string, folder: string }
@@ -227,7 +228,7 @@ export fn platformsPage() List<Element> {
                     ]),
                     el("p", [attr("class", "more")], [
                         link("/examples.html", "Explore Ubi apps →"),
-                        link("/docs.html#build", "Build documentation →")
+                        link("/docs/commands.html#package-it", "Build documentation →")
                     ])
                 ])
             ])

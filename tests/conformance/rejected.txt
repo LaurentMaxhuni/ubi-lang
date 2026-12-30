@@ -1,0 +1,445 @@
+# Each program must be rejected with this code before any backend runs.
+# « and » mark the text the error must point at. SPEC §9 states where that is.
+# A program without marks checks the code only, because the spec leaves the place open.
+# "--- name.ubi" starts another file. The first file is main.ubi.
+
+## UBI0001 unknown string escape
+export fn main() -> string { "\q" }
+
+## UBI0001 surrogate escape
+export fn main() -> string { "\u{D800}" }
+
+## UBI0002 input ends inside a function
+export fn main() -> int { 1
+
+## UBI0002 two comparisons in one chain
+export fn main() -> bool { 1 < 2 «<» 3 }
+
+## UBI0004 integer literal too large
+export fn main() -> int { «2147483648» }
+
+## UBI0004 grouped minimum literal
+export fn main() -> int { -(«2147483648») }
+
+## UBI0004 negative literal too small
+export fn main() -> int { «- 2147483649» }
+
+## UBI0010 unknown name
+export fn main() -> int { «missing» }
+
+## UBI0010 name used after its block
+export fn main() -> int { { let x = 1; }; «x» }
+
+## UBI0010 initializer cannot see its own name
+export fn main() -> int { let x = «x» + 1; x }
+
+## UBI0010 pattern name used in another arm
+export fn main() -> int { match (Option.Some(1)) { Option.Some(n) => n, Option.None => «n» } }
+
+## UBI0010 loop name used after the loop
+export fn main() -> int { for (i in range(0, 1)) {} «i» }
+
+## UBI0011 duplicate name in one scope
+export fn main() -> int { let x = 1; let «x» = 2; x }
+
+## UBI0011 duplicate parameter
+fn f(a: int, «a»: int) -> int { a }
+export fn main() -> int { f(1, 2) }
+
+## UBI0011 duplicate declaration
+fn f() -> int { 1 }
+fn «f»() -> int { 2 }
+export fn main() -> int { f() }
+
+## UBI0011 duplicate variant
+enum E { A, «A» }
+export fn main() -> int { 1 }
+
+## UBI0011 duplicate type parameter
+fn f<T, «T»>(x: T) -> int { 1 }
+export fn main() -> int { f(1) }
+
+## UBI0011 duplicate name in a tuple pattern
+export fn main() -> int { let (a, «a») = (1, 2); a }
+
+## UBI0012 missing export
+import { «nothing» } from "./lib.ubi";
+export fn main() -> int { 1 }
+--- lib.ubi
+export fn something() -> int { 1 }
+
+## UBI0012 private function imported
+import { «hidden» } from "./lib.ubi";
+export fn main() -> int { hidden() }
+--- lib.ubi
+fn hidden() -> int { 1 }
+
+## UBI0012 missing module
+import { x } from «"./gone.ubi"»;
+export fn main() -> int { x() }
+
+## UBI0013 private type in an exported signature
+record Secret { n: int }
+export fn make() -> «Secret» { Secret { n: 1 } }
+export fn main() -> int { 1 }
+
+## UBI0013 private type inside a list and a function type
+record Secret { n: int }
+export fn make() -> List<fn(«Secret») -> int> { [] }
+export fn main() -> int { 1 }
+
+## UBI0013 private type in an exported record
+enum Secret { A }
+export record Open { inner: Option<«Secret»> }
+export fn main() -> int { 1 }
+
+## UBI0013 private generic type
+enum Secret<T> { A(T) }
+export fn make(x: Option<«Secret»<int>>) -> int { 1 }
+export fn main() -> int { 1 }
+
+## UBI0013 private type in parentheses
+record Secret { n: int }
+export fn make(x: (/*💧*/«Secret»)) -> int { 1 }
+export fn main() -> int { 1 }
+
+## UBI0020 mixed numeric types
+export fn main() -> float { 1.0 + «1» }
+
+## UBI0020 wrong result type
+export fn main() -> int { «"text"» }
+
+## UBI0020 condition is not a bool
+export fn main() -> int { if («1») { 1 } else { 2 } }
+
+## UBI0020 branches disagree
+export fn main() -> int { let x = if (true) { 1 } else { "a" }; 1 }
+
+## UBI0020 strings have no order
+export fn main() -> bool { "a" < "b" }
+
+## UBI0020 remainder of floats
+export fn main() -> float { 1.0 % 2.0 }
+
+## UBI0020 empty list without a type
+export fn main() -> int { let xs = []; 1 }
+
+## UBI0020 none without a type
+export fn main() -> int { let x = Option.None; 1 }
+
+## UBI0020 result without an error type
+export fn main() -> int { let r = Result.Ok(3); 1 }
+
+## UBI0020 length of an untyped empty list
+export fn main() -> int { length(«[]») }
+
+## UBI0020 list items disagree
+export fn main() -> int { length([1, «"a"»]) }
+
+## UBI0020 same fields but a different record
+record A { n: int }
+record B { n: int }
+export fn main() -> bool { A { n: 1 } == «B { n: 1 }» }
+
+## UBI0020 same name from another module
+import { make } from "./lib.ubi";
+record P { n: int }
+export fn main() -> bool { P { n: 1 } == «make()» }
+--- lib.ubi
+export record P { n: int }
+export fn make() -> P { P { n: 1 } }
+
+## UBI0020 generic arguments are invariant
+record Box<T> { value: T }
+fn open(b: Box<int>) -> int { b.value }
+export fn main() -> int { open(Box { value: «"a"» }) }
+
+## UBI0020 generic argument used at two types
+fn same<T>(a: T, b: T) -> T { a }
+export fn main() -> int { same(1, «"a"») }
+
+## UBI0020 arithmetic on an unconstrained parameter
+fn add<T>(a: T, b: T) -> T { a + b }
+export fn main() -> int { add(1, 2) }
+
+## UBI0020 equality on an unconstrained parameter
+fn same<T>(a: T, b: T) -> bool { a == b }
+export fn main() -> bool { same(1, 2) }
+
+## UBI0020 equatable does not allow ordering
+fn less<T: Equatable>(a: T, b: T) -> bool { a < b }
+export fn main() -> bool { less(1, 2) }
+
+## UBI0020 string is not comparable
+fn less<T: Comparable>(a: T, b: T) -> bool { a < b }
+export fn main() -> bool { less("a", "b") }
+
+## UBI0020 unconstrained wrapper cannot reach a constraint
+fn same<T: Equatable>(a: T, b: T) -> bool { a == b }
+fn wrap<T>(a: T) -> bool { same(a, a) }
+export fn main() -> bool { wrap(1) }
+
+## UBI0020 unused type argument must still be equatable
+record Tag<T> { n: int }
+fn same<T: Equatable>(a: T, b: T) -> bool { a == b }
+export fn main() -> bool { let t: Tag<fn(int) -> int> = Tag { n: 1 }; same(t, t) }
+
+## UBI0020 functions are not equatable
+fn f(x: int) -> int { x }
+export fn main() -> bool { [f] == [f] }
+
+## UBI0020 unknown constraint
+fn f<T: «Sortable»>(x: T) -> int { 1 }
+export fn main() -> int { f(1) }
+
+## UBI0020 float map key
+export fn main() -> int { let m: Map<float, int> = mapEmpty(); length(m) }
+
+## UBI0020 function parameter types must match exactly
+fn use(f: fn(int) -> int) -> int { f(1) }
+export fn main() -> int { use((x: float) => 1) }
+
+## UBI0020 break outside a loop
+export fn main() -> int { break; 1 }
+
+## UBI0020 break cannot leave a closure
+export fn main() -> int { for (i in range(0, 1)) { let f = (x: int) => { break; 1 }; } 1 }
+
+## UBI0021 exported function without a result type
+export fn «main»() { 1 }
+
+## UBI0021 recursive function without a result type
+fn «loop_»(n: int) { loop_(n) }
+export fn main() -> int { 1 }
+
+## UBI0021 mutual recursion without a result type
+fn «ping»(n: int) { pong(n) }
+fn pong(n: int) -> int { ping(n) }
+export fn main() -> int { 1 }
+
+## UBI0022 assignment to an immutable name
+export fn main() -> int { let x = 1; «x» = 2; x }
+
+## UBI0022 assignment to a parameter
+fn f(a: int) -> int { «a» = 2; a }
+export fn main() -> int { f(1) }
+
+## UBI0022 assignment to a captured name
+export fn main() -> int { let mut n = 1; let f = (x: int) => { «n» = x; x }; f(2) }
+
+## UBI0022 assignment to a loop name
+export fn main() -> int { for (i in range(0, 3)) { «i» = 1; } 1 }
+
+## UBI0023 too few arguments
+fn f(a: int, b: int) -> int { a + b }
+export fn main() -> int { «f(1)» }
+
+## UBI0023 too many arguments
+fn f(a: int) -> int { a }
+export fn main() -> int { «f(1, 2)» }
+
+## UBI0023 wrong payload count
+enum E { A(int, int) }
+export fn main() -> int { let e = «E.A(1)»; 1 }
+
+## UBI0030 missing field
+record P { x: int, y: int }
+export fn main() -> int { let p = «P { x: 1 }»; p.x }
+
+## UBI0030 unknown field
+record P { x: int }
+export fn main() -> int { let p = P { x: 1, «z»: 2 }; p.x }
+
+## UBI0030 repeated field
+record P { x: int }
+export fn main() -> int { let p = P { x: 1, «x»: 2 }; p.x }
+
+## UBI0030 access to an unknown field
+record P { x: int }
+export fn main() -> int { let p = P { x: 1 }; p.«z» }
+
+## UBI0031 tuple pattern with the wrong length
+export fn main() -> int { let «(a, b)» = (1, 2, 3); a }
+
+## UBI0031 pattern in let may not fail
+export fn main() -> int { let (a, «1») = (1, 2); a }
+
+## UBI0033 propagation from a function without a Result
+export fn main() -> int { let r: Result<int, string> = Result.Ok(1); r«?» }
+
+## UBI0033 different error types
+fn f(r: Result<int, string>) -> Result<int, int> { Result.Ok(r«?») }
+export fn main() -> int { 1 }
+
+## UBI0033 option into a result
+fn f(o: Option<int>) -> Result<int, string> { Result.Ok(o«?») }
+export fn main() -> int { 1 }
+
+## UBI0033 propagation inside an arrow
+fn f(r: Result<int, string>) -> Result<int, string> { let g = (x: int) => r«?»; r }
+export fn main() -> int { 1 }
+
+## UBI0040 capability in a closure
+export fn main(c: Console) -> int effects(console) { let f = (x: int) => { consoleLog(c, "a"); x }; f(1) }
+
+## UBI0040 effect without a declaration
+fn log(c: Console) -> int { consoleLog(c, "a"); 1 }
+export fn main(c: Console) -> int effects(console) { log(c) }
+
+# Matches that miss a value. SPEC §15 gives these the code UBI0020.
+
+## UBI0020 match misses a variant
+export fn main() -> int { match (Option.Some(1)) { Option.Some(n) => n } }
+
+## UBI0020 match misses an integer
+export fn main() -> int { match (1) { 0 => 1, 1 => 2 } }
+
+## UBI0020 match misses a bool
+export fn main() -> int { match (true) { true => 1 } }
+
+## UBI0020 guards do not cover
+export fn main() -> int { match (true) { true => 1, false if (true) => 2 } }
+
+## UBI0020 match misses a nested payload
+export fn main() -> int { match (Option.Some(true)) { Option.Some(true) => 1, Option.None => 2 } }
+
+## UBI0020 match misses one combination
+export fn main() -> int { match ((true, false)) { (true, _) => 1, (_, true) => 2 } }
+
+## UBI0020 match misses correlated payloads
+enum E { Two(bool, bool) }
+export fn main() -> int { match (E.Two(true, true)) { E.Two(true, true) => 1, E.Two(false, false) => 2 } }
+
+## UBI0020 arms disagree
+export fn main() -> int { let x = match (true) { true => 1, false => "a" }; 1 }
+
+## UBI0020 unreachable arm is still checked
+export fn main() -> int { match (1) { _ => 1, 2 => «"a"» } }
+
+## UBI0020 refinement needs a literal in range
+type Age = int where 0 <= value && value <= 150
+export fn main() -> int { let a = Age { value: 151 }; a.value }
+
+## UBI0020 skipped return leaves a bool
+export fn main() -> int { «false && { return 1; }» }
+
+## UBI0020 left operand of a returning right side
+export fn main() -> int { «1» && { return 1; }; 2 }
+
+## UBI0020 arithmetic before a return
+export fn main() -> int { «true» + { return 1; } }
+
+## UBI0020 argument before a returning argument
+export fn main() -> bool { contains(«1», { return true; }) }
+
+## UBI0020 indexed value before a returning index
+export fn main() -> int { «1»[{ return 1; }] }
+
+## UBI0004 default too large
+fn f(x: int = «2147483648») -> int { x }
+export fn main() -> int { f(1) }
+
+## UBI0004 grouped minimum in a default
+fn f(x: int = -(«2147483648»)) -> int { x }
+export fn main() -> int { f(1) }
+
+## UBI0004 grouped minimum in a refinement
+type A = int where value >= -(«2147483648»)
+export fn main() -> int { 1 }
+
+## UBI0004 refinement bound too large
+type A = int where value <= «2147483648»
+export fn main() -> int { 1 }
+
+## UBI0011 duplicate arrow parameter
+export fn main() -> int { let f = (x: int, «x»: int) => x; f(1, 2) }
+
+## UBI0030 local name shadows the Option type
+fn f(Option: int) -> int { Option.«Some»(1); 1 }
+export fn main() -> int { f(1) }
+
+## UBI0020 known tuple slot does not fix the other
+fn f<T>(x: (T, List<int>)) -> int { 1 }
+export fn main() -> int { f((«[]», [])) }
+
+## UBI0020 known error type does not fix the success type
+fn f<T>(x: Result<T, int>) -> int { 1 }
+export fn main() -> int { f(Result.Err(1)) }
+
+## UBI0020 no argument gives a type
+fn f<T>(a: T, b: T) -> int { 1 }
+export fn main() -> int { f(Option.None, Option.None) }
+
+## UBI0020 no argument gives an element type
+export fn main() -> int { length(append([], [])) }
+
+## UBI0020 later argument conflicts
+fn f<T>(g: fn() -> T, x: T) -> int { 1 }
+export fn main() -> int { f(() => "a", 1) }
+
+## UBI0020 item does not fit the other list
+export fn main() -> int { length(concatLists(["a"], [1])) }
+
+## UBI0020 callback parameter without a type
+export fn main() -> int { length(filter([], x => true)) }
+
+## UBI0020 mapEmpty with half a type
+fn f<T>(m: Map<string, T>) -> int { 1 }
+export fn main() -> int { f(«mapEmpty()») }
+
+## UBI0010 unknown name after a return
+export fn main() -> int { return 1; «missing» }
+
+## UBI0010 unknown name after a break
+export fn main() -> int { while (true) { break; «missing»; } 1 }
+
+## UBI0020 match arms disagree after a return
+export fn main() -> int { return 1; match (true) { _ => 1, _ => «false» } }
+
+## UBI0020 wrong operand after a return
+export fn main() -> int { return 1; let x = 1 + «"a"»; x }
+
+## UBI0022 assignment after a return
+export fn main() -> int { let x = 1; return x; «x» = 2; }
+
+## UBI0001 unterminated block comment
+export fn main() -> int { 1 } /* open
+
+## UBI0001 raw line break in a string
+export fn main() -> string { "one
+two" }
+
+## UBI0002 keyword as a name
+export fn main() -> int { let «from» = 1; 1 }
+
+## UBI0002 default before a required parameter
+fn f(a: int = 1, b: int) -> int { a + b }
+export fn main() -> int { f(1, 2) }
+
+## UBI0002 positional argument after a named one
+fn f(a: int, b: int) -> int { a + b }
+export fn main() -> int { f(b: 1, 2) }
+
+## UBI0012 import cycle
+import { helper } from "./lib.ubi";
+export fn main() -> int { helper() }
+--- lib.ubi
+import { main } from "./main.ubi";
+export fn helper() -> int { 1 }
+
+## UBI0012 import path leaves the project
+import { helper } from «"../lib.ubi"»;
+export fn main() -> int { helper() }
+
+## UBI0020 fail without a Result
+export fn main() -> int { fail "no" }
+
+## UBI0020 catch on an Option
+export fn main() -> int { try «Option.Some(1)» catch e { 2 } }
+
+## UBI0020 fallback on a Result
+fn f() -> Result<int, string> { Result.Ok(1) }
+export fn main() -> int { «f()» ?? 2 }
+
+## UBI0023 named argument to a function value
+export fn main() -> int { let f = (n: int) => n; f(n: 1) }

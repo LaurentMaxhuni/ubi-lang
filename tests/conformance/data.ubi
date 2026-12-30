@@ -1,0 +1,145 @@
+// SPEC §§5, 15, 16, 19, 24 and 31: immutable aggregates and pattern matching.
+import { Point, Shape, area, swap } from "./lib/shapes.ubi";
+
+enum Tree { Leaf(int), Node(Tree, Tree) }
+record Empty {}
+record Holder { items: List<int>, best: Option<int> }
+record Nest { children: List<Nest> }
+record Row { cells: (int, int, int, int, int, int, int, int, int, int, int, int, string) }
+fn sum(t: Tree) -> int { match (t) { Tree.Leaf(n) => n, Tree.Node(a, b) => sum(a) + sum(b) } }
+fn ages() -> Map<string, int> { mapSet(mapSet(mapSet(mapEmpty(), "b", 2), "a", 1), "c", 3) }
+fn nest(levels: int) -> int {
+    let mut n = Nest { children: [] };
+    for (i in range(0, levels)) { n = Nest { children: [n] }; }
+    length(n.children)
+}
+fn kind(n: Option<int>) -> string {
+    match (n) { Option.Some(0) => "zero", Option.Some(-1) => "minus", Option.Some(x) if (x > 9) => "big", Option.Some(_) => "small", Option.None => "none" }
+}
+
+// expect "1,2|1,2,3"
+export fn appendCopies() -> string {
+    let a = [1, 2];
+    let b = append(a, 3);
+    join(map(a, (n: int) => toString(n)), ",") + "|" + join(map(b, (n: int) => toString(n)), ",")
+}
+// expect true
+export fn setChecksBounds() -> bool { set([1], 1, 5) == Option.None && set([1], -1, 5) == Option.None && set([1], 0, 5) == Option.Some([5]) }
+// expect "1 2 9"
+export fn updateLeavesOriginal() -> string {
+    let p = Point { x: 1, y: 2 };
+    let q = Point { ...p, y: 9 };
+    f"{p.x} {p.y} {q.y}"
+}
+// expect true
+export fn recordsCompareByValue() -> bool { Point { x: 1, y: 2 } == Point { y: 2, x: 1 } && Empty {} == Empty {} }
+// expect true
+export fn nestedEquality() -> bool {
+    Holder { items: [1, 2], best: Option.Some(2) } == Holder { items: append([1], 2), best: [1, 2][1] }
+}
+// expect false
+export fn listOrderMatters() -> bool { [1, 2] == [2, 1] }
+// expect false
+export fn nanMakesListsUnequal() -> bool { let xs = [0.0 / 0.0]; xs == xs }
+// expect 10
+export fn recursiveEnum() -> int { sum(Tree.Node(Tree.Leaf(1), Tree.Node(Tree.Leaf(4), Tree.Leaf(5)))) }
+// expect 18
+export fn importedEnum() -> int { area(Shape.Box(3, 5)) + area(Shape.Tag("a💧b")) + area(Shape.Dot) }
+// expect "zero minus big small none"
+export fn patternsAndGuards() -> string {
+    join(map([Option.Some(0), Option.Some(-1), Option.Some(10), Option.Some(9), Option.None], kind), " ")
+}
+// expect "x"
+export fn stringPatterns() -> string { match ("💧") { "λ" => "l", "💧" => "x", _ => "?" } }
+// expect "second"
+export fn tuplePatterns() -> string {
+    match ((false, Option.Some(3))) { (true, _) => "first", (false, Option.Some(3)) => "second", _ => "third" }
+}
+// expect "b1"
+export fn genericTuple() -> string { let (s, n) = swap((1, "b")); s + toString(n) }
+// expect "6"
+export fn nestedDestructuring() -> string { let (a, (b, _, c)) = (1, (2, "skip", 3)); toString(a + b + c) }
+
+// expect 3
+export fn recordDestructuring() -> int { let { x, y: height } = Point { x: 1, y: 2 }; x + height }
+// expect 7
+export fn destructuredNameInClosure() -> int { let { x } = Point { x: 3, y: 0 }; let f = (n: int) => n + x; f(4) }
+// expect 1
+export fn singletonTuple() -> int { let (x,) = (1,); x }
+// expect true
+export fn singletonTuplePattern() -> bool { match ((Option.Some(2),)) { (Option.Some(n),) => n == 2, (Option.None,) => false } }
+// expect true
+export fn longTuple() -> bool {
+    let row = Row { cells: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "λ") };
+    let (a, _, _, _, _, _, _, _, _, _, _, _, last) = row.cells;
+    let decoded: Option<Row> = jsonDecode(jsonEncode(row) ?? "");
+    a == 1 && last == "λ" && row == Row { ...row, cells: row.cells } && decoded == Option.Some(row)
+}
+
+// SPEC §26: limits apply to the whole document, including repeated keys.
+// expect true
+export fn repeatedKeysCountTowardsLimit() -> bool {
+    let mut fields = "\"x\":0,";
+    for (i in range(0, 17)) { fields = fields + fields; }
+    let x: Option<int> = jsonDecodeAt("{" + fields + "\"x\":1}", ["x"]);
+    x == Option.None
+}
+// expect "1 none"
+export fn repeatedKeysCountTowardsDepth() -> string { nestedKey(64) + " " + nestedKey(65) }
+fn nestedKey(levels: int) -> string {
+    let mut open = "";
+    let mut close = "";
+    for (i in range(1, levels)) { open = open + "["; close = close + "]"; }
+    let x: Option<int> = jsonDecodeAt("{\"x\":" + open + "0" + close + ", \"x\" : 1}", ["x"]);
+    match (x) { Option.Some(n) => toString(n), Option.None => "none" }
+}
+// A lone surrogate anywhere makes the document invalid. A pair is one scalar.
+// expect "none none none 1"
+export fn jsonRejectsLoneSurrogates() -> string {
+    join(map([
+        "{\"\\ud800\":0,\"x\":1}",
+        "{\"y\":\"\\udca7\",\"x\":1}",
+        "{\"x\":\"\\ud83d\",\"x\":1}",
+        "{\"\\ud83d\\udca7\":0,\"\\\\ud800\":0,\"x\":1}"
+    ], readX), " ")
+}
+fn readX(text: string) -> string {
+    let x: Option<int> = jsonDecodeAt(text, ["x"]);
+    match (x) { Option.Some(n) => toString(n), Option.None => "none" }
+}
+// Exactly 100,000 values: the list and 99,999 items.
+// expect "99999 none"
+export fn jsonValueLimit() -> string { items(99999) + " " + items(100000) }
+fn items(count: int) -> string {
+    let mut zeroes = "0";
+    for (i in range(0, 17)) { zeroes = zeroes + zeroes; }
+    let xs: Option<List<int>> = jsonDecode("[" + replace(slice(zeroes, 1, count), "0", "0,") + "0 ]");
+    match (xs) { Option.Some(list) => toString(length(list)), Option.None => "none" }
+}
+
+// expect "b,a,c"
+export fn mapsKeepInsertionOrder() -> string { join(mapKeys(ages()), ",") }
+// expect "b,a,c"
+export fn replacingKeepsPosition() -> string { join(mapKeys(mapSet(ages(), "b", 9)), ",") }
+// expect "a,c,b"
+export fn reinsertingMovesToEnd() -> string { join(mapKeys(mapSet(mapRemove(ages(), "b"), "b", 2)), ",") }
+// expect true
+export fn mapEqualityIgnoresOrder() -> bool { ages() == mapSet(mapRemove(ages(), "b"), "b", 2) }
+// expect "10,9,-1"
+export fn intKeysKeepInsertionOrder() -> string {
+    let m: Map<int, bool> = mapSet(mapSet(mapSet(mapEmpty(), 10, true), 9, true), -1, true);
+    join(map(mapKeys(m), (n: int) => toString(n)), ",")
+}
+// expect 3
+export fn prototypeNamesAreOrdinaryKeys() -> int {
+    let empty: Map<string, int> = mapEmpty();
+    if (mapHas(empty, "__proto__") || mapHas(empty, "constructor")) { return -1; }
+    let m = mapSet(mapSet(empty, "__proto__", 1), "constructor", 2);
+    (mapGet(m, "__proto__") ?? 0) + (mapGet(m, "constructor") ?? 0)
+}
+
+// A record and its list each add a level. Fifteen wraps around the inner pair make 32.
+// expect 1
+export fn deepestAggregate() -> int { nest(15) }
+// fault UBI-R0005
+export fn aggregateTooDeep() -> int { nest(16) }

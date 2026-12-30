@@ -1,0 +1,37 @@
+export record Attribute { name: string, value: string }
+export record Element {
+    tag: string,
+    attributes: List<Attribute>,
+    children: List<Element>,
+    content: string
+}
+
+export record Page {
+    path: string,
+    title: string,
+    description: string,
+    head: List<Element>,
+    body: List<Attribute>,
+    scripts: List<string>
+}
+
+export record Site {
+    origin: string,
+    language: string,
+    head: List<Element>,
+    pages: List<Page>
+}
+
+export fn attr(name: string, value: string) Attribute = Attribute { name: name, value: value }
+
+export fn el(tag: string, attributes: List<Attribute>, children: List<Element>) Element {
+    Element { tag: tag, attributes: attributes, children: children, content: "" }
+}
+
+export fn text(value: string) Element {
+    Element { tag: "", attributes: [], children: [], content: value }
+}
+
+export fn page(path: string, title: string, description: string) Page {
+    Page { path: path, title: title, description: description, head: [], body: [], scripts: [] }
+}

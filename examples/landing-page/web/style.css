@@ -1056,6 +1056,12 @@ footer a .ubi-icon,.copy .ubi-icon,#browse .ubi-icon { width:15px; height:15px; 
 }
 @media(prefers-reduced-motion:no-preference) { #browse .ubi-icon { transition:rotate 150ms ease-out; } }
 
+/* Empty icons only need space when scripts can fill them. */
+@media (scripting: none) {
+  :not(#run) > [data-site-icon] { width: 0 !important; height: 0 !important; }
+  footer a:has([data-site-icon]), #links a:has([data-site-icon]):not(.start-link) { display: inline; }
+}
+
 /* The platform guide follows its description; only the hero uses centered actions. */
 #platforms .actions { justify-content:flex-start; }
 #platform-guide .ubi-icon { width:17px; height:17px; flex:none; }

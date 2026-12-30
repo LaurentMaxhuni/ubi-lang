@@ -115,14 +115,15 @@ export function explorer(catalog, kind, initial, render) {
   function select() {
     current =
       catalog.find((item) => item.slug === location.hash.slice(1)) ??
-      catalog.find((item) => item.slug === initial);
+      catalog.find((item) => item.slug === initial) ?? catalog[0];
     document.title = current.name + ' · ' + (kind === 'component' ? 'Ubi UI' : 'Ubi ' + kind + 's');
     $('#title').textContent = current.name;
     $('#description').textContent = current.description;
     $('#edit').href = '/playground.html?' + kind + '=' + encodeURIComponent(current.slug);
     for (const button of document.querySelectorAll('.copy')) { button.textContent = 'Copy'; setIcon(button, 'copy', 'start'); }
     const code = $('.source pre code');
-    code.textContent = current.source;
+    code.textContent = current.source ?? '';
+    code.closest('.source').querySelector('.copy').disabled = !current.source;
     highlight(code);
     $('.source pre').scrollTo(0, 0);
     $('#params')?.replaceChildren();

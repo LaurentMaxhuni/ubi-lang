@@ -1,0 +1,83 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn modulesAndTestsGuide() -> Guide {
+    Guide {
+        path: "/docs/modules-and-tests.html",
+        group: "Learn Ubi",
+        title: "Files and tests",
+        about: "Split a program into files, control what other files can use, and test your code with ubi test.",
+        lead: "Split your program into files and prove that it works.",
+        sections: [
+            Section { title: "Use code from another file", parts: [
+                Part.Text("Save this as `prices.ubi`. `export` makes a function or type available to other files. `cents` stays private."),
+                Part.File("prices.ubi", [
+                    "export record Item { name: string, euros: int }",
+                    "",
+                    "fn cents(item: Item) -> int { item.euros * 100 }",
+                    "",
+                    "export fn total(items: List<Item>) -> int {",
+                    "    items.fold(0, (sum, item) => sum + cents(item))",
+                    "}"
+                ]),
+                Part.Text("Next to it, `main.ubi` lists the names it needs:"),
+                Part.File("main.ubi", [
+                    "import { Item, total } from \"./prices.ubi\";",
+                    "",
+                    "export fn main() -> int {",
+                    "    total([Item { name: \"Tea\", euros: 3 }, Item { name: \"Cake\", euros: 4 }])",
+                    "}"
+                ]),
+                Part.Output(["700"]),
+                Part.Points([
+                    "A path starts with `./` for the same folder or `../` for the folder above, counted from the file with the import.",
+                    "Imports come first in a file. Two files can't import each other.",
+                    "A library is imported by its name, such as `\"@ubi/date\"`. See [Packages](/docs/packages.html)."
+                ]),
+                Part.Text("If you import something private, Ubi tells you:"),
+                Part.File("main.ubi", [
+                    "import { cents } from \"./prices.ubi\";",
+                    "",
+                    "export fn main() -> int { 1 }"
+                ]),
+                Part.Error([
+                    "[error UBI0012: Import error]",
+                    "Module does not export `cents`",
+                    "  --> main.ubi:1:10"
+                ])
+            ] },
+            Section { title: "Write a test", parts: [
+                Part.Text("A test is an exported function whose name starts with `test_`. It takes nothing and returns `true` when all is well. Save this as `tests/main.ubi`:"),
+                Part.File("tests/main.ubi", [
+                    "import { Item, total } from \"../prices.ubi\";",
+                    "",
+                    "export fn test_adds_every_item() -> bool {",
+                    "    let items = [Item { name: \"Tea\", euros: 3 }, Item { name: \"Cake\", euros: 4 }]",
+                    "    total(items) == 700",
+                    "}",
+                    "",
+                    "export fn test_empty_list_is_free() -> bool {",
+                    "    let none: List<Item> = []",
+                    "    total(none) == 0",
+                    "}"
+                ]),
+                Part.Text("Run it from the project folder:"),
+                Part.Terminal(["ubi test"]),
+                Part.Plain("Text", [
+                    "PASS test_adds_every_item",
+                    "PASS test_empty_list_is_free",
+                    "2 passed, 0 failed"
+                ]),
+                Part.Text("`ubi test` runs `tests/main.ubi`. Give a path to run another file: `ubi test tests/prices.ubi`.")
+            ] },
+            Section { title: "What makes code easy to test", parts: [
+                Part.Text("Put decisions in plain functions that take values and return values, as `total` does. Keep saving, printing and requests in small functions around them. The [app tutorial](/docs/app-setup.html) is built this way."),
+                Part.Text("Good tests to start with:"),
+                Part.Points([
+                    "The empty case: no items, blank text.",
+                    "The limits: the largest value you accept and the first one you don't.",
+                    "Every bug you fix, so it can't come back."
+                ])
+            ] }
+        ]
+    }
+}

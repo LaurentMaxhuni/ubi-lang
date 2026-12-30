@@ -39,6 +39,9 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
     // Nothing separates `<` or a negation from what follows, nor a closing `>` from `(`.
     let mut glued = false;
     let mut after_type = false;
+    // Two adjacent marks are one `??`, paired from the left as the parser does.
+    let mut fallback_open = false;
+    let mut after_fallback = false;
     for (index, item) in items.iter().enumerate() {
         if declarations.next_if_eq(&item.span.start).is_some()
             || module.breaks.binary_search(&item.span.start).is_ok()
@@ -65,6 +68,7 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                 previous = None;
                 glued = false;
                 after_type = false;
+                after_fallback = false;
             }
             Kind::Token(kind) => {
                 let symbol = match kind {
@@ -72,7 +76,17 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                     _ => None,
                 };
                 let type_bracket = module.type_brackets.binary_search(&item.span.start).is_ok();
+                let fallback_end = std::mem::take(&mut fallback_open);
+                fallback_open = !fallback_end
+                    && symbol == Some(Symbol::Question)
+                    && next.is_some_and(|next| {
+                        matches!(next.kind, Kind::Token(TokenKind::Symbol(Symbol::Question)))
+                            && next.span.start == item.span.end
+                    });
                 match symbol {
+                    Some(Symbol::Question) if fallback_open => {
+                        append(&mut output, spelling, indent, true)
+                    }
                     Some(Symbol::Less) if type_bracket => {
                         append(&mut output, spelling, indent, false);
                         delimiters.push((Symbol::Less, false));
@@ -129,6 +143,7 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                         let prefix_gap = matches!(previous, Some(TokenKind::Identifier(word)) if matches!(word.as_str(), "not" | "fail"))
                             && items[index - 1].span.end < item.span.start;
                         let spaced = prefix_gap
+                            || after_fallback
                             || !glued
                                 && !after_type
                                 && (matches!(previous, Some(TokenKind::Keyword(word)) if word != "fn")
@@ -202,6 +217,7 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
                 glued = type_bracket && symbol == Some(Symbol::Less)
                     || module.negations.binary_search(&item.span.start).is_ok();
                 after_type = type_bracket && symbol == Some(Symbol::Greater);
+                after_fallback = fallback_end;
             }
         }
     }

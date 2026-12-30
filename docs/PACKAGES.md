@@ -1,5 +1,9 @@
 # Write your first Ubi package
 
+For a bundled website package, see [@ubi/web](REFERENCE.md#web-pages)
+(0.5 development only). Run `ubi add @ubi/web` with the development CLI to
+install the records and helpers used in the [two-page example](../examples/web-pages/README.md).
+
 Build a math library and call it from a separate CLI project. You need the Ubi CLI and an empty working directory. No registry account or network access is required for this walkthrough.
 
 ## 1. Create a library

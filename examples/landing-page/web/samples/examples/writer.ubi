@@ -1,0 +1,28 @@
+import { View, Event, Prop, Space, ButtonVariant } from "./ubi_modules/@ubi/ui/core.ubi";
+import { window, card, heading, textArea, progressBar, button } from "@ubi/ui";
+
+export enum Message { Write, Clear }
+export fn init() string = "Postcard from Lisbon. Today we took the tram up the hill and watched the boats sail past."
+
+export fn update(draft: string, event: Event<Message>) string {
+    match (event) {
+        Event.Input(Message.Write, content) => content,
+        Event.Activate(Message.Clear) => "",
+        _ => draft
+    }
+}
+
+export fn view(draft: string) View<Message> {
+    let size = length(draft);
+    let left = 280 - size;
+    let extra = size - 280;
+    let status = if (left < 0) { f"{extra} over limit" } else { f"{left} characters left" };
+    window("app", [Prop.Center(true)], [
+        card("editor", [Prop.Width(420), Prop.Gap(Space.Md)], [
+            heading("count", status, 2),
+            progressBar("meter", "Characters used", clamp(size * 100 / 280, 0, 100)),
+            textArea("draft", "Your post", draft, Message.Write, [Prop.Height(120)]),
+            button("clear", "Clear draft", Message.Clear, [Prop.Disabled(size == 0)])
+        ])
+    ])
+}

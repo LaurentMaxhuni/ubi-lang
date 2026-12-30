@@ -3,12 +3,45 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "next",
+      "state": "done",
+      "title": "Connect AI agents to Ubi",
+      "detail": "0.5 development. ubi skill installs a tested guide for Claude Code, Codex, Cursor and others. ubi mcp offers docs, check, run, test and API lookup. Checked with both official MCP clients.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
+      "title": "Rewrite the website docs",
+      "detail": "0.5 development. Nineteen pages: Learn Ubi, Build an app and Tools. CI replays the examples and checks their results. Window and package commands are tried by hand. Reference and how-to guides come next.",
+      "category": "Documentation",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
+      "title": "Open saved-data apps with a double click",
+      "detail": "0.5 development. Packaged apps save to their own folder without --db, and Windows shows no console. Checked with two apps, a double-click launch and an unnamed old project.",
+      "category": "Desktop",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
+      "title": "Write web pages in Ubi",
+      "detail": "0.5 development. Verified eleven generated pages, twelve runnable samples, local preview and the full test suite. Packages and Examples work without scripts.",
+      "category": "Web",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
+      "state": "done",
       "title": "Ship Ubi 0.4",
-      "detail": "Promote dev to main, publish v0.4.0, verify the downloads, then deploy the website. Needs release authorization.",
+      "detail": "Published v0.4.0 in run 52617240324. All archive checksums match. The live site, its Windows installer and the VS Code extension install were checked.",
       "category": "Releases",
       "phase": "Roadmap",
-      "target": "0.4"
+      "target": "0.4",
+      "commit": "035dc32"
     },
     {
       "state": "done",
@@ -651,17 +684,17 @@
       "target": "0.4"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Publish executable language rules",
-      "detail": "Specify tokens, grammar, scope, evaluation order, numeric overflow, strings, collections and error propagation. Pair each rule with positive and negative tests.",
+      "detail": "SPEC.md sections 2-7 now give the current grammar, scope, values, functions, matching, errors and evaluation order. The tests run 53 examples on every backend and check that 28 wrong ones are rejected.",
       "category": "Language",
       "phase": "Roadmap",
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Pin down type inference and exhaustiveness",
-      "detail": "Cover generic constraints, callbacks, refinements, pattern matching, module visibility and incompatible types. Record expected source spans for diagnostics.",
+      "detail": "109 invalid programs are rejected with the code and position SPEC.md states, and 43 type cases run on every backend. A wider search found 27 checker mistakes. All are fixed. Code after a return is now checked too.",
       "category": "Language",
       "phase": "Roadmap",
       "target": "0.5"
@@ -675,9 +708,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Run a cross-backend conformance suite",
-      "detail": "Compare interpreter, JavaScript, Rust and WebAssembly on their shared subset. Check errors, side effects and edge cases. Report unsupported features explicitly.",
+      "detail": "159 programs with results from SPEC.md pass on the interpreter, JavaScript, Rust and WebAssembly. A wider search found 14 mismatches, and all are fixed.",
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "0.5"
@@ -773,7 +806,7 @@
     {
       "state": "done",
       "title": "Show preview status and what sets Ubi apart on the homepage",
-      "detail": "Added a 0.3 preview label and a Why Ubi section that covers released features only. Update the version with each release. Not deployed yet.",
+      "detail": "Added a 0.3 preview label and a Why Ubi section that covers released features only. Update the version with each release. Live with 0.4.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.4"
@@ -795,7 +828,7 @@
     {
       "state": "done",
       "title": "Stop the light flash before the dark theme loads",
-      "detail": "The theme is now set in the page head before the first paint. Reproduced on all 11 pages, then checked by day, by night and with a manual choice. Not deployed yet.",
+      "detail": "The theme is now set in the page head before the first paint. Reproduced on all 11 pages, then checked by day, by night and with a manual choice. Live with 0.4.",
       "category": "Web",
       "phase": "Roadmap",
       "target": "0.4"

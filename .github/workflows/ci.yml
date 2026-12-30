@@ -107,7 +107,11 @@ jobs:
       - name: Test the website and its shipped playground
         if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
         run: |
-          node --test examples/landing-page/playground.test.mjs examples/landing-page/theme.test.mjs
+          target/debug/ubi install --root examples/landing-page
+          site=$(node examples/landing-page/build-site.mjs)
+          UBI_SITE_DIR=$(echo "$site" | tail -n 1)
+          export UBI_SITE_DIR
+          node --test examples/landing-page/*.test.mjs
           target/debug/ubi test --root examples/landing-page
       - name: Run compiler and integration tests
         run: >-

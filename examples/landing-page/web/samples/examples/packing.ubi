@@ -1,0 +1,34 @@
+import { View, Event, Prop, Space, ButtonVariant } from "./ubi_modules/@ubi/ui/core.ubi";
+import { window, card, heading, checkbox, progressBar, text } from "@ubi/ui";
+
+export record Bag { passport: bool, charger: bool, jacket: bool, tickets: bool }
+export enum Message { Passport, Charger, Jacket, Tickets }
+
+export fn init() Bag = Bag { passport: true, charger: false, jacket: false, tickets: true }
+
+export fn update(b: Bag, event: Event<Message>) Bag {
+    match (event) {
+        Event.Toggle(Message.Passport, v) => Bag { ...b, passport: v },
+        Event.Toggle(Message.Charger, v) => Bag { ...b, charger: v },
+        Event.Toggle(Message.Jacket, v) => Bag { ...b, jacket: v },
+        Event.Toggle(Message.Tickets, v) => Bag { ...b, tickets: v },
+        _ => b
+    }
+}
+
+export fn view(b: Bag) View<Message> {
+    let items = [b.passport, b.charger, b.jacket, b.tickets];
+    let count = length(filter(items, (packed: bool) => packed));
+    let status = if (count == 4) { "Ready for takeoff!" } else { f"{count} of 4 packed" };
+    window("app", [Prop.Center(true)], [
+        card("bag", [Prop.Width(360), Prop.Gap(Space.Md)], [
+            heading("trip", "Weekend in Lisbon", 2),
+            text("count", status),
+            progressBar("progress", "Packed", count * 25),
+            checkbox("passport", "Passport", b.passport, Message.Passport, []),
+            checkbox("tickets", "Boarding passes", b.tickets, Message.Tickets, []),
+            checkbox("charger", "Phone charger", b.charger, Message.Charger, []),
+            checkbox("jacket", "Rain jacket", b.jacket, Message.Jacket, [])
+        ])
+    ])
+}

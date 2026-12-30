@@ -1,0 +1,69 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn aiAgentsGuide() -> Guide {
+    Guide {
+        path: "/docs/ai-agents.html",
+        group: "Tools",
+        title: "AI coding agents",
+        about: "Get better Ubi code from an AI coding agent by giving it the right guide, checks and tests.",
+        lead: "Help an AI agent write Ubi that compiles and does what you asked.",
+        sections: [
+            Section { title: "Give it the guide", parts: [
+                Part.Text("Ubi is newer than most agents' training data, so they guess at syntax. Start by pointing them to the [agent guide](/AI.md). [llms.txt](/llms.txt) lists all the pages written for agents.")
+            ] },
+            Section { title: "Install the Ubi skill", parts: [
+                Part.Text("A skill is a folder of instructions that an agent opens by itself when a task needs it. The Ubi skill has tested examples of the language and a complete app. Run this in your project:"),
+                Part.Plain("Terminal", ["ubi skill"]),
+                Part.Text("It adds the skill for Claude Code in `.claude/skills/` and for Codex, Cursor, GitHub Copilot, Gemini CLI and many others in `.agents/skills/`. Restart your agent afterwards."),
+                Part.Rows([
+                    ["Command", "Use it to"],
+                    ["`ubi skill --global`", "Add it for all your projects"],
+                    ["`ubi skill --dir .continue/skills`", "Add it for an agent with its own folder"],
+                    ["`ubi skill --force`", "Replace an older copy after you update Ubi"]
+                ]),
+                Part.Note("`ubi skill` and `ubi mcp` are in development for Ubi 0.5. With Ubi 0.4, use the agent guide above.")
+            ] },
+            Section { title: "Connect the Ubi tools", parts: [
+                Part.Text("`ubi mcp` is an MCP server. It lets an agent look up the language, check code, run it, run tests and see the real functions of a package. This helps most with agents that can't use a terminal."),
+                Part.Plain("Terminal", [
+                    "claude mcp add ubi -- ubi mcp",
+                    "codex mcp add ubi -- ubi mcp"
+                ]),
+                Part.Text("The first line is for Claude Code, the second for Codex. For Cursor, put this in `.cursor/mcp.json`. Many other programs use the same format:"),
+                Part.Plain("JSON", [
+                    "{",
+                    "  \"mcpServers\": {",
+                    "    \"ubi\": { \"command\": \"ubi\", \"args\": [\"mcp\"] }",
+                    "  }",
+                    "}"
+                ]),
+                Part.Text("The server runs on your own computer. Programs it runs can't reach your files or the network, and they stop after 30 seconds. The [reference](/REFERENCE.md#connect-an-ai-agent) describes every tool.")
+            ] },
+            Section { title: "Ask for one visible result", parts: [
+                Part.Text("Say which platform you want, what the user should be able to do and how to tell that it works. For example:"),
+                Part.Plain("Text", [
+                    "In this Ubi desktop project, add a category to each expense.",
+                    "The user picks Food, Travel or Other when adding one.",
+                    "Show the total per category under the list.",
+                    "Add tests for the totals. Run ubi check and ubi test before you finish.",
+                    "Read https://ubi-lang.vercel.app/AI.md first."
+                ])
+            ] },
+            Section { title: "Let the compiler help", parts: [
+                Part.Text("Ask the agent to run these after each change. The errors name the file, line and reason, so it can usually correct itself."),
+                Part.Plain("Terminal", [
+                    "ubi check",
+                    "ubi test"
+                ]),
+                Part.Text("`ubi inspect src/main.ubi --json` describes the functions and types in a file. It is quicker and more reliable for an agent than searching the text.")
+            ] },
+            Section { title: "Check the result yourself", parts: [
+                Part.Points([
+                    "Open the app and try the new feature.",
+                    "Try an empty field and a very long text.",
+                    "Read the tests. Would they fail if the feature was broken?"
+                ])
+            ] }
+        ]
+    }
+}

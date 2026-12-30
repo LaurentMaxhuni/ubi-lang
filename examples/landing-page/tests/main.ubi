@@ -1,12 +1,16 @@
-import { view, altitude } from "../src/main.ubi";
-import { Element, Attribute } from "../src/dom.ubi";
+import { site, view, altitude } from "../src/main.ubi";
+import { docsGuides } from "../src/docs.ubi";
+import { anchor } from "../src/docs/guide.ubi";
+import { rich } from "../src/docs/render.ubi";
+import { Element, Attribute, el, attr, text } from "@ubi/web";
 import { setup, updateProgress } from "../src/get_started.ubi";
 import { selectTarget } from "../src/platforms.ubi";
 
 export fn test_pages() bool {
-    let routes = ["index", "get-started", "docs", "platforms", "packages", "examples", "components", "playground", "community", "showcase", "roadmap"];
-    for (route in routes) {
-        let nodes = view(route);
+    let pages = site().pages;
+    if (length(pages) != 11 + length(docsGuides())) { return false; }
+    for (page in pages) {
+        let nodes = view(page.path);
         if (length(filter(nodes, (node: Element) => node.tag == "main")) != 1) {
             return false;
         }
@@ -23,14 +27,14 @@ fn countAttribute(node: Element, name: string) int {
 }
 
 export fn test_community_pages() bool {
-    let routes = ["community", "showcase", "roadmap"];
+    let routes = ["/community.html", "/showcase.html", "/roadmap.html"];
     for (route in routes) {
         let content = filter(view(route), (node: Element) => node.tag == "main");
         if (length(content) != 1) { return false; }
         for (root in content) {
-            if (route == "community" && countAttribute(root, "referrerpolicy") < 2) { return false; }
-            if (route == "showcase" && countAttribute(root, "data-example") < 3) { return false; }
-            if (route == "roadmap" && countAttribute(root, "data-stage") != 10) { return false; }
+            if (route == "/community.html" && countAttribute(root, "referrerpolicy") < 2) { return false; }
+            if (route == "/showcase.html" && countAttribute(root, "data-example") < 3) { return false; }
+            if (route == "/roadmap.html" && countAttribute(root, "data-stage") != 10) { return false; }
         }
     }
     true
@@ -56,3 +60,12 @@ export fn test_progress() bool {
 }
 
 export fn test_balloon() bool = altitude(-1) == 0 && altitude(55) == 660 && altitude(102) == 1200
+
+export fn test_docs_text() bool {
+    anchor("Ask for a service, twice?") == "ask-for-a-service-twice" &&
+        rich("Use `a[0]`, **bold** and [a link](/docs.html).") == [
+            text("Use "), el("code", [], [text("a[0]")]), text(", "),
+            el("strong", [], [text("bold")]), text(" and "),
+            el("a", [attr("href", "/docs.html")], [text("a link")]), text(".")
+        ]
+}

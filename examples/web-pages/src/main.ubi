@@ -1,0 +1,25 @@
+import { Site, Element, page, el, attr, text } from "@ubi/web";
+export fn site() Site {
+    let home = page("/", "Field notes", "A morning walk along the river.");
+    let about = page("/about.html", "About the notebook", "How these notes are made.");
+    Site {
+        origin: "https://example.com",
+        language: "en",
+        head: [el("link", [attr("rel", "stylesheet"), attr("href", "/style.css")], [])],
+        pages: [home, about]
+    }
+}
+export fn view(path: string) List<Element> {
+    if (path == "/about.html") {
+        let title = el("h1", [], [text("About the notebook")]);
+        let story = text("Every Saturday I walk the same mile of riverbank and write down one thing that changed.");
+        let home = el("a", [attr("href", "/")], [text("Read the latest note")]);
+        [el("main", [], [title, el("p", [], [story]), home])]
+    } else {
+        let title = el("h1", [], [text("Field notes")]);
+        let heading = el("h2", [], [text("The first thaw")]);
+        let note = text("Overnight the ice broke up. By sunrise, three herons had claimed the sandbar under the bridge.");
+        let about = el("a", [attr("href", "/about.html")], [text("About the notebook")]);
+        [el("main", [], [title, heading, el("p", [], [note]), about])]
+    }
+}

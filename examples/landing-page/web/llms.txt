@@ -5,13 +5,14 @@
 ## Start here
 
 - [Coding agent guide](https://ubi-lang.vercel.app/AI.md) — Choose a starter, inspect types, build a feature, test persistence and package an app.
+- [Agent skill](https://github.com/LaurentMaxhuni/ubi-lang/tree/main/skills/ubi) — Installable instructions with tested examples of the language and a complete app.
 - [Install Ubi](https://ubi-lang.vercel.app/REFERENCE.md#install-the-cli) — Install a release and verify it in a new terminal.
 - [Language tour](https://ubi-lang.vercel.app/TOUR.md) — Learn records, lists, Option, matching and tests through a task list.
 - [Reference](https://ubi-lang.vercel.app/REFERENCE.md) — CLI commands, packages, language features and target limits.
 
 ## Applications
 
-- [Documentation](https://ubi-lang.vercel.app/docs.html) — Installation, syntax and project workflow.
+- [Documentation](https://ubi-lang.vercel.app/docs.html) — Learn the language page by page, then build a desktop app with saved data and tests.
 - [Platform guides](https://ubi-lang.vercel.app/platforms.html) — Choose a target and check prerequisites.
 - [Examples](https://ubi-lang.vercel.app/examples.html) — Browse application examples.
 - [Community](https://ubi-lang.vercel.app/community.html) — Contribution guides and discussions.

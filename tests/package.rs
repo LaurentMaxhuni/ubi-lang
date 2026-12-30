@@ -7,6 +7,157 @@ use std::sync::atomic::{AtomicU64, Ordering};
 struct Project(PathBuf);
 
 #[test]
+fn web_pages_example_packages_both_pages() {
+    let p = Project::new();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/web-pages");
+    let out = p.0.join("dist");
+    let packaged = package_web(&root, "src/main.ubi", &out);
+    assert!(
+        packaged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packaged.stderr)
+    );
+    for (name, title, link) in [
+        ("index.html", "Field notes", "/about.html"),
+        ("about.html", "About the notebook", "/"),
+    ] {
+        let html = fs::read_to_string(out.join(name)).unwrap();
+        assert!(html.contains(&format!("<h1>{title}</h1>")));
+        assert!(html.contains(&format!("href=\"{link}\"")));
+        assert!(html.contains("href=\"/style.css\""));
+        assert!(!html.contains("<script"));
+    }
+    for name in [
+        "style.css",
+        "robots.txt",
+        "sitemap.xml",
+        "modules/src/main.mjs",
+    ] {
+        assert!(out.join(name).is_file(), "{name}");
+    }
+}
+
+fn website() -> Project {
+    let p = Project::new();
+    assert!(p.run(&["add", "@ubi/web"]).status.success());
+    fs::create_dir(p.0.join("src")).unwrap();
+    fs::write(
+        p.0.join("src/main.ubi"),
+        include_str!("fixtures/web-pages.ubi"),
+    )
+    .unwrap();
+    p
+}
+
+const PACKAGE_SITE: &[&str] = &["package", "src/main.ubi", "--target", "web"];
+
+#[test]
+fn website_packages_without_node_or_host_and_preserves_old_outputs() {
+    let p = website();
+    let out = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&p.0)
+        .env("PATH", "")
+        .args(PACKAGE_SITE)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let dist = p.0.join(".ubi-dist/web");
+    let read = |name: &str| fs::read_to_string(dist.join(name)).unwrap();
+    assert!(read("index.html").contains("<main>Home page</main>"));
+    assert!(read("café/index.html").contains("Menu"));
+    assert!(read("sitemap.xml").contains("/caf%C3%A9/"));
+    assert!(read("robots.txt").contains("https://example.com/sitemap.xml"));
+    assert!(dist.join("modules/src/main.mjs").is_file());
+    let src = p.0.join("src/main.ubi");
+    fs::write(
+        &src,
+        fs::read_to_string(&src).unwrap().replace("/café/", "/new/"),
+    )
+    .unwrap();
+    fs::create_dir(p.0.join("web")).unwrap();
+    fs::write(p.0.join("web/style.css"), "body {}").unwrap();
+    assert!(p.run(PACKAGE_SITE).status.success());
+    assert_eq!(read("style.css"), "body {}");
+    assert!(read("café/index.html").contains("Menu"));
+    assert!(read("new/index.html").contains("Menu"));
+    assert!(!read("sitemap.xml").contains("caf"));
+}
+
+#[test]
+fn website_preflights_assets_before_writing() {
+    for name in [
+        "index.html",
+        "Index.html",
+        "café",
+        "café/index.html/file",
+        "Robots.txt",
+        "MODULES/src/Main.mjs",
+    ] {
+        let p = website();
+        let path = p.0.join("web").join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "conflict").unwrap();
+        let out = p.run(PACKAGE_SITE);
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && error.contains("conflict") && error.contains(name),
+            "{name}: {error}"
+        );
+        assert!(!p.0.join(".ubi-dist/web/index.html").exists());
+    }
+}
+
+#[test]
+fn website_overrides_metadata_and_rewrites_scripts() {
+    let p = website();
+    let web = p.0.join("web");
+    fs::create_dir(&web).unwrap();
+    fs::write(web.join("robots.txt"), "custom robots").unwrap();
+    fs::write(web.join("sitemap.xml"), "custom sitemap").unwrap();
+    fs::write(web.join("page.js"), "import '/__ubi/modules/src/main.mjs';").unwrap();
+    let out = p.run(PACKAGE_SITE);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let read = |name: &str| fs::read_to_string(p.0.join(".ubi-dist/web").join(name)).unwrap();
+    assert_eq!(read("robots.txt"), "custom robots");
+    assert_eq!(read("sitemap.xml"), "custom sitemap");
+    assert_eq!(read("page.js"), "import './modules/src/main.mjs';");
+}
+
+#[test]
+fn website_detection_ignores_local_site_records() {
+    let p = website();
+    fs::write(
+        p.0.join("src/main.ubi"),
+        r#"import { text } from "@ubi/web";
+        export record Site { name: string }
+        export fn site() Site { Site { name: "Local" } }"#,
+    )
+    .unwrap();
+    fs::create_dir(p.0.join("web")).unwrap();
+    for name in ["index.html", "app.js", "style.css", "storage.js"] {
+        fs::write(p.0.join("web").join(name), "custom").unwrap();
+    }
+    let out = p.run(PACKAGE_SITE);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(p.0.join(".ubi-dist/web/index.html")).unwrap(),
+        "custom"
+    );
+}
+
+#[test]
 fn universal_starter_checks_one_entry_across_targets() {
     let project = Project::new();
     let made = project.run(&["new", "counter", "--template", "universal"]);
@@ -614,6 +765,107 @@ fn standalone_desktop_services_run_from_one_file() {
     }
     assert!(notices.contains("SIL OPEN FONT LICENSE"));
     assert!(notices.contains("Rust crates linked into Ubi"));
+}
+
+#[test]
+fn new_projects_are_named_after_their_folder() {
+    let project = Project::new();
+    for template in ["universal", "desktop", "cli", "app", "mobile"] {
+        let folder = format!("my-{template}");
+        let made = project.run(&["new", &folder, "--template", template]);
+        assert!(made.status.success(), "{made:?}");
+        let manifest = fs::read_to_string(project.0.join(&folder).join("ubi.json")).unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(manifest["name"], folder);
+    }
+}
+
+#[cfg(feature = "native-ui")]
+#[test]
+fn standalone_desktop_apps_keep_their_own_data_without_arguments() {
+    let project = Project::new();
+    assert!(project.run(&["add", "@ubi/ui"]).status.success());
+    // The first launch saves the app's name. Later launches fail unless it is still there.
+    let source = |name: &str| {
+        format!(
+            r#"import {{ View, Event }} from "./ubi_modules/@ubi/ui/core.ubi";
+import {{ heading }} from "@ubi/ui";
+export enum Message {{ None }}
+export fn init(store: Storage) -> string effects(storage) {{
+    match (storageGet(store, "name")) {{
+        Result.Ok(saved) => match (saved) {{
+            Option.Some(name) => if name == "{name}" {{ name }} else {{ fail(name) }},
+            Option.None => match (storageSet(store, "name", "{name}")) {{
+                Result.Ok(_) => "{name}",
+                Result.Err(_) => "error"
+            }}
+        }},
+        Result.Err(_) => "error"
+    }}
+}}
+fn fail(name: string) -> string {{ toString(1 / (length(name) - length(name))) }}
+export fn update(model: string, event: Event<Message>) -> string {{ model }}
+export fn view(model: string) -> View<Message> {{ heading("title", model, 1) }}
+"#
+        )
+    };
+    let package = |name: &str, extra: &[&str]| {
+        fs::write(project.0.join("main.ubi"), source(name)).unwrap();
+        fs::write(
+            project.0.join("ubi.json"),
+            format!(
+                r#"{{"schemaVersion":1,"name":"{name}","entry":"main.ubi","targets":["desktop"]}}"#
+            ),
+        )
+        .unwrap();
+        let args = [&["package", "--target", "desktop", "--services"], extra].concat();
+        let made = project.run(&args);
+        assert!(made.status.success(), "{made:?}");
+    };
+    let home = Project::new();
+    let launch = |app: &PathBuf, args: &[&str]| {
+        Command::new(app)
+            .current_dir(app.parent().unwrap())
+            .env("LOCALAPPDATA", &home.0)
+            .env("HOME", &home.0)
+            .env("XDG_DATA_HOME", &home.0)
+            .arg("--check")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let data = if cfg!(target_os = "macos") {
+        home.0.join("Library/Application Support")
+    } else {
+        home.0.clone()
+    };
+    let file = |name: &str| data.join("ubi-apps").join(name).join("data.sqlite");
+
+    package("notes", &[]);
+    let (_notes, notes) = relocated(&project, "desktop", "ubi-app");
+    package("budget", &["--app-name", "My Budget"]);
+    let (_budget, budget) = relocated(&project, "desktop", "My Budget");
+    // Each app finds its own value again on the second launch.
+    for app in [&notes, &budget, &notes, &budget] {
+        let started = launch(app, &[]);
+        assert!(started.status.success(), "{started:?}");
+    }
+    assert!(file("notes").is_file());
+    assert!(file("My Budget").is_file());
+    assert!(!file("budget").exists());
+
+    // --db still wins, so sharing one file on purpose reaches the other app's value.
+    let shared = file("notes").display().to_string();
+    assert!(!launch(&budget, &["--db", &shared]).status.success());
+
+    // Starters from 0.4 all have the same name, so their apps must not share a file.
+    package("ubi-desktop", &[]);
+    let (_old, old) = relocated(&project, "desktop", "ubi-app");
+    let refused = launch(&old, &[]);
+    assert!(!refused.status.success());
+    let message = String::from_utf8_lossy(&refused.stderr);
+    assert!(message.contains("--app-name"), "{message}");
+    assert!(!file("ubi-desktop").exists());
 }
 
 #[test]

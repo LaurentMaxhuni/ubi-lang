@@ -1,4 +1,5 @@
-import { Element, concat, el, attr, text, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { concat, box, paragraph, link, inlineCode, heading, snippet } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 record Step { id: string, title: string, body: List<Element> }
@@ -230,7 +231,7 @@ export fn getStartedPage() List<Element> {
                     el("ol", [], map(steps, (item: Step) => stepView(item))),
                     el("p", [attr("class", "more")], [
                         link("/examples.html", "Explore example apps →"),
-                        link("/docs.html#functions", "Learn the language →")
+                        link("/docs/first-program.html", "Learn the language →")
                     ])
                 ])
             ])

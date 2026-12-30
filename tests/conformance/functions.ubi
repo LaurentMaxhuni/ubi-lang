@@ -1,0 +1,84 @@
+// SPEC §§5, 6, 17, 18, 23 and 28: closures, generics and propagation.
+import { scale } from "./lib/shapes.ubi";
+
+record Rule { test: fn(int) -> bool }
+record Id<T> { n: int }
+enum Signal<T> { Off, On(int) }
+record Chain<T> { next: List<Chain<T>> }
+type Age = int where 0 <= value && value <= 150
+fn read<T>(id: Id<T>) -> int { id.n }
+fn twice<T>(x: T, f: fn(T) -> T) -> T { f(f(x)) }
+fn adder(n: int) -> fn(int) -> int { (x: int) => x + n }
+fn number(s: string) -> Result<int, string> { match (parseInt(s)) { Option.Some(n) => Result.Ok(n), Option.None => Result.Err("bad " + s) } }
+fn total(a: string, b: string) -> Result<int, string> { Result.Ok(number(a)? + number(b)?) }
+fn loopTotal(items: List<string>) -> Result<int, string> {
+    let mut n = 0;
+    for (s in items) { n = n + number(s)?; }
+    Result.Ok(n)
+}
+fn firstPlusOne(xs: List<int>) -> Option<int> { Option.Some(xs[0]? + 1) }
+fn show(r: Result<int, string>) -> string { match (r) { Result.Ok(n) => "ok " + toString(n), Result.Err(e) => "err " + e } }
+fn age(n: int) -> int { let a: Option<Age> = refine(n); match (a) { Option.Some(x) => x.value, Option.None => -1 } }
+
+// expect 11
+export fn closuresSnapshotMutables() -> int { let mut n = 1; let f = (x: int) => x + n; n = 100; f(10) }
+// expect "0,1,2"
+export fn closuresCaptureEachIteration() -> string {
+    let mut fs: List<fn(int) -> int> = [];
+    for (i in range(0, 3)) { fs = append(fs, (x: int) => x + i); }
+    join(map(fs, (f: fn(int) -> int) => toString(f(0))), ",")
+}
+// expect 7
+export fn returnLeavesOnlyClosure() -> int { let f = (x: int) => { if (x > 0) { return 5; } 0 }; f(1) + 2 }
+// expect 17
+export fn returnedClosure() -> int { adder(7)(10) }
+// expect 12
+export fn genericCallback() -> int { twice(3, (n: int) => scale(n)) }
+// expect "xyy"
+export fn genericString() -> string { twice("x", (s: string) => s + "y") }
+// expect true
+export fn functionField() -> bool { let r = Rule { test: (n: int) => n > 2 }; r.test(3) }
+// expect "ok 5"
+export fn propagatesOk() -> string { show(total("2", "3")) }
+// expect "err bad x"
+export fn firstErrorWins() -> string { show(total("x", "y")) }
+// expect "err bad ?"
+export fn errorLeavesLoop() -> string { show(loopTotal(["1", "?", "!"])) }
+// expect 3
+export fn optionPropagates() -> int { (firstPlusOne([1]) ?? 0) + (firstPlusOne([]) ?? 1) }
+// Recoverable errors do not catch fatal faults.
+// fault UBI-R0002
+export fn catchDoesNotHideFaults() -> int { try number(toString(1 / 0)) catch err { 5 } }
+// expect 5
+export fn catchRecovers() -> int { try number("x") catch err { length(err) } }
+// fault UBI-R0002
+export fn callbacksStopAtFirstFault() -> int { length(map([1, 0, 2147483647], (n: int) => 1 / n + n + 0)) }
+// expect 1
+export fn findStopsEarly() -> int { find([1, 0], (n: int) => 1 / n == 1) ?? -5 }
+// expect "4321"
+export fn foldRunsLeftToRight() -> string { fold([1, 2, 3, 4], "", (s: string, n: int) => toString(n) + s) }
+// expect 298
+export fn refinementBounds() -> int { age(0) + age(150) + age(151) + age(-1) + age(150) }
+// Type parameters that no field stores still tell types apart.
+// expect 5
+export fn unusedRecordParameter() -> int { let id: Id<string> = Id { n: 5 }; let same = Id { ...id, n: id.n }; read(same) }
+// expect true
+export fn unusedEnumParameter() -> bool { let x: Signal<int> = Signal.Off; x == x && x != Signal.On(1) }
+// expect 2
+export fn selfReferencingParameter() -> int {
+    let leaf: Chain<bool> = Chain { next: [] };
+    length(Chain { next: [leaf, leaf] }.next)
+}
+// expect true
+export fn unusedParameterJson() -> bool {
+    let id: Id<bool> = Id { n: 5 };
+    let decoded: Option<Id<bool>> = jsonDecode("{\"n\":5}");
+    jsonEncode(id) == Option.Some("{\"n\":5}") && decoded == Option.Some(id)
+}
+// expect "4 16"
+export fn comprehension() -> string { join([for x in [1, 2, 3, 4] if x % 2 == 0 => toString(x * x)], " ") }
+// The marks of `??` touch, so this propagates the Result and then falls back.
+fn maybe(present: bool) -> Result<Option<int>, string> { if (present) { Result.Ok(Option.Some(4)) } else { Result.Ok(Option.None) } }
+fn either() -> Result<int, string> { Result.Ok((maybe(true)? ?? 1) * 10 + (try maybe(false) ?? 2)) }
+// expect 42
+export fn propagateThenFallBack() -> int { try either() catch err { 0 } }

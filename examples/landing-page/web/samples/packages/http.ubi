@@ -1,0 +1,8 @@
+import { postJson } from "@ubi/http";
+
+export async fn main(client: Http)
+    Result<(int, string, string), HostError> effects(http) {
+    let url = "https://example.invalid/flights"
+    let body = "{\"pilot\":\"Ada\"}"
+    await postJson(client, url, body)
+}

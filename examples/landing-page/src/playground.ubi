@@ -1,4 +1,5 @@
-import { Element, el, attr, text, box, paragraph, link, inlineCode, action, icon } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { box, paragraph, link, inlineCode, action, icon } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 export fn playgroundPage() List<Element> {
@@ -63,7 +64,7 @@ export fn playgroundPage() List<Element> {
                 text(". Import files with "),
                 inlineCode("./name.ubi"),
                 text(". Drafts stay in this browser. "),
-                link("/docs.html#playground", "Playground guide →")
+                link("/docs/playground.html", "Playground guide →")
             ])
         ]),
         el("dialog", [attr("id", "catalog"), attr("aria-labelledby", "catalog-title")], [

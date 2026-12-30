@@ -1,0 +1,8 @@
+import { isoDate } from "@ubi/date";
+
+export fn main() string {
+    match (isoDate(2028, 2, 29)) {
+        Option.Some(day) => day,
+        Option.None => "Invalid date"
+    }
+}

@@ -225,7 +225,7 @@ build your own, run `cargo build --locked --features native-ui --bin ubi`.
 | --- | --- |
 | `ubi dev` | Uses web when declared, otherwise the first configured target. API starters use server. |
 | `ubi dev --desktop` | Keeps the current model and reconciles keyed controls in the native window. Requires a pure UI. |
-| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. |
+| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. In 0.5 development it also serves [web pages](#web-pages). |
 | `ubi dev --android` | Opens the web preview in a connected device browser via adb. Select one device with ANDROID_SERIAL. |
 | `ubi dev --ios` | Opens the web preview in a booted iOS Simulator with xcrun on macOS. |
 | `ubi dev --cli` | Reruns main in the interpreter when the entry or an import changes. |
@@ -489,6 +489,62 @@ cargo run -- fmt --root examples/v1 --check
 cargo run -- --version
 ```
 
+### Web pages
+
+**0.5 development only.** Build the CLI from this checkout. In a project with
+a web target, run `ubi add @ubi/web`. The [two-page example](../examples/web-pages/README.md)
+includes a fresh-directory walkthrough. The published 0.4 CLI still uses
+the UI and custom hosts described below.
+
+Import `Site`, `Page`, `Element`, `Attribute` and the helpers from `@ubi/web`.
+Export both functions from the entry, without type parameters, async or effects.
+
+- `site() Site` returns `origin`, nonempty `language`, shared `head` elements and
+  `pages`. Use an HTTP or HTTPS origin without a path, such as `https://example.com`,
+  or an empty string.
+- `page(path, title, description)` creates a `Page` with empty `head`, `body`
+  attributes and `scripts`. Override fields with a record spread, for example
+  `Page { ...page("/", "Home", "News"), scripts: ["/home.js"] }`.
+- `view(path: string) List<Element>` returns the body children for one declared
+  address. Build them with `el(tag, attributes, children)`, `attr(name, value)`
+  and `text(value)`. A local record named `Site` does not select this host.
+
+Run `ubi dev` to preview or `ubi package --target web` to write complete pages
+to `.ubi-dist/web/` without Node. The optional `web/` folder holds public assets.
+Existing script import rewriting applies. The previous build stays available
+in preview after compilation errors. A failure inside `view` affects only that
+address. Keep private sources out of `web/` because the website preview serves
+`.ubi` files there as plain text.
+
+| Address | Output |
+| --- | --- |
+| `/` | `index.html` |
+| `/about.html` | `about.html` |
+| `/about/` | `about/index.html` |
+
+Start paths with `/` and end with `/` or `.html`. Avoid empty segments, segments
+starting with a dot, query strings, fragments, percent escapes, backslashes,
+colons, control characters and the reserved `/__ubi/` and `/modules/` prefixes.
+Use literal Unicode, such as `/café.html`. Generated URLs percent-encode it.
+Pages and assets cannot share an output name, differ only in case or use the
+same path as both file and directory. Remove leftover host files that conflict
+with generated pages. Packaging preserves old files, so use a new `--out-dir`
+after removing or renaming pages.
+
+The head contains UTF-8 charset, viewport, title, description, canonical link,
+`og:title`, `og:description`, `og:url`, `og:type`, shared head, page head and
+module scripts, in order. Empty origin omits canonical, `og:url`, `sitemap.xml`
+and `robots.txt`. Exact `web/sitemap.xml` and `web/robots.txt` files override
+generated copies.
+
+Keep tag names, attributes and script sources under author control. Use
+`text` for data. Text and attribute values are escaped. Unsafe names, duplicate
+attributes ignoring case, `on*`, `srcdoc`, JavaScript URLs, style elements,
+scripts without a source, children of scripts or void elements, and mixed
+text and tag fields are rejected. Each call has 10 million interpreter steps,
+100,000 returned values, 4 MiB of string data and 32 aggregate levels.
+Allow about 14 nested elements around a text node.
+
 ### Package a UI without web host files
 
 A UI that runs in `ubi dev --web` without `web/index.html`
@@ -548,6 +604,17 @@ run by the Rust interpreter. Keep secrets out of source. Outputs are
 and `.ubi-dist/cli/standalone/ubi-app` (`.exe` on Windows). Use `--app-name` to rename them or `--out-dir DIR` to write
 elsewhere. Desktop apps need graphics support and a CLI with native UI, which
 release builds include. Grant `--db FILE` and `--allow-origin ORIGIN` at launch.
+
+In 0.5 development builds, a desktop package that uses `Storage` starts without
+`--db`. It keeps its data in `ubi-apps/NAME/data.sqlite` inside `%LOCALAPPDATA%`
+on Windows, `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or
+`~/.local/share` on Linux. NAME is `--app-name`, or `name` from `ubi.json`. Two
+apps with the same name share this file, and a renamed app starts with a new one.
+`ubi new` names a project after its folder. Projects still called `ubi-desktop`
+or `ubi-universal` by the 0.4 starters need `--app-name`, a new `name` or `--db`.
+On Windows, a double-clicked app closes its console and shows startup errors in a
+message box. Apps that use `Http` still need `--allow-origin` at launch.
+
 Servers also accept `--port`, `--max-body`, `--max-steps` and `--shutdown-stdin`.
 
 CLI packages pass every argument to your program. The one exception is
@@ -1270,6 +1337,71 @@ Registration follows Microsoft's [file association guidance](https://learn.micro
 `ubi doc lib.ubi > API.md` writes checked export signatures and doc comments.
 `ubi test --watch` reruns the selected suite when the entry or its imported
 sources change. Add `--filter NAME` to narrow the suite. Ctrl+C stops polling.
+
+## Connect an AI agent
+
+`ubi skill` and `ubi mcp` are 0.5 development commands. Ubi 0.4.0 doesn't have them. Build Ubi from source to try them.
+
+### `ubi skill`
+
+An agent skill is a folder of instructions that an AI agent opens when a task needs it. `ubi skill` writes the Ubi skill into the current project, once for each place agents look:
+
+| Folder | Read by |
+| --- | --- |
+| `.agents/skills/ubi` | Codex, Cursor, GitHub Copilot, Gemini CLI, Cline, OpenCode, Windsurf, Zed and other agents that share this folder |
+| `.claude/skills/ubi` | Claude Code |
+
+| Option | Effect |
+| --- | --- |
+| `--global` | Installs into your home folder, so every project has it |
+| `--dir <folder>` | Installs into another skills folder, for agents that use their own, such as `.continue/skills` |
+| `--force` | Replaces copies that you edited or that came from another version |
+
+Without `--force`, Ubi stops before changing anything if an installed file differs. After updating Ubi, run `ubi skill --force` to update the skill.
+
+The skill is plain Markdown in [`skills/ubi`](../skills/ubi/SKILL.md). It follows the open [Agent Skills format](https://agentskills.io), so you can also copy the folder by hand. That works with Ubi 0.4.0 too.
+
+### `ubi mcp`
+
+`ubi mcp` is a server for the [Model Context Protocol](https://modelcontextprotocol.io). It gives an agent these tools:
+
+| Tool | What it does |
+| --- | --- |
+| `ubi_docs` | Finds how something is written, with examples |
+| `ubi_check` | Finds errors in a project or in a piece of code |
+| `ubi_run` | Runs a function and returns its result |
+| `ubi_test` | Runs a project's tests |
+| `ubi_api` | Shows real signatures from a project and its packages |
+| `ubi_format` | Formats files. The only tool that changes your project. |
+| `ubi_packages` | Lists packages by name |
+
+Your agent's program starts the server. You don't run it yourself.
+
+```sh
+# Claude Code
+claude mcp add ubi -- ubi mcp
+
+# Codex
+codex mcp add ubi -- ubi mcp
+```
+
+Most other programs use a JSON file, such as `.cursor/mcp.json` for Cursor:
+
+```json
+{
+  "mcpServers": {
+    "ubi": { "command": "ubi", "args": ["mcp"] }
+  }
+}
+```
+
+VS Code uses `.vscode/mcp.json` and calls the outer key `servers`.
+
+- The server runs on your computer and talks only to the program that started it. It has no network port.
+- Tools take `root`, the absolute path of a project. Without it they use the folder the server was started in, except `ubi_format`, which always needs it.
+- Programs run in the interpreter without files, network or console access. They stop after 30 seconds, or after `timeout_seconds`, up to 600. Your agent's program may have a shorter limit of its own.
+- `source` runs one file on its own. For code with packages or other files, pass `root` and `file`.
+- It supports protocol version 2026-07-28 and the older versions that start with `initialize`, from 2024-11-05 to 2025-11-25.
 
 ## Registry updates
 

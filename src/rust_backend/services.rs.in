@@ -1,6 +1,7 @@
 mod ubi;
 use ubi_lang::{
     ui::{
+        launch,
         platform::{self, Error},
         NativeApplication,
     },
@@ -8,6 +9,10 @@ use ubi_lang::{
 };
 
 fn main() -> Result<(), Error> {
+    launch::run(UBI_APP_TITLE, start)
+}
+
+fn start() -> Result<(), Error> {
     let mut origins = Vec::new();
     let mut database = None;
     let mut args = std::env::args().skip(1);
@@ -33,6 +38,7 @@ fn main() -> Result<(), Error> {
             .map_err(|e| Error(format!("{e:?}")))?;
     }
     let runtime = compiler.runtime().map_err(|e| Error(format!("{e:?}")))?;
+    let database = launch::database(&runtime, ubi::ENTRY, ubi::APP, database)?;
     let app = NativeApplication::with_services(
         runtime,
         ubi::ENTRY.into(),

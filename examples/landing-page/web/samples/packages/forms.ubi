@@ -1,0 +1,5 @@
+import { textField, FieldError } from "@ubi/forms";
+
+export fn main() Result<string, FieldError> {
+    textField("  Ada  ", 2, 20)
+}

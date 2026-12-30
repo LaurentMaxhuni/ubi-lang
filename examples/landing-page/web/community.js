@@ -31,10 +31,13 @@ if (filters) {
 
 if ($('#sample')) {
   const { createRuntime } = await import('./runtime.js');
-  const { default: examples } = await import('./examples-data.js');
+  const { examples } = await import('/__ubi/modules/src/main.mjs');
+  const { loadSample } = await import('./samples.js');
   const sample = $('#sample');
   const message = $('#message');
   const projects = [...document.querySelectorAll('[data-example]')];
+  const featured = examples().filter(app => projects.some(p => p.dataset.example === app.slug));
+  const apps = await Promise.all(featured.map(loadSample));
   const open = $('#open-project');
   function fail(reason) {
     runtime.cancel();
@@ -50,7 +53,7 @@ if ($('#sample')) {
   }, fail, true);
 
   function select(project) {
-    const app = examples.find((item) => item.slug === project.dataset.example);
+    const app = apps.find((item) => item.slug === project.dataset.example);
     for (const item of projects) item.removeAttribute('aria-current');
     project.setAttribute('aria-current', 'true');
     open.href = project.href;
@@ -59,6 +62,7 @@ if ($('#sample')) {
     sample.hidden = true;
     message.hidden = false;
     message.textContent = 'Loading ' + app.name + '…';
+    if (!app.source) return fail('Could not load ' + app.sample);
     runtime.send({ files: { 'main.ubi': app.source }, preview: true });
   }
   for (const project of projects) {

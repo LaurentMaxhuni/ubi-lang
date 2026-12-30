@@ -1,10 +1,11 @@
-import { Element, el, attr, text, box, paragraph, link, heading, concat } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { box, paragraph, link, heading, concat } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
 fn repo(path: string) string = "https://github.com/LaurentMaxhuni/ubi-lang" + path
 
 fn tab(active: string, route: string, label: string) Element {
-    let props = [attr("href", "/" + route + ".html")];
+    let props = [attr("href", route)];
     el("a", if (active == route) { append(props, attr("aria-current", "page")) } else { props }, [text(label)])
 }
 
@@ -117,12 +118,12 @@ fn roadmap() List<Element> {
 }
 
 export fn communityPage(route: string) List<Element> {
-    let title = if (route == "showcase") { "Built with Ubi" } else if (route == "roadmap") { "Roadmap" } else { "Community" };
-    let content = if (route == "showcase") { showcase() } else if (route == "roadmap") { roadmap() } else { community() };
-    page("/" + route + ".html", "#community", sky(title), [
+    let title = if (route == "/showcase.html") { "Built with Ubi" } else if (route == "/roadmap.html") { "Roadmap" } else { "Community" };
+    let content = if (route == "/showcase.html") { showcase() } else if (route == "/roadmap.html") { roadmap() } else { community() };
+    page(route, "#community", sky(title), [
         el("main", [attr("id", "community")], concat([
             el("div", [attr("role", "navigation"), attr("aria-label", "Community pages"), attr("class", "subnav")], [
-                tab(route, "community", "Community"), tab(route, "showcase", "Showcase"), tab(route, "roadmap", "Roadmap")
+                tab(route, "/community.html", "Community"), tab(route, "/showcase.html", "Showcase"), tab(route, "/roadmap.html", "Roadmap")
             ])
         ], content))
     ])

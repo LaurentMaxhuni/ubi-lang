@@ -1,0 +1,136 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn valuesGuide() -> Guide {
+    Guide {
+        path: "/docs/values.html",
+        group: "Learn Ubi",
+        title: "Values and names",
+        about: "Numbers, text, true and false, names that can change, and how Ubi converts between types.",
+        lead: "Store values, calculate with them and turn one type into another.",
+        sections: [
+            Section { title: "Name a value", parts: [
+                Part.Text("`let` gives a value a name. The name keeps that value until the end of the block."),
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let city = \"Porto\"",
+                    "    let visitors = 3",
+                    "    f\"{visitors} people in {city}\"",
+                    "}"
+                ]),
+                Part.Output(["3 people in Porto"]),
+                Part.Text("You don't write the types here. Ubi sees that `city` is a `string` and `visitors` is an `int`. You can add the type when you want it to be clear: `let visitors: int = 3`.")
+            ] },
+            Section { title: "Change a value", parts: [
+                Part.Text("A `let` name can't be changed. Use `var` for a name that can:"),
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    var score = 10",
+                    "    score = score + 5",
+                    "    score += 1",
+                    "    score",
+                    "}"
+                ]),
+                Part.Output(["16"]),
+                Part.Text("`+=`, `-=`, `*=` and `/=` are short forms. `let mut` means the same as `var`, and you will see it in older code."),
+                Part.Text("If you forget and use `let`, Ubi tells you:"),
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    let score = 10",
+                    "    score = 15",
+                    "    score",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0022: Immutable assignment]",
+                    "Cannot assign to immutable binding: score",
+                    "  --> main.ubi:3:5"
+                ])
+            ] },
+            Section { title: "The basic types", parts: [
+                Part.Rows([
+                    ["Type", "What it holds", "Example"],
+                    ["`int`", "Whole numbers from -2147483648 to 2147483647", "`42`"],
+                    ["`float`", "Numbers with a fraction", "`1.5`"],
+                    ["`bool`", "Yes or no", "`true`"],
+                    ["`string`", "Text", "`\"Ubi\"`"],
+                    ["`unit`", "Nothing. Functions that only do something return it.", "`()`"]
+                ])
+            ] },
+            Section { title: "Whole numbers", parts: [
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let sum = 7 + 3 * 2",
+                    "    let half = 7 / 2",
+                    "    let left = 7 % 2",
+                    "    f\"{sum} {half} {left}\"",
+                    "}"
+                ]),
+                Part.Output(["13 3 1"]),
+                Part.Text("Dividing two `int` values drops the fraction, so `7 / 2` is `3`. `%` gives what is left over."),
+                Part.Text("Ubi stops the program if a result doesn't fit or you divide by zero. It never continues with a wrong number.")
+            ] },
+            Section { title: "Fractions", parts: [
+                Part.Text("An `int` and a `float` don't mix. Convert the `int` first:"),
+                Part.File("main.ubi", [
+                    "export fn main() -> int {",
+                    "    let price = 2.5",
+                    "    let count = 3",
+                    "    let total = price * toFloat(count)",
+                    "    toInt(round(total)) ?? 0",
+                    "}"
+                ]),
+                Part.Output(["8"]),
+                Part.Text("`toInt` gives an `Option`, because not every `float` fits in an `int`. `?? 0` means \"or 0 if there is no answer\". [Handling errors](/docs/errors.html) explains it fully."),
+                Part.Note("Store money as whole cents in an `int`. A `float` can't hold every amount exactly.")
+            ] },
+            Section { title: "Text", parts: [
+                Part.File("main.ubi", [
+                    "export fn main() -> string {",
+                    "    let word = \"  Lisbon \"",
+                    "    let clean = trim(word)",
+                    "    let first = clean[0] ?? \"?\"",
+                    "    f\"{clean} has {(length(clean))} letters and starts with {first}\"",
+                    "}"
+                ]),
+                Part.Output(["Lisbon has 6 letters and starts with L"]),
+                Part.Points([
+                    "`+` joins two texts.",
+                    "In an `f` text, `{name}` and `{person.name}` insert a value directly. Put anything longer in parentheses: `{(count + 1)}`.",
+                    "An `f` text accepts `string`, `int` and `bool`. Write `{{` and `}}` for real braces.",
+                    "`\\n` is a new line, `\\\"` is a quote and `\\\\` is a backslash."
+                ]),
+                Part.Text("These functions cover most work with text:"),
+                Part.Rows([
+                    ["Function", "Result"],
+                    ["`contains(\"banana\", \"nan\")`", "`true`"],
+                    ["`startsWith(\"banana\", \"ba\")`", "`true`"],
+                    ["`replace(\"a-b-c\", \"-\", \" \")`", "`\"a b c\"`"],
+                    ["`split(\"a,b\", \",\")`", "`[\"a\", \"b\"]`"],
+                    ["`join([\"a\", \"b\"], \", \")`", "`\"a, b\"`"],
+                    ["`slice(\"banana\", 0, 3)`", "`\"ban\"`"]
+                ])
+            ] },
+            Section { title: "Yes and no", parts: [
+                Part.Text("Comparisons give a `bool`. Combine them with `&&` (and), `||` (or) and `!` (not). You can also write the words `and`, `or` and `not`."),
+                Part.File("main.ubi", [
+                    "export fn main() -> bool {",
+                    "    let age = 20",
+                    "    let member = false",
+                    "    age >= 18 && !member",
+                    "}"
+                ]),
+                Part.Output(["true"])
+            ] },
+            Section { title: "Convert between types", parts: [
+                Part.Rows([
+                    ["From", "To", "Use"],
+                    ["`int`, `bool`", "`string`", "`toString(5)`"],
+                    ["`string`", "`int`", "`parseInt(\"5\")`, which gives an `Option`"],
+                    ["`string`", "`float`", "`parseFloat(\"1.5\")`, which gives an `Option`"],
+                    ["`int`", "`float`", "`toFloat(5)`"],
+                    ["`float`", "`int`", "`toInt(1.5)`, which gives an `Option`"]
+                ])
+            ] }
+        ]
+    }
+}

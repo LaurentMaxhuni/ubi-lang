@@ -55,7 +55,7 @@ const TEMPLATE: &[(&str, &str)] = &[
 pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
     let manifest;
     let desktop;
-    let files = match template {
+    let mut files = match template {
         "app" => TEMPLATE.to_vec(),
         "desktop" | "universal" => {
             desktop = crate::cli::desktop_starter(destination)?;
@@ -102,6 +102,28 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
     };
     let destination = absolute(destination)?;
     reject_links(&destination)?;
+    // A desktop app keeps its data under the project's name, so starters need their own.
+    let folder = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| crate::standalone::valid_name(name));
+    let named;
+    if let (Some(folder), Some(file)) = (
+        folder,
+        files.iter_mut().find(|(name, _)| *name == "ubi.json"),
+    ) {
+        let shared = [
+            "ubi-universal",
+            "ubi-desktop",
+            "ubi-mobile",
+            "ubi-cli",
+            "ubi-tasks",
+        ];
+        named = shared.iter().fold(file.1.to_owned(), |text, name| {
+            text.replace(&format!("\"{name}\""), &format!("\"{folder}\""))
+        });
+        file.1 = &named;
+    }
     for (name, _) in &files {
         let path = destination.join(name);
         reject_links(&path)?;
@@ -156,8 +178,25 @@ pub(crate) fn package(
             contents.as_bytes().to_vec(),
         );
     }
-    let built_in = target == "web" && !has_web_host(&root)?;
-    if built_in {
+    let website = if target == "web" {
+        crate::website::Website::load(compiler, entry)?
+    } else {
+        None
+    };
+    let built_in = target == "web" && website.is_none() && !has_web_host(&root)?;
+    if let Some(mut site) = website {
+        let web = root.join("web");
+        if web.try_exists().map_err(|e| e.to_string())? {
+            collect(&root, &web, "", &mut files)?;
+        }
+        for name in files.keys() {
+            site.check_asset(name)?;
+        }
+        for (name, contents) in site.files()? {
+            // Only exact robots.txt and sitemap.xml overrides passed validation.
+            files.entry(name).or_insert(contents);
+        }
+    } else if built_in {
         crate::dev::check_ui(compiler, entry)?;
         if root.join("web").is_dir() {
             let text = "using the built-in UI host; files in web/ are not packaged";
@@ -304,6 +343,22 @@ fn collect(
     prefix: &str,
     files: &mut BTreeMap<String, Vec<u8>>,
 ) -> Result<(), String> {
+    visit_assets(root, source, prefix, &mut |key, path| {
+        let data =
+            fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        if files.insert(key.clone(), data).is_some() {
+            return Err(format!("asset collides with generated artifact: {key}"));
+        }
+        Ok(())
+    })
+}
+
+pub(crate) fn visit_assets(
+    root: &Path,
+    source: &Path,
+    prefix: &str,
+    visit: &mut impl FnMut(String, &Path) -> Result<(), String>,
+) -> Result<(), String> {
     reject_links(source)?;
     let canonical = fs::canonicalize(source)
         .map_err(|error| format!("cannot read package assets {}: {error}", source.display()))?;
@@ -335,13 +390,9 @@ fn collect(
             .map_err(|error| format!("cannot inspect asset: {error}"))?;
         let key = format!("{prefix}{name}");
         if metadata.is_dir() {
-            collect(root, &path, &format!("{key}/"), files)?;
+            visit_assets(root, &path, &format!("{key}/"), visit)?;
         } else if metadata.is_file() {
-            let data = fs::read(&path)
-                .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-            if files.insert(key.clone(), data).is_some() {
-                return Err(format!("asset collides with generated artifact: {key}"));
-            }
+            visit(key, &path)?;
         } else {
             return Err(format!("asset is not a regular file: {}", path.display()));
         }

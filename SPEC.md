@@ -1,142 +1,586 @@
 # Ubi language specification
 
-Version: 0.9 draft. Current work: Equatable generic constraints and reusable collections. Release validation remains recorded separately from implementation.
+Version: 0.9 draft, for the 0.5 development compiler. Release validation is recorded separately from implementation.
 
 ## 1. Scope and conformance
 
-Milestone 1 implements the core profile: primitive values, immutable local bindings, operators, named functions, calls, `if`, blocks, returns, and named imports/exports. Milestone 2 adds `let mut`, records, enums, lists, generics, `match`, `?`, and pure closures. Sections 15-20 define current foundations, maps, and synchronous console/storage capabilities. Examples identify their required profile; later-profile examples remain contracts. Async and platform packaging require later revisions.
+Sections 2-7 are the core language: source text, grammar, scope, values, functions, matching, errors and evaluation. They describe the current compiler. Later sections add the library, host access, async code, tools and targets, and give more detail on some core features. Where a dated section says that a core feature is missing or deferred, sections 2-7 win.
 
-A conforming implementation preserves specified values, evaluation order, recoverable errors, and fatal faults on every backend. Invalid programs are rejected before either execution path runs. Compiler optimizations cannot change observable behavior. The interpreter evaluates source syntax independently of JavaScript lowering; agreement alone does not establish correctness. Public expectations and an evaluator-owned hidden corpus establish expected behavior separately.
+A conforming implementation gives the specified values, evaluation order, recoverable errors and fatal faults on every backend. Invalid programs are rejected before anything runs. Optimizations cannot change observable behavior.
+
+The examples in sections 2-7 are tests. `cargo test --test conformance` runs each one on the interpreter, JavaScript, Rust and WebAssembly, and compares the result with the comment above it. `// expect` gives the returned value and `// fault` gives the code of a fatal fault. An example marked `reject` must fail to compile with the code in its label. The larger set in `tests/conformance` works the same way. Expected results come from this specification, never from a backend.
 
 ## 2. Source and grammar
 
-Current foundation slice adds lists, built-in Option, matching, loops, closures,
-and pure utilities to local reassignment and non-generic records. Section 15
-defines the supported subset and supersedes earlier profile restrictions.
-Section 16 adds enums; sections 17-20 add generics, Result/propagation, maps,
-and synchronous scoped host access, superseding earlier slice deferrals.
+### Tokens
 
-Source is UTF-8 without a byte-order mark. Identifiers are ASCII `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive. `_` alone is reserved for wildcard patterns. Keywords cannot be identifiers; lex them as a distinct token kind rather than as `IDENT`. Whitespace is exactly U+0009 tab, U+000A line feed, U+000D carriage return, and U+0020 space. Newlines have no special syntax. `//` comments end before line feed or carriage return; `/* ... */` comments are non-nesting. Unterminated comments/strings and invalid source encoding are lexical errors. Retain comments and their original byte spans for future formatting.
+Source is UTF-8 without a byte-order mark. Whitespace is tab, line feed, carriage return and space. `//` starts a comment that ends before the next line feed or carriage return. `/* ... */` comments do not nest. An unknown character, or a comment or string that never ends, is a lexical error (`UBI0001`).
 
-Integer tokens are decimal digits. Float tokens have a decimal point with digits on both sides, an exponent, or both; exponent syntax is `[eE][+-]?[0-9]+`. Leading zeroes are permitted, with no octal interpretation. Signs are separate operators. Numeric separators, hexadecimal literals and single-quoted strings are unsupported. Strings use double quotes and permit `\"`, `\\`, `\n`, `\r`, `\t`, and `\u{H...}` (1-6 hexadecimal digits denoting a Unicode scalar). Reject unknown escapes, surrogate escapes, raw newlines, and scalars above U+10FFFF. Raw Unicode scalars other than quotes/backslashes/newlines are allowed. No normalization occurs.
+Names are ASCII letters, digits and `_`, and do not start with a digit. They are case-sensitive. `_` alone is a pattern, not a name. These words are keywords and cannot be names:
 
-EBNF: `{ x }` means repetition, `[ x ]` optional, `|` alternatives. Quoted text is a token; `IDENT`, `INT`, `FLOAT`, and `STRING` are lexical tokens. Comma-separated nonempty sequences may have one trailing comma wherever shown below. `name` excludes keywords.
+```text
+import from export fn record enum let mut return if else match true false
+int float bool string unit async await try catch while for in break continue
+throw class new null undefined any as
+```
+
+The last line is reserved: using one of those words where code is expected reports `UBI0003`. The words `type`, `interface`, `where`, `var`, `fail`, `effects`, `and`, `or` and `not` have a meaning only in the places the grammar shows. Elsewhere they are ordinary names.
+
+Integer literals are decimal digits. Leading zeroes are allowed and do not mean octal. Float literals have digits on both sides of a decimal point, an exponent, or both. A sign is an operator, not part of the literal. There are no hexadecimal literals or digit separators.
+
+```ubi
+// expect 10
+export fn leadingZeroIsDecimal() -> int { 0010 }
+// expect 1500.0
+export fn exponentMakesFloat() -> float { 1.5e3 }
+// expect 3
+export fn commentsDoNotNest() -> int { /* one /* two */ 3 }
+```
+
+Strings use double quotes and stay on one line. The escapes are `\"`, `\\`, `\n`, `\r`, `\t` and `\u{...}`, with one to six hexadecimal digits naming a Unicode scalar value. Every other character stands for itself, and no normalization takes place. `f` before a string makes it a template. `{name}` and `{name.field}` insert a value, `{(expression)}` inserts any expression without strings, braces or comments, and `{{` and `}}` are literal braces. Inserted values follow `toString`, so they must be `int`, `bool` or `string`.
+
+```ubi
+// expect 2
+export fn escapeIsOneScalar() -> int { length("\u{1F4A7}\n") }
+// expect "Ada has 3 of {4}"
+export fn templateInsertsValues() -> string {
+    let name = "Ada";
+    let done = 2;
+    f"{name} has {(done + 1)} of {{4}}"
+}
+```
+
+```ubi reject UBI0001
+export fn main() -> string { 'single' }
+```
+
+```ubi reject UBI0002
+export fn main() -> int { 1_000 }
+```
+
+```ubi reject UBI0003
+export fn main() -> int { null }
+```
+
+### Statements and line breaks
+
+A semicolon ends a statement. It can be left out before `}` and where the next token starts on a new line. A line break ends a statement only when the statement cannot continue. A line that starts with `(`, `[`, `.`, `?` or an operator, including `-`, continues the one before it. End the previous statement with `;` when that is not what you mean.
+
+```ubi
+// expect 7
+export fn operatorContinuesLine() -> int {
+    let n = 1
+        + 2 * 3
+    n
+}
+// expect -1
+export fn semicolonEndsStatement() -> int {
+    let n = 1;
+    -n
+}
+```
+
+```ubi reject UBI0002
+export fn main() -> int { let a = 1 let b = 2; a + b }
+```
+
+### Grammar
+
+`{ x }` means repetition, `[ x ]` optional and `|` alternatives. Quoted text is a token. `NAME`, `INT`, `FLOAT`, `STRING` and `TEMPLATE` are the tokens above. `list(x)` stands for `x, { ",", x }, [ "," ]`: one or more items with an optional final comma. `end` is `;`, or nothing where a semicolon can be left out.
 
 ```ebnf
 module       = { import }, { declaration } ;
-import       = "import", "{", name, { ",", name }, [ "," ], "}", "from", STRING, ";" ;
-declaration  = [ "export" ], ( function | record | enum ) ;
-function     = "fn", name, [ generics ], "(", [ parameters ], ")", [ "->", type ], [ effects ], block ;
-effects      = "effects", "(", [ name, { ",", name }, [ "," ] ], ")" ;
-generics     = "<", name, { ",", name }, [ "," ], ">" ;
-parameters   = name, ":", type, { ",", name, ":", type }, [ "," ] ;
-type         = primitive_type | name, [ "<", type, { ",", type }, [ "," ], ">" ] ;
-primitive_type = "int" | "float" | "bool" | "string" | "unit" ;
-record       = "record", name, [ generics ], "{", [ fields ], "}" ;
-fields       = name, ":", type, { ",", name, ":", type }, [ "," ] ;
-enum         = "enum", name, [ generics ], "{", variant, { ",", variant }, [ "," ], "}" ;
-variant      = name, [ "(", type, { ",", type }, [ "," ], ")" ] ;
+import       = "import", "{", list(NAME), "}", "from", STRING, end ;
+declaration  = [ "export" ], ( function | record | refinement | interface | enum ) ;
+
+function     = [ "async" ], "fn", NAME, [ generics ], "(", [ list(parameter) ], ")",
+               [ [ "->" ], type ], [ "effects", "(", [ list(NAME) ], ")" ],
+               ( block | "=", expression, [ ";" ] ) ;
+generics     = "<", list(NAME, [ ":", NAME ]), ">" ;
+parameter    = NAME, ":", type, [ "=", expression ] ;
+record       = ( "record" | "type" ), NAME, [ generics ], "{", [ list(field) ], "}" ;
+interface    = "interface", NAME, [ generics ], "{", list(field), "}" ;
+field        = NAME, ":", type ;
+refinement   = "type", NAME, "=", ( "int" | "string" ), "where", expression, end ;
+enum         = "enum", NAME, [ generics ], "{", list(variant), "}" ;
+variant      = NAME, [ "(", list(type), ")" ] ;
+
+type         = "int" | "float" | "bool" | "string" | "unit" | "(", ")"
+             | NAME, [ "<", list(type), ">" ]
+             | "(", type, ")" | "(", type, ",", [ list(type) ], ")"
+             | "fn", "(", [ list(type) ], ")", "->", type ;
+
 block        = "{", { statement }, [ expression ], "}" ;
-statement    = "let", [ "mut" ], name, [ ":", type ], "=", expression, ";"
-             | name, "=", expression, ";"
-             | "return", [ expression ], ";"
-             | "while", "(", expression, ")", block, [ ";" ]
-             | "for", "(", name, "in", expression, ")", block, [ ";" ]
-             | ( "break" | "continue" ), ";"
-             | expression, ";" ;
-expression   = unary, { binary_op, unary } ; (* precedence table below *)
-unary        = ( "-" | "!" ), unary | postfix ;
-postfix      = primary, { "(", [ arguments ], ")" | ".", name
+statement    = "let", [ "mut" ], NAME, [ ":", type ], "=", expression, end
+             | "var", NAME, [ ":", type ], "=", expression, end
+             | "let", tuple_target, [ ":", type ], "=", expression, end
+             | "let", "{", list(NAME, [ ":", NAME ]), "}", "=", expression, end
+             | NAME, ( "=" | "+=" | "-=" | "*=" | "/=" ), expression, end
+             | "(", list(NAME), ")", "=", expression, end
+             | "return", [ expression ], end
+             | "fail", expression, end
+             | "while", expression, block, [ ";" ]
+             | "for", NAME, "in", expression, block, [ ";" ]
+             | "for", "(", NAME, "in", expression, ")", block, [ ";" ]
+             | ( "break" | "continue" ), end
+             | expression, end ;
+tuple_target = "(", list(NAME | "_" | tuple_target), ")" ;
+
+expression   = prefix, { binary, prefix } ;          (* see the table below *)
+prefix       = ( "-" | "!" | "not" | "await" ), prefix
+             | "try", prefix, [ "catch", NAME, block ]
+             | postfix ;
+postfix      = primary, { "(", [ arguments ], ")" | [ "?" ], ".", NAME
              | "[", expression, "]" | "?" } ;
-arguments    = expression, { ",", expression }, [ "," ] ;
-primary      = INT | FLOAT | STRING | "true" | "false" | name | "(", ")"
-             | "(", expression, ")" | block | if_expr | match_expr | arrow
-             | "[", [ arguments ], "]" | record_value ;
-if_expr      = "if", "(", expression, ")", block, [ "else", ( block | if_expr ) ] ;
-record_value = name, "{", [ record_items ], "}" ;
-record_items = [ "...", expression, "," ], field_value, { ",", field_value }, [ "," ] ;
-field_value  = name, ":", expression ;
-arrow        = ( name | "(", [ arrowParam, { ",", arrowParam }, [ "," ] ], ")" ), "=>", ( expression | block ) ;
-arrowParam   = name, [ ":", type ] ;
-match_expr   = "match", "(", expression, ")", "{", arm, { ",", arm }, [ "," ], "}" ;
+arguments    = list(expression | NAME, ":", expression) ;  (* named ones last *)
+primary      = INT | FLOAT | STRING | TEMPLATE | "true" | "false" | NAME
+             | "(", ")" | "(", expression, ")"
+             | "(", expression, ",", [ list(expression) ], ")"
+             | "[", [ list(expression) ], "]" | comprehension
+             | block | if | match | arrow | record_value ;
+comprehension = "[", "for", NAME, [ ":", type ], "in", expression,
+                [ "if", expression ], "=>", expression, "]" ;
+if           = "if", expression, block, [ "else", ( block | if ) ] ;
+match        = "match", "(", expression, ")", "{", list(arm), "}" ;
 arm          = pattern, [ "if", "(", expression, ")" ], "=>", expression ;
-pattern      = "_" | name | INT | "-", INT | STRING | "true" | "false"
-             | name, ".", name, [ "(", pattern, { ",", pattern }, [ "," ], ")" ] ;
+arrow        = ( NAME | "(", [ list(NAME, [ ":", type ]) ], ")" ), "=>", expression ;
+record_value = NAME, "{", [ list(value) ], "}"
+             | NAME, "{", "...", expression, ",", list(value), "}" ;
+value        = NAME, ":", expression ;
+
+pattern      = "_" | NAME | [ "-" ], INT | STRING | "true" | "false"
+             | NAME, ".", NAME, [ "(", list(pattern), ")" ]
+             | "(", ")" | "(", pattern, ")" | "(", pattern, ",", [ list(pattern) ], ")" ;
 ```
 
-`name` denotes `IDENT`. `binary_op` is one of the operators in the table. Enum construction is qualified member access, optionally called with payloads, e.g. `Result.Ok(3)`. Resolve it as a constructor, not an ordinary object field. Generic arguments on value expressions are inferred from arguments and expected types; explicit call-site type arguments and function types in source are deferred. `()` is the unit literal; `unit` is its type. Empty records use `Name {}`. Updates require at least one replacement field and a trailing comma after the spread base.
+`fn f() -> int = 1` and `fn f() int { 1 }` are shorter spellings of `fn f() -> int { 1 }`. `var x` means `let mut x`, and `type Name { ... }` means `record Name { ... }`. A tuple with one element needs its comma: `(x,)` is a tuple and `(x)` is `x`. A name followed by `{` starts a record value where that can be told apart from a block. Put parentheses around one in the header of an `if`, `while` or `for`.
 
-Arrow recognition uses the following `=>` to distinguish typed parameter lists from grouped expressions. A `{` following a bare name starts a record value; required parentheses around `if`/`match` conditions prevent ambiguity. An arrow's block is the ordinary block expression, with no separate alternative interpretation. Member/index/call/`?` suffixes bind in source order, before prefix operators. All binary operators associate left; two ordering/equality operators cannot occur in the same unparenthesized chain.
+### Precedence
 
-| Precedence, highest first | Operators |
+Highest first. Operators in one row group from the left, except `??`, which groups from the right.
+
+| Operators | Meaning |
 | --- | --- |
-| Postfix | call, `.`, `[]`, `?` |
-| Prefix | `-`, `!` |
-| Multiplicative | `*`, `/`, `%` |
-| Additive | `+`, `-` |
-| Ordering | `<`, `<=`, `>`, `>=` |
-| Equality | `==`, `!=` |
-| Boolean conjunction | `&&` |
-| Boolean disjunction | `\|\|` |
+| `f(x)` `.` `?.` `[]` `?` | Call, field, optional field, index, propagation |
+| `-` `!` `not` `await` `try` | Prefix |
+| `*` `/` `%` | |
+| `+` `-` | |
+| `<` `<=` `>` `>=` | Cannot be chained |
+| `==` `!=` | Cannot be chained, also not with an ordering |
+| `&&` `and` | |
+| `\|\|` `or` | |
+| `..` `..=` `??` `\|>` | Range, fallback, pipeline |
 
-Assignment is a statement, not an expression. Record/field/index assignment, `++`, compound assignment, loops, `null`, `undefined`, `any`, casts, classes, exceptions, async/await, dynamic imports, and ambient host globals are unsupported. Keywords `async`, `await`, `throw`, `try`, `catch`, `class`, `while`, `for`, `break`, `continue`, `new`, `null`, `undefined`, `any`, and `as` are reserved and receive an unsupported-feature diagnostic rather than acquiring JavaScript semantics. Other keywords are the quoted words in the grammar plus `int`, `float`, `bool`, `string`, and `unit`; these five are permitted in the `type` production only.
+`await` binds looser than a call and tighter than `?`, so `await load()?` waits first and then propagates. The two marks of `??` must touch: `a? ?? b` propagates and then falls back.
 
-## 3. Bindings, functions, and modules
+```ubi
+// expect 5
+export fn multiplicationFirst() -> int { 11 - 2 * 3 }
+// expect 5
+export fn subtractionGroupsLeft() -> int { 10 - 3 - 2 }
+// expect true
+export fn andBeforeOr() -> bool { true or false and false }
+// expect false
+export fn prefixBeforeComparison() -> bool { !true == true }
+// expect 3
+export fn sumBeforePipeline() -> int { 2 - 5 |> abs }
+// expect 6
+export fn sumBeforeRange() -> int { let mut n = 0; for i in 0..3 + 1 { n += i } n }
+// expect 9
+export fn fallbackGroupsRight() -> int {
+    let none: Option<int> = Option.None;
+    none ?? none ?? 9
+}
+```
 
-- Bindings have lexical block scope from the end of their initializer. `let` cannot be reassigned. Milestone 2's `let mut` permits rebinding a local name to the same type; it never permits changing a field, list element, or aliased value. Parameters and pattern bindings are immutable. Duplicate names in one scope are errors; nested scopes may shadow outer names. Initializers see outer bindings, not the name being declared. Functions cannot be declared inside blocks.
-- Function parameters always have explicit types. Exported functions and recursive functions (including every member of a mutual recursion cycle) require return annotations; other private functions infer one return type from all reachable returns and normal completion. Generics are invariant, named explicitly on declarations, and checked for all possible substitutions; operations requiring a particular type cannot be applied to an unconstrained type parameter. Infer value-expression type arguments from arguments and expected types, including annotated binding initializers and function result expressions; reject unresolved type arguments with `UBI0020` on the expression. No coercion, overloads on user functions, subtyping or variadic calls. Direct calls support trailing defaults and named arguments as described below. Function values require the full argument count.
-- A block's trailing expression is its value. A block without one yields `unit`. A semicolon discards an expression value. `return;` returns unit; `return value;` exits the innermost function/arrow. Every reachable completion/return path must agree with the function's return type. A path that returns or faults contributes no value to its enclosing expression. `if` requires a `bool`, requires `else`, and unifies the types of completing branches.
-- Module scope has only imports and declarations, with no execution or initializers. Declarations are visible throughout their module, allowing named recursion. Functions, record types/constructors, and enum types/constructors become public only through `export`. Fields and variants of exported types are public. An exported signature cannot mention a private nominal type. Record field types and enum payload types count as exported signatures. Built-in types/functions are a prelude available in every module; reserved type names and prelude symbols cannot be redeclared or imported under the same name.
-- Imports are explicit named imports from a scoped package (section 29) or a literal relative `.ubi` path starting `./` or `../`. Normalize separators to `/` and resolve `.`/`..` against the importing source ID within the supplied project root. Reject absolute paths, backslashes, escapes above the root, missing sources/exports, duplicate imported names, and cyclic imports. Source IDs are case-sensitive canonical root-relative paths on every host; segments cannot be empty, `.`/`..`, contain `:`, or contain Unicode control characters. No implicit extensions, aliases, re-exports, dependency fetching, or filesystem access inside the compiler library. The CLI is responsible for supplying sources without following paths outside its project root.
-- Both backends evaluate the same selected exported function with typed input supplied by a trusted test/host harness. Milestone 1 has no implicit `main`, top-level effects, or ambient globals. Defining a function does not execute its body. Milestone 1 calls only named functions; function values/pure arrows arrive in Milestone 2.
+```ubi reject UBI0002
+export fn main() -> bool { 1 < 2 == true }
+```
+
+## 3. Names, functions and modules
+
+### Scope
+
+- A name declared by `let` is visible from the end of its statement to the end of its block. Its own initializer still sees the outer name.
+- Every block, loop body, `match` arm, arrow and `catch` body has its own scope. An inner scope can reuse a name from an outer one, including a parameter, function or prelude function. Declaring a name twice in one scope is an error (`UBI0011`), and using a name out of scope is `UBI0010`.
+- `let` names, parameters, loop names and pattern names cannot be assigned (`UBI0022`). `let mut` and `var` names can be, with a value of the same type. Assignment is a statement. It replaces what the name holds and never changes a value, so fields, list items and other names for the same value stay as they were.
+- `let (a, b) = pair` and `let { x, y: height } = point` declare several immutable names after evaluating the right side once.
+
+```ubi
+record Point { x: int, y: int }
+
+// expect 5
+export fn initializerSeesOuterName() -> int { let n = 2; { let n = n * 2; n } + 1 }
+// expect 1
+export fn innerScopeEnds() -> int { let n = 1; for n in [5, 6] { let n = n + 1; n; } n }
+// expect 4
+export fn localHidesFunction() -> int { let length = (n: int) => n + 1; length(3) }
+// expect 1
+export fn assignmentKeepsOtherNames() -> int {
+    let mut p = Point { x: 1, y: 2 };
+    let q = p;
+    p = Point { ...p, x: 9 };
+    q.x
+}
+// expect 21
+export fn swapReadsBothFirst() -> int {
+    let mut a = 1;
+    let mut b = 2;
+    (a, b) = (b, a);
+    a * 10 + b
+}
+```
+
+```ubi reject UBI0011
+export fn main() -> int { let n = 1; let n = 2; n }
+```
+
+```ubi reject UBI0010
+export fn main() -> int { let n = n + 1; n }
+```
+
+```ubi reject UBI0022
+export fn main() -> int { let n = 1; n = 2; n }
+```
+
+```ubi reject UBI0003
+record Point { x: int }
+export fn main() -> int { let mut p = Point { x: 1 }; p.x = 2; p.x }
+```
+
+### Blocks and control flow
+
+- The value of a block is its last expression when no semicolon follows. Otherwise it is `()`. A semicolon discards a value.
+- `if` and `while` conditions must be `bool`. The branches of an `if` must have one type. Without `else`, the branch must be `()`.
+- `for` goes over a list, the characters of a string, or a range. `a..b` stops before `b` and `a..=b` includes it. `range(a, b)` is `a..b`. A range that starts at or after its end is empty. `a..=b` needs `b + 1` to be an `int`.
+- `break` and `continue` act on the innermost loop of the same function. They are not allowed in an arrow inside the loop.
+- `return` leaves the innermost function or arrow. In 0.5 development, code that a `return`, `break` or `continue` skips is still checked for errors, but it does not affect the function's return type. A branch that always leaves does not take part in the type of its `if` or `match`.
+
+```ubi
+// expect 6
+export fn blockHasValue() -> int { let n = { let a = 2; a * 3 }; n }
+// expect 8
+export fn leavingBranchHasNoType() -> int { let n = if false { return 0; } else { 8 }; n }
+// expect 9
+export fn inclusiveRangeSums() -> int { let mut n = 0; for i in 2..=4 { n += i } n }
+// fault UBI-R0001
+export fn inclusiveRangeNeedsNextInt() -> int { for i in 1..=2147483647 { return i; } 0 }
+// expect 4
+export fn loopsStopEarly() -> int {
+    let mut n = 0;
+    for i in 0..10 {
+        if i % 2 == 1 { continue }
+        if i == 6 { break }
+        n = i
+    }
+    n
+}
+```
+
+```ubi reject UBI0020
+export fn main() -> int { let n = if true { 1 }; 2 }
+```
+
+```ubi reject UBI0020
+export fn main() -> int { if 1 { 1 } else { 2 } }
+```
+
+```ubi reject UBI0020
+export fn main() -> int { for i in 0..3 { let stop = () => { break; }; } 1 }
+```
+
+### Functions and calls
+
+- Functions are declared at the top level of a module and can call each other in any order. Parameters have types. Exported, async, generic and recursive functions must state their return type (`UBI0021`). Other functions infer it from every path that returns.
+- A trailing parameter can have a default: an expression of number, `bool` and `string` literals and operators. A call passes positional arguments first and can then name the rest. Defaults and named arguments work only when a declared function is called by name. A function used as a value takes all of its arguments (`UBI0023`).
+- `x.f(a)` means `f(x, a)`, unless `x` is a record whose field `f` holds a function. `x |> f(a)` always means `f(x, a)`.
+- There is no overloading of declared functions, no implicit conversion and no subtyping. Generic parameters are written on the declaration and inferred at each use. Section 17 covers generics, and section 25 covers the `Equatable` bound.
+- An arrow is a function value. Its parameter types can be left out where the expected type gives them. It keeps the values that outer names had when it was created, and it cannot assign to those names. Section 23 covers function types.
+
+```ubi
+fn scaled(n: int, by: int = 2, plus: int = 0) -> int { n * by + plus }
+
+// expect 7
+export fn defaultsAndNames() -> int { scaled(3, plus: 1) }
+// expect 13
+export fn dotAndPipelineCalls() -> int { 3.scaled(4) |> scaled(1, 1) }
+// expect 11
+export fn arrowKeepsValue() -> int {
+    let mut n = 1;
+    let add = (x: int) => x + n;
+    n = 100;
+    add(10)
+}
+// expect 12
+export fn arrowTypesFromContext() -> int { [1, 2, 3].map(x => x * 2).fold(0, (sum, x) => sum + x) }
+```
+
+```ubi reject UBI0021
+export fn main() { 1 }
+```
+
+```ubi reject UBI0020
+export fn main() -> int { let f = x => x + 1; f(1) }
+```
+
+```ubi reject UBI0023
+fn scaled(n: int, by: int = 2) -> int { n * by }
+export fn main() -> int { let f = scaled; f(3) }
+```
+
+```ubi reject UBI0022
+export fn main() -> int { let mut n = 1; let f = () => { n = 2; }; f(); n }
+```
+
+### Modules
+
+- A module has imports and then declarations. Nothing runs when it is loaded. Declarations are private unless marked `export`. Exporting a record or enum also exports its fields or variants. An exported declaration cannot mention a private type (`UBI0013`).
+- Functions, records and enums share one set of names per module. They cannot reuse the name of a prelude type or function.
+- An import names each declaration it needs from a relative `.ubi` path that starts with `./` or `../`, or from a scoped package (section 29). Paths use `/` and are resolved from the importing file. A path cannot be absolute, leave the project root or contain a backslash. Missing files, missing or private names, and cycles are errors (`UBI0012`). There are no default imports, renamed imports, re-exports or implicit extensions.
+- The name of a file is its path from the project root, case-sensitive on every host. Path segments cannot be empty, `.` or `..`, and cannot contain `:` or Unicode control characters. The compiler library reads no files; the CLI supplies them and does not follow paths outside the project root.
+
+```ubi reject UBI0013
+record Hidden { n: int }
+export fn main() -> Hidden { Hidden { n: 1 } }
+```
+
+```ubi reject UBI0011
+fn length() -> int { 1 }
+export fn main() -> int { 1 }
+```
 
 ## 4. Values and operators
 
-| Type / operation | Required behavior |
+### Numbers
+
+| Operation | Behavior |
 | --- | --- |
-| `int` | Signed 32-bit, -2147483648 through 2147483647. Decimal literals outside range are compile errors. Unary `-` with the integer token `2147483648` as its direct syntactic operand forms the minimum literal, ignoring intervening whitespace/comments. Thus `- 2147483648` is valid; `-(2147483648)` is invalid because the positive token is grouped. The positive token anywhere else is invalid. Signed integer patterns follow the same range/whitespace rules. Negating minimum or overflowing `+`, `-`, `*` causes `UBI-R0001`. Never wrap or silently promote. |
-| Integer `/` | Truncate toward zero. Zero divisor causes `UBI-R0002`; minimum divided by -1 causes `UBI-R0001`. Result remains `int`. |
-| Integer `%` | Remainder has dividend's sign, satisfies `a = (a / b) * b + a % b` when division is defined. Zero divisor causes `UBI-R0002`; minimum % -1 is 0 without overflow. |
-| `float` | IEEE 754 binary64, round to nearest ties to even for literals and each arithmetic operation. Literal overflow is a compile error; underflow rounds to subnormal/zero. Runtime operations may produce signed zero, infinities, and NaN. Unary `-` and binary `+`, `-`, `*`, `/` follow these rules; unary `+` is unsupported and `%` is int-only. No fused operations or reassociation that change results. NaN payload/sign is unobservable. |
-| Float comparisons | NaN equals nothing, including itself. Ordering with NaN is false; `!=` is true. Positive and negative zero compare equal. Division by signed zero produces signed infinity, or NaN for zero/zero. |
-| `bool` | Only `true`/`false`. `!`, `&&`, `\|\|` accept bools; no truthiness. |
-| `string` | Immutable sequence of Unicode scalar values. `+` concatenates two strings. `length(text)` counts scalars. `text[index]` returns `Option<string>` containing exactly one scalar, or `Option.None` for negative/out-of-range int indices. No UTF-16 indexing, normalization, implicit numeric conversion, or ordering comparisons. |
-| `unit` | Single value `()`, equal to itself. |
+| `int` | Signed 32-bit, -2147483648 through 2147483647. A literal outside the range is an error (`UBI0004`). `2147483648` is allowed only directly after `-`, so `-(2147483648)` is an error. |
+| `+` `-` `*`, negation | A result outside the range is the fault `UBI-R0001`. Integers never wrap. |
+| `int` `/` | Truncates toward zero. Dividing by zero is `UBI-R0002`. The minimum divided by -1 is `UBI-R0001`. |
+| `int` `%` | The remainder has the sign of the left operand. Remainder by zero is `UBI-R0002`. The minimum % -1 is 0. |
+| `float` | IEEE 754 binary64, rounded to nearest with ties to even after each operation. Operations are not fused or reordered. Runtime results can be infinite, NaN or negative zero. A literal too large for `float` is `UBI0004`, and one too small becomes zero. `%` is not defined for `float`. |
+| Float comparison | NaN is not equal to anything, including itself, and every ordering with NaN is false. Both zeroes are equal. |
 
-Arithmetic and ordering require operands of the same numeric type; no int/float mixing. Equality requires identical types and is value equality for primitives, lists, records, and enums. Lists compare length and elements in order; nominal records compare all declared fields; nominal enums compare variant and payloads. Different nominal types never compare, even with identical fields. An aggregate containing a NaN can be unequal to itself. Function/closure/capability values, including aggregates containing them, are not equatable. An unconstrained generic parameter does not guarantee equality support. No reference identity or object pointer equality is exposed.
-
-JavaScript output must check integer arithmetic and division, preserve binary64 operation boundaries, and implement Unicode scalar indexing and structural equality explicitly. Using unchecked JavaScript operators for these cases does not satisfy this specification.
-
-## 5. Immutable aggregates and closures (Milestone 2)
-
-- `record Name { field: Type, ... }` declares a nominal type identified by canonical source ID and declaration name. `Name { field: value, ... }` must provide each field exactly once, with no unknown fields. Evaluate fields in written order. `Name { ...base, field: value, ... }` requires a base of the identical instantiated record type; evaluate base once, then replacement expressions in written order. Unmentioned fields keep their values. The result is a new immutable record; every existing alias remains unchanged.
-- `[a, b, ...]` creates `List<T>`; all elements have identical type. Empty lists require an expected element type. List indexing accepts int and returns `Option<T>`; negative/out-of-range indices yield `Option.None`. Lists never grow through index assignment. `length(values)` returns int; `append(values, item)` returns a new list; `set(values, index, item)` returns `Option<List<T>>` with a copied update or `Option.None`. A list/string exceeding int's maximum length causes `UBI-R0003`.
-- **v0 representation: plain copying.** List append/set/map/filter copy the resulting element sequence; record construction/update copies field slots. Immutable child values may be shared because identity is unobservable. Append/set cost O(n) slots; record update O(number of fields). Repeated append can be quadratic. No persistent collection library, shared mutable objects, or copy-on-write mutation is required. Change representation only through a recorded, conformance-preserving decision based on profiling.
-- Built-in signatures are `length(string) -> int`, `length(List<T>) -> int`, `append(List<T>, T) -> List<T>`, `set(List<T>, int, T) -> Option<List<T>>`, `map(List<T>, pure (T) -> U) -> List<U>`, and `filter(List<T>, pure (T) -> bool) -> List<T>`. Function types here describe built-in contracts; they are not source type syntax. Built-ins become available with their owning profile (`length` on strings is Milestone 2). No other collection/string operations are implicit.
-- Resolve `length` statically from its argument's established type: string or List<T>. Neither result context nor runtime data selects an overload. `length([])` lacks an element type and is `UBI0020` on `[]`, even though both overloads return int; an explicitly typed empty list is valid. `length(x)` for unconstrained generic T is invalid (`UBI0020` on x); `length(xs)` for List<T> is valid. No further overloads or inferred type defaults exist.
-- `(x: int) => x + 1` is a pure closure with inferred return type. Parameter types are explicit. Named pure functions may also be passed to map/filter. Arrows snapshot free local values when created, including the then-current values of `let mut` bindings. Rebinding an outer local afterwards does not affect its captured value. Captures cannot be reassigned inside the closure; closure-owned `let mut` locals may be rebound. Closures cannot capture capabilities, including inside aggregates, or call an effectful function directly/indirectly. Named function references are resolved statically, not captured mutable bindings. Generic closure captures receive their instantiated types.
-- Map/filter invoke callbacks once per element, left to right. Map retains order; filter retains the original values for true results. They stop at the first fatal fault. Source-level function values may be inferred local bindings or built-in callback arguments, but cannot appear in exported signatures or be stored in records/lists in this version. A closure cannot contain `?` in this version because arrows have no explicit propagation boundary.
-
-## 6. Enums, matching, and recoverable errors (Milestone 2)
-
-Enums are nominal tagged values with positional payloads. Construct `Color.Red` for a payload-free variant and `Option.Some(value)` for a variant with payload. Constructor payload count/types must match; infer generic arguments from payloads or expected types. Define these prelude enums exactly:
+Both operands of an arithmetic operator or an ordering must be `int`, or both `float`. Convert with `toFloat` and `toInt`. There is no unary `+`.
 
 ```ubi
+// fault UBI-R0001
+export fn additionOverflows() -> int { 2147483647 + 1 }
+// expect -2147483648
+export fn minimumIsALiteral() -> int { - 2147483648 }
+// expect -3
+export fn divisionDropsFraction() -> int { -7 / 2 }
+// expect -1
+export fn remainderFollowsLeft() -> int { -7 % 2 }
+// fault UBI-R0002
+export fn divisionByZeroFaults() -> int { 1 / 0 }
+// expect -Infinity
+export fn floatDivisionByZero() -> float { 1.0 / -0.0 }
+// expect true
+export fn nanDiffers() -> bool { let n = 0.0 / 0.0; n != n && !(n < 1.0) && !(n >= 1.0) }
+```
+
+```ubi reject UBI0004
+export fn main() -> int { 2147483648 }
+```
+
+```ubi reject UBI0020
+export fn main() -> float { 1.5 + 1 }
+```
+
+### Strings, booleans and equality
+
+- A `string` is an immutable sequence of Unicode scalar values. `length` counts them, and `text[i]` is an `Option<string>` holding one of them. `+` joins two strings. Strings have no ordering.
+- `bool` is `true` or `false`. No other value counts as true or false.
+- `()` is the only value of type `unit`.
+- `==` and `!=` need two operands of the same type and compare by value. Lists and tuples compare their items in order, records compare every field, and enums compare the variant and its payload. Two record types never compare, even with the same fields. A value that holds a NaN is not equal to itself. Functions, capabilities and anything that can hold one cannot be compared. No operation shows whether two values share memory.
+
+```ubi
+// expect 3
+export fn lengthIsInScalars() -> int { length("a💧b") }
+// expect "💧"
+export fn indexIsInScalars() -> string { "a💧b"[1] ?? "none" }
+// expect true
+export fn equalityIsByValue() -> bool {
+    Point { x: 1, y: 2 } == Point { y: 2, x: 1 } && [(1, "a")] == [(1, "a")]
+}
+```
+
+```ubi reject UBI0020
+export fn main() -> bool { "a" < "b" }
+```
+
+```ubi reject UBI0020
+export fn main() -> bool { let f = (n: int) => n; f == f }
+```
+
+## 5. Immutable aggregates
+
+- `record Name { ... }` declares a new type, different from every other record. `Name { field: value }` gives each field exactly once (`UBI0030`). `Name { ...base, field: value }` copies `base`, which must have the same type, and replaces at least one field.
+- `[a, b]` is a `List<T>` whose items have one type. `[]` needs a type from its surroundings. `xs[i]` is an `Option<T>` and is `Option.None` for a negative or too large index. `append` and `set` return new lists.
+- `[for x in xs if test => value]` goes over the list `xs`, keeps the items that pass the test and maps them. The test can be left out.
+- `(a, b)` is a tuple. Take it apart with `let` or `match`. Section 24 covers tuples.
+- `value?.field` reads a field of a record inside an `Option` and gives an `Option`.
+- Values can be nested 32 levels deep. Building a deeper one is the fault `UBI-R0005`. A list or string longer than an `int` can count is `UBI-R0003`.
+- Lists, records and maps are copied when changed. Copying a list costs time in proportion to its length, so appending in a loop can take quadratic time. An implementation can share unchanged parts, because programs cannot tell.
+
+```ubi
+// expect "1 9 2"
+export fn updateMakesNewRecord() -> string {
+    let p = Point { x: 1, y: 2 };
+    let q = Point { ...p, y: 9 };
+    f"{q.x} {q.y} {p.y}"
+}
+// expect 0
+export fn missingIndexIsNone() -> int { ([1, 2][5] ?? 0) + ([1, 2][-1] ?? 0) }
+// expect true
+export fn comprehensionFiltersAndMaps() -> bool { [for n in [1, 2, 3] if n != 2 => n * 10] == [10, 30] }
+// expect 1
+export fn optionalField() -> int { Option.Some(Point { x: 1, y: 2 })?.x ?? 0 }
+```
+
+```ubi reject UBI0030
+record Point { x: int, y: int }
+export fn main() -> int { let p = Point { x: 1 }; p.x }
+```
+
+```ubi reject UBI0020
+export fn main() -> int { let xs = []; 1 }
+```
+
+## 6. Enums, matching and recoverable errors
+
+### Enums and patterns
+
+`enum Name { A, B(int, string) }` declares a new type. Write values as `Name.A` and `Name.B(1, "x")`. The prelude has these two:
+
+```text
 enum Option<T> { Some(T), None }
 enum Result<T, E> { Ok(T), Err(E) }
 ```
 
-`match (value) { pattern => expression, ... }` evaluates its subject once, tries arms in source order, and evaluates only the chosen arm. Patterns bind immutable names in that arm; nested enum patterns are permitted. Repeated binding names in one pattern are invalid. Literal patterns require the same subject type. An enum pattern must use the subject's nominal enum and correct payload arity/types. Matching an `int`, string, record, list, float, unit, or generic subject requires a wildcard/binding arm for exhaustive coverage; record/list/float/unit destructuring/literal patterns are deferred. Bool coverage is both literals or a catch-all. Enum coverage includes every variant's possible nested payload values. Guards require bool and never add exhaustive coverage. All completing arms have the same type. Reject non-exhaustive matches; an unreachable later arm may warn but is not an error.
+`match (value) { pattern => result, ... }` evaluates its value once and tries the arms in order. It evaluates only the result of the first arm whose pattern fits and whose `if (...)` guard, when there is one, is true.
 
-`value?` on a `Result<T, E>` requires use inside a named function with explicit return annotation `Result<U, E>`. Evaluate value once. `Result.Ok(x)` yields x; `Result.Err(e)` immediately returns `Result.Err(e)` from that function. Error types must be identical, including nominal identity and generic arguments. A Result cannot propagate into an Option or a Result with a different error type. No From-style conversion. Map different errors explicitly with `match` and construct the receiving function's error variant. Revisit conversion at Milestone 2 through `DECISIONS.md` before any change. `Result` describes recoverable failures; it does not catch integer overflow, resource exhaustion, or adapter defects.
+- `_` fits anything. A name fits anything and binds it in that arm. Literal, variant and tuple patterns fit equal values, and can be nested. There are no patterns for float literals, records or lists; bind those to a name.
+- The arms must cover every possible value (`UBI0020`). For `int`, `float`, `string`, records, lists and generic values that takes a `_` or name. An arm with a guard does not count.
+- All arms have one type. Every arm is checked, including one that can never be reached. Unreachable arms are allowed.
+
+```ubi
+enum Shape { Dot, Box(int, int) }
+fn size(shape: Shape) -> int {
+    match (shape) {
+        Shape.Box(0, _) => 0,
+        Shape.Box(w, h) if (w == h) => w * w,
+        Shape.Box(w, h) => w * h,
+        Shape.Dot => 1
+    }
+}
+
+// expect "0 9 6 1"
+export fn firstFittingArmRuns() -> string {
+    let sizes = [Shape.Box(0, 5), Shape.Box(3, 3), Shape.Box(2, 3), Shape.Dot].map(size);
+    join(sizes.map(n => toString(n)), " ")
+}
+// expect "second"
+export fn nestedTuplePattern() -> string {
+    match ((Option.Some(2), true)) {
+        (Option.None, _) => "first",
+        (Option.Some(2), true) => "second",
+        _ => "third"
+    }
+}
+```
+
+```ubi reject UBI0020
+export fn main() -> int { match (Option.Some(1)) { Option.Some(n) if (n > 0) => n, Option.None => 0 } }
+```
+
+```ubi reject UBI0020
+export fn main() -> int { match (1) { _ => 1, 2 => "two" } }
+```
+
+### Errors
+
+`Option` and `Result` hold outcomes that a caller is expected to handle:
+
+- `value?` and `try value` take the payload of `Some` or `Ok`. On `None` or `Err` they return it from the enclosing function at once. That function must be a declared one, with a stated `Option` return type for an `Option` and a `Result` with exactly the same error type for a `Result` (`UBI0033`). They cannot be used in an arrow.
+- `fail error` returns `Result.Err(error)`.
+- `try value catch e { ... }` takes the payload of `Ok`, or runs the block with the error in `e`. It works in any function.
+- `value ?? fallback` takes the payload of `Some`, or evaluates the fallback.
+
+```ubi
+fn digit(text: string) -> Result<int, string> {
+    if length(text) != 1 { fail "length" }
+    match (parseInt(text)) { Option.Some(n) => Result.Ok(n), Option.None => Result.Err("digit") }
+}
+fn digitSum(a: string, b: string) -> Result<int, string> { Result.Ok(digit(a)? + try digit(b)) }
+fn firstPlusOne(xs: List<int>) -> Option<int> { Option.Some(xs[0]? + 1) }
+
+// expect 5
+export fn propagationTakesPayload() -> int { try digitSum("2", "3") catch e { 0 } }
+// expect "length"
+export fn firstErrorIsReturned() -> string { match (digitSum("", "x")) { Result.Err(e) => e, _ => "ok" } }
+// expect 7
+export fn optionPropagates() -> int { (firstPlusOne([]) ?? 5) + (firstPlusOne([1]) ?? 0) }
+```
+
+```ubi reject UBI0033
+export fn main() -> int { parseInt("1")? }
+```
+
+```ubi reject UBI0020
+export fn main() -> int { 1 ?? 2 }
+```
 
 ## 7. Evaluation order and fatal faults
 
-Evaluate operands, callee then arguments, list elements, and record fields strictly left to right, exactly once. Resolve assignment target before evaluating its right side. `&&` skips its right operand when left is false; `||` skips it when left is true. `if` evaluates its condition once and only its selected branch; `match` checks a guard only after its pattern matches. The first fault or early return stops subsequent evaluation. Rebinding occurs only after the right side completes. Lowering must preserve these rules, including field updates, `?`, and nested calls.
+### Order
 
-A fatal fault ends the current exported invocation with a stable runtime code; no normal value is returned, and later operations do not run. Already-completed host effects are not rolled back. The CLI host reports the fault on stderr and exits nonzero; embedded hosts receive a structured fault separate from Result values. Minimum fault data is `{ "code": "UBI-R0001", "message": "..." }`; source location may be attached but is not required for runtime corpus matching. Host exception text/stack is not the stable interface. Faults cannot be caught in ordinary Ubi code.
+Everything is evaluated once, from left to right:
 
-Runtime codes: `UBI-R0001` integer overflow, `UBI-R0002` integer division/remainder by zero, `UBI-R0003` unrepresentable length, `UBI-R0004` unexpected trusted-adapter fault, `UBI-R0005` runtime resource exhaustion. The future compiler must publish finite input/nesting/work limits and diagnose exhaustion with `UBI0090`; a watchdog timeout is an evaluation failure, never success. Exact budgets belong to the Milestone 1 implementation decision. Backend/host memory exhaustion is a fatal resource fault, not a fabricated Result. Host process termination may prevent reporting and counts as an environmental failure.
+- An operator evaluates its left operand, then its right one. `&&` skips the right one when the left is false, `||` when the left is true, and `??` when the left is `Some`.
+- A call evaluates the function, then its arguments. Arguments run in the order of the parameters, also when they are named. For `x.f(a)` and `x |> f(a)`, `x` runs first.
+- List items, tuple items and record fields run in written order. A record update evaluates its base first.
+- `name = value` evaluates the value and then assigns. `name += value` reads the name first.
+- `if` and `match` evaluate only the chosen branch or arm. A guard runs only after its pattern fits. `for` evaluates what it loops over once, before the first turn.
+- A `return`, `break`, `continue`, propagated error or fault stops the rest of the expression. What ran before it stays done.
+
+```ubi
+fn pair(a: int, b: int) -> int { a * 10 + b }
+
+// expect 16
+export fn operandsReadInOrder() -> int { let mut n = 1; n + { n = 10; 5 } + n }
+// expect 12
+export fn namedArgumentsFollowParameters() -> int { let mut n = 1; pair(b: { n = 2; n }, a: n) }
+// expect 6
+export fn compoundAssignmentReadsFirst() -> int { let mut n = 1; n += { n = 10; 5 }; n }
+// expect 3
+export fn skippedSideNeverRuns() -> int { if false && 1 / 0 == 0 { 0 } else { Option.Some(3) ?? 1 / 0 } }
+// fault UBI-R0001
+export fn firstFaultWins() -> int { (2147483647 + 1) + 1 / 0 }
+```
+
+### Faults
+
+A fatal fault ends the running call from the host. Nothing in Ubi can catch it, and `try ... catch` does not either. Output and other effects that already happened are not undone. Hosts get a stable code and a message, separate from `Result` values. The CLI prints them to stderr and exits with a nonzero code. Text from a host exception is not part of this contract.
+
+| Code | Cause |
+| --- | --- |
+| `UBI-R0001` | Integer overflow |
+| `UBI-R0002` | Integer division or remainder by zero |
+| `UBI-R0003` | A length that does not fit `int`, or `clamp` with its bounds reversed |
+| `UBI-R0004` | A host adapter broke its contract |
+| `UBI-R0005` | A limit below, nesting over 32 levels, or no memory left |
+
+```ubi
+// fault UBI-R0002
+export fn catchDoesNotStopFaults() -> int { try digit(toString(1 / 0)) catch e { 5 } }
+```
+
+### Limits
+
+The compiler accepts files up to 1 MiB with up to 500,000 tokens, and 32 levels of nesting. A project has up to 1,024 modules and 16 MiB of source. Going over reports `UBI0090`.
 
 Execution limits depend on the host:
 
@@ -154,9 +598,9 @@ Each active named function or closure counts as one nested call, including the e
 
 Ordinary Ubi code has no ambient `window`, `document`, `process`, console, filesystem, network, clock, randomness, or arbitrary JavaScript import. Named `.ubi` imports resolve only Ubi modules. Unsupported host access is rejected before execution. Trusted JavaScript hosts validate inbound arguments recursively: numeric kind/range, booleans, Unicode strings, record fields, enum tags/payloads, and lists. Wrong/missing/extra record fields, sparse lists, malformed tags, lone surrogates, cycles, functions, getters/proxies, and unexpected host objects are invalid data; never run getters to decode input. Adapters decode serialized input or known adapter-owned data instead of inspecting arbitrary live host objects; they cannot promise to detect a malicious JavaScript proxy safely. Copy accepted data into immutable Ubi values. Adapters must distinguish int and float using the declared type, since a JavaScript number alone carries no Ubi type.
 
-Milestone 3 adapters must return a typed decoding error for malformed foreign results and normalize documented recoverable exceptions into the declared Result error. Unexpected exceptions or contract violations cause `UBI-R0004`. Reject malformed inbound invocation arguments before executing Ubi code; that is a host validation failure, not a Ubi value. Trusted adapters implement the boundary and can violate it; effects do not isolate malicious JavaScript dependencies.
+Adapters must return a typed decoding error for malformed foreign results and normalize documented recoverable exceptions into the declared Result error. Unexpected exceptions or contract violations cause `UBI-R0004`. Reject malformed inbound invocation arguments before executing Ubi code; that is a host validation failure, not a Ubi value. Trusted adapters implement the boundary and can violate it; effects do not isolate malicious JavaScript dependencies.
 
-The permission contract requires host-created opaque capability values and finite effects on named functions, checked transitively through calls and recursion. Ordinary Ubi cannot construct capabilities; an effectful operation needs both its matching scoped capability and a declared effect. Pure functions/arrows cannot call effectful functions indirectly through aliases or imported names. Capability scope controls authority; effects describe possible operations. Section 20 defines synchronous adapters and effects. Async/cancellation/arbitrary JSON decoder behavior remains unsupported until specified; no JavaScript fallback is allowed.
+The permission contract requires host-created opaque capability values and finite effects on named functions, checked transitively through calls and recursion. Ordinary Ubi cannot construct capabilities; an effectful operation needs both its matching scoped capability and a declared effect. Pure functions/arrows cannot call effectful functions indirectly through aliases or imported names. Capability scope controls authority; effects describe possible operations. Section 20 defines synchronous adapters and effects, and section 21 asynchronous ones. There is no JavaScript fallback for anything this specification leaves out.
 
 ## 9. Diagnostics and edits
 
@@ -205,9 +649,9 @@ An edit's `sourceRevision` must match both the envelope source revision and curr
 | `UBI0023` | Invalid argument/payload count; entire call/construction. |
 | `UBI0030` | Invalid/missing/duplicate record field or invalid field access; unknown/duplicate field name, entire constructor for missing field, accessed field name for invalid access. |
 | `UBI0031` | Invalid pattern/variant/payload; offending pattern or constructor. |
-| `UBI0032` | Non-exhaustive match; `match` keyword. |
+| `UBI0032` | Reserved. Non-exhaustive matches use `UBI0020` (section 15). |
 | `UBI0033` | Invalid propagation context/error type; `?` token. |
-| `UBI0040` | Missing capability/effect or effectful closure; offending call/capture. Reserved for Milestone 3 checking. |
+| `UBI0040` | Missing capability/effect or effectful closure; offending call/capture. |
 | `UBI0090` | Compiler resource limit exceeded; consuming construct, or zero-width offset 0 if no construct can be decoded. |
 
 Select lexical/unsupported/parse errors before name/type errors for the same offending construct; do not manufacture semantic diagnostics from a failed parse. Unsupported assignment targets are recognized as `UBI0003`, even though not valid statement productions. Otherwise multiple independent errors may be reported. Invalid corpus cases state the required primary error; additional legitimate errors are permitted unless the case explicitly requires an exact list.
@@ -266,12 +710,12 @@ Updates from a stale code revision cannot dispatch against a new binding.
 
 Browser previews bind IPv4 loopback, port 3000 by default or 0 for a free port.
 Android opens the browser through adb reverse and iOS opens the booted simulator.
-Without web/index.html, the embedded renderer requires pure init, view and update.
+For UI previews without web/index.html, the embedded renderer requires pure init, view and update.
 Initial compilation errors exit 1 and setup errors exit 2. The server prints its
 URL and runs until interrupted. It requires no Node.js.
 
-Only public web assets under `<root>/web` and the current compiler's generated
-modules are served. Import generated modules from `/__ubi/modules/<source-path>.mjs`.
+Hosts serve public web assets under `<root>/web` and generated modules.
+Import generated modules from `/__ubi/modules/<source-path>.mjs`.
 The server supports GET/HEAD, correct MIME types, no-cache responses, 8 KiB
 request headers, 200ms socket read/write timeouts, a 500ms total header-read limit,
 and an 8 MiB public-asset limit. Oversized headers close the connection without
@@ -279,7 +723,7 @@ a response, preserving the bound without writing into an unread request stream.
 Accepted connections use blocking I/O with these timeouts, regardless of whether
 the host inherits nonblocking mode from the listening socket.
 It refuses traversal, hidden paths, out-of-web-root
-symlinks, and non-loopback Host headers. It never serves source/config files or
+symlinks, and non-loopback Host headers. It never serves private source/config files or
 arbitrary build-directory files. A developer script injected into index.html polls
 `/__ubi/status` for revision/error state; errors appear as text in an overlay.
 
@@ -296,6 +740,16 @@ Custom hosts can register a synchronous `window.ubiHotReload(nextModule)` hook.
 Web assets and hosts without a hook trigger full-page reloads. Failed rebuilds
 preserve the running page and return 503 for generated modules until recovery.
 Versioned imports use `/__ubi/live/<revision>/<module>` and reject stale revisions.
+
+**0.5 development only.** For web previews the website exports in section 22
+take precedence over host files. The server selects the host once at startup.
+It renders each requested page, appends the reload script and watches public
+assets even without `web/index.html`. Public `.ubi` samples under `web/` are
+UTF-8 plain text in this mode. Unknown addresses return 404. A page evaluation
+error returns 500 with escaped text and the reload script for that page.
+If a build fails or removes the website export, the overlay reports the error
+and the previous routes, runtime and compiled modules remain available together.
+The next successful build replaces all three. Mobile previews are unchanged.
 
 Exit status `0` means success, `1` means the reachable graph has compiler errors, and `2` means invalid command/input, root or entry access failure, other source I/O failure, or artifact write failure. The CLI enforces source-byte, project-byte, and module-count budgets before reading additional input; exceeding those filesystem input budgets is an operational error that mentions `UBI0090`, writes to stderr (even with `--json`), and exits `2`. Parser/token/nesting resource diagnostics use the schema-v1 envelope and exit `1`. With `--json`, successful checks/builds and compiler diagnostics use the schema-v1 envelope from section 9 on stdout, with no human text mixed in; a compiler-error result exits `1`. Usage and operational errors are human-readable on stderr (also when `--json` is present) and exit `2`. Without `--json`, diagnostics are written to stderr as `<sourceId>:<start>-<end>: <severity>[<code>]: <message>`.
 
@@ -488,10 +942,8 @@ copy/equality/decoding work in both backends without permitting shared mutation.
 
 ## 15. Programming foundations (2026-10-03)
 
-This user-directed slice supersedes the earlier unsupported-feature notes for
-lists, built-in Option, matching, loops, and closures only. User-defined enums,
-generic declarations, Result/propagation, maps, tuples, classes, host I/O, and
-async remain deferred. Existing task examples are not acceptance criteria.
+Details of lists, `Option`, matching, loops and closures, and the prelude
+functions. Sections 2-7 give the rules these build on.
 
 ### Types, lists, and Option
 
@@ -535,21 +987,22 @@ when start >= end. Range is an opaque iteration value, not a list or exportable
 value. It allocates no element buffer. Iterable evaluates once; list/string
 iterations use that immutable snapshot. Loop variable is immutable and scoped to
 the iteration. Break/continue target the innermost loop and cannot cross a
-function/closure boundary. Return inside a loop returns from its function.
+function/closure boundary. A `while` condition is outside its own loop, so there
+they target the enclosing loop. Return inside a loop returns from its function.
 Where the host sets a work limit, each condition/iteration consumes a step even
 for empty bodies. Each loop body has a fresh lexical scope.
 `if (condition) { ... }` without else is permitted as a statement/unit expression;
-its completing branch must be unit. Existing value-producing if still needs else.
+its completing branch must be unit. An `if` that produces a value needs `else`.
 
 ### Closures and collection helpers
 
 `(x: int) => expression` and `(x: int) => { ... }` create pure functions with
-explicit parameter types and inferred return types. Local inferred function
+inferred return types. Section 23 covers leaving out parameter types and storing
+functions. Local inferred function
 bindings can be called; named functions can be used as callbacks. Captures are
 snapshots at construction, including mutable locals; captured names cannot be
 reassigned. Closure-local mutable bindings can be reassigned. Return exits only
-the closure. Function values cannot occur in exported signatures, records,
-lists, or Options. User-written function type annotations remain deferred.
+the closure.
 Callbacks count toward the nested call limit and any work limit in section 7.
 
 Prelude signatures (T/U denote built-in inference, not user generic syntax):
@@ -604,9 +1057,6 @@ implicit conversion, ambient host access, or dynamic dispatch is introduced.
 
 ## 16. User-defined enums (2026-10-04)
 
-This slice implements non-generic nominal enums, extending section 15. Generic
-declarations, Result/propagation, maps, and host access remain deferred.
-
 `enum Shape { Point, Rectangle(int, int), Label(string), }` declares at least one
 variant. Variant names are unique within their enum. Payloads are positional,
 nonempty typed lists; `Point()` in a declaration is invalid. Payload types may
@@ -652,7 +1102,7 @@ This slice enables the generic declarations in sections 2-6 for functions,
 records, and enums. Parameters are lexical type names, distinct within a
 declaration; reject duplicates with `UBI0011` and conflicts with prelude type
 names with `UBI0020`. Type applications require exactly the declaration's type
-argument count. Type parameters have no bounds: their values may be passed,
+argument count. Without a bound (section 25), values of a type parameter may be passed,
 returned, bound, and stored in typed containers; arithmetic, ordering, equality,
 and concrete-type operations on an unconstrained parameter are rejected even
 when every observed caller uses int. Bodies are checked for all substitutions.
@@ -663,6 +1113,10 @@ payloads, and expected result types. Expected types propagate through annotated
 bindings, returns, function tails, branches, and constructor arguments. Multiple
 constraints must agree; unresolved parameters and conflicting substitutions use
 `UBI0020`. There are no default types or explicit call-site type arguments.
+In 0.5 development, an argument that cannot supply its own type is checked with
+what the other arguments establish, in any order. List helpers given an empty
+list take its element type from their item, other list or callback, so
+`append([], 1)` is a `List<int>`. Evaluation order does not change.
 Empty lists and payload-free variants need enough context to resolve their
 types. Generic callbacks may be specialized from an established callback type;
 unresolved generic function values are rejected. Types retain nominal source/
@@ -799,7 +1253,7 @@ are not Ubi-callable. Synchronous callbacks receive strings and return serialize
 JSON of the operation's exact Result type. Expected failures return
 Result.Err(HostError.Failure(message)); malformed responses become
 Result.Err(HostError.Decode(message)). Unexpected callback throws produce fatal
-`UBI-R0004`. Callbacks cannot return promises; async remains unsupported.
+`UBI-R0004`. These synchronous callbacks cannot return promises; section 21 covers async ones.
 Responses are decoded into immutable typed values before use. Invocation
 validation precedes all callbacks. Adapter execution occurs once in source
 evaluation order and cannot bypass shared Ubi budgets.
@@ -882,7 +1336,8 @@ symlink protections apply to both aliases; unrelated existing files are preserve
 
 `ubi package [entry] --target <target>` checks/builds fresh code and
 produces a self-contained target directory in `.ubi-dist/<target>` by default;
-an output override follows build semantics. A web project with none of `index.html`,
+an output override follows build semantics. Outside the website mode below,
+a web project with none of `index.html`,
 `app.js`, `style.css` and `storage.js` in `web/` uses the built-in host. It requires
 the same pure `init`, `view` and `update` exports as the preview, and includes the
 renderer. Other files in `web/` are then left out with a notice on stderr. A project
@@ -898,6 +1353,23 @@ with precise prerequisites and failure exit codes. Asset paths/symlinks must
 remain within the project root; output writes must preserve unrelated files.
 Host files and directories whose names start with a dot are skipped with a
 notice on stderr, except `.well-known`. Generated configurations never grant remote navigation.
+
+**Web pages (0.5 development only).** Before choosing a web host, the CLI
+checks the entry for an exported, synchronous, non-generic, effect-free
+`site() Site` with resolved result `ubi_modules/@ubi/web/lib.ubi::Site`.
+That signature requires an equally pure, synchronous, non-generic export
+`view(path: string) List<Element>` whose element resolves to
+`ubi_modules/@ubi/web/lib.ubi::Element`. Type identity uses the resolved name.
+Other targets and locally declared records keep their previous behavior.
+
+The interpreter calls `site` once per build and `view` separately for each
+page. Each call permits 10 million steps, 100,000 returned values, 4 MiB of
+string data and 32 aggregate levels (about 14 nested elements around text).
+The [web page contract](docs/REFERENCE.md#web-pages) defines address validation,
+head order and markup restrictions for both commands. Packaging validates
+all destinations before writing complete HTML, compiled modules, optional
+`web/` assets and, with an origin, sitemap and robots files. Use a fresh
+output directory to exclude obsolete pages. No Node.js process is required.
 
 `ubi fmt [entry] [--root <root>] [--check]` formats reachable source modules;
 since 0.4.0 it leaves installed packages in `ubi_modules` unchanged
@@ -1073,7 +1545,11 @@ arithmetic constraints remain deferred.
   JSON or incompatible data. No host authority, closure or range can be decoded.
   Use exact record shapes, tagged options/enums, arrays for tuples/lists/maps.
   Object order and numeric spelling are not contracts. Text limit 4 MiB,
-  100,000 values and existing aggregate depth limits apply.
+  100,000 values and existing aggregate depth limits apply. Values under repeated
+  object keys count too, although only the last one is kept (0.5 development).
+  Every string and object key must hold Unicode scalar values, so an escaped
+  lone surrogate such as `"\ud800"` makes the whole document invalid. Before 0.5
+  development, JavaScript accepted one in a key that was not read.
 - `jsonDecodeAt(text: string, path: List<string>)` uses the same concrete
   `Option<T>` context and validates the entire JSON document against the same
   limits. Each segment selects an exact object key or a zero-based array
@@ -1108,6 +1584,15 @@ arithmetic constraints remain deferred.
   diagnostics for unsaved edits, completion, hover, definition and formatting.
   Resolve imports only inside the workspace. VS Code extension associates
   .ubi, provides syntax highlighting and starts the configurable local server.
+- ubi mcp serves Model Context Protocol over stdio, one JSON message per line.
+  Support stateless 2026-07-28 requests with server/discover, and initialize
+  for 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. Each tool runs this
+  CLI in a child process with a time limit of 1 to 600 seconds, 30 by default.
+  Nonzero exits set isError. Cancellation or closed stdin stops a running tool.
+  Only ubi_format writes to a project, and it requires root. run grants no host services.
+- ubi skill [--global | --dir FOLDER] [--force] writes the embedded skill to
+  ubi/ below .agents/skills and .claude/skills in the current or home folder,
+  or below FOLDER. A differing file stops all writes unless --force is given.
 - ubi add NAME PATH [--root dir] records a local library directory containing
   lib.ubi. Resolve PATH relative to the project. Install the checked reachable
   source graph under ubi_modules/NAME, imported via ordinary relative paths.
@@ -1274,7 +1759,9 @@ errors take precedence. No host bindings or application packaging are implied.
 This section extends §30. Rust builds support owned lists, insertion-ordered
 maps, records, enums, tuples, Option and Result, pattern matching, for loops,
 generic functions, function references and captured closures. The typed Rust
-library keeps the ubi_ export prefix. Standard library coverage includes
+library keeps the ubi_ export prefix. Loops over a string visit one
+scalar at a time (0.5 development; 0.4 checks them but Rust, native and
+WebAssembly builds fail). Standard library coverage includes
 toString for int/bool/string, parseInt, length, join, append, map, filter,
 fold, find, mapEmpty/Set/Get/Has/Remove/Keys/Values and range. Unsupported
 builtins still produce UBI0091. JSON codecs use the shapes and limits of
@@ -1301,6 +1788,13 @@ Recursive enum payloads that would create an infinite Rust layout use
 including generic enums. Lists and maps already provide indirection.
 Boxes add no Ubi aggregate levels and do not change the JSON representation.
 Pattern matching checks nested payloads and guards before moving bindings.
+
+In 0.5 development, tuples of more than 12 elements are generated structs
+such as `Tuple13(a, b, ...)`, because Rust implements equality for at most 12.
+Records and enums with a type parameter that no field stores carry a
+`PhantomData` marker. For such records, Rust hosts set the extra field with
+`phantom: std::marker::PhantomData`. JSON omits it. In 0.4 these programs
+pass `ubi check` but compiled builds fail.
 
 Rust library hosts use the same `Host` callback for synchronous and
 asynchronous storage. The operation names `storageGet`, `storageSet` and
@@ -1481,6 +1975,8 @@ type, `x.f(a)` calls that field instead, so new builtins cannot change
 existing field calls. Use `f(x, a)` to call the function in that case.
 Fields of other types do not take part. Plain field access and enum
 constructors keep their existing meaning. Evaluate the receiver once.
+In 0.5 development, `f` can also be a local function value, which shadows a
+declaration or builtin of the same name. A function field still takes priority.
 
 The pipeline `x |> f |> g` evaluates as `g(f(x))`. A stage may supply
 additional arguments. `x |> f(a, b)` means `f(x, a, b)`, with the input

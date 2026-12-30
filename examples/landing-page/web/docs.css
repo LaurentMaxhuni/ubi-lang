@@ -18,7 +18,7 @@
   min-height: 0;
   height: clamp(365px, 31vw, 480px);
 }
-.docs nav a[aria-current='page'] {
+.docs nav a[aria-current] {
   font-weight: 750;
 }
 .mast {
@@ -363,4 +363,229 @@ dialog button {
     box-shadow: 0 12px 32px #00347926;
     padding-top: 10px;
   }
+}
+
+/* One page per topic */
+.guide .sky {
+  height: clamp(210px, 17vw, 250px);
+}
+.guide .mast {
+  inset: auto 0 34px;
+}
+.guide .airship {
+  top: 40%;
+}
+#contents a[aria-current='page'] {
+  font-weight: 650;
+}
+#sections {
+  margin: 2px 0 8px 12px;
+  border-left: 1px solid var(--line);
+}
+#sections a {
+  font-size: 14px;
+  padding: 5px 12px;
+  border-radius: 0 8px 8px 0;
+}
+#reading {
+  min-width: 0;
+}
+#reading > .group {
+  color: var(--accent);
+  font-weight: 600;
+  margin: 0;
+}
+#reading > h1 {
+  font-size: clamp(38px, 4.2vw, 58px);
+  letter-spacing: -0.055em;
+  line-height: 1.06;
+  margin: 8px 0 0;
+}
+#reading > .lead {
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 16px 0 44px;
+  max-width: 60ch;
+}
+.guide .topic {
+  border-bottom: 0;
+  padding: 0 0 48px;
+}
+.guide .topic h2 {
+  font-size: clamp(25px, 2.3vw, 31px);
+  letter-spacing: -0.04em;
+}
+.topic li a,
+.topic td a,
+.overview p a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.topic strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.topic .note {
+  background: var(--tint);
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+.topic .bar .copy {
+  min-width: 78px;
+}
+.topic .bar span {
+  margin-right: auto;
+}
+.topic .bar .run {
+  margin-right: 8px;
+  background: #2f6bff;
+  color: #fff;
+}
+.topic .bar .run:hover {
+  background: #4a7eff;
+}
+.topic code[contenteditable] {
+  display: block;
+  cursor: text;
+}
+.topic code[contenteditable]:focus {
+  outline: none;
+}
+.topic .source:focus-within:has(code[contenteditable]:focus) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.source[data-kind='output'],
+.source[data-kind='printed'],
+.source[data-kind='error'] {
+  background: var(--tint);
+  color: var(--ink);
+  margin-top: 10px;
+}
+.source:is([data-kind='output'], [data-kind='printed'], [data-kind='error']) .bar {
+  background: none;
+  border: 0;
+  padding-bottom: 0;
+  color: var(--muted);
+}
+.source:is([data-kind='output'], [data-kind='printed'], [data-kind='error']) .copy {
+  display: none;
+}
+.source:is([data-kind='output'], [data-kind='printed'], [data-kind='error']) pre {
+  padding-top: 8px;
+}
+.source[data-kind='error'] {
+  box-shadow: inset 4px 0 #d64545;
+}
+.table {
+  overflow-x: auto;
+  margin-top: 20px;
+}
+.topic table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.topic :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: 11px 18px 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.topic th {
+  color: var(--ink);
+  font-weight: 650;
+}
+.steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 28px;
+}
+.steps a {
+  font-weight: 650;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 18px;
+}
+.steps a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.steps .next {
+  grid-column: 2;
+  text-align: right;
+}
+.steps small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.overview + .overview {
+  margin-top: 52px;
+}
+.overview h2 {
+  font-size: clamp(28px, 2.8vw, 38px);
+  letter-spacing: -0.05em;
+  margin: 0;
+}
+.overview p {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.6;
+  margin: 10px 0 0;
+  max-width: 62ch;
+}
+.overview ul {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+}
+.overview li {
+  display: grid;
+  grid-template-columns: minmax(150px, 230px) 1fr;
+  gap: 4px 24px;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+}
+.overview li a {
+  font-weight: 650;
+  color: var(--accent);
+}
+.overview li a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.overview li p {
+  font-size: 16px;
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .overview li {
+    grid-template-columns: 1fr;
+  }
+  .guide .mast {
+    inset: auto 80px 22px 24px;
+  }
+  .guide #search {
+    width: 100%;
+  }
+  #reading > .lead {
+    font-size: 18px;
+    margin-bottom: 34px;
+  }
+  .topic table {
+    font-size: 15px;
+  }
+}
+/* Typed text would otherwise take the colour of the word it lands in. */
+.topic code[contenteditable]:focus :is(b, i, em) {
+  color: inherit;
+  font: inherit;
 }

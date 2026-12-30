@@ -1,0 +1,108 @@
+// SPEC §4: integers are checked 32-bit values. Floats are IEEE 754 binary64.
+
+// expect -2147483648
+export fn minimumLiteral() -> int { - 2147483648 }
+// expect -2147483648
+export fn minimumWithLeadingZero() -> int { -002147483648 }
+// expect true
+export fn minimumPattern() -> bool { match (-2147483648) { -02147483648 => true, _ => false } }
+// fault UBI-R0001
+export fn addOverflow() -> int { 2147483647 + 1 }
+// fault UBI-R0001
+export fn subtractOverflow() -> int { -2147483648 - 1 }
+// fault UBI-R0001
+export fn multiplyOverflow() -> int { 65536 * 32768 }
+// expect -2147483648
+export fn multiplyToMinimum() -> int { 65536 * -32768 }
+// fault UBI-R0001
+export fn negateMinimum() -> int { let n = -2147483648; -n }
+// fault UBI-R0001
+export fn divideMinimum() -> int { -2147483648 / -1 }
+// fault UBI-R0001
+export fn absMinimum() -> int { abs(-2147483648) }
+// expect 0
+export fn remainderMinimum() -> int { -2147483648 % -1 }
+// expect -3
+export fn divisionTruncates() -> int { -7 / 2 }
+// expect -1
+export fn remainderKeepsDividendSign() -> int { -7 % 2 }
+// expect 1
+export fn remainderIgnoresDivisorSign() -> int { 7 % -2 }
+// fault UBI-R0002
+export fn divideByZero() -> int { 1 / 0 }
+// fault UBI-R0002
+export fn remainderByZero() -> int { 1 % 0 }
+// The exact product does not fit in binary64, so rounding must not hide the overflow.
+// fault UBI-R0001
+export fn hugeProduct() -> int { 2147483647 * 2147483647 }
+// expect 10
+export fn leadingZeroes() -> int { 0010 }
+// expect 14
+export fn precedence() -> int { 2 + 3 * 4 }
+// expect 5
+export fn subtractionAssociatesLeft() -> int { 10 - 3 - 2 }
+
+// expect 0.30000000000000004
+export fn floatAddition() -> float { 0.1 + 0.2 }
+// expect -0.0
+export fn negativeZero() -> float { -0.0 }
+// expect Infinity
+export fn floatDivideByZero() -> float { 1.0 / 0.0 }
+// expect -Infinity
+export fn floatDivideByNegativeZero() -> float { 1.0 / -0.0 }
+// expect NaN
+export fn zeroOverZero() -> float { 0.0 / 0.0 }
+// expect false
+export fn nanIsNotItself() -> bool { let n = 0.0 / 0.0; n == n }
+// expect true
+export fn nanDiffersFromItself() -> bool { let n = 0.0 / 0.0; n != n }
+// expect false
+export fn nanHasNoOrder() -> bool { let n = 0.0 / 0.0; n < 1.0 || n >= 1.0 }
+// expect true
+export fn zeroesAreEqual() -> bool { 0.0 == -0.0 }
+// expect 0.0
+export fn literalUnderflow() -> float { 1e-400 }
+// expect Infinity
+export fn floatOverflow() -> float { 1.5e308 * 10.0 }
+
+// SPEC §15: math and conversions.
+// expect 3.0
+export fn roundHalfUp() -> float { round(2.5) }
+// expect -3.0
+export fn roundHalfAwayFromZero() -> float { round(-2.5) }
+// expect -0.0
+export fn roundKeepsNegativeZero() -> float { round(-0.4) }
+// expect 0.0
+export fn roundJustBelowHalf() -> float { round(0.49999999999999994) }
+// expect -0.0
+export fn minPrefersNegativeZero() -> float { min(0.0, -0.0) }
+// expect 0.0
+export fn maxPrefersPositiveZero() -> float { max(-0.0, 0.0) }
+// expect NaN
+export fn minPropagatesNaN() -> float { min(1.0, 0.0 / 0.0) }
+// expect NaN
+export fn sqrtOfNegative() -> float { sqrt(-1.0) }
+// fault UBI-R0003
+export fn clampReversed() -> int { clamp(1, 3, 2) }
+// expect 2147483647
+export fn toIntTruncates() -> int { toInt(2147483647.9) ?? 0 }
+// expect -7
+export fn toIntRejectsOverflow() -> int { toInt(2147483648.0) ?? -7 }
+// expect -7
+export fn toIntRejectsNaN() -> int { toInt(0.0 / 0.0) ?? -7 }
+// expect "0"
+export fn toIntOfNegativeZero() -> string { toString(toInt(-0.5) ?? 9) }
+// expect 7
+export fn parseIntAcceptsPlus() -> int { parseInt("+007") ?? -1 }
+// expect true
+export fn parseIntRejects() -> bool {
+    allMatch(["", " 1", "1 ", "1.0", "0x1", "1_0", "--1", "+", "2147483648", "٣"], (s: string) => parseInt(s) == Option.None)
+}
+// expect true
+export fn parseFloatRejects() -> bool {
+    allMatch(["", " 1", ".5", "5.", "1e", "Infinity", "NaN", "1e999", "0x1", "+"], (s: string) => parseFloat(s) == Option.None)
+}
+// expect -0.0
+export fn parseFloatKeepsNegativeZero() -> float { parseFloat("-0") ?? 1.0 }
+// expect 1200.0
+export fn parseFloatExponent() -> float { parseFloat("+1.2E+3") ?? 0.0 }

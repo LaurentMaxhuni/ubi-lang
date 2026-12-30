@@ -596,7 +596,7 @@ fn run_inner(
                         _ => compiler.check(),
                     };
                     if !has_errors(&check.diagnostics) {
-                        package_bundle(&compiler, &entry, kind, &out_dir, &arguments)?;
+                        package_bundle(&compiler, &root, &entry, kind, &out_dir, &arguments)?;
                     }
                     let status = report_check(&compiler, &check, arguments.json, stdout, stderr)?;
                     finish(stderr, status, arguments.json, started, &built)?;
@@ -622,7 +622,11 @@ fn run_inner(
                     let source = if has_errors(&checked.diagnostics) {
                         None
                     } else {
-                        Some(desktop_services(&compiler, &entry)?)
+                        Some(desktop_services(
+                            &compiler,
+                            &entry,
+                            arguments.branding.app(&root)?.as_deref(),
+                        )?)
                     };
                     (checked, source)
                 } else {
@@ -791,7 +795,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             Some("ui") => Command::Ui,
             Some("--version") => Command::Version,
             _ => return Err(
-                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `repl`, `script`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `fmt`, `ui`, or `--version`"
+                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `repl`, `script`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `mcp`, `skill`, `fmt`, `ui`, or `--version`"
                     .to_owned(),
             ),
         };
@@ -1315,10 +1319,7 @@ fn run_interpreter(
             }
         }
         Ok(value) => {
-            let output = match value {
-                serde_json::Value::String(text) => text,
-                other => other.to_string(),
-            };
+            let output = runtime.run_output(entry, function, &value);
             writeln!(stdout, "{output}")
                 .map_err(|error| format!("cannot write run output: {error}"))?;
             Ok(0)
@@ -1919,7 +1920,10 @@ const NODE_RUNNER: &str = r#"
 (async () => {
   const [file, name, text, rejects] = process.argv.slice(1);
   try {
-    const module = await import(require('node:url').pathToFileURL(file).href);
+    // A program may export `then`, and awaiting its module directly would call it.
+    const url = JSON.stringify(require('node:url').pathToFileURL(file).href);
+    const { module } = await import('data:text/javascript,' +
+      encodeURIComponent('import * as module from ' + url + '; export { module };'));
     if (!Object.prototype.hasOwnProperty.call(module, name) || typeof module[name] !== 'function') {
       console.error('[error: Ubi CLI]');
       console.error('Exported function ' + JSON.stringify(name) + ' not found; use export fn main() or --function <name>');
@@ -2389,6 +2393,7 @@ fn bundle_kind(
 
 fn package_bundle(
     compiler: &Compiler,
+    root: &Path,
     entry: &str,
     kind: crate::bundle::Kind,
     out_dir: &Path,
@@ -2397,12 +2402,13 @@ fn package_bundle(
     let name = arguments.branding.name.as_deref();
     match kind {
         crate::bundle::Kind::Desktop => {
-            desktop_services(compiler, entry)?;
+            desktop_services(compiler, entry, None)?;
         }
         crate::bundle::Kind::Server => ubi_lang::serve::validate(compiler, entry)?,
         crate::bundle::Kind::Cli => {}
     }
-    let bytes = crate::bundle::executable(compiler, entry, kind, name.unwrap_or("Ubi UI"))?;
+    let app = arguments.branding.app(root)?;
+    let bytes = crate::bundle::executable(compiler, entry, kind, app.as_deref())?;
     let out_dir = crate::package::output_directory(out_dir)?;
     fs::create_dir_all(&out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
     let default = match kind {
@@ -2457,7 +2463,7 @@ ubi-lang = {{ path = {checkout:?} }}
     )
 }
 
-fn desktop_services(compiler: &Compiler, entry: &str) -> Result<String, String> {
+fn desktop_services(compiler: &Compiler, entry: &str, app: Option<&str>) -> Result<String, String> {
     let info = compiler.inspect().map_err(|_| "cannot inspect UI")?;
     let main = info
         .modules
@@ -2471,7 +2477,8 @@ fn desktop_services(compiler: &Compiler, entry: &str) -> Result<String, String> 
             return Err(format!("desktop requires an exported {name} function"));
         }
     }
-    embedded_sources(compiler, entry)
+    let sources = embedded_sources(compiler, entry)?;
+    Ok(format!("pub const APP: Option<&str> = {app:?};\n{sources}"))
 }
 
 fn embedded_sources(compiler: &Compiler, entry: &str) -> Result<String, String> {

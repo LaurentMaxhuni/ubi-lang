@@ -1,0 +1,194 @@
+// SPEC §§3, 7 and 15: scope, evaluation order, loops and fatal faults.
+
+record Pair { a: int, b: int }
+fn overflow() -> int { 2147483647 + 1 }
+fn zero() -> int { 1 / 0 }
+fn both(a: int, b: int) -> int { a + b }
+fn defaults(a: int, b: int = 10, c: int = 100) -> int { a + b * 2 + c * 3 }
+fn depth(n: int) -> int { if (n == 0) { 0 } else { depth(n - 1) } }
+
+// The first fault wins, so its code shows which operand ran first.
+record Early { x: int }
+enum Wrapped { One(int) }
+fn nothing(x: int) {}
+fn pick<T>(x: T, y: int) -> bool { true }
+fn wrap<T>(x: T) -> List<T> { [x] }
+// fault UBI-R0001
+export fn operandsRunLeftToRight() -> int { overflow() + zero() }
+// fault UBI-R0002
+export fn argumentsRunLeftToRight() -> int { both(zero(), overflow()) }
+// fault UBI-R0001
+export fn listItemsRunLeftToRight() -> int { length([overflow(), zero()]) }
+// fault UBI-R0002
+export fn tupleItemsRunLeftToRight() -> int { let (a, b) = (zero(), overflow()); a + b }
+// fault UBI-R0002
+export fn fieldsRunInWrittenOrder() -> int { let p = Pair { b: zero(), a: overflow() }; p.a }
+// fault UBI-R0001
+export fn updateFieldsRunInWrittenOrder() -> int {
+    let p = Pair { a: 1, b: 2 };
+    let q = Pair { ...p, b: overflow(), a: zero() };
+    q.a
+}
+// SPEC §28: named arguments run in parameter order.
+// fault UBI-R0001
+export fn namedArgumentsRunInParameterOrder() -> int { defaults(b: zero(), a: overflow()) }
+// fault UBI-R0002
+export fn discardedValuesStillFault() -> int { zero(); 1 }
+// fault UBI-R0001
+export fn callbackArgumentsRunFirst() -> int { fold([1], overflow(), (a: int, b: int) => 1 / 0) }
+// expect false
+export fn andSkipsRight() -> bool { false && zero() == 0 }
+// expect true
+export fn orSkipsRight() -> bool { true || zero() == 0 }
+// expect 4
+export fn fallbackIsLazy() -> int { Option.Some(4) ?? zero() }
+// expect 1
+export fn branchIsLazy() -> int { if (true) { 1 } else { zero() } }
+// expect 14
+export fn pipelinePassesFirstArgument() -> int { 4 |> both(3) |> both(7) }
+// expect 131
+export fn namedArguments() -> int { defaults(1, c: 0) + defaults(c: 10, a: 40, b: 20) }
+
+// expect 1
+export fn shadowingEndsWithBlock() -> int { let x = 1; { let x = x + 1; x; }; x }
+// expect 12
+export fn assignmentReachesOuterBlock() -> int { let mut x = 1; { x = x + 1; x = x * 6; }; x }
+// expect 8
+export fn returnLeavesNestedExpression() -> int { let x = 1 + { if (true) { return 8; } 2 }; x }
+// expect 3
+export fn returnLeavesLoop() -> int { for (i in range(0, 9)) { if (i == 3) { return i; } } -1 }
+// An operand that returns ends the expression. Operands before it still run.
+// expect 2
+export fn returnInsideAddition() -> int { 1 + { return 2; } }
+// expect 2
+export fn returnInsideBuiltin() -> int { min({ return 2; }, 0) }
+// fault UBI-R0002
+export fn faultBeforeReturn() -> int { zero() + { return 2; } }
+// expect 3
+export fn returnInsideAggregates() -> int {
+    let mut n = 0;
+    for (i in range(0, 3)) { n = n + leave(i); }
+    n
+}
+fn leave(kind: int) -> int {
+    if (kind == 0) { let xs = [1, { return 0; }]; length(xs); }
+    if (kind == 1) { let p = Pair { a: 1, b: { return 1; } }; p.a; }
+    if (kind == 2) { let x = [1][{ return 2; }]; }
+    9
+}
+// A loop's condition is outside that loop, so `break` leaves the one around it.
+// expect 0
+export fn breakInsideCondition() -> int {
+    for (i in [0]) { while ({ break; false }) {} return 1; }
+    0
+}
+// expect 6
+export fn continueInsideCondition() -> int {
+    let mut n = 0;
+    for (i in range(0, 4)) { n = n + i; while (n > 0) { n = n + 0; while ({ if (n > 0) { break; } false }) {} } }
+    n
+}
+// expect 0
+export fn emptyRange() -> int { let mut n = 0; for (i in range(3, 1)) { n = n + 1; } n }
+// expect 9
+export fn inclusiveRange() -> int { let mut n = 0; for (i in 2..=4) { n += i; } n }
+// expect 25
+export fn breakAndContinueUseInnerLoop() -> int {
+    let mut n = 0;
+    for (i in range(0, 5)) {
+        for (j in range(0, 10)) { if (j == 1) { continue; } if (j == 3) { break; } n = n + j; }
+        n = n + 3;
+    }
+    n
+}
+// expect 3
+export fn loopUsesSnapshot() -> int {
+    let mut xs = [1, 2, 3];
+    let mut n = 0;
+    for (x in xs) { xs = append(xs, x); n = n + 1; }
+    n
+}
+// expect 21
+export fn tupleAssignmentReadsFirst() -> int { let mut a = 1; let mut b = 2; (a, b) = (b, a); a * 10 + b }
+// Entry call, then depth(998) down to depth(0): 1,000 active calls.
+// expect 0
+export fn deepestCall() -> int { depth(998) }
+// fault UBI-R0005
+export fn tooManyCalls() -> int { depth(999) }
+// expect null
+export fn unitResult() -> unit { () }
+// expect 2
+export fn skippedReturnContinues() -> int { false && { return 1; }; 2 }
+// expect 3
+export fn skippedReturnContinuesOr() -> int { true || { return 1; }; 3 }
+// expect 1
+export fn takenReturnInAnd() -> int { true && { return 1; }; 2 }
+// expect false
+export fn returnOnTheRightKeepsBool() -> bool { let x = false && { return true; }; x }
+// expect 1
+export fn returnBeforeOptionalField() -> int { { return 1; }?.x }
+// expect 1
+export fn returnBeforeField() -> int { { return 1; }.x }
+// expect 1
+export fn returnBeforeCall() -> int { nothing({ return 1; }) }
+// expect 1
+export fn returnBeforeSecondArgument() -> int { pick(1, { return 1; }) }
+// expect 1
+export fn returnBeforeUnresolvedCall() -> int { wrap({ return 1; }) }
+// expect 1
+export fn returnBeforeBranches() -> int { if ({ return 1; }) {} else {} }
+// expect 1
+export fn returnBeforeLoop() -> int { while ({ return 1; }) {} }
+// expect 1
+export fn returnBeforeIteration() -> int { for (x in { return 1; }) {} }
+// expect 1
+export fn returnInsideList() -> int { [{ return 1; }] }
+// expect 1
+export fn returnInsideTuple() -> int { (2, { return 1; }) }
+// expect 1
+export fn returnInsideRecord() -> int { Early { x: { return 1; } } }
+// expect 1
+export fn returnInsideEnum() -> int { Wrapped.One({ return 1; }) }
+// expect 1
+export fn returnInsideResult() -> int { Result.Ok({ return 1; }) }
+// expect 1
+export fn returnInsideOption() -> int { Option.Some({ return 1; }) }
+// expect 1
+export fn returnInsideIndex() -> int { [1][{ return 1; }] }
+// expect 1
+export fn returnInsideMapHelper() -> int { mapSet({ return 1; }, 1, 2) }
+// expect 1
+export fn returnInsideFold() -> int { fold([1], { return 1; }, (a: int, b: int) => a + b) }
+// expect 1
+export fn returnInsideRefine() -> int { refine({ return 1; }) }
+// expect 3
+export fn breakInInnerCondition() -> int {
+    let mut n = 0;
+    while (true) { n += 1; if (n == 3) { while ({ break; }) {} } }
+    n
+}
+// expect 3
+export fn breakInInnerIterable() -> int {
+    let mut n = 0;
+    while (true) { n += 1; if (n == 3) { for (x in { break; }) {} } }
+    n
+}
+// Code after a return is checked, but its type does not matter.
+// expect 1
+export fn skippedTailMayDiffer() -> int { return 1; "a" }
+// expect 1
+export fn skippedReturnMayDiffer() -> int { return 1; if (true) { return "a"; } "b" }
+// expect 1
+export fn skippedTailUsesExpectedType() -> int { let f: fn() -> List<int> = () => { return [1]; [] }; length(f()) }
+// expect 1
+export fn skippedCodeSeesBindings() -> int { let x = { return 1; }; let (a, b) = { return 2; }; let y = 3; x + a + b + y }
+// expect 2
+export fn skippedArrowKeepsItsType() -> int { return 2; let f = (n: int) => { if (n > 1) { return n; } 0 }; f(1) + 1 }
+// expect 1
+export fn skippedAfterBreak() -> int { while (true) { break; let n = 1; n + 1; } 1 }
+// expect 1
+export fn returnBeforeFallback() -> int { { return 1; } ?? 3 }
+// expect 1
+export fn returnBeforeCatch() -> int { try { return 1; } catch e { 3 } }
+// expect 1
+export fn returnBeforeMatch() -> int { match ({ return 1; }) { Option.Some(n) => n + 1, _ => 3 } }

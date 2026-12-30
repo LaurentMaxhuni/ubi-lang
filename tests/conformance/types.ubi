@@ -1,0 +1,146 @@
+// SPEC §§3, 5, 6, 15 to 18, 23 to 25: programs the type checker must accept.
+import { scale } from "./lib/shapes.ubi";
+
+record Box<T> { value: T }
+record Pair<A, B> { first: A, second: B }
+record P { n: int }
+enum Light { Red, Amber, Green }
+enum Either<A, B> { Left(A), Right(B) }
+fn infer(n: int) { n + 1 }
+fn even(n: int) -> bool { if (n == 0) { true } else { odd(n - 1) } }
+fn odd(n: int) -> bool { if (n == 0) { false } else { even(n - 1) } }
+fn id<T>(x: T) -> T { x }
+fn firstOr<T>(xs: List<T>, other: T) -> T { xs[0] ?? other }
+fn none<T>() -> Option<T> { Option.None }
+fn same<T: Equatable>(a: T, b: T) -> bool { a == b }
+fn both<T: Comparable>(a: T, b: T) -> bool { a <= b && same(a, a) }
+fn compose<A, B, C>(f: fn(A) -> B, g: fn(B) -> C) -> fn(A) -> C { (x: A) => g(f(x)) }
+fn code(light: Light, on: bool) -> int {
+    match ((light, on)) { (_, false) => 0, (Light.Red, _) => 1, (Light.Amber, true) => 2, (Light.Green, true) => 3 }
+}
+fn side(e: Either<Option<bool>, int>) -> int {
+    match (e) {
+        Either.Left(Option.Some(true)) => 1,
+        Either.Left(Option.None) => 2,
+        Either.Right(0) => 3,
+        Either.Left(Option.Some(false)) => 4,
+        Either.Right(n) => n
+    }
+}
+fn early(n: int) -> int { if (n > 0) { return n; } else { return 0 - n; } }
+
+record Shadow { None: int, Some: fn(int) -> int }
+record Sized { size: fn(int) -> int, n: int }
+type Low = int where value >= -2147483648
+fn shadowed(Option: Shadow) -> int { Option.None + Option.Some(1) }
+fn callLocal(x: int, g: fn(int, int) -> int) -> int { x.g(2).g(3) }
+fn defaults(a: int = 7 % 4, b: int = -2147483648) -> int { a + b }
+fn okCode<T>(r: Result<T, int>) -> int { match (r) { Result.Ok(_) => 1, Result.Err(e) => e } }
+fn pairLength<T>(p: (T, List<int>)) -> int { let (_, xs) = p; length(xs) }
+fn lengths<T>(a: List<T>, b: List<T>) -> int { length(a) * 10 + length(b) }
+fn second<T>(a: T, b: T) -> T { b }
+fn call<T>(f: fn() -> T, other: T) -> T { f() }
+fn swapIn<T>(f: fn(T) -> T, x: T) -> T { f(x) }
+// expect 6
+export fn privateFunctionInfersResult() -> int { infer(5) }
+// expect true
+export fn mutualRecursion() -> bool { even(10) && odd(7) }
+// expect 3
+export fn genericAtTwoTypes() -> int { id(1) + length(id("ab")) }
+// expect 7
+export fn expectedTypeReachesEmptyList() -> int { firstOr([], 7) }
+// expect true
+export fn expectedTypeReachesCall() -> bool { let x: Option<int> = none(); x == Option.None }
+// expect 0
+export fn branchesShareExpectedType() -> int { let xs: List<int> = if (true) { [] } else { [1] }; length(xs) }
+// expect 1
+export fn laterItemGivesType() -> int { length([[], [1]][1] ?? []) }
+// expect true
+export fn rightSideOfEqualityUsesLeftType() -> bool { [1, 2] != [] && Option.Some(1) != Option.None }
+// expect "3 a"
+export fn nestedGenericRecords() -> string {
+    let p = Pair { first: Box { value: 3 }, second: Box { value: "a" } };
+    toString(p.first.value) + " " + p.second.value
+}
+// expect true
+export fn constraintsPassThroughAggregates() -> bool { same([Box { value: (1, "a") }], [Box { value: (1, "a") }]) }
+// expect true
+export fn comparableImpliesEquatable() -> bool { both(1, 2) && both(1.5, 1.5) }
+// expect "8!"
+export fn composedFunctions() -> string { compose((n: int) => n * 2, (n: int) => toString(n) + "!")(4) }
+// expect 12
+export fn contextTypesArrows() -> int { [1, 2, 3].map(x => x * 2).fold(0, (sum, x) => sum + x) }
+// expect 5
+export fn genericFunctionAsValue() -> int { let f: fn(int) -> int = id; f(5) }
+// expect "0 0 1 2 3"
+export fn combinationsCovered() -> string {
+    let all = [code(Light.Red, false), code(Light.Green, false), code(Light.Red, true), code(Light.Amber, true), code(Light.Green, true)];
+    join(map(all, (n: int) => toString(n)), " ")
+}
+// expect "1 4 2 3 9"
+export fn nestedPayloadsCovered() -> string {
+    let all = [side(Either.Left(Option.Some(true))), side(Either.Left(Option.Some(false))), side(Either.Left(Option.None)), side(Either.Right(0)), side(Either.Right(9))];
+    join(map(all, (n: int) => toString(n)), " ")
+}
+// expect 4
+export fn returnsOnEveryPath() -> int { early(-4) }
+// expect 1
+export fn unreachableArmIsAllowed() -> int { match (5) { _ => 1, 5 => 2 } }
+// expect 3
+export fn shadowingMayChangeType() -> int { let x = "abc"; let y = { let x = length(x); x }; y }
+// expect 6
+export fn trailingCommas() -> int { let xs = [1, 2, 3,]; let (a, b,) = (scale(1,), 1,); length(xs) + a + b }
+// expect 2
+export fn arrowParameterShadows() -> int { let n = 1; let f = (n: int) => n; f(2) }
+// expect 7
+export fn localNameShadowsOption() -> int { shadowed(Shadow { None: 5, Some: (n: int) => n + 1 }) }
+// expect 321
+export fn dotCallUsesLocalFunction() -> int { callLocal(1, (a: int, b: int) => a + b * (if (b == 2) { 10 } else { 100 })) }
+// expect 16
+export fn functionFieldWinsOverLocal() -> int {
+    let s = Sized { size: (n: int) => n * 2, n: 1 };
+    let size = s.size(5);
+    s.size(3) + size
+}
+// expect 4
+export fn localWinsOverPlainField() -> int { let n = (s: Sized) => s.n + 3; Sized { size: (n: int) => n, n: 1 }.n() }
+// expect -2147483645
+export fn defaultRemainderAndMinimum() -> int { defaults() }
+// expect -2147483648
+export fn refinementMinimum() -> int { Low { value: -2147483648 }.value }
+// expect 1
+export fn knownErrorTypeCompletesResult() -> int { okCode(Result.Ok("a")) }
+// expect 7
+export fn knownErrorTypeForErr() -> int { okCode(second(Result.Err(7), Result.Ok("a"))) + 6 }
+// expect 0
+export fn knownTupleSlot() -> int { pairLength((1, [])) }
+// expect 1
+export fn matchUsesLaterArgument() -> int { length(second(match (true) { _ => [] }, [1])) }
+// expect 0
+export fn arrowResultUsesLaterArgument() -> int { length(call(() => [], [1])) }
+// expect 5
+export fn arrowParameterUsesLaterArgument() -> int { swapIn(x => x + 1, 4) }
+// expect null
+export fn findUsesExpectedResult() -> unit {
+    let found: Option<int> = find([], x => x > 1);
+    match (found) { Option.Some(_) => (), Option.None => () }
+}
+// expect true
+export fn findUsesCallback() -> bool { find([], (x: int) => true) == Option.None }
+// expect 1
+export fn appendUsesItem() -> int { length(append([], 1)) }
+// expect 3
+export fn nestedAppendUsesItems() -> int { length(append(append(append([], 1), 2), 3)) }
+// expect 2
+export fn appendListItem() -> int { length(append([], [1, 2])[0] ?? []) }
+// expect 1
+export fn setUsesItem() -> int { match (set([], 0, "a")) { Option.Some(_) => 0, Option.None => 1 } }
+// expect 1
+export fn concatUsesOtherList() -> int { length(concatLists([], [1])) }
+// expect 4
+export fn foldUsesCallback() -> int { fold([], 4, (sum: int, x: int) => sum + x) }
+// expect 0
+export fn mapAndFilterUseCallback() -> int { length(map(filter([], (x: int) => x > 1), x => x * 2)) }
+// The item is checked first but still evaluated second.
+// fault UBI-R0002
+export fn evaluationOrderIsUnchanged() -> int { length(append(if (1 / 0 == 1) { [] } else { [] }, 2147483647 + 1)) }

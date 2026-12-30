@@ -1,0 +1,131 @@
+import { Guide, Part, Section } from "./guide.ubi";
+
+export fn recordsGuide() -> Guide {
+    Guide {
+        path: "/docs/records.html",
+        group: "Learn Ubi",
+        title: "Records and tuples",
+        about: "Group named values in records, make changed copies, and return several values with tuples.",
+        lead: "Give your own data a shape with named fields.",
+        sections: [
+            Section { title: "Describe your data", parts: [
+                Part.Text("A record groups values that belong together. Each field has a name and a type."),
+                Part.File("main.ubi", [
+                    "record Book { title: string, pages: int, read: bool }",
+                    "",
+                    "fn describe(book: Book) -> string {",
+                    "    let state = if book.read { \"read\" } else { \"unread\" }",
+                    "    f\"{book.title}, {book.pages} pages, {state}\"",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let book = Book { title: \"Dune\", pages: 412, read: false }",
+                    "    describe(book)",
+                    "}"
+                ]),
+                Part.Output(["Dune, 412 pages, unread"]),
+                Part.Text("You must give every field. If you leave one out, Ubi names the problem before the program runs:"),
+                Part.File("main.ubi", [
+                    "record Book { title: string, pages: int }",
+                    "",
+                    "export fn main() -> string {",
+                    "    let book = Book { title: \"Dune\" }",
+                    "    book.title",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0030: Record field error]",
+                    "Missing fields in Book: pages",
+                    "  --> main.ubi:4:16"
+                ])
+            ] },
+            Section { title: "Make a changed copy", parts: [
+                Part.Text("A record never changes. `...book` copies its fields, and you list only the ones that differ."),
+                Part.File("main.ubi", [
+                    "record Book { title: string, pages: int, read: bool }",
+                    "",
+                    "export fn main() -> string {",
+                    "    let book = Book { title: \"Dune\", pages: 412, read: false }",
+                    "    let done = Book { ...book, read: true }",
+                    "    f\"{book.read} {done.read} {done.title}\"",
+                    "}"
+                ]),
+                Part.Output(["false true Dune"]),
+                Part.Text("Because nothing can change `book` behind your back, you can pass it anywhere safely.")
+            ] },
+            Section { title: "Records in a list", parts: [
+                Part.File("main.ubi", [
+                    "record Book { title: string, pages: int, read: bool }",
+                    "",
+                    "fn finish(books: List<Book>, title: string) -> List<Book> {",
+                    "    books.map(book => if book.title == title { Book { ...book, read: true } } else { book })",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let shelf = [",
+                    "        Book { title: \"Dune\", pages: 412, read: false },",
+                    "        Book { title: \"Emma\", pages: 474, read: false }",
+                    "    ]",
+                    "    let open = finish(shelf, \"Dune\").filter(book => !book.read)",
+                    "    open.map(book => book.title).join(\", \")",
+                    "}"
+                ]),
+                Part.Output(["Emma"])
+            ] },
+            Section { title: "Compare records", parts: [
+                Part.Text("`==` compares every field. Two records with equal fields are equal."),
+                Part.File("main.ubi", [
+                    "record Point { x: int, y: int }",
+                    "",
+                    "export fn main() -> bool {",
+                    "    Point { x: 1, y: 2 } == Point { x: 1, y: 2 }",
+                    "}"
+                ]),
+                Part.Output(["true"])
+            ] },
+            Section { title: "Take fields out", parts: [
+                Part.File("main.ubi", [
+                    "record Point { x: int, y: int }",
+                    "",
+                    "export fn main() -> int {",
+                    "    let { x, y: height } = Point { x: 3, y: 4 }",
+                    "    x + height",
+                    "}"
+                ]),
+                Part.Output(["7"]),
+                Part.Text("`y: height` takes the field `y` and calls it `height`.")
+            ] },
+            Section { title: "Return two values", parts: [
+                Part.Text("A tuple groups a few values without naming them. It is handy for a result with two parts."),
+                Part.File("main.ubi", [
+                    "fn split(minutes: int) -> (int, int) {",
+                    "    (minutes / 60, minutes % 60)",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let (hours, rest) = split(135)",
+                    "    f\"{hours} h {rest} min\"",
+                    "}"
+                ]),
+                Part.Error([
+                    "[error UBI0011: Duplicate name]",
+                    "Duplicate or reserved declaration: split",
+                    "  --> main.ubi:1:4"
+                ]),
+                Part.Text("`split` is already a built-in function, so your own function needs another name:"),
+                Part.File("main.ubi", [
+                    "fn toHours(minutes: int) -> (int, int) {",
+                    "    (minutes / 60, minutes % 60)",
+                    "}",
+                    "",
+                    "export fn main() -> string {",
+                    "    let (hours, rest) = toHours(135)",
+                    "    f\"{hours} h {rest} min\"",
+                    "}"
+                ]),
+                Part.Output(["2 h 15 min"]),
+                Part.Text("Use a record as soon as the reader would have to guess what each part means.")
+            ] }
+        ]
+    }
+}

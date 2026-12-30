@@ -1,0 +1,7 @@
+export record Point { x: int, y: int }
+export enum Shape { Dot, Box(int, int), Tag(string) }
+export fn area(shape: Shape) -> int {
+    match (shape) { Shape.Dot => 0, Shape.Box(w, h) => w * h, Shape.Tag(s) => length(s) }
+}
+export fn scale(n: int, by: int = 2) -> int { n * by }
+export fn swap<A, B>(pair: (A, B)) -> (B, A) { let (a, b) = pair; (b, a) }

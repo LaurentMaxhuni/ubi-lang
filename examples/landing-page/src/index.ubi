@@ -1,4 +1,5 @@
-import { Element, el, attr, text, box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
+import { Element, el, attr, text } from "@ubi/web";
+import { box, paragraph, link, inlineCode, heading, snippet, icon } from "./dom.ubi";
 import { page } from "./layout.ubi";
 
 fn reason(title: string, detail: string) Element {
@@ -7,7 +8,7 @@ fn reason(title: string, detail: string) Element {
 
 export fn indexPage() List<Element> {
     let repo = "https://github.com/LaurentMaxhuni/ubi-lang";
-    page("/index.html", "#main", el("div", [attr("class", "sky"), attr("id", "home")], [
+    page("/", "#main", el("div", [attr("class", "sky"), attr("id", "home")], [
         el("canvas", [attr("aria-hidden", "true")], []),
         el("div", [attr("id", "main")], [
             el("a", [attr("class", "release"), attr("href", "/roadmap.html")], [

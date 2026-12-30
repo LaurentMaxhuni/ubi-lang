@@ -194,6 +194,13 @@ Rust is not required. This mode embeds application source and runs it through th
 
 ## 6. Web, mobile and further reading
 
+**Static website (0.5 development only).** With the development CLI, run
+`& $ubi add '@ubi/web'` in a web project. Export `site() Site` for metadata and
+`view(path: string) List<Element>` for content. Preview with `& $ubi dev` and
+write complete HTML with `& $ubi package --target web`. See the
+[two-page walkthrough](../examples/web-pages/README.md) for setup in a fresh
+folder and [the reference](REFERENCE.md#web-pages) for address and size limits.
+
 `& $ubi new web-app --template app` scaffolds a multi-target project. `& $ubi dev --root web-app` starts the web preview. `& $ubi new phone --template mobile` scaffolds a mobile host. Both include platform-specific files. For a strict Ubi-only source challenge, start with the desktop screen or the API above.
 
 In the compiler checkout, open `README.md` for syntax and CLI flags, `docs/REFERENCE.md#limits` for call depth and server work limits, `docs/DEVELOPER.md` for packages and host effects, `ubi-ui/README.md` for UI components, `examples/api/README.md` for the HTTP contract, and `docs/PLATFORMS.md` for platform verification.
