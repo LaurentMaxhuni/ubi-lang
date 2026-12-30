@@ -4,8 +4,8 @@ use super::*;
 pub(super) fn default_type(expr: &Expr) -> Option<&'static str> {
     use Symbol::*;
     Some(match &expr.kind {
-        ExprKind::Integer { value, .. } if value.parse::<i32>().is_ok() => "int",
-        ExprKind::Float { value, .. } if value.parse::<f64>().is_ok_and(f64::is_finite) => "float",
+        ExprKind::Integer { .. } => "int",
+        ExprKind::Float { .. } => "float",
         ExprKind::String(_) => "string",
         ExprKind::Bool(_) => "bool",
         ExprKind::Unary { operator, operand } => match (operator, default_type(operand)?) {
@@ -24,6 +24,7 @@ pub(super) fn default_type(expr: &Expr) -> Option<&'static str> {
             }
             match (operator, t) {
                 (Plus | Minus | Star | Slash, "int" | "float")
+                | (Percent, "int")
                 | (Plus, "string")
                 | (AndAnd | OrOr, "bool") => t,
                 (EqualEqual | BangEqual, _)
@@ -33,6 +34,53 @@ pub(super) fn default_type(expr: &Expr) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// The first numeric literal too large for its type, with its direct minus sign.
+pub(super) fn literal_out_of_range(expr: &Expr) -> Option<Span> {
+    match &expr.kind {
+        ExprKind::Integer {
+            value,
+            literal_span,
+        } => value.parse::<i32>().is_err().then(|| literal_span.clone()),
+        ExprKind::Float {
+            value,
+            literal_span,
+        } => (!value.parse::<f64>().is_ok_and(f64::is_finite)).then(|| literal_span.clone()),
+        ExprKind::Unary { operator, operand } => {
+            let direct = match &operand.kind {
+                ExprKind::Integer {
+                    value,
+                    literal_span,
+                } if *operator == Symbol::Minus && operand.span == *literal_span => {
+                    Some(format!("-{value}").parse::<i32>().is_ok())
+                }
+                ExprKind::Float { literal_span, .. }
+                    if *operator == Symbol::Minus && operand.span == *literal_span =>
+                {
+                    Some(literal_out_of_range(operand).is_none())
+                }
+                _ => None,
+            };
+            match direct {
+                Some(true) => None,
+                Some(false) => Some(expr.span.clone()),
+                None => literal_out_of_range(operand),
+            }
+        }
+        ExprKind::Binary { left, right, .. } => {
+            literal_out_of_range(left).or_else(|| literal_out_of_range(right))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn range_error(span: Span) -> ParseError {
+    ParseError {
+        code: "UBI0004".into(),
+        message: "Numeric literal is outside its type's range".into(),
+        primary: span,
+    }
 }
 
 fn ident(name: &str, span: &Span) -> Identifier {

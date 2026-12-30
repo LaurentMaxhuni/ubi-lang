@@ -29,6 +29,12 @@ fn side(e: Either<Option<bool>, int>) -> int {
 }
 fn early(n: int) -> int { if (n > 0) { return n; } else { return 0 - n; } }
 
+record Shadow { None: int, Some: fn(int) -> int }
+record Sized { size: fn(int) -> int, n: int }
+type Low = int where value >= -2147483648
+fn shadowed(Option: Shadow) -> int { Option.None + Option.Some(1) }
+fn callLocal(x: int, g: fn(int, int) -> int) -> int { x.g(2).g(3) }
+fn defaults(a: int = 7 % 4, b: int = -2147483648) -> int { a + b }
 // expect 6
 export fn privateFunctionInfersResult() -> int { infer(5) }
 // expect true
@@ -80,3 +86,19 @@ export fn shadowingMayChangeType() -> int { let x = "abc"; let y = { let x = len
 export fn trailingCommas() -> int { let xs = [1, 2, 3,]; let (a, b,) = (scale(1,), 1,); length(xs) + a + b }
 // expect 2
 export fn arrowParameterShadows() -> int { let n = 1; let f = (n: int) => n; f(2) }
+// expect 7
+export fn localNameShadowsOption() -> int { shadowed(Shadow { None: 5, Some: (n: int) => n + 1 }) }
+// expect 321
+export fn dotCallUsesLocalFunction() -> int { callLocal(1, (a: int, b: int) => a + b * (if (b == 2) { 10 } else { 100 })) }
+// expect 16
+export fn functionFieldWinsOverLocal() -> int {
+    let s = Sized { size: (n: int) => n * 2, n: 1 };
+    let size = s.size(5);
+    s.size(3) + size
+}
+// expect 4
+export fn localWinsOverPlainField() -> int { let n = (s: Sized) => s.n + 3; Sized { size: (n: int) => n, n: 1 }.n() }
+// expect -2147483645
+export fn defaultRemainderAndMinimum() -> int { defaults() }
+// expect -2147483648
+export fn refinementMinimum() -> int { Low { value: -2147483648 }.value }

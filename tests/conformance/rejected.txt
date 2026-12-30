@@ -334,3 +334,26 @@ export fn main() -> bool { contains(«1», { return true; }) }
 
 ## UBI0020 indexed value before a returning index
 export fn main() -> int { «1»[{ return 1; }] }
+
+## UBI0004 default too large
+fn f(x: int = «2147483648») -> int { x }
+export fn main() -> int { f(1) }
+
+## UBI0004 grouped minimum in a default
+fn f(x: int = -(«2147483648»)) -> int { x }
+export fn main() -> int { f(1) }
+
+## UBI0004 grouped minimum in a refinement
+type A = int where value >= -(«2147483648»)
+export fn main() -> int { 1 }
+
+## UBI0004 refinement bound too large
+type A = int where value <= «2147483648»
+export fn main() -> int { 1 }
+
+## UBI0011 duplicate arrow parameter
+export fn main() -> int { let f = (x: int, «x»: int) => x; f(1, 2) }
+
+## UBI0030 local name shadows the Option type
+fn f(Option: int) -> int { Option.«Some»(1); 1 }
+export fn main() -> int { f(1) }

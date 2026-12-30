@@ -560,7 +560,7 @@ impl FunctionLowerer<'_> {
                             .map(|value| self.lower_expr(value))
                             .collect::<Result<_, _>>()?,
                     }
-                } else if option_member(callee, "Some") {
+                } else if self.option_member(callee, "Some") {
                     let Some(value) = arguments.first() else {
                         return Err(invariant(&expression.span));
                     };
@@ -622,7 +622,7 @@ impl FunctionLowerer<'_> {
                         .collect::<Result<_, Diagnostic>>()?,
                 }
             }
-            AstExprKind::Member { .. } if option_member(expression, "None") => ExprKind::None,
+            AstExprKind::Member { .. } if self.option_member(expression, "None") => ExprKind::None,
             AstExprKind::Member { .. } if self.enum_constructor(expression).is_some() => {
                 ExprKind::Enum {
                     tag: self.enum_constructor(expression).unwrap(),
@@ -672,6 +672,13 @@ impl FunctionLowerer<'_> {
 
     fn is_local(&self, name: &str) -> bool {
         self.scopes.iter().rev().any(|scope| scope.contains(name))
+    }
+
+    fn option_member(&self, expression: &Expr, member: &str) -> bool {
+        matches!(&expression.kind, AstExprKind::Member { object, name }
+            if name.name == member
+                && matches!(&object.kind, AstExprKind::Name(name) if name.name == "Option")
+                && !self.is_local("Option"))
     }
 
     fn enum_constructor(&self, expression: &Expr) -> Option<String> {
@@ -733,11 +740,6 @@ fn pattern_bindings(pattern: &Pattern, bindings: &mut BTreeSet<String>) {
         }
         _ => {}
     }
-}
-
-fn option_member(expression: &Expr, member: &str) -> bool {
-    matches!(&expression.kind, AstExprKind::Member { object, name }
-        if name.name == member && matches!(&object.kind, AstExprKind::Name(name) if name.name == "Option"))
 }
 
 fn invariant(span: &Span) -> Diagnostic {

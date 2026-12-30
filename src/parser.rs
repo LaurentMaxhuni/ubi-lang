@@ -516,6 +516,9 @@ impl Parser<'_> {
                 let ty = self.parse_type()?;
                 let default = if self.eat_symbol(Symbol::Equal).is_some() {
                     let value = self.parse_expression(0)?;
+                    if let Some(span) = sugar::literal_out_of_range(&value) {
+                        return Err(sugar::range_error(span));
+                    }
                     let valid = sugar::default_type(&value) == Some(ty.name.as_str());
                     if !valid || value.span.end - value.span.start > 1024 {
                         return Err(self.error_previous(

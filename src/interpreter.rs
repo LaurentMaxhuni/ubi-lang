@@ -1356,6 +1356,7 @@ impl Interpreter<'_> {
                     })?
                 } else if matches!(&object.kind, ExprKind::Name(namespace) if namespace.name == "Option")
                     && name.name == "None"
+                    && self.local("Option").is_none()
                 {
                     self.option(self.expression_type(expression)?, None)?
                 } else {
@@ -1444,7 +1445,8 @@ impl Interpreter<'_> {
         // Take this before evaluating arguments, which can contain other calls.
         let last_use = std::mem::replace(&mut self.last_use, LastUse::None);
         let enum_constructor = self.enum_constructor(callee);
-        let constructor = matches!(&callee.kind, ExprKind::Member { object, name } if matches!(&object.kind, ExprKind::Name(namespace) if namespace.name == "Option") && name.name == "Some");
+        let constructor = matches!(&callee.kind, ExprKind::Member { object, name } if matches!(&object.kind, ExprKind::Name(namespace) if namespace.name == "Option") && name.name == "Some")
+            && self.local("Option").is_none();
         let builtin = match &callee.kind {
             ExprKind::Name(name)
                 if self.local(&name.name).is_none() && builtin_name(&name.name) =>
