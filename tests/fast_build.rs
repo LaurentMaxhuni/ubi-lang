@@ -112,7 +112,7 @@ fn errors_are_reported_and_keep_the_previous_program() {
     }
 }
 
-/// Every frame is larger than a page, and the last allowed call uses the whole stack.
+/// Windows grows a stack one page at a time, and every frame here is larger than a page.
 #[test]
 fn large_frames_reach_the_call_limit() {
     let p = Project::new("frames");

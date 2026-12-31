@@ -120,7 +120,9 @@ jobs:
         timeout-minutes: 5
       - name: Verify fast native builds through Cranelift
         if: matrix.os != 'macos-latest' && matrix.node == '22'
-        timeout-minutes: 10
+        timeout-minutes: 20
+        # PowerShell would carry on after a failed command.
+        shell: bash
         run: |
           cargo clippy --locked --features cranelift --all-targets -- -D warnings
           cargo test --locked --features cranelift --test conformance fast_

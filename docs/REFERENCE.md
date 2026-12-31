@@ -726,6 +726,7 @@ On one Windows PC, a build after a one-line edit took this long:
 The first fast build also compiles a small runtime with rustc, which takes about
 half a second, and keeps it in `cache/native` under Ubi's data folder. It links with
 Microsoft's linker on Windows and `cc` elsewhere, both of which Rust needs too.
+macOS has not been tested.
 
 For desktop builds, use a CLI built from a local checkout and a fresh output
 directory. The generated project depends on that checkout.
