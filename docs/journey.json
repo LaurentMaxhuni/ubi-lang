@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Scan each Windows executable once",
+      "detail": "0.6 development. Builds no longer rewrite a finished executable, so Bitdefender scans it once per build. Native builds fell from 896 to 832 ms and embedded desktop packages from 480 to 278 ms. Full tests pass.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
       "title": "Speed up lists, maps and JavaScript integers",
       "detail": "Filling a list or map in a loop no longer copies it each time, large maps find keys by hash, and JavaScript integers use plain numbers. Results match on all four engines.",
       "commit": "54b6c54",

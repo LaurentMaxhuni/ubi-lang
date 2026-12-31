@@ -1,3 +1,4 @@
+use crate::app_manifest::resource;
 use std::path::{Path, PathBuf};
 
 #[derive(Default, Debug)]
@@ -132,103 +133,9 @@ impl Branding {
     }
 }
 
-/// Windows 11 24H2 and newer read this. A double-clicked app then starts without
-/// a console, and shells still wait for it and show its output. Older versions
-/// ignore the setting, and the app closes its console after starting.
-#[cfg(windows)]
-const APP_MANIFEST: &[u8] = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
-    <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
-  </requestedPrivileges></security></trustInfo>
-  <application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>
-    <consoleAllocationPolicy xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">detached</consoleAllocationPolicy>
-  </windowsSettings></application>
-</assembly>
-"#;
-
-/// Mark a desktop executable so that opening it does not show a console.
-#[cfg(windows)]
-pub(crate) fn hide_console(executable: &Path) -> Result<(), String> {
-    use std::{ffi::c_void, os::windows::ffi::OsStrExt};
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn BeginUpdateResourceW(file: *const u16, delete_existing: i32) -> *mut c_void;
-        fn UpdateResourceW(
-            update: *mut c_void,
-            kind: *const u16,
-            name: *const u16,
-            language: u16,
-            data: *const c_void,
-            size: u32,
-        ) -> i32;
-        fn EndUpdateResourceW(update: *mut c_void, discard: i32) -> i32;
-    }
-    const RT_MANIFEST: usize = 24;
-    const PROCESS_MANIFEST: usize = 1;
-    const ENGLISH: u16 = 0x409;
-    let path: Vec<u16> = executable.as_os_str().encode_wide().chain([0]).collect();
-    let error = || {
-        let error = std::io::Error::last_os_error();
-        Err(format!("cannot add the app manifest: {error}"))
-    };
-    // SAFETY: the path is terminated and the manifest is static. Resource ids are
-    // passed as pointers by design. The handle is closed exactly once.
-    unsafe {
-        let update = BeginUpdateResourceW(path.as_ptr(), 0);
-        if update.is_null() {
-            return error();
-        }
-        let added = UpdateResourceW(
-            update,
-            RT_MANIFEST as *const u16,
-            PROCESS_MANIFEST as *const u16,
-            ENGLISH,
-            APP_MANIFEST.as_ptr().cast(),
-            APP_MANIFEST.len() as u32,
-        ) != 0;
-        if !added {
-            let failed = error();
-            EndUpdateResourceW(update, 1);
-            return failed;
-        }
-        if EndUpdateResourceW(update, 0) == 0 {
-            return error();
-        }
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-pub(crate) fn hide_console(_: &Path) -> Result<(), String> {
-    Ok(())
-}
-
 // The Windows linker takes a .res stream of aligned RT_ICON images and an
 // RT_GROUP_ICON directory with resource IDs in place of the ICO file offsets.
 fn icon_resources(data: &[u8]) -> Result<Vec<u8>, String> {
-    fn entry(out: &mut Vec<u8>, kind: u16, id: u16, bytes: &[u8]) {
-        out.extend((bytes.len() as u32).to_le_bytes());
-        out.extend(32u32.to_le_bytes());
-        for n in [
-            0xffff,
-            kind,
-            0xffff,
-            id,
-            0,
-            0,
-            if kind == 0 { 0 } else { 0x1030 },
-            0,
-            0,
-            0,
-            0,
-            0,
-        ] {
-            out.extend(n.to_le_bytes());
-        }
-        out.extend(bytes);
-        out.resize(out.len().next_multiple_of(4), 0);
-    }
     if data.len() < 6 || data[..4] != [0, 0, 1, 0] {
         return Err("invalid ICO header".into());
     }
@@ -239,7 +146,7 @@ fn icon_resources(data: &[u8]) -> Result<Vec<u8>, String> {
     }
     let mut group = data[..6].to_vec();
     let mut out = Vec::new();
-    entry(&mut out, 0, 0, &[]);
+    resource(&mut out, 0, 0, &[]);
     for (i, item) in data[6..end].as_chunks::<16>().0.iter().enumerate() {
         let size = u32::from_le_bytes(item[8..12].try_into().unwrap()) as usize;
         let offset = u32::from_le_bytes(item[12..16].try_into().unwrap()) as usize;
@@ -255,10 +162,10 @@ fn icon_resources(data: &[u8]) -> Result<Vec<u8>, String> {
             return Err("invalid ICO image".into());
         }
         let id = (i + 1) as u16;
-        entry(&mut out, 3, id, bytes);
+        resource(&mut out, 3, id, bytes);
         group.extend(&item[..12]);
         group.extend(id.to_le_bytes());
     }
-    entry(&mut out, 14, 1, &group);
+    resource(&mut out, 14, 1, &group);
     Ok(out)
 }

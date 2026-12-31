@@ -843,7 +843,7 @@ export fn view(model: string) -> View<Message> {{ heading("title", model, 1) }}
 
     package("notes", &[]);
     let (_notes, notes) = relocated(&project, "desktop", "ubi-app");
-    // The CLI contains the manifest once as data. The app also has it as a resource.
+    // The CLI contains this setting once as data. The app also has it in its manifest.
     if cfg!(windows) {
         let manifests = |path: &std::path::Path| {
             let text = b">detached</consoleAllocationPolicy>";
