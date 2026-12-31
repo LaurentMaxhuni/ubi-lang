@@ -148,9 +148,15 @@ AI coding agents wrote much of Ubi’s code under the author’s direction. [Rep
 ### Contributors
 
 <a href="https://github.com/LaurentMaxhuni"><img src="https://avatars.githubusercontent.com/u/152623037?s=96" width="48" height="48" alt="LaurentMaxhuni"></a>
+<a href="https://github.com/sogav21"><img src="https://avatars.githubusercontent.com/u/223452947?s=96" width="48" height="48" alt="sogav21"></a>
 <a href="https://github.com/zaiduuxd"><img src="https://avatars.githubusercontent.com/u/140731900?s=96" width="48" height="48" alt="zaiduuxd"></a>
+<a href="https://github.com/9jaDevo"><img src="https://avatars.githubusercontent.com/u/148793976?s=96" width="48" height="48" alt="9jaDevo"></a>
+<a href="https://github.com/devkappiushon"><img src="https://avatars.githubusercontent.com/u/167872771?s=96" width="48" height="48" alt="devkappiushon"></a>
+<a href="https://github.com/hamim7xa-eng"><img src="https://avatars.githubusercontent.com/u/279752382?s=96" width="48" height="48" alt="hamim7xa-eng"></a>
+<a href="https://github.com/sapeyasapeya-create"><img src="https://avatars.githubusercontent.com/u/369740036?s=96" width="48" height="48" alt="sapeyasapeya-create"></a>
+<a href="https://github.com/trydavidqix"><img src="https://avatars.githubusercontent.com/u/193255351?s=96" width="48" height="48" alt="trydavidqix"></a>
 
-Ubi was started by [LaurentMaxhuni](https://github.com/LaurentMaxhuni). Thanks to [zaiduuxd](https://github.com/zaiduuxd) for [making the examples easier to run](https://github.com/LaurentMaxhuni/ubi-lang/pull/13).
+Ubi was created and is maintained by [LaurentMaxhuni](https://github.com/LaurentMaxhuni). Thank you to everyone who has [contributed a pull request](https://ubi-lang.vercel.app/community.html).
 
 [All contributors](https://github.com/LaurentMaxhuni/ubi-lang/graphs/contributors) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md)
 

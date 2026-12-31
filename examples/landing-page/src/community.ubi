@@ -1,4 +1,4 @@
-import { Element, el, attr, text } from "@ubi/web";
+import { Attribute, Element, el, attr, text } from "@ubi/web";
 import { box, paragraph, link, heading, concat } from "./dom.ubi";
 import { page, sky } from "./layout.ubi";
 
@@ -12,11 +12,17 @@ fn tab(active: string, route: string, label: string) Element {
 fn action(url: string, label: string) Element =
     el("a", [attr("class", "button"), attr("href", url)], [text(label), el("span", [], [text("→")])])
 
-fn contributor(name: string, id: string, work: string, path: string) Element {
-    el("a", [attr("class", "person"), attr("href", repo(path))], [
+fn person(style: string, name: string, id: string, note: string, path: string, data: List<Attribute>) Element {
+    el("a", fold(data, [attr("class", style), attr("href", repo(path))], (all: List<Attribute>, item: Attribute) => append(all, item)), [
         el("img", [attr("src", "https://avatars.githubusercontent.com/u/" + id + "?s=120"), attr("alt", ""), attr("width", "56"), attr("height", "56"), attr("loading", "lazy"), attr("referrerpolicy", "no-referrer")], []),
-        box("credit", [el("strong", [], [text(name)]), el("small", [], [text(work)])])
+        box("credit", [el("strong", [], [text(name)]), el("small", [], [text(note)])])
     ])
+}
+
+// web/contributors.js reads these cards, then adds newer contributors from GitHub.
+fn contributor(name: string, id: string, count: int) Element {
+    let note = toString(count) + if (count == 1) { " merged PR" } else { " merged PRs" };
+    person("person", name, id, note, "/pulls?q=is%3Apr%20is%3Amerged%20author%3A" + name, [attr("data-id", id), attr("data-count", toString(count))])
 }
 
 fn community() List<Element> {
@@ -37,10 +43,18 @@ fn community() List<Element> {
         ]),
         box("credits", [
             heading(2, "People behind Ubi"),
+            person("person maintainer", "LaurentMaxhuni", "152623037", "Creator & maintainer", "/commits/main/?author=LaurentMaxhuni", []),
+            paragraph([text("Ubi is better because of these people. Thank you.")]),
             box("people", [
-                contributor("LaurentMaxhuni", "152623037", "Created Ubi and maintains the compiler", "/commits/main/?author=LaurentMaxhuni"),
-                contributor("zaiduuxd", "140731900", "Made the first examples easier to run · #13", "/pull/13")
+                contributor("sogav21", "223452947", 6),
+                contributor("zaiduuxd", "140731900", 4),
+                contributor("9jaDevo", "148793976", 1),
+                contributor("devkappiushon", "167872771", 1),
+                contributor("hamim7xa-eng", "279752382", 1),
+                contributor("sapeyasapeya-create", "369740036", 1),
+                contributor("trydavidqix", "193255351", 1)
             ]),
+            action(repo("/contribute"), "Your first PR puts you here"),
             box("inline-links", [
                 link(repo("/graphs/contributors"), "All contributors"),
                 link(repo(""), "Star Ubi on GitHub"),
