@@ -114,6 +114,19 @@ fn only_apps_that_save_get_a_default_database() {
     };
     let plain = runtime("export fn init() -> int { 0 }");
     assert_eq!(database(&plain, "main.ubi", None, None).unwrap(), None);
+    // The UI never calls these, so they need no database.
+    for helper in [
+        "async fn onStart(store: Storage, model: int) -> int { model }",
+        "export fn onStart(store: Storage, model: int) -> int { model }",
+        "export fn onComplete(store: Storage, model: int) -> int { model }",
+    ] {
+        let unused = runtime(&format!("export fn init() -> int {{ 0 }}\n{helper}"));
+        assert_eq!(database(&unused, "main.ubi", None, None).unwrap(), None);
+    }
+    let loads = runtime(
+        "export fn init() -> int { 0 }\nexport async fn onStart(store: Storage, model: int) -> int { model }",
+    );
+    assert!(database(&loads, "main.ubi", None, None).is_err());
     let saves = runtime("export fn init(store: Storage) -> int { 0 }");
     let chosen = Some(PathBuf::from("mine.sqlite"));
     assert_eq!(
