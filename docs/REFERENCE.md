@@ -688,11 +688,20 @@ ubi build examples/maps/main.ubi --backend wasm
 
 `ubi build --backend native --fast` skips rustc and turns the program into machine
 code with Cranelift. It is an experiment for development builds, and released CLIs
-do not include it. Build the CLI from a checkout with the `cranelift` feature:
+do not include it. In a checkout, save this as `main.ubi`:
+
+```ubi
+fn factorial(n: int) -> int { if n <= 1 { 1 } else { n * factorial(n - 1) } }
+export fn main() -> int { factorial(10) }
+```
+
+Then build the CLI with the `cranelift` feature and use it. The program prints
+`3628800`:
 
 ```powershell
 cargo build --release --features cranelift --bin ubi
-./target/release/ubi build examples/core/control.ubi --backend native --fast
+./target/release/ubi build main.ubi --backend native --fast
+./.ubi-build/ubi-app
 ```
 
 It supports `int`, `bool` and `unit` values, `if`, `while`, ranges in `for`,
