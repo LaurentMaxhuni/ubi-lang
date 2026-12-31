@@ -777,3 +777,35 @@ Functions passing a record of 20 strings reached only 107 calls in release Rust
 on 512 KiB, the usual iOS secondary thread size, and 515 in debug on 8 MiB. Rust
 library users therefore need a 64 MiB thread. Phones keep the lower limit of 250.
 Browsers and physical phones were not measured.
+
+## Cranelift trial for development builds (2026-12-31)
+
+A throwaway prototype, not included here, asked whether Cranelift can make native
+development builds faster. Release builds stay on Rust.
+
+The benchmark program has the given number of small integer functions. Times are
+medians after a one-line edit, on one Windows x64 PC:
+
+| Step | 500 functions | 2,000 functions |
+| --- | ---: | ---: |
+| Check with Ubi | 0.21 s | 0.27 s |
+| Cranelift, straight to an object file | 0.13 s | 0.29 s |
+| Link with a small Rust program | 0.49 s | 0.52 s |
+| **Total through Cranelift** | **0.83 s** | **1.05 s** |
+| rustc without optimization, incremental | 1.87 s | 15.8 s |
+
+Both routes returned the same results. The prototype kept overflow checks, the
+call limit and faults, but built the functions itself instead of reading Ubi's IR.
+It had no strings, lists, records or closures. Treat its total as a lower bound.
+
+Using Cranelift inside rustc helped little: 0.97 s against 1.13 s for 500
+functions. Checking the generated Rust takes most of that time, and it needs a
+nightly compiler.
+
+The trial also found that rustc spent 12 of those 15.8 seconds on extra
+parentheses in the generated Rust. Those are gone, so the rustc column is
+slower than it would be now.
+
+Result: worth continuing, but only as a direct backend that skips rustc. The next
+step is to lower Ubi's own IR for integers, branches and calls, behind an option,
+and to fall back to Rust for anything else.
