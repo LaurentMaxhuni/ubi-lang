@@ -1,5 +1,5 @@
 """Compare Ubi with other languages. Runs inside the container, see README.md."""
-import argparse, json, os, platform, re, select, shutil, statistics, subprocess, sys, time
+import argparse, json, os, platform, re, select, shutil, signal, statistics, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -10,6 +10,7 @@ PROGRAMS = ["calls", "floats", "lists", "words", "records"]
 SMALL = {"calls": ("42", "25"), "floats": ("1000\n", "100\n"), "lists": ("1000000", "20000"),
          "words": ("200000", "5000"), "records": ("5000", "50")}
 EXPECTED = {"calls": "267914296", "floats": "254537", "lists": "979963", "words": "1009199", "records": "144915"}
+EXPECTED_SMALL = {"calls": "75025", "floats": "0", "lists": "599601", "words": "1009005", "records": "1176"}
 JS_MAIN = "import('./out/main.mjs').then(async m => console.log(await m.main()))"
 PACKAGE = 'Package {\n    name: "bench"\n    version: "0.1.0"\n    entry: "bench.main"\n}\n'
 
@@ -39,14 +40,16 @@ def call(command, folder):
     """Return seconds, output and whether it finished."""
     with open(folder / "output.txt", "wb") as out:
         start = time.perf_counter()
-        process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                   start_new_session=True)
         deadline = start + LIMIT
         while True:
             # Block for the exit, but give up at the limit.
             pid, status = wait(process.pid, deadline)
             if pid:
                 break
-            process.kill()
+            # A build or /usr/bin/time has children, which must stop too.
+            os.killpg(process.pid, signal.SIGKILL)
             os.waitpid(process.pid, 0)
             process.returncode = -9
             return None, "", False
@@ -60,7 +63,9 @@ def call(command, folder):
 
 def peak(command, folder):
     """Peak memory in MB, from a separate run so that it doesn't affect the timing."""
-    call(["/usr/bin/time", "-f", "%M", "-o", "memory.txt", *command], folder)
+    _, _, done = call(["/usr/bin/time", "-f", "%M", "-o", "memory.txt", *command], folder)
+    if not done:
+        return None
     return round(int((folder / "memory.txt").read_text().split()[-1]) / 1024, 1)
 
 
@@ -118,15 +123,15 @@ def speed(langs, small, runs):
             ready.append((lang, folder))
             samples[lang.name] = []
             memory[lang.name] = peak(lang.run, folder)
-        wanted = answers["Rust"] if small else EXPECTED[program]
+        wanted = (EXPECTED_SMALL if small else EXPECTED)[program]
         assert all(answer == wanted for answer in answers.values()), (program, answers)
         # Take turns, so a slow moment on the computer doesn't hit one language only.
-        for turn in range(runs):
+        for turn in range(runs if ready else 0):
             for lang, folder in ready[turn % len(ready):] + ready[:turn % len(ready)]:
                 seconds, _, done = call(lang.run, folder)
                 if done:
                     samples[lang.name].append(seconds)
-        results[program] = {name: times and {
+        results[program] = {name: None if not times else {
             "ms": round(statistics.median(times) * 1000, 1),
             "min_ms": round(min(times) * 1000, 1),
             "max_ms": round(max(times) * 1000, 1),

@@ -22,7 +22,7 @@ for part, title in (("speed", "Full size"), ("small", "Small size")):
         print(f"| {name} | {' | '.join(cells)} |")
     print(f"\n### {title}, peak memory in MB\n\n| | {' | '.join(programs)} |\n| --- |{' ---: |' * len(programs)}")
     for name in names:
-        print(f"| {name} | {' | '.join(str(rows[name]['peak_mb']) if rows.get(name) else '–' for rows in programs.values())} |")
+        print(f"| {name} | {' | '.join(str(rows[name]['peak_mb']) if rows.get(name) and rows[name]['peak_mb'] is not None else '–' for rows in programs.values())} |")
     print()
 for size, rows in report.get("builds", {}).items():
     rows = dict(rows)
