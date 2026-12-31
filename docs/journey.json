@@ -21,7 +21,7 @@
     {
       "state": "done",
       "title": "Open saved-data apps with a double click",
-      "detail": "0.5 development. Packaged apps save to their own folder without --db, and Windows shows no console. Checked with two apps, a double-click launch and an unnamed old project.",
+      "detail": "0.5 development. Packaged apps save to their own folder without --db, and a double click shows no console on Windows 11 24H2 and newer. Checked through Explorer, PowerShell, cmd and output to a file. Older Windows can still flash one.",
       "category": "Desktop",
       "phase": "Roadmap",
       "target": "0.5"
