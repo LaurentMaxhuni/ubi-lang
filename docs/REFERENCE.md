@@ -612,8 +612,9 @@ on Windows, `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or
 apps with the same name share this file, and a renamed app starts with a new one.
 `ubi new` names a project after its folder. Projects still called `ubi-desktop`
 or `ubi-universal` by the 0.4 starters need `--app-name`, a new `name` or `--db`.
-On Windows, a double-clicked app closes its console and shows startup errors in a
-message box. Apps that use `Http` still need `--allow-origin` at launch.
+On Windows, a double-clicked app shows startup errors in a message box. No console
+appears on Windows 11 24H2 and newer. Older versions may show one for a moment.
+Started from a terminal, the app prints there and returns its exit code as usual. Apps that use `Http` still need `--allow-origin` at launch.
 
 Servers also accept `--port`, `--max-body`, `--max-steps` and `--shutdown-stdin`.
 

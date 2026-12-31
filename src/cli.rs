@@ -2862,6 +2862,7 @@ fn compile_platform(
                 .ok_or("cargo did not produce a desktop executable")?;
             let staged = dir.join(name);
             fs::copy(built, &staged).map_err(|e| format!("cannot stage desktop app: {e}"))?;
+            crate::standalone::hide_console(&staged)?;
             staged
         } else {
             fs::write(dir.join("app.rs"), source)

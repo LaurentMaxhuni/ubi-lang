@@ -1,7 +1,7 @@
 mod ubi;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use ubi_lang::ui::{NativeApplication, platform::{self, Error}};
+use ubi_lang::ui::{NativeApplication, launch, platform::{self, Error}};
 
 mod single;
 
@@ -24,6 +24,10 @@ fn invoke(name: &str, args: &[Value]) -> Result<Value, Error> {
 }
 
 fn main() -> Result<(), Error> {
+    launch::run(UBI_APP_TITLE, start)
+}
+
+fn start() -> Result<(), Error> {
     let app = NativeApplication::from_exports(invoke, None)?;
     let key = "__UBI_STATE_KEY__";
     let app = if key.is_empty() { app } else {
