@@ -36,6 +36,20 @@ LANGS = [
 ]
 
 
+def choose(text):
+    """Pick languages from comma-separated names. One name has a comma in it, so try long names first."""
+    chosen, rest = set(), text.strip()
+    while rest:
+        for name in sorted((lang.name for lang in LANGS), key=len, reverse=True):
+            if rest == name or re.match(re.escape(name) + r"\s*,", rest):
+                chosen.add(name)
+                rest = rest[len(name):].lstrip(" ,")
+                break
+        else:
+            raise SystemExit(f"Unknown language: {rest}\nChoose from: {'; '.join(lang.name for lang in LANGS)}")
+    return [lang for lang in LANGS if lang.name in chosen]
+
+
 def call(command, folder):
     """Return seconds, output and whether it finished."""
     with open(folder / "output.txt", "wb") as out:
@@ -113,8 +127,9 @@ def speed(langs, small, runs):
             if lang.name == "Ubi interpreter" and not small:
                 continue
             folder = stage(lang, program, source(lang, program, small))
-            if lang.build:
-                call(lang.build, folder)
+            if lang.build and not call(lang.build, folder)[2]:
+                samples[lang.name] = None
+                continue
             _, text, done = call(lang.run, folder)  # warm-up, also checks the answer
             if not done:
                 samples[lang.name] = None
@@ -180,6 +195,8 @@ def builds(langs, edits):
     ubi = next((lang for lang in langs if lang.name == "Ubi native"), None)
     if ubi:
         modes.append((ubi, "check only", ["ubi", "check", "main.ubi"]))
+    if not modes:
+        return results  # none of the chosen languages has a build step
     for size, functions in (("small", 20), ("large", 2000)):
         results[size] = {"lines": {}}
         answers = {}
@@ -199,13 +216,15 @@ def builds(langs, edits):
                     times.append(seconds)
             row = {"first_ms": round(first * 1000), "edit_ms": round(statistics.median(times) * 1000) if times else None}
             if mode != "check only":
-                answers[name] = call(lang.run, folder)[1].strip().splitlines()[-1]
+                _, text, done = call(lang.run, folder)
+                if done:
+                    answers[name] = text.strip().splitlines()[-1]
                 artifact = folder / lang.run[0]
                 if lang.name != "Ubi JavaScript":
                     row["size_kb"] = round(artifact.stat().st_size / 1024)
             results[size][name] = row
             print(size, name, json.dumps(row), file=sys.stderr, flush=True)
-        assert len(set(answers.values())) == 1, answers
+        assert len(set(answers.values())) <= 1, answers
     return results
 
 
@@ -216,7 +235,7 @@ def main():
     parser.add_argument("--langs", help="comma-separated names, for example: Ubi native,Rust")
     args = parser.parse_args()
     parts = args.only or ["speed", "small", "builds"]
-    langs = [lang for lang in LANGS if not args.langs or lang.name in args.langs.split(",")]
+    langs = choose(args.langs) if args.langs else LANGS
     versions = {name: subprocess.run(command, capture_output=True, text=True).stdout.strip().splitlines()[0]
                 for name, command in {"Ubi": ["ubi", "--version"], "Rust": ["rustc", "--version"], "Go": ["go", "version"],
                                       "Node": ["node", "--version"], "Blood": ["blood", "--version"]}.items()}
