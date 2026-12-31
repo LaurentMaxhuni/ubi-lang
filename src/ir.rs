@@ -205,11 +205,14 @@ pub(crate) fn lower(analysis: &Analysis) -> Result<Program, Diagnostic> {
                     span: parameter.span.clone(),
                 })
                 .collect();
+            let facts = analysis
+                .facts
+                .get(&key)
+                .ok_or_else(|| invariant(&function.span))?;
             let mut lowerer = FunctionLowerer {
-                key: &key,
                 module_id,
                 module_symbols: &analysis.module_symbols,
-                expression_types: &analysis.expression_types,
+                expression_types: &facts.expression_types,
                 record_keys: &analysis.record_keys,
                 types: &analysis.types,
                 captures: Vec::new(),
@@ -280,10 +283,9 @@ fn imported_symbols(
 }
 
 struct FunctionLowerer<'a> {
-    key: &'a FunctionKey,
     module_id: &'a str,
     module_symbols: &'a BTreeMap<String, BTreeMap<String, FunctionKey>>,
-    expression_types: &'a BTreeMap<(FunctionKey, Span), ValueType>,
+    expression_types: &'a BTreeMap<Span, ValueType>,
     record_keys: &'a BTreeMap<FunctionKey, usize>,
     types: &'a [TypeInfo],
     scopes: Vec<BTreeSet<String>>,
@@ -414,7 +416,7 @@ impl FunctionLowerer<'_> {
     fn lower_expr(&mut self, expression: &Expr) -> Result<ExprIr, Diagnostic> {
         let ty = *self
             .expression_types
-            .get(&(self.key.clone(), expression.span.clone()))
+            .get(&expression.span)
             .ok_or_else(|| invariant(&expression.span))?;
         let kind = match &expression.kind {
             AstExprKind::Await(value) => ExprKind::Await(Box::new(self.lower_expr(value)?)),
@@ -634,8 +636,7 @@ impl FunctionLowerer<'_> {
                 object: Box::new(match &object.kind {
                     AstExprKind::Propagate(inner)
                         if matches!(
-                            self.expression_types
-                                .get(&(self.key.clone(), inner.span.clone())),
+                            self.expression_types.get(&inner.span),
                             Some(ValueType::Option(_))
                         ) =>
                     {
