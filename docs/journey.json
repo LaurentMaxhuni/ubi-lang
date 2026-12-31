@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Build integer programs with Cranelift",
-      "detail": "0.6 development. An opt-in backend turns Ubi's own IR into machine code for integers, booleans, branches, loops and calls. Anything else still compiles through Rust. On Windows, 2,000 functions took 0.44 s after an edit instead of 10.1 s. Linux checks are pending.",
+      "detail": "0.6 development. An opt-in backend turns Ubi's own IR into machine code for integers, booleans, branches, loops and calls. Anything else still compiles through Rust. On Windows, 2,000 functions took 0.44 s after an edit instead of 10.1 s. Tests pass on Windows and Linux.",
       "category": "Performance",
       "phase": "Roadmap",
       "target": "0.6"
