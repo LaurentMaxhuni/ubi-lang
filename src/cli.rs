@@ -612,6 +612,21 @@ fn run_inner(
                 }) {
                     return Err("Use an explicit entry or a matching project target".into());
                 }
+                #[cfg(feature = "cranelift")]
+                let skipped = if arguments.fast && arguments.command == Command::Build {
+                    match fast_build(&compiler, &entry, &out_dir) {
+                        Ok(()) => {
+                            let check = compiler.check();
+                            let status =
+                                report_check(&compiler, &check, arguments.json, stdout, stderr)?;
+                            finish(stderr, status, arguments.json, started, &built)?;
+                            return Ok(status);
+                        }
+                        Err(reason) => Some(reason),
+                    }
+                } else {
+                    None
+                };
                 let emission = if arguments.mobile_ui {
                     RustTarget::Desktop
                 } else {
@@ -648,6 +663,11 @@ fn run_inner(
                         write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
                     } else {
                         compile_platform(&out_dir, backend, &source, &arguments)?;
+                        #[cfg(feature = "cranelift")]
+                        if let Some(reason) = skipped.filter(|_| !arguments.json) {
+                            writeln!(stderr, "Compiled with Rust instead: {reason}")
+                                .map_err(|e| e.to_string())?;
+                        }
                     }
                 }
                 let status = report(
@@ -1023,7 +1043,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
             "--services" if matches!(command, Command::Package | Command::Build) && !services => {
                 services = true
             }
-            "--fast" if command == Command::Package && !fast => fast = true,
+            "--fast" if matches!(command, Command::Package | Command::Build) && !fast => {
+                fast = true
+            }
             "--standalone" if command == Command::Package => {
                 if standalone {
                     return Err("`--standalone` may be specified only once".into());
@@ -1200,7 +1222,16 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if services && (backend != Some(Some(RustTarget::Desktop)) || state_key.is_some()) {
         return Err("--services requires a desktop build without --state-key".into());
     }
-    if fast && (backend != Some(Some(RustTarget::Desktop)) || branding.msi) {
+    if fast && command == Command::Build {
+        if backend != Some(Some(RustTarget::Native)) {
+            return Err("build --fast requires --backend native".into());
+        }
+        if !cfg!(feature = "cranelift") {
+            return Err(
+                "build --fast needs a ubi built with `cargo build --features cranelift`".into(),
+            );
+        }
+    } else if fast && (backend != Some(Some(RustTarget::Desktop)) || branding.msi) {
         return Err("--fast requires a desktop package without --msi".into());
     }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
@@ -2756,6 +2787,18 @@ fn mobile_project(
         },
     )?;
     replace_artifact(&dir.join(name), archive)
+}
+
+/// Builds an executable without rustc, or says why it could not.
+#[cfg(feature = "cranelift")]
+fn fast_build(compiler: &Compiler, entry: &str, out_dir: &Path) -> Result<(), String> {
+    let object = compiler.native_object(entry)?;
+    let cache = crate::project::home().join("cache/native");
+    let name = format!("ubi-app{}", std::env::consts::EXE_SUFFIX);
+    crate::native_link::link(&object, &cache, &name, |program| {
+        fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+        replace_output(&out_dir.join(&name), Contents::Built(program))
+    })
 }
 
 fn compile_platform(

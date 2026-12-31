@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Build integer programs with Cranelift",
+      "detail": "0.6 development. An opt-in backend turns Ubi's own IR into machine code for integers, booleans, branches, loops and calls. Anything else still compiles through Rust. On Windows, 2,000 functions took 0.44 s after an edit instead of 10.1 s. Tests pass on Windows and Linux.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
       "title": "Try Cranelift for development builds",
       "detail": "A throwaway prototype built 2,000 integer functions in about 1 s after an edit. Unoptimized rustc took 15.8 s. Only a direct backend helps, so the next step is Ubi's own IR, behind an option.",
       "category": "Performance",

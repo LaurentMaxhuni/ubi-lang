@@ -1838,6 +1838,12 @@ prints runtime notices instead of starting the program. `--backend native` or
 Compilation errors preserve the previous executable. Other targets and
 duplicate standalone flags are rejected.
 
+0.6 development: `ubi build ENTRY --backend native --fast` may compile without
+rustc. Output, faults and exit codes match the native backend. A program that
+the fast route does not support compiles through rustc, with a note on stderr
+unless `--json` is set. It requires a CLI built with the `cranelift` feature
+and is rejected by other CLIs and backends.
+
 Native executables additionally accept an exported synchronous
 `main(args: List<string>)` returning one of the scalar types above or
 `Result<string, string>`, with the exit codes `run` uses. The

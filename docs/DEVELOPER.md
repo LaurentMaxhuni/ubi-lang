@@ -525,6 +525,9 @@ target selection. With a manifest, select `cli` for native or Rust libraries,
 `web` or `cli` for Wasm, `desktop` for the compiled UI project, and `mobile`
 for the Android or iOS archives. The backend flag applies only to build.
 Native, Wasm and mobile builds run an installed `rustc` with optimization.
+In 0.6 development, native builds can [skip it](REFERENCE.md#fast-native-builds-06-development).
+After changing that route, run `cargo test --features cranelift --test fast_build`
+and `cargo test --features cranelift --test conformance fast_`.
 They require a synchronous exported zero-argument `main` returning an int,
 float, bool, string or unit. Unsupported builtins report UBI0091.
 

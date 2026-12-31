@@ -1,0 +1,47 @@
+// The part of a fast native build that is the same for every program. Ubi compiles it
+// once, then links each program's `ubi_entry` with it. Results match generated Rust.
+extern "C" {
+    // The value is in the low 32 bits, and what it means is in the high ones.
+    fn ubi_entry() -> i64;
+}
+
+fn run() {
+    let result = unsafe { ubi_entry() };
+    let value = result as i32;
+    match (result >> 32) as i32 {
+        0 => println!("{value}"),
+        1 => println!("{}", value != 0),
+        2 => println!(),
+        fault => {
+            eprintln!("UBI-R{:04}", fault - 10);
+            std::process::exit(1);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn main() -> i32 {
+    // Rust does this before its own main. A closed pipe is then an ordinary error.
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn signal(signal: i32, handler: usize) -> usize;
+        }
+        const SIGPIPE: i32 = 13;
+        const SIG_IGN: usize = 1;
+        unsafe { signal(SIGPIPE, SIG_IGN) };
+    }
+    // The default main thread can be as small as 1 MiB, too little for the call limit.
+    match std::thread::Builder::new().stack_size(64 << 20).spawn(run) {
+        Ok(thread) => {
+            if thread.join().is_err() {
+                std::process::exit(101)
+            }
+        }
+        Err(error) => {
+            eprintln!("Cannot start the program: {error}");
+            std::process::exit(1);
+        }
+    }
+    0
+}

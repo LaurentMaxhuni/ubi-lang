@@ -809,3 +809,32 @@ slower than it would be now.
 Result: worth continuing, but only as a direct backend that skips rustc. The next
 step is to lower Ubi's own IR for integers, branches and calls, behind an option,
 and to fall back to Rust for anything else.
+
+## Cranelift backend, first slice (2026-12-31)
+
+Follows the trial above. `ubi build --backend native --fast` lowers Ubi's own IR to an
+object file for integers, booleans, branches, loops and calls. Anything else that
+`main` can reach sends the whole program through Rust, as before.
+
+Medians of five paired rounds after a one-line edit, on the same Windows x64 PC, with
+the program generator from `benchmarks/languages/run.py`:
+
+| Route | 500 functions | 2,000 functions |
+| --- | ---: | ---: |
+| Check only | 0.10 s | 0.18 s |
+| `--backend native` | 2.84 s | 10.13 s |
+| `--backend native --fast` | 0.24 s | 0.44 s |
+
+- **Linking.** The prototype linked through rustc, which took 507 ms here. A runtime
+  compiled once and kept, then linked by Microsoft's linker, takes 73 ms. LLD took
+  644 ms for the same job.
+- **Cost.** Cranelift grows the default release CLI from 9.0 to 14.5 MB, and a clean
+  release build from 36 to 138 seconds. It is therefore behind the `cranelift` Cargo
+  feature, off by default. Released CLIs do not include it.
+- **Fallback.** It covers whole programs, so there is one set of value layouts and no
+  calls between the two routes. The build says when and why it happened.
+- **Runtime speed.** A program of integer loops and recursion took 0.91 s,
+  against 0.89 s through optimizing rustc. Code that rustc can inline or fold will
+  differ more.
+
+Next: decide whether releases include it, then strings, lists and records.

@@ -118,6 +118,15 @@ jobs:
           cargo test --all-targets --locked --
           --skip all_web_examples_match_native_initial_views_and_controlled_event_transitions --exact
         timeout-minutes: 5
+      - name: Verify fast native builds through Cranelift
+        if: matrix.os != 'macos-latest' && matrix.node == '22'
+        timeout-minutes: 20
+        # PowerShell would carry on after a failed command.
+        shell: bash
+        run: |
+          cargo clippy --locked --features cranelift --all-targets -- -D warnings
+          cargo test --locked --features cranelift --test conformance fast_
+          cargo test --locked --features cranelift --test fast_build
       - name: Verify every web component against its native view
         run: >-
           cargo test --locked --test web_ui

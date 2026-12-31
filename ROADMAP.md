@@ -29,6 +29,7 @@ One-line edits should stay fast as projects grow. The check times are analysis o
 | Check a project after an edit | 0.06 s at 18,000 lines and 0.38 s at 90,000 in 0.5. 0.4 took 0.27 s at 18,000 and rejected the larger project. Sessions such as `ubi dev` and the language server recheck an edit inside a function in 0.01 s and 0.05 s. | Done: an edit rechecks its module, plus modules that import something whose declaration changed. An edit that adds or removes a type can recheck more of the project, but never more than a full check. |
 | Project size | 1,024 modules or 16 MiB of source in 0.5, up from 128 modules or 4 MiB | Done: a test checks and builds 250 modules with 10,000 functions. |
 | Start `ubi` on Windows | 0.12 s in 0.5, down from 0.18 s on the same busy PC | Done: load graphics libraries only when a window opens. |
+| Native builds during development | In 0.6 development, `ubi build --backend native --fast` builds integer programs with Cranelift instead of rustc. 2,000 functions took 0.44 s instead of 10.1 s after a one-line edit. It needs a CLI built with the `cranelift` feature. | Next: strings, lists and records. Decide whether released CLIs include it, since it adds 5.5 MB. |
 | Compile through Rust | Rust optimization takes most of a cached desktop rebuild | 0.6: measure the direct LLVM backend against it, and compare equivalent programs with Blood. |
 
 ## Build a full app

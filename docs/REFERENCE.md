@@ -684,6 +684,50 @@ rustup target add wasm32-unknown-unknown
 ubi build examples/maps/main.ubi --backend wasm
 ```
 
+### Fast native builds (0.6 development)
+
+`ubi build --backend native --fast` skips rustc and turns the program into machine
+code with Cranelift. It is an experiment for development builds, and released CLIs
+do not include it. In a checkout, save this as `main.ubi`:
+
+```ubi
+fn factorial(n: int) -> int { if n <= 1 { 1 } else { n * factorial(n - 1) } }
+export fn main() -> int { factorial(10) }
+```
+
+Then build the CLI with the `cranelift` feature and use it. The program prints
+`3628800`:
+
+```powershell
+cargo build --release --features cranelift --bin ubi
+./target/release/ubi build main.ubi --backend native --fast
+./.ubi-build/ubi-app
+```
+
+It supports `int`, `bool` and `unit` values, `if`, `while`, ranges in `for`,
+variables and calls. Only functions that `main` can reach count. If they use
+anything else, such as strings, lists, `match` or a built-in function, the whole
+program compiles through Rust as usual and a note on stderr says why:
+
+```text
+Compiled with Rust instead: main.ubi:3: `length`
+```
+
+Values, faults and exit codes are the same either way. Cranelift optimizes less
+than rustc, so leave `--fast` off for releases.
+
+On one Windows PC, a build after a one-line edit took this long:
+
+| Program | `--backend native` | With `--fast` |
+| --- | ---: | ---: |
+| 500 functions | 2.84 s | 0.24 s |
+| 2,000 functions | 10.13 s | 0.44 s |
+
+The first fast build also compiles a small runtime with rustc, which takes about
+half a second, and keeps it in `cache/native` under Ubi's data folder. It links with
+Microsoft's linker on Windows and `cc` elsewhere, both of which Rust needs too.
+macOS has not been tested.
+
 For desktop builds, use a CLI built from a local checkout and a fresh output
 directory. The generated project depends on that checkout.
 
