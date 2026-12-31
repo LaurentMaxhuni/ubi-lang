@@ -3,6 +3,14 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Prepare the 0.5 release candidate",
+      "detail": "Version, release notes, guides and website updated. Testing setup, starters and packaging with a release build in fresh folders.",
+      "category": "Releases",
+      "phase": "Roadmap",
+      "target": "0.5"
+    },
+    {
       "state": "done",
       "title": "Connect AI agents to Ubi",
       "detail": "0.5 development. ubi skill installs a tested guide for Claude Code, Codex, Cursor and others. ubi mcp offers docs, check, run, test and API lookup. Checked with both official MCP clients.",
@@ -449,7 +457,7 @@
       "detail": "Measure how much repetitive JSON, CLI and HTTP code can be removed without hiding side effects.",
       "category": "Language",
       "phase": "Roadmap",
-      "target": "0.5"
+      "target": "0.7"
     },
     {
       "state": "done",
@@ -641,7 +649,7 @@
       "detail": "Explore generated inputs and shrinking for reducers and standard-library functions.",
       "category": "Testing",
       "phase": "Roadmap",
-      "target": "0.5"
+      "target": "0.7"
     },
     {
       "state": "next",
@@ -705,7 +713,7 @@
       "detail": "Inventory existing lowering passes. Preserve source spans, types, control flow and effects. Validate the IR before code generation and compare a function subset with the interpreter.",
       "category": "Compiler",
       "phase": "Roadmap",
-      "target": "0.5"
+      "target": "0.6"
     },
     {
       "state": "done",

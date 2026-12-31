@@ -2,7 +2,7 @@
 
 [Live site](https://ubi-lang.vercel.app/) · [Playground](https://ubi-lang.vercel.app/playground.html)
 
-**0.5 development only.** Use the CLI built from this checkout. The published 0.4 CLI cannot generate these pages.
+Use the CLI built from this checkout, or Ubi 0.5 or newer.
 
 ## Static production build
 

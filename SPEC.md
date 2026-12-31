@@ -1,6 +1,6 @@
 # Ubi language specification
 
-Version: 0.9 draft, for the 0.5 development compiler. Release validation is recorded separately from implementation.
+Version: 0.9 draft, for Ubi 0.5. Release validation is recorded separately from implementation.
 
 ## 1. Scope and conformance
 
@@ -254,7 +254,7 @@ export fn main() -> int { let mut p = Point { x: 1 }; p.x = 2; p.x }
 - `if` and `while` conditions must be `bool`. The branches of an `if` must have one type. Without `else`, the branch must be `()`.
 - `for` goes over a list, the characters of a string, or a range. `a..b` stops before `b` and `a..=b` includes it. `range(a, b)` is `a..b`. A range that starts at or after its end is empty. `a..=b` needs `b + 1` to be an `int`.
 - `break` and `continue` act on the innermost loop of the same function. They are not allowed in an arrow inside the loop.
-- `return` leaves the innermost function or arrow. In 0.5 development, code that a `return`, `break` or `continue` skips is still checked for errors, but it does not affect the function's return type. A branch that always leaves does not take part in the type of its `if` or `match`.
+- `return` leaves the innermost function or arrow. Since 0.5, code that a `return`, `break` or `continue` skips is still checked for errors, but it does not affect the function's return type. A branch that always leaves does not take part in the type of its `if` or `match`.
 
 ```ubi
 // expect 6
@@ -741,7 +741,7 @@ Web assets and hosts without a hook trigger full-page reloads. Failed rebuilds
 preserve the running page and return 503 for generated modules until recovery.
 Versioned imports use `/__ubi/live/<revision>/<module>` and reject stale revisions.
 
-**0.5 development only.** For web previews the website exports in section 22
+For web previews (since 0.5), the website exports in section 22
 take precedence over host files. The server selects the host once at startup.
 It renders each requested page, appends the reload script and watches public
 assets even without `web/index.html`. Public `.ubi` samples under `web/` are
@@ -1113,7 +1113,7 @@ payloads, and expected result types. Expected types propagate through annotated
 bindings, returns, function tails, branches, and constructor arguments. Multiple
 constraints must agree; unresolved parameters and conflicting substitutions use
 `UBI0020`. There are no default types or explicit call-site type arguments.
-In 0.5 development, an argument that cannot supply its own type is checked with
+Since 0.5, an argument that cannot supply its own type is checked with
 what the other arguments establish, in any order. List helpers given an empty
 list take its element type from their item, other list or callback, so
 `append([], 1)` is a `List<int>`. Evaluation order does not change.
@@ -1129,8 +1129,8 @@ Substitution nesting is capped at 32. During expansion, the combined interned
 record/type pool is capped at 4,096 entries plus four per declaration in the
 project, up to 65,536. Reachable generic call materialization permits at most
 4,096 instances and 32 successive expanding call substitutions. Functions without
-type parameters are not instances. In 0.4 the pool is fixed at 4,096 entries and
-ordinary functions count as instances. Exceeding
+type parameters are not instances. Before 0.5 the pool was fixed at 4,096 entries and
+ordinary functions counted as instances. Exceeding
 these limits uses `UBI0090`; existing parser limits remain independent of runtime
 aggregate depth. `effects` is contextual syntax in a function signature and
 otherwise remains an ordinary identifier.
@@ -1354,7 +1354,7 @@ remain within the project root; output writes must preserve unrelated files.
 Host files and directories whose names start with a dot are skipped with a
 notice on stderr, except `.well-known`. Generated configurations never grant remote navigation.
 
-**Web pages (0.5 development only).** Before choosing a web host, the CLI
+**Web pages (since 0.5).** Before choosing a web host, the CLI
 checks the entry for an exported, synchronous, non-generic, effect-free
 `site() Site` with resolved result `ubi_modules/@ubi/web/lib.ubi::Site`.
 That signature requires an equally pure, synchronous, non-generic export
@@ -1546,10 +1546,10 @@ arithmetic constraints remain deferred.
   Use exact record shapes, tagged options/enums, arrays for tuples/lists/maps.
   Object order and numeric spelling are not contracts. Text limit 4 MiB,
   100,000 values and existing aggregate depth limits apply. Values under repeated
-  object keys count too, although only the last one is kept (0.5 development).
+  object keys count too, although only the last one is kept (since 0.5).
   Every string and object key must hold Unicode scalar values, so an escaped
-  lone surrogate such as `"\ud800"` makes the whole document invalid. Before 0.5
-  development, JavaScript accepted one in a key that was not read.
+  lone surrogate such as `"\ud800"` makes the whole document invalid. Before 0.5,
+  JavaScript accepted one in a key that was not read.
 - `jsonDecodeAt(text: string, path: List<string>)` uses the same concrete
   `Option<T>` context and validates the entire JSON document against the same
   limits. Each segment selects an exact object key or a zero-based array
@@ -1760,8 +1760,7 @@ This section extends §30. Rust builds support owned lists, insertion-ordered
 maps, records, enums, tuples, Option and Result, pattern matching, for loops,
 generic functions, function references and captured closures. The typed Rust
 library keeps the ubi_ export prefix. Loops over a string visit one
-scalar at a time (0.5 development; 0.4 checks them but Rust, native and
-WebAssembly builds fail). Standard library coverage includes
+scalar at a time (since 0.5). Standard library coverage includes
 toString for int/bool/string, parseInt, length, join, append, map, filter,
 fold, find, mapEmpty/Set/Get/Has/Remove/Keys/Values and range. Unsupported
 builtins still produce UBI0091. JSON codecs use the shapes and limits of
@@ -1789,12 +1788,11 @@ including generic enums. Lists and maps already provide indirection.
 Boxes add no Ubi aggregate levels and do not change the JSON representation.
 Pattern matching checks nested payloads and guards before moving bindings.
 
-In 0.5 development, tuples of more than 12 elements are generated structs
+Since 0.5, tuples of more than 12 elements are generated structs
 such as `Tuple13(a, b, ...)`, because Rust implements equality for at most 12.
 Records and enums with a type parameter that no field stores carry a
 `PhantomData` marker. For such records, Rust hosts set the extra field with
-`phantom: std::marker::PhantomData`. JSON omits it. In 0.4 these programs
-pass `ubi check` but compiled builds fail.
+`phantom: std::marker::PhantomData`. JSON omits it.
 
 Rust library hosts use the same `Host` callback for synchronous and
 asynchronous storage. The operation names `storageGet`, `storageSet` and
@@ -1820,9 +1818,9 @@ CLI or compiled desktop entry contract respectively. It writes a host
 executable named `ubi-app` (`ubi-app.exe` on Windows) under
 `.ubi-dist/<target>/standalone/` or directly in the supplied `--out-dir`.
 `--target desktop` implies `--standalone`. Compiled desktop packages keep a
-build cache in `cache/desktop` under Ubi's data folder (0.5 development).
-`--fast` compiles the app without optimization and behaves the same (0.5
-development). It requires a desktop package without `--msi`. Packages that embed
+build cache in `cache/desktop` under Ubi's data folder (since 0.5).
+`--fast` compiles the app without optimization and behaves the same (since
+0.5). It requires a desktop package without `--msi`. Packages that embed
 sources accept it with no effect.
 `--target cli --standalone` embeds the checked
 sources with the interpreter and needs no Rust toolchain. Entry shapes, printed
@@ -1975,7 +1973,7 @@ type, `x.f(a)` calls that field instead, so new builtins cannot change
 existing field calls. Use `f(x, a)` to call the function in that case.
 Fields of other types do not take part. Plain field access and enum
 constructors keep their existing meaning. Evaluate the receiver once.
-In 0.5 development, `f` can also be a local function value, which shadows a
+Since 0.5, `f` can also be a local function value, which shadows a
 declaration or builtin of the same name. A function field still takes priority.
 
 The pipeline `x |> f |> g` evaluates as `g(f(x))`. A stage may supply

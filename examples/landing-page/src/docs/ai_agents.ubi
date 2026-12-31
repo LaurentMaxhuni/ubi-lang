@@ -21,7 +21,7 @@ export fn aiAgentsGuide() -> Guide {
                     ["`ubi skill --dir .continue/skills`", "Add it for an agent with its own folder"],
                     ["`ubi skill --force`", "Replace an older copy after you update Ubi"]
                 ]),
-                Part.Note("`ubi skill` and `ubi mcp` are in development for Ubi 0.5. With Ubi 0.4, use the agent guide above.")
+                Part.Note("`ubi skill` and `ubi mcp` need Ubi 0.5 or newer.")
             ] },
             Section { title: "Connect the Ubi tools", parts: [
                 Part.Text("`ubi mcp` is an MCP server. It lets an agent look up the language, check code, run it, run tests and see the real functions of a package. This helps most with agents that can't use a terminal."),

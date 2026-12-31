@@ -1,7 +1,6 @@
 # Field notes
 
-**0.5 development only.** This two-page website needs a CLI built from the
-checkout containing this example. The published 0.4 CLI lacks `@ubi/web`.
+This two-page website uses `@ubi/web` and needs Ubi 0.5 or newer.
 Both pages work without JavaScript. The CLI generates HTML without Node.
 
 ## Try it in a fresh directory

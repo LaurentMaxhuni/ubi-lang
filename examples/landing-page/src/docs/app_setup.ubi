@@ -10,7 +10,7 @@ export fn appSetupGuide() -> Guide {
         sections: [
             Section { title: "What you need", parts: [
                 Part.Points([
-                    "[Ubi 0.4 or newer](/get-started.html). You don't need Rust or Node.js.",
+                    "[Ubi 0.5 or newer](/get-started.html). You don't need Rust or Node.js.",
                     "The basics from [Values and names](/docs/values.html), [Records](/docs/records.html) and [Enums](/docs/enums.html)."
                 ])
             ] },

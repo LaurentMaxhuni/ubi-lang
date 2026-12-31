@@ -16,8 +16,8 @@ Ubi is a general-purpose, statically typed programming language. Write websites,
 
 [Try Ubi in your browser](https://ubi-lang.vercel.app/playground.html) · [Language tour](docs/TOUR.md) · [Documentation](https://ubi-lang.vercel.app/docs.html) · [AI agent guide](docs/AI.md) · [Contribute](#contribute-to-ubi)
 
-> **[Download Ubi v0.4.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.4.0)** · CLI for Windows, macOS and Linux<br>
-> [What changed](docs/releases/v0.4.0.md) · Earlier previews · [v0.3.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.3.0) · [v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0) · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
+> **[Download Ubi v0.5.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.5.0)** · CLI for Windows, macOS and Linux<br>
+> [What changed](docs/releases/v0.5.0.md) · Earlier previews · [v0.4.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.4.0) · [v0.3.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.3.0) · [v0.2.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.2.0) · [v0.1.0](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/v0.1.0) · [Node-free CLI Preview 1](https://github.com/LaurentMaxhuni/ubi-lang/releases/tag/preview-node-free-1)
 
 ## See Ubi in action
 
@@ -50,7 +50,7 @@ The result is **1**. Ubi infers the list type, checks the predicate and returns 
 - **Share a UI.** Write the initial state, event handler and view once. Preview the same counter in a browser or a native window.
 - **Ship a single executable.** Package a desktop app, HTTP server or command-line program for the same OS and CPU. Users can run it without installing Ubi.
 
-Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.4.0 release.
+Ubi is **pre-1.0**. Syntax and tooling can change. The examples below use the v0.5.0 release.
 
 ## Install
 

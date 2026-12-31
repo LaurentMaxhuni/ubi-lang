@@ -19,7 +19,7 @@ export fn appPackagingGuide() -> Guide {
                 Part.Text("`--services` lets the app use storage and web requests.")
             ] },
             Section { title: "Start it", parts: [
-                Part.Text("In 0.5 development builds, open the file with a double-click. The app keeps its data in a folder of its own:"),
+                Part.Text("Open the file with a double-click. The app keeps its data in a folder of its own:"),
                 Part.Rows([
                     ["System", "Data file"],
                     ["Windows", "`%LOCALAPPDATA%\\ubi-apps\\expenses\\data.sqlite`"],
@@ -27,7 +27,7 @@ export fn appPackagingGuide() -> Guide {
                     ["Linux", "`~/.local/share/ubi-apps/expenses/data.sqlite`"]
                 ]),
                 Part.Text("The folder is named after `--app-name`, or after `name` in `ubi.json` if you leave that out. Keep the name the same in every version, or the app starts with an empty list."),
-                Part.Text("Ubi 0.4 needs the data file each time you start the app. You can still choose one yourself in 0.5. On Windows:"),
+                Part.Text("You can also choose the data file yourself. On Windows:"),
                 Part.Plain("PowerShell", [".\\.ubi-dist\\desktop\\standalone\\expenses.exe --db expenses.sqlite"]),
                 Part.Text("On macOS or Linux:"),
                 Part.Plain("Terminal", ["./.ubi-dist/desktop/standalone/expenses --db expenses.sqlite"])
