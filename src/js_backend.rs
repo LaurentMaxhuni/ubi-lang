@@ -1346,13 +1346,16 @@ function $ubi_enter(budget) {
   budget.depth += 1;
 }
 function $ubi_leave(budget) { budget.depth -= 1; }
+// Numbers hold every sum and difference of two ints exactly. A product they would
+// round is far outside the int range. `| 0` also turns -0 into 0.
 function $ubi_i32(value) {
-  if (value < -2147483648n || value > 2147483647n) $ubi_fault("UBI-R0001", "Integer overflow");
-  return Number(value);
+  const result = value | 0;
+  if (result !== value) $ubi_fault("UBI-R0001", "Integer overflow");
+  return result;
 }
-function $ubi_add(left, right) { return $ubi_i32(BigInt(left) + BigInt(right)); }
-function $ubi_sub(left, right) { return $ubi_i32(BigInt(left) - BigInt(right)); }
-function $ubi_mul(left, right) { return $ubi_i32(BigInt(left) * BigInt(right)); }
+function $ubi_add(left, right) { return $ubi_i32(left + right); }
+function $ubi_sub(left, right) { return $ubi_i32(left - right); }
+function $ubi_mul(left, right) { return $ubi_i32(left * right); }
 function $ubi_neg(value) {
   if (value === -2147483648) $ubi_fault("UBI-R0001", "Integer overflow");
   return value === 0 ? 0 : -value;
