@@ -54,6 +54,21 @@ impl Cache {
         })
     }
 
+    /// Links the app's manifest in, which saves editing the finished executable. The
+    /// path stays the same, so an unchanged app is not linked again.
+    pub fn manifest_flag(&self) -> Result<Option<String>, String> {
+        use crate::app_manifest::{resources, APP};
+        if !cfg!(all(windows, target_env = "msvc")) {
+            return Ok(None);
+        }
+        let path = self.root.join("manifest.res");
+        let bytes = resources(APP);
+        if fs::read(&path).map_or(true, |old| old != bytes) {
+            crate::cli::replace_artifact(&path, &bytes)?;
+        }
+        Ok(Some(format!("-Clink-arg={}", path.display())))
+    }
+
     /// Writes only what changed. Cargo rebuilds files with newer timestamps.
     pub fn sync(&self, files: BTreeMap<String, String>) -> Result<(), String> {
         let project = self.project();

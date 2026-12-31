@@ -1,5 +1,10 @@
+#[allow(dead_code)]
+#[path = "src/app_manifest.rs"]
+mod app_manifest;
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/app_manifest.rs");
     // Embed the source-owned UI package without maintaining a second component list.
     let ui = std::path::Path::new("ubi-ui/packages/ubi-ui");
     println!("cargo:rerun-if-changed={}", ui.display());
@@ -28,6 +33,10 @@ fn main() {
         // Reach the bounded parser's depth diagnostic on Windows' main thread.
         // Keep UI initialization on that thread; reserve virtual stack only.
         println!("cargo:rustc-link-arg-bin=ubi=/STACK:8388608");
+        // Desktop packages are copies of this CLI with another console policy.
+        let manifest = out.join("manifest.res");
+        std::fs::write(&manifest, app_manifest::resources(app_manifest::CLI)).unwrap();
+        println!("cargo:rustc-link-arg-bin=ubi={}", manifest.display());
         // Most commands never open a window. Load graphics libraries on first use,
         // because loading them slows every command down. Don't add user32, gdi32 or
         // imm32: with those delayed, opening a window crashes.

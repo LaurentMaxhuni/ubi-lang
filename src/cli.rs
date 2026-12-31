@@ -2420,7 +2420,7 @@ fn package_bundle(
         name.unwrap_or(default),
         std::env::consts::EXE_SUFFIX
     ));
-    replace_output(&output, &bytes, true)?;
+    replace_output(&output, Contents::Program(&bytes))?;
     if arguments.branding.msi {
         let dir = std::env::temp_dir().join(format!("ubi-msi-{}", std::process::id()));
         fs::create_dir(&dir).map_err(|e| format!("cannot stage installer: {e}"))?;
@@ -2807,6 +2807,8 @@ fn compile_platform(
         .map_err(|e| format!("cannot stage Rust compilation: {e}"))?;
     let compile = || -> Result<(), String> {
         let icon = branding.icon_flag(&dir)?;
+        // Holds the lock on Cargo's executable until it is copied.
+        let cache;
         let artifact = if arguments.mobile_ui {
             let triple = match target {
                 RustTarget::Android => "aarch64-linux-android",
@@ -2815,7 +2817,7 @@ fn compile_platform(
             };
             compile_mobile_ui(&dir, source, triple)?
         } else if target == RustTarget::Desktop {
-            let cache =
+            cache =
                 crate::desktop_cache::Cache::open(&crate::project::home().join("cache/desktop"))?;
             cache.sync(desktop_files(
                 source,
@@ -2839,6 +2841,7 @@ fn compile_platform(
                     cache.incremental(arguments.fast).display()
                 ))
                 .args(if arguments.fast { FAST_APP } else { &[] })
+                .args(cache.manifest_flag()?)
                 .args(icon);
             let result = cmd.output().map_err(|e| rust_missing("cargo", &e))?;
             if !result.status.success() {
@@ -2847,7 +2850,7 @@ fn compile_platform(
                     String::from_utf8_lossy(&result.stderr)
                 ));
             }
-            let built = String::from_utf8_lossy(&result.stdout)
+            String::from_utf8_lossy(&result.stdout)
                 .lines()
                 .find_map(|line| {
                     let msg: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -2859,11 +2862,7 @@ fn compile_platform(
                         None
                     }
                 })
-                .ok_or("cargo did not produce a desktop executable")?;
-            let staged = dir.join(name);
-            fs::copy(built, &staged).map_err(|e| format!("cannot stage desktop app: {e}"))?;
-            crate::standalone::hide_console(&staged)?;
-            staged
+                .ok_or("cargo did not produce a desktop executable")?
         } else {
             fs::write(dir.join("app.rs"), source)
                 .map_err(|e| format!("cannot stage Rust source: {e}"))?;
@@ -2886,20 +2885,16 @@ fn compile_platform(
             .as_ref()
             .map(|n| format!("{n}{}", std::env::consts::EXE_SUFFIX))
             .unwrap_or_else(|| name.to_owned());
-        let bytes =
-            fs::read(artifact).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
         if arguments.app {
+            let bytes =
+                fs::read(artifact).map_err(|e| format!("cannot read compiled artifact: {e}"))?;
             return mobile_project(out_dir, target, name, &bytes, arguments);
         }
         fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
         if matches!(target, RustTarget::Android | RustTarget::Ios) {
             replace_artifact(&out_dir.join("ubi.h"), MOBILE_HEADER)?;
         }
-        replace_output(
-            &out_dir.join(output),
-            &bytes,
-            matches!(target, RustTarget::Native | RustTarget::Desktop),
-        )?;
+        replace_output(&out_dir.join(output), Contents::Built(&artifact))?;
         if let Some(msi) = msi {
             replace_artifact(
                 &out_dir.join(format!("{}.msi", branding.name.as_deref().unwrap())),
@@ -2951,10 +2946,19 @@ pub(crate) fn write_artifacts(
 
 /// Replace the output directory entry without truncating any existing inode.
 pub(crate) fn replace_artifact(path: &Path, contents: &[u8]) -> Result<(), String> {
-    replace_output(path, contents, false)
+    replace_output(path, Contents::Data(contents))
 }
 
-fn replace_output(path: &Path, contents: &[u8], _executable: bool) -> Result<(), String> {
+enum Contents<'a> {
+    Data(&'a [u8]),
+    /// An executable made in memory.
+    Program(&'a [u8]),
+    /// A file a compiler wrote. The system copies it, and virus scanners recognize
+    /// the copy. Writing the same bytes from here made them scan it a second time.
+    Built(&'a Path),
+}
+
+fn replace_output(path: &Path, contents: Contents) -> Result<(), String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let inspect = || {
@@ -2991,7 +2995,7 @@ fn replace_output(path: &Path, contents: &[u8], _executable: bool) -> Result<(),
             .join(format!(".ubi-artifact-{}-{serial}.tmp", std::process::id()));
         let mut options = fs::OpenOptions::new();
         #[cfg(unix)]
-        if _executable {
+        if matches!(contents, Contents::Program(_)) {
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o755);
         }
         match options.write(true).create_new(true).open(&temporary) {
@@ -3001,10 +3005,14 @@ fn replace_output(path: &Path, contents: &[u8], _executable: bool) -> Result<(),
         }
     };
     let operation = (|| {
-        file.write_all(contents)
-            .and_then(|()| file.flush())
-            .and_then(|()| file.sync_all())
-            .map_err(|error| format!("cannot write output `{}`: {error}", path.display()))?;
+        match contents {
+            Contents::Data(bytes) | Contents::Program(bytes) => file
+                .write_all(bytes)
+                .and_then(|()| file.flush())
+                .and_then(|()| file.sync_all()),
+            Contents::Built(built) => fs::copy(built, &temporary).and_then(|_| file.sync_all()),
+        }
+        .map_err(|error| format!("cannot write output `{}`: {error}", path.display()))?;
         drop(file);
         inspect()?;
         fs::rename(&temporary, path)
@@ -3071,4 +3079,24 @@ fn ensure_output_directory(root: &Path, relative: &Path) -> Result<PathBuf, Stri
         current = canonical;
     }
     Ok(current)
+}
+
+#[test]
+fn a_compiled_file_replaces_the_output_without_leftovers() {
+    let dir = std::env::temp_dir().join(format!("ubi-built-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("out")).unwrap();
+    let (built, output) = (dir.join("built"), dir.join("out/app"));
+    fs::write(&output, "an older and longer program").unwrap();
+
+    fs::write(&built, "new program").unwrap();
+    replace_output(&output, Contents::Built(&built)).unwrap();
+    assert_eq!(fs::read(&output).unwrap(), b"new program");
+    assert!(built.is_file(), "the build cache keeps its file");
+
+    // A failed copy keeps the previous program.
+    assert!(replace_output(&output, Contents::Built(&dir.join("missing"))).is_err());
+    assert_eq!(fs::read(&output).unwrap(), b"new program");
+    assert_eq!(fs::read_dir(dir.join("out")).unwrap().count(), 1);
+    fs::remove_dir_all(&dir).unwrap();
 }

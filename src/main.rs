@@ -1,3 +1,4 @@
+mod app_manifest;
 mod bundle;
 mod cli;
 mod desktop_cache;
