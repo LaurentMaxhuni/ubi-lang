@@ -283,13 +283,59 @@ impl Emitter<'_> {
         }
     }
 
+    /// Whether no value of this type can pass the 32-level limit, even with `extra`
+    /// levels around it. Recursive and generic types have no fixed depth.
+    pub(super) fn fits_inside(&self, ty: V, extra: usize) -> bool {
+        self.levels(ty).is_some_and(|levels| levels + extra <= 32)
+    }
+
+    fn levels(&self, ty: V) -> Option<usize> {
+        if let Some(known) = self.levels.borrow().get(&ty) {
+            return *known;
+        }
+        // A recursive type finds this entry and has no fixed depth.
+        self.levels.borrow_mut().insert(ty, None);
+        let around = |inner: Vec<V>| {
+            inner
+                .into_iter()
+                .try_fold(1, |most: usize, t| Some(most.max(1 + self.levels(t)?)))
+        };
+        let levels = match ty {
+            V::Record(id) => around(self.program.records[id].fields.values().copied().collect()),
+            V::List(id)
+            | V::Map(id)
+            | V::Option(id)
+            | V::Tuple(id)
+            | V::Function(id)
+            | V::Enum(id) => match &self.program.types[id] {
+                T::List(t) | T::Option(t) => around(vec![*t]),
+                T::Map { key, value } => around(vec![*key, *value]),
+                T::Tuple(ts) => around(ts.clone()),
+                T::Enum { variants, .. } => around(variants.values().flatten().copied().collect()),
+                T::Function { .. } => Some(0),
+                T::Parameter { .. } => None,
+            },
+            V::Parameter(_) | V::Never | V::Error => None,
+            _ => Some(0),
+        };
+        self.levels.borrow_mut().insert(ty, levels);
+        levels
+    }
+
     pub(super) fn declarations(&self, out: &mut String) {
         let mut seen = std::collections::BTreeSet::new();
         let serde = "#[derive(serde::Serialize, serde::Deserialize)]";
         if self.desktop {
-            writeln!(out, "{serde} #[serde(transparent)]").unwrap();
+            // Same format as the list of entries.
+            out.push_str(
+                "impl<K:serde::Serialize,V:serde::Serialize> serde::Serialize for UbiMap<K,V> {
+                    fn serialize<S:serde::Serializer>(&self,s:S)->Result<S::Ok,S::Error> { self.entries().serialize(s) }
+                }
+                impl<'de,K:serde::Deserialize<'de>,V:serde::Deserialize<'de>> serde::Deserialize<'de> for UbiMap<K,V> {
+                    fn deserialize<D:serde::Deserializer<'de>>(d:D)->Result<Self,D::Error> { Vec::deserialize(d).map(Self::from) }
+                }\n",
+            );
         }
-        out.push_str("#[derive(Clone,Debug)] pub struct UbiMap<K,V>(pub Vec<(K,V)>);\n");
         let mut arities = std::collections::BTreeSet::new();
         if self.writes_json.get() {
             // Map entries use the JSON representation of a pair.

@@ -10,6 +10,9 @@ mod interpreter;
 mod ir;
 mod js_backend;
 mod lexer;
+// Generated Rust includes this file and uses the rest of it.
+#[allow(dead_code)]
+mod ordered_map;
 mod parse_cache;
 mod parser;
 mod runtime;

@@ -256,6 +256,8 @@ struct FunctionEmitter<'a> {
     names: &'a ModuleNames,
     local_index: usize,
     scopes: Vec<BTreeMap<String, String>>,
+    /// Mutable lists and maps, by JavaScript name. They can change in place.
+    owned: BTreeSet<String>,
     awaits: usize,
 }
 
@@ -266,6 +268,7 @@ impl<'a> FunctionEmitter<'a> {
             names,
             local_index: 0,
             scopes: Vec::new(),
+            owned: BTreeSet::new(),
             awaits: 0,
         }
     }
@@ -325,10 +328,14 @@ impl<'a> FunctionEmitter<'a> {
                     mutable,
                     value,
                 } => {
+                    let ty = value.ty;
                     let value = self.expression(value, indent)?;
                     let local = self.new_local();
                     let binding = if *mutable { "let" } else { "const" };
                     lines.push(format!("{prefix}{binding} {local} = {value};"));
+                    if *mutable && matches!(ty, ValueType::List(_) | ValueType::Map(_)) {
+                        self.owned.insert(local.clone());
+                    }
                     self.scopes
                         .last_mut()
                         .ok_or_else(|| invariant_span(&statement.span))?
@@ -365,7 +372,15 @@ impl<'a> FunctionEmitter<'a> {
                         .find_map(|scope| scope.get(name))
                         .cloned()
                         .ok_or_else(|| invariant_span(&statement.span))?;
-                    let value = self.expression(value, indent)?;
+                    let changed = if self.owned.contains(&local) {
+                        self.change_in_place(name, &local, value, indent)?
+                    } else {
+                        None
+                    };
+                    let value = match changed {
+                        Some(value) => value,
+                        None => self.expression(value, indent)?,
+                    };
                     lines.push(format!("{prefix}{local} = {value};"));
                 }
                 StatementKind::Return(value) => {
@@ -415,6 +430,70 @@ impl<'a> FunctionEmitter<'a> {
         Ok(lines.join("\n"))
     }
 
+    /// Code that lets `name = append(name, ...)` and the like change the collection
+    /// that `name` alone holds.
+    fn change_in_place(
+        &mut self,
+        name: &str,
+        local: &str,
+        value: &ExprIr,
+        indent: usize,
+    ) -> Result<Option<String>, Diagnostic> {
+        let (helper, arguments) = match &value.kind {
+            ExprKind::Builtin {
+                name: op,
+                arguments,
+            } if (op == "append" || op == "mapSet")
+                && matches!(&arguments[0].kind, ExprKind::Local(first) if first == name)
+                && !arguments.iter().any(|argument| argument.may_assign(name)) =>
+            {
+                let helper = if op == "append" {
+                    "$ubi_append"
+                } else {
+                    "$ubi_map_set"
+                };
+                (helper, arguments[1..].iter().collect())
+            }
+            _ => match value.set_in_place(name) {
+                Some((index, item)) => ("$ubi_set", vec![index, item]),
+                None => return Ok(None),
+            },
+        };
+        let mut code = format!("{helper}({local}");
+        for argument in arguments {
+            code.push_str(", ");
+            code.push_str(&self.expression(argument, indent)?);
+        }
+        code.push(')');
+        Ok(Some(code))
+    }
+
+    /// Read a local as a value that others can keep.
+    fn read(&self, name: &str) -> Option<String> {
+        let local = self.scopes.iter().rev().find_map(|scope| scope.get(name))?;
+        Some(if self.owned.contains(local) {
+            format!("$ubi_share({local})")
+        } else {
+            local.clone()
+        })
+    }
+
+    /// Read a collection that is only looked at, before anything can change it.
+    fn peek(
+        &mut self,
+        object: &ExprIr,
+        others: &[ExprIr],
+        indent: usize,
+    ) -> Result<String, Diagnostic> {
+        if let ExprKind::Local(name) = &object.kind {
+            if !others.iter().any(|other| other.may_assign(name)) {
+                let local = self.scopes.iter().rev().find_map(|scope| scope.get(name));
+                return local.cloned().ok_or_else(|| invariant_span(&object.span));
+            }
+        }
+        self.expression(object, indent)
+    }
+
     fn expression(&mut self, expression: &ExprIr, indent: usize) -> Result<String, Diagnostic> {
         let value = match &expression.kind {
             ExprKind::Await(operand) => {
@@ -462,13 +541,18 @@ impl<'a> FunctionEmitter<'a> {
             ExprKind::None => "$ubi_none".to_owned(),
             ExprKind::Index { object, index } => format!(
                 "$ubi_index({}, {})",
-                self.expression(object, indent)?,
+                self.peek(object, std::slice::from_ref(&**index), indent)?,
                 self.expression(index, indent)?
             ),
             ExprKind::Builtin { name, arguments } => {
+                let looks = matches!(name.as_str(), "length" | "mapGet" | "mapHas");
                 let values = arguments
                     .iter()
-                    .map(|argument| self.expression(argument, indent))
+                    .enumerate()
+                    .map(|(i, argument)| match i {
+                        0 if looks => self.peek(argument, &arguments[1..], indent),
+                        _ => self.expression(argument, indent),
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 self.used.insert(expression.ty);
                 format!(
@@ -505,11 +589,7 @@ impl<'a> FunctionEmitter<'a> {
                 let mut captured_names = Vec::new();
                 for name in captures {
                     captured_values.push(
-                        self.scopes
-                            .iter()
-                            .rev()
-                            .find_map(|scope| scope.get(name))
-                            .cloned()
+                        self.read(name)
                             .ok_or_else(|| invariant_span(&expression.span))?,
                     );
                     let local = self.new_local();
@@ -565,11 +645,7 @@ impl<'a> FunctionEmitter<'a> {
                 self.iife(&body, self.awaits != awaits)
             }
             ExprKind::Local(name) => self
-                .scopes
-                .iter()
-                .rev()
-                .find_map(|scope| scope.get(name))
-                .cloned()
+                .read(name)
                 .ok_or_else(|| invariant_span(&expression.span))?,
             ExprKind::Record { base, fields } => {
                 let base = base
@@ -999,6 +1075,8 @@ const $ubi_break = Symbol("ubi:break");
 const $ubi_continue = Symbol("ubi:continue");
 const $ubi_aggregate_depth = Symbol.for("ubi:aggregate-depth:v1");
 const $ubi_map = Symbol.for("ubi:map:v1");
+const $ubi_map_index = Symbol.for("ubi:map-index:v1");
+function $ubi_depth(value) { return value !== null && typeof value === "object" ? value[$ubi_aggregate_depth] || 0 : 0; }
 function $ubi_freeze(value, children) {
   const depth = 1 + children.reduce((max, child) => Math.max(max, child && typeof child === "object" ? child[$ubi_aggregate_depth] || 0 : 0), 0);
   if (depth > 32) $ubi_fault("UBI-R0005", "Data is nested too deeply (limit 32)");
@@ -1034,8 +1112,72 @@ function $ubi_some(value) { return $ubi_freeze({ tag: "Some", value }, [value]);
 function $ubi_make_map(entries) {
   if (entries.length > 2147483647) $ubi_fault("UBI-R0003", "Map length limit exceeded");
   entries.forEach(Object.freeze);
+  return $ubi_freeze($ubi_mark_map(entries), entries.flat());
+}
+// Only the variable being assigned can hold a collection that is not frozen yet, so
+// it can change in place. Every other read freezes it with $ubi_share first.
+function $ubi_share(value) { return Object.isFrozen(value) ? value : Object.freeze(value); }
+function $ubi_own(value) {
+  if (!Object.isFrozen(value)) return value;
+  const copy = value.slice();
+  Object.defineProperty(copy, $ubi_aggregate_depth, { value: value[$ubi_aggregate_depth], writable: true });
+  return value[$ubi_map] === true ? $ubi_mark_map(copy) : copy;
+}
+function $ubi_item_depth(value) {
+  const depth = 1 + $ubi_depth(value);
+  if (depth > 32) $ubi_fault("UBI-R0005", "Data is nested too deeply (limit 32)");
+  return depth;
+}
+function $ubi_push(items, item, depth, kind) {
+  if (items.length >= 2147483647) $ubi_fault("UBI-R0003", kind + " length limit exceeded");
+  if (depth > items[$ubi_aggregate_depth]) items[$ubi_aggregate_depth] = depth;
+  items.push(item);
+}
+function $ubi_replace(items, at, item, before, depth, depthOf) {
+  items[at] = item;
+  if (depth > items[$ubi_aggregate_depth]) items[$ubi_aggregate_depth] = depth;
+  else if (depth < before && before === items[$ubi_aggregate_depth]) items[$ubi_aggregate_depth] = items.reduce((max, each) => Math.max(max, 1 + depthOf(each)), 1);
+}
+function $ubi_append(list, item) {
+  const depth = $ubi_item_depth(item), items = $ubi_own(list);
+  $ubi_push(items, item, depth, "List");
+  return items;
+}
+// For `list = set(list, index, item) ?? list`. The Option around it adds a level.
+function $ubi_set(list, index, item) {
+  if (index < 0 || index >= list.length) return list;
+  const depth = $ubi_item_depth(item), items = $ubi_own(list);
+  $ubi_replace(items, index, item, 1 + $ubi_depth(items[index]), depth, $ubi_depth);
+  $ubi_item_depth(items);
+  return items;
+}
+function $ubi_map_set(map, key, value) {
+  const depth = $ubi_item_depth(value), at = $ubi_find(map, key), entries = $ubi_own(map), entry = Object.freeze([key, value]);
+  if (at < 0) {
+    $ubi_push(entries, entry, depth, "Map");
+    entries[$ubi_map_index].positions?.set(key, entries.length - 1);
+  } else {
+    $ubi_replace(entries, at, entry, 1 + $ubi_depth(entries[at][1]), depth, ([, each]) => $ubi_depth(each));
+  }
+  return entries;
+}
+function $ubi_mark_map(entries) {
   Object.defineProperty(entries, $ubi_map, { value: true });
-  return $ubi_freeze(entries, entries.flat());
+  return Object.defineProperty(entries, $ubi_map_index, { value: { scanned: false, positions: undefined } });
+}
+// The position of a key, or -1. An index pays off from the second search of a map that is not tiny.
+function $ubi_find(map, key) {
+  const index = map[$ubi_map_index];
+  if (index.positions === undefined) {
+    if (map.length <= 8 || !index.scanned) {
+      index.scanned = map.length > 8;
+      for (let i = 0; i < map.length; i += 1) if (map[i][0] === key) return i;
+      return -1;
+    }
+    index.positions = new Map();
+    for (let i = 0; i < map.length; i += 1) index.positions.set(map[i][0], i);
+  }
+  return index.positions.get(key) ?? -1;
 }
 const $ubi_none = $ubi_freeze({ tag: "None" }, []);
 function $ubi_make_enum(tag, values) {
@@ -1050,8 +1192,8 @@ function $ubi_equal(left, right, cache = new WeakMap()) {
   let equal;
   if (left[$ubi_map] === true || right[$ubi_map] === true) {
     equal = left[$ubi_map] === true && right[$ubi_map] === true && left.length === right.length && left.every(([key, value]) => {
-      const entry = right.find(([other]) => key === other);
-      return entry !== undefined && $ubi_equal(value, entry[1], cache);
+      const at = $ubi_find(right, key);
+      return at >= 0 && $ubi_equal(value, right[at][1], cache);
     });
   } else {
     const names = Object.keys(left);
@@ -1209,19 +1351,14 @@ function $ubi_builtin(name, args, budget, type) {
     case "storageGetAsync": case "storageSetAsync": case "storageRemoveAsync": case "httpGet": case "httpRequest":
       return $ubi_call_host_async(name, args, response => $ubi_read_aggregate(response, type), $ubi_make_enum);
     case "mapEmpty": return $ubi_make_map([]);
-    case "mapSet": {
-      const entries = a.map(([key, value]) => [key, value]);
-      const index = entries.findIndex(([key]) => key === b);
-      if (index < 0) entries.push([b, c]); else entries[index][1] = c;
-      return $ubi_make_map(entries);
-    }
-    case "mapGet": { const entry = a.find(([key]) => key === b); return entry === undefined ? $ubi_none : $ubi_some(entry[1]); }
-    case "mapHas": return a.some(([key]) => key === b);
+    case "mapSet": return $ubi_share($ubi_map_set(a, b, c));
+    case "mapGet": { const at = $ubi_find(a, b); return at < 0 ? $ubi_none : $ubi_some(a[at][1]); }
+    case "mapHas": return $ubi_find(a, b) >= 0;
     case "mapRemove": return $ubi_make_map(a.filter(([key]) => key !== b).map(([key, value]) => [key, value]));
     case "mapKeys": return $ubi_make_list(a.map(([key]) => key));
     case "mapValues": return $ubi_make_list(a.map(([, value]) => value));
     case "length": return typeof a === "string" ? Array.from(a).length : a.length;
-    case "append": return $ubi_make_list([...a, b]);
+    case "append": return $ubi_share($ubi_append(a, b));
     case "set": {
       if (b < 0 || b >= a.length) return $ubi_none;
       const result = a.slice(); result[b] = c;

@@ -423,7 +423,7 @@ export fn main() -> bool { let f = (n: int) => n; f == f }
 - `(a, b)` is a tuple. Take it apart with `let` or `match`. Section 24 covers tuples.
 - `value?.field` reads a field of a record inside an `Option` and gives an `Option`.
 - Values can be nested 32 levels deep. Building a deeper one is the fault `UBI-R0005`. A list or string longer than an `int` can count is `UBI-R0003`.
-- Lists, records and maps are copied when changed. Copying a list costs time in proportion to its length, so appending in a loop can take quadratic time. An implementation can share unchanged parts, because programs cannot tell.
+- Changing a list, record or map gives a new value and leaves the old one as it was. That can copy the whole value, which costs time in proportion to its length. An implementation can share unchanged parts or reuse a value nothing else needs, because programs cannot tell. Since 0.6, `items = append(items, x)` and `m = mapSet(m, key, x)` change the value in place when no other value shares it, so filling a list or map in a loop takes linear time. They can copy if `x` or `key` assigns the same variable or contains `await`. `items = set(items, i, x) ?? items` can reuse the list in the same way, but can still take time in proportion to its length when the items are not plain values.
 
 ```ubi
 // expect "1 9 2"
@@ -1202,7 +1202,8 @@ moving its key; new keys append. Remove preserves the remaining order; removing
 a missing key returns an equal map. Reinserted keys append. Get of a missing key
 returns None. Operations never mutate inputs/aliases. Keys/values return fresh
 lists in insertion order. Maps are not directly iterable; iterate their keys or
-values. Plain copying and linear lookup suffice for v0. Equality, when V is
+values. Since 0.6, finding a key in a large map takes constant time on average;
+earlier versions search from the start. Equality, when V is
 equatable, compares key/value associations independent of insertion order.
 Evaluate arguments once, left to right. Existing step and 32-level aggregate
 budgets apply; map values count as one aggregate level plus their children.
@@ -1779,8 +1780,15 @@ exported function inputs. Scalars and functions cost zero levels. Lists,
 records, tuples, maps, options and enums each add one to the deepest child,
 including one level for empty aggregates. Exceeding 32 raises `UBI-R0005`
 even when the constructed value is discarded. Rust hosts represent maps
-as `UbiMap<K, V>(Vec<(K, V)>)` so entry pairs do not count as Ubi tuples.
+as `UbiMap<K, V>` so entry pairs do not count as Ubi tuples.
 The serialized map format is unchanged.
+
+Since 0.6, `UbiMap` keeps an index of its keys, so its entries are private.
+Rust hosts write `UbiMap::from(entries)` instead of `UbiMap(entries)`. Keys must
+be unique. Replace `map.0` with `map.entries()` to read the pairs in order, or
+`map.into_entries()` to take them. `get`, `insert`, `remove`, `len` and
+`is_empty` work on the map directly. In 0.5, `UbiMap` had one public field, a
+`Vec<(K, V)>`.
 
 Recursive enum payloads that would create an infinite Rust layout use
 `Box<T>` in generated Rust. This applies to direct and mutual recursion,

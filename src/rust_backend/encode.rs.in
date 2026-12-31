@@ -133,7 +133,7 @@ impl<T: JsonWrite> JsonWrite for Vec<T> {
 }
 impl<K: JsonWrite, V: JsonWrite> JsonWrite for UbiMap<K, V> {
     fn write_json(&self, w: &mut Writer) -> Option<()> {
-        self.0.write_json(w)
+        self.entries.write_json(w)
     }
 }
 impl<T: JsonWrite> JsonWrite for Option<T> {
