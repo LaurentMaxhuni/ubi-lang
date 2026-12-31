@@ -1,0 +1,18 @@
+namespace bench
+
+fn text() -> str {
+    let words = Vec.new<str>()
+    for n in 0..200000i32 { words.push("w${n * 7919 % 1009}") }
+    std.text.join(words, " ")
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let counts = Map.new<str, i32>()
+    let words = text().split(" ")
+    for word in move words {
+        let before = counts.lookup(word) ?? 0
+        counts.insert(move word, before + 1)
+    }
+    let common = counts.lookup("w5") ?? 0
+    std.sys.Stdio.write_out("${counts.len().to_i64() * 1000 + common.to_i64()}\n")?
+}

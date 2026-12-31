@@ -3,9 +3,10 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Speed up lists, maps and JavaScript integers",
-      "detail": "Filling a list or map in a loop no longer copies it each time, large maps find keys by hash, and JavaScript integers use plain numbers. Results match on all four engines. In review.",
+      "detail": "Filling a list or map in a loop no longer copies it each time, large maps find keys by hash, and JavaScript integers use plain numbers. Results match on all four engines.",
+      "commit": "54b6c54",
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "0.6"
@@ -525,9 +526,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "active",
       "title": "Compare performance with Blood",
-      "detail": "Use equivalent programs and publish build time, executable size, memory and throughput with reproducible commands.",
+      "detail": "Five programs and two build sizes in Ubi, Rust, Go, Node, Blood and Rattle, all in one container. The slow spots it found are fixed. Next: measure all languages again.",
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "0.6"

@@ -1,0 +1,642 @@
+{
+ "versions": {
+  "Ubi": "ubi 0.5.0",
+  "Rust": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "Go": "go version go1.27.5 linux/amd64",
+  "Node": "v22.23.4",
+  "Blood": "blood 0.0.28 (#de7e0ab5, store vintage #b6a0044a)",
+  "Rattle": "3237c1496"
+ },
+ "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+ "system": "6.6.87.2-microsoft-standard-WSL2",
+ "runs": 7,
+ "limit_s": 20,
+ "speed": {
+  "calls": {
+   "Ubi native": {
+    "ms": 1418.7,
+    "min_ms": 1408.8,
+    "max_ms": 1473.2,
+    "peak_mb": 2.4
+   },
+   "Ubi JavaScript": null,
+   "Rust": {
+    "ms": 471.9,
+    "min_ms": 468.0,
+    "max_ms": 486.0,
+    "peak_mb": 2.0
+   },
+   "Rust, overflow checks": {
+    "ms": 844.1,
+    "min_ms": 842.8,
+    "max_ms": 856.7,
+    "peak_mb": 2.0
+   },
+   "Go": {
+    "ms": 945.8,
+    "min_ms": 931.5,
+    "max_ms": 954.3,
+    "peak_mb": 2.0
+   },
+   "Node": {
+    "ms": 2054.3,
+    "min_ms": 2007.4,
+    "max_ms": 2081.5,
+    "peak_mb": 51.0
+   },
+   "Blood": {
+    "ms": 843.5,
+    "min_ms": 834.0,
+    "max_ms": 911.6,
+    "peak_mb": 1.5
+   },
+   "Rattle": {
+    "ms": 946.2,
+    "min_ms": 925.5,
+    "max_ms": 980.5,
+    "peak_mb": 0.2
+   }
+  },
+  "floats": {
+   "Ubi native": {
+    "ms": 125.6,
+    "min_ms": 123.1,
+    "max_ms": 141.3,
+    "peak_mb": 2.4
+   },
+   "Ubi JavaScript": {
+    "ms": 2188.6,
+    "min_ms": 2071.3,
+    "max_ms": 2516.2,
+    "peak_mb": 58.7
+   },
+   "Rust": {
+    "ms": 114.5,
+    "min_ms": 111.9,
+    "max_ms": 126.7,
+    "peak_mb": 2.0
+   },
+   "Rust, overflow checks": {
+    "ms": 127.7,
+    "min_ms": 118.8,
+    "max_ms": 141.6,
+    "peak_mb": 2.0
+   },
+   "Go": {
+    "ms": 111.5,
+    "min_ms": 109.7,
+    "max_ms": 115.1,
+    "peak_mb": 1.9
+   },
+   "Node": {
+    "ms": 148.1,
+    "min_ms": 144.8,
+    "max_ms": 154.0,
+    "peak_mb": 53.1
+   },
+   "Blood": {
+    "ms": 125.4,
+    "min_ms": 119.8,
+    "max_ms": 132.3,
+    "peak_mb": 1.4
+   },
+   "Rattle": {
+    "ms": 110.0,
+    "min_ms": 106.9,
+    "max_ms": 120.7,
+    "peak_mb": 0.2
+   }
+  },
+  "lists": {
+   "Ubi native": null,
+   "Ubi JavaScript": null,
+   "Rust": {
+    "ms": 114.9,
+    "min_ms": 113.7,
+    "max_ms": 118.8,
+    "peak_mb": 8.4
+   },
+   "Rust, overflow checks": {
+    "ms": 115.3,
+    "min_ms": 113.8,
+    "max_ms": 118.9,
+    "peak_mb": 8.4
+   },
+   "Go": {
+    "ms": 252.1,
+    "min_ms": 228.3,
+    "max_ms": 255.8,
+    "peak_mb": 21.2
+   },
+   "Node": {
+    "ms": 812.7,
+    "min_ms": 805.3,
+    "max_ms": 817.0,
+    "peak_mb": 159.1
+   },
+   "Blood": {
+    "ms": 47.4,
+    "min_ms": 45.9,
+    "max_ms": 48.4,
+    "peak_mb": 6.8
+   },
+   "Rattle": {
+    "ms": 55.1,
+    "min_ms": 54.4,
+    "max_ms": 56.8,
+    "peak_mb": 7.4
+   }
+  },
+  "words": {
+   "Ubi native": null,
+   "Ubi JavaScript": null,
+   "Rust": {
+    "ms": 24.9,
+    "min_ms": 23.8,
+    "max_ms": 25.2,
+    "peak_mb": 13.5
+   },
+   "Rust, overflow checks": {
+    "ms": 24.6,
+    "min_ms": 23.7,
+    "max_ms": 27.5,
+    "peak_mb": 13.5
+   },
+   "Go": {
+    "ms": 30.2,
+    "min_ms": 28.6,
+    "max_ms": 35.5,
+    "peak_mb": 18.6
+   },
+   "Node": {
+    "ms": 89.6,
+    "min_ms": 85.7,
+    "max_ms": 94.1,
+    "peak_mb": 87.2
+   },
+   "Blood": {
+    "ms": 11.7,
+    "min_ms": 11.5,
+    "max_ms": 14.0,
+    "peak_mb": 7.2
+   },
+   "Rattle": {
+    "ms": 13.3,
+    "min_ms": 12.3,
+    "max_ms": 18.4,
+    "peak_mb": 9.2
+   }
+  },
+  "records": {
+   "Ubi native": {
+    "ms": 46.8,
+    "min_ms": 45.9,
+    "max_ms": 49.9,
+    "peak_mb": 2.4
+   },
+   "Ubi JavaScript": {
+    "ms": 3710.0,
+    "min_ms": 3668.5,
+    "max_ms": 3783.9,
+    "peak_mb": 88.0
+   },
+   "Rust": {
+    "ms": 7.8,
+    "min_ms": 7.2,
+    "max_ms": 7.9,
+    "peak_mb": 2.2
+   },
+   "Rust, overflow checks": {
+    "ms": 10.0,
+    "min_ms": 9.5,
+    "max_ms": 11.2,
+    "peak_mb": 2.1
+   },
+   "Go": {
+    "ms": 110.1,
+    "min_ms": 105.9,
+    "max_ms": 112.2,
+    "peak_mb": 6.8
+   },
+   "Node": {
+    "ms": 135.2,
+    "min_ms": 130.8,
+    "max_ms": 137.6,
+    "peak_mb": 83.4
+   },
+   "Blood": {
+    "ms": 6.3,
+    "min_ms": 6.0,
+    "max_ms": 7.0,
+    "peak_mb": 1.8
+   },
+   "Rattle": {
+    "ms": 11.8,
+    "min_ms": 11.4,
+    "max_ms": 14.3,
+    "peak_mb": 0.2
+   }
+  }
+ },
+ "small": {
+  "calls": {
+   "Ubi native": {
+    "ms": 1.6,
+    "min_ms": 1.4,
+    "max_ms": 1.7,
+    "peak_mb": 2.2
+   },
+   "Ubi JavaScript": {
+    "ms": 47.5,
+    "min_ms": 45.6,
+    "max_ms": 51.3,
+    "peak_mb": 56.5
+   },
+   "Ubi interpreter": {
+    "ms": 128.9,
+    "min_ms": 126.0,
+    "max_ms": 130.8,
+    "peak_mb": 8.2
+   },
+   "Rust": {
+    "ms": 1.1,
+    "min_ms": 1.0,
+    "max_ms": 1.4,
+    "peak_mb": 2.0
+   },
+   "Rust, overflow checks": {
+    "ms": 1.2,
+    "min_ms": 1.1,
+    "max_ms": 1.3,
+    "peak_mb": 2.0
+   },
+   "Go": {
+    "ms": 2.3,
+    "min_ms": 2.1,
+    "max_ms": 2.5,
+    "peak_mb": 2.0
+   },
+   "Node": {
+    "ms": 26.2,
+    "min_ms": 24.3,
+    "max_ms": 28.9,
+    "peak_mb": 51.1
+   },
+   "Blood": {
+    "ms": 1.0,
+    "min_ms": 0.9,
+    "max_ms": 1.3,
+    "peak_mb": 1.5
+   },
+   "Rattle": {
+    "ms": 0.7,
+    "min_ms": 0.7,
+    "max_ms": 0.8,
+    "peak_mb": 0.2
+   }
+  },
+  "floats": {
+   "Ubi native": {
+    "ms": 1.2,
+    "min_ms": 1.1,
+    "max_ms": 1.4,
+    "peak_mb": 2.4
+   },
+   "Ubi JavaScript": {
+    "ms": 38.7,
+    "min_ms": 36.6,
+    "max_ms": 43.9,
+    "peak_mb": 57.2
+   },
+   "Ubi interpreter": {
+    "ms": 24.2,
+    "min_ms": 24.0,
+    "max_ms": 25.2,
+    "peak_mb": 8.1
+   },
+   "Rust": {
+    "ms": 1.0,
+    "min_ms": 0.9,
+    "max_ms": 1.3,
+    "peak_mb": 2.0
+   },
+   "Rust, overflow checks": {
+    "ms": 1.0,
+    "min_ms": 0.9,
+    "max_ms": 1.2,
+    "peak_mb": 2.0
+   },
+   "Go": {
+    "ms": 1.9,
+    "min_ms": 1.8,
+    "max_ms": 2.1,
+    "peak_mb": 2.0
+   },
+   "Node": {
+    "ms": 28.4,
+    "min_ms": 26.0,
+    "max_ms": 30.4,
+    "peak_mb": 52.9
+   },
+   "Blood": {
+    "ms": 0.8,
+    "min_ms": 0.7,
+    "max_ms": 0.9,
+    "peak_mb": 1.5
+   },
+   "Rattle": {
+    "ms": 0.4,
+    "min_ms": 0.4,
+    "max_ms": 0.5,
+    "peak_mb": 0.2
+   }
+  },
+  "lists": {
+   "Ubi native": {
+    "ms": 404.1,
+    "min_ms": 401.3,
+    "max_ms": 420.7,
+    "peak_mb": 2.8
+   },
+   "Ubi JavaScript": null,
+   "Ubi interpreter": {
+    "ms": 319.6,
+    "min_ms": 312.4,
+    "max_ms": 327.7,
+    "peak_mb": 9.4
+   },
+   "Rust": {
+    "ms": 2.2,
+    "min_ms": 2.0,
+    "max_ms": 2.5,
+    "peak_mb": 2.2
+   },
+   "Rust, overflow checks": {
+    "ms": 2.0,
+    "min_ms": 1.9,
+    "max_ms": 2.2,
+    "peak_mb": 2.2
+   },
+   "Go": {
+    "ms": 9.0,
+    "min_ms": 8.4,
+    "max_ms": 9.3,
+    "peak_mb": 7.2
+   },
+   "Node": {
+    "ms": 38.9,
+    "min_ms": 36.7,
+    "max_ms": 44.4,
+    "peak_mb": 56.3
+   },
+   "Blood": {
+    "ms": 1.8,
+    "min_ms": 1.7,
+    "max_ms": 2.0,
+    "peak_mb": 1.9
+   },
+   "Rattle": {
+    "ms": 1.8,
+    "min_ms": 1.7,
+    "max_ms": 2.0,
+    "peak_mb": 0.2
+   }
+  },
+  "words": {
+   "Ubi native": {
+    "ms": 597.4,
+    "min_ms": 583.2,
+    "max_ms": 609.6,
+    "peak_mb": 2.7
+   },
+   "Ubi JavaScript": {
+    "ms": 808.2,
+    "min_ms": 795.0,
+    "max_ms": 825.8,
+    "peak_mb": 87.4
+   },
+   "Ubi interpreter": {
+    "ms": 205.8,
+    "min_ms": 202.9,
+    "max_ms": 217.7,
+    "peak_mb": 8.9
+   },
+   "Rust": {
+    "ms": 1.8,
+    "min_ms": 1.6,
+    "max_ms": 2.0,
+    "peak_mb": 2.4
+   },
+   "Rust, overflow checks": {
+    "ms": 1.7,
+    "min_ms": 1.5,
+    "max_ms": 1.9,
+    "peak_mb": 2.4
+   },
+   "Go": {
+    "ms": 2.6,
+    "min_ms": 2.5,
+    "max_ms": 2.9,
+    "peak_mb": 2.6
+   },
+   "Node": {
+    "ms": 26.3,
+    "min_ms": 25.6,
+    "max_ms": 26.9,
+    "peak_mb": 46.8
+   },
+   "Blood": {
+    "ms": 1.1,
+    "min_ms": 1.1,
+    "max_ms": 1.4,
+    "peak_mb": 1.9
+   },
+   "Rattle": {
+    "ms": 1.0,
+    "min_ms": 0.9,
+    "max_ms": 1.1,
+    "peak_mb": 0.8
+   }
+  },
+  "records": {
+   "Ubi native": {
+    "ms": 2.7,
+    "min_ms": 2.6,
+    "max_ms": 2.8,
+    "peak_mb": 2.4
+   },
+   "Ubi JavaScript": {
+    "ms": 93.7,
+    "min_ms": 92.2,
+    "max_ms": 100.0,
+    "peak_mb": 64.2
+   },
+   "Ubi interpreter": {
+    "ms": 97.5,
+    "min_ms": 95.4,
+    "max_ms": 102.0,
+    "peak_mb": 10.1
+   },
+   "Rust": {
+    "ms": 1.1,
+    "min_ms": 1.0,
+    "max_ms": 1.7,
+    "peak_mb": 2.1
+   },
+   "Rust, overflow checks": {
+    "ms": 1.2,
+    "min_ms": 1.0,
+    "max_ms": 1.3,
+    "peak_mb": 2.1
+   },
+   "Go": {
+    "ms": 3.9,
+    "min_ms": 3.7,
+    "max_ms": 4.4,
+    "peak_mb": 4.1
+   },
+   "Node": {
+    "ms": 32.1,
+    "min_ms": 29.9,
+    "max_ms": 34.4,
+    "peak_mb": 55.4
+   },
+   "Blood": {
+    "ms": 0.9,
+    "min_ms": 0.8,
+    "max_ms": 0.9,
+    "peak_mb": 1.9
+   },
+   "Rattle": {
+    "ms": 0.7,
+    "min_ms": 0.6,
+    "max_ms": 0.8,
+    "peak_mb": 0.2
+   }
+  }
+ },
+ "builds": {
+  "small": {
+   "lines": {
+    "ubi": 149,
+    "rs": 149,
+    "go": 211,
+    "blood": 150
+   },
+   "Ubi native, release": {
+    "first_ms": 239,
+    "edit_ms": 241,
+    "size_kb": 4284
+   },
+   "Ubi JavaScript, release": {
+    "first_ms": 7,
+    "edit_ms": 6
+   },
+   "Rust, release": {
+    "first_ms": 76,
+    "edit_ms": 77,
+    "size_kb": 4252
+   },
+   "Rust, development": {
+    "first_ms": 81,
+    "edit_ms": 75,
+    "size_kb": 4271
+   },
+   "Rust, overflow checks, release": {
+    "first_ms": 77,
+    "edit_ms": 78,
+    "size_kb": 4252
+   },
+   "Go, release": {
+    "first_ms": 123,
+    "edit_ms": 123,
+    "size_kb": 2294
+   },
+   "Blood, release": {
+    "first_ms": 299,
+    "edit_ms": 148,
+    "size_kb": 105
+   },
+   "Blood, development": {
+    "first_ms": 306,
+    "edit_ms": 146,
+    "size_kb": 330
+   },
+   "Rattle, release": {
+    "first_ms": 137,
+    "edit_ms": 123,
+    "size_kb": 85
+   },
+   "Rattle, development": {
+    "first_ms": 35,
+    "edit_ms": 34,
+    "size_kb": 95
+   },
+   "Ubi native, check only": {
+    "first_ms": 3,
+    "edit_ms": 3
+   }
+  },
+  "large": {
+   "lines": {
+    "ubi": 14504,
+    "rs": 14504,
+    "go": 20506,
+    "blood": 14505
+   },
+   "Ubi native, release": {
+    "first_ms": 8988,
+    "edit_ms": 8754,
+    "size_kb": 4284
+   },
+   "Ubi JavaScript, release": {
+    "first_ms": 159,
+    "edit_ms": 164
+   },
+   "Rust, release": {
+    "first_ms": 505,
+    "edit_ms": 496,
+    "size_kb": 4252
+   },
+   "Rust, development": {
+    "first_ms": 852,
+    "edit_ms": 524,
+    "size_kb": 5971
+   },
+   "Rust, overflow checks, release": {
+    "first_ms": 674,
+    "edit_ms": 682,
+    "size_kb": 4252
+   },
+   "Go, release": {
+    "first_ms": 425,
+    "edit_ms": 434,
+    "size_kb": 2755
+   },
+   "Blood, release": {
+    "first_ms": 927,
+    "edit_ms": 456,
+    "size_kb": 299
+   },
+   "Blood, development": {
+    "first_ms": 698,
+    "edit_ms": 306,
+    "size_kb": 2196
+   },
+   "Rattle, release": {
+    "first_ms": 199,
+    "edit_ms": 195,
+    "size_kb": 368
+   },
+   "Rattle, development": {
+    "first_ms": 81,
+    "edit_ms": 83,
+    "size_kb": 911
+   },
+   "Ubi native, check only": {
+    "first_ms": 136,
+    "edit_ms": 115
+   }
+  }
+ }
+}

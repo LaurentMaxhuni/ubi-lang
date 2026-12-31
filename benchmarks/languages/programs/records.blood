@@ -1,0 +1,38 @@
+namespace bench
+
+@derive(Copy) struct Ball { x: f64, y: f64, vx: f64, vy: f64, bounces: i32 }
+
+fn step(ball: Ball) -> Ball {
+    let x = ball.x + ball.vx
+    let y = ball.y + ball.vy
+    let hit_x = x < 0.0 || x > 100.0
+    let hit_y = y < 0.0 || y > 100.0
+    Ball {
+        x: x,
+        y: y,
+        vx: if hit_x { -ball.vx } else { ball.vx },
+        vy: if hit_y { -ball.vy } else { ball.vy },
+        bounces: ball.bounces + if hit_x || hit_y { 1 } else { 0 },
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let balls = Vec.new<Ball>()
+    for n in 0..1000i32 {
+        balls.push(Ball {
+            x: (n % 100).to_f64(),
+            y: (n % 37).to_f64(),
+            vx: (n % 7).to_f64() * 0.5 + 0.25,
+            vy: (n % 5).to_f64() * 0.5 + 0.25,
+            bounces: 0,
+        })
+    }
+    for _ in 0..5000 {
+        let next = Vec.with_capacity<Ball>(balls.len())
+        for ball in balls { next.push(step(ball)) }
+        balls = next
+    }
+    let total: i32 = 0
+    for ball in balls { total = total + ball.bounces }
+    std.sys.Stdio.write_out("${total}\n")?
+}

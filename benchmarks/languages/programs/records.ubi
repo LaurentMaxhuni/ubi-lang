@@ -1,0 +1,26 @@
+record Ball { x: float, y: float, vx: float, vy: float, bounces: int }
+
+fn step(ball: Ball) -> Ball {
+    let x = ball.x + ball.vx
+    let y = ball.y + ball.vy
+    let hitX = x < 0.0 || x > 100.0
+    let hitY = y < 0.0 || y > 100.0
+    Ball {
+        x: x,
+        y: y,
+        vx: if hitX { -ball.vx } else { ball.vx },
+        vy: if hitY { -ball.vy } else { ball.vy },
+        bounces: ball.bounces + (if hitX || hitY { 1 } else { 0 })
+    }
+}
+export fn main() -> int {
+    var balls: List<Ball> = []
+    for n in 0..1000 {
+        balls = append(balls, Ball {
+            x: toFloat(n % 100), y: toFloat(n % 37),
+            vx: toFloat(n % 7) * 0.5 + 0.25, vy: toFloat(n % 5) * 0.5 + 0.25, bounces: 0
+        })
+    }
+    for i in 0..5000 { balls = balls.map(step) }
+    balls.fold(0, (sum, ball) => sum + ball.bounces)
+}

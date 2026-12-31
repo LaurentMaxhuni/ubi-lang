@@ -1,0 +1,23 @@
+namespace bench
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let size: i32 = 1000
+    let inside: i32 = 0
+    for row in 0..size {
+        for column in 0..size {
+            let a = column.to_f64() * 3.0 / 1000.0 - 2.0
+            let b = row.to_f64() * 2.0 / 1000.0 - 1.0
+            let x: f64 = 0.0
+            let y: f64 = 0.0
+            let steps: i32 = 0
+            while steps < 200 && x * x + y * y <= 4.0 {
+                let next = x * x - y * y + a
+                y = 2.0 * x * y + b
+                x = next
+                steps = steps + 1
+            }
+            if steps == 200 { inside = inside + 1 }
+        }
+    }
+    std.sys.Stdio.write_out("${inside}\n")?
+}
