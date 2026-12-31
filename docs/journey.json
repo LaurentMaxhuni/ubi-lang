@@ -3,6 +3,14 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Speed up lists, maps and JavaScript integers",
+      "detail": "Filling a list or map in a loop no longer copies it each time, large maps find keys by hash, and JavaScript integers use plain numbers. Results match on all four engines. In review.",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
       "state": "done",
       "title": "Ship Ubi 0.5",
       "detail": "Published v0.5.0 in run 52976648178. All archive checksums match. The Windows installer, a fresh starter, the live site and its playground were checked.",

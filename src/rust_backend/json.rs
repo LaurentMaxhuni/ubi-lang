@@ -83,7 +83,7 @@ impl Emitter<'_> {
                     T::Map { key, value } => {
                         let k = codec(*key);
                         let v = codec(*value);
-                        dec=format!("let mut seen=std::collections::BTreeSet::new();let mut entries=Vec::new();for pair in j.array()?{{let [a,b]=pair.array()? else{{return None}};let key={k}_read(a,d+1)?;if !seen.insert(key.clone()){{return None}}entries.push((key,{v}_read(b,d+1)?));}} UbiMap(entries)");
+                        dec=format!("let mut map=UbiMap::default();for pair in j.array()?{{let [a,b]=pair.array()? else{{return None}};let key={k}_read(a,d+1)?;if map.get(&key).is_some(){{return None}}map.insert(key,{v}_read(b,d+1)?);}} map");
                     }
                     T::Option(t) => {
                         let f = codec(*t);

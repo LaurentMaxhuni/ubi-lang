@@ -63,7 +63,7 @@ fn main() {
         "ordered lookup",
         10000,
         |s| pairs().iter().find(|e| e.0 == key(s)).map(|e| e.1),
-        |s| ubi::ubi_lookup(ubi::UbiMap(pairs()), key(s)).unwrap(),
+        |s| ubi::ubi_lookup(pairs().into(), key(s)).unwrap(),
     );
     compare(
         "ordered update",
@@ -77,7 +77,7 @@ fn main() {
             }
             m
         },
-        |s| ubi::ubi_update(ubi::UbiMap(pairs()), key(s), s).unwrap().0,
+        |s| ubi::ubi_update(pairs().into(), key(s), s).unwrap().into_entries(),
     );
     let keys: Vec<i32> = (0..1024).map(|i| i * 37 % 991).collect();
     let input = || black_box(&keys).clone();

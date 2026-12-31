@@ -10,6 +10,10 @@ fn bounded<T: Aggregate>(value: T) -> Result<T, Fault> {
     check_depth(&value)?;
     Ok(value)
 }
+/// Check a new item before it goes into a list or map, which adds one level.
+fn check_item<T: Aggregate>(item: &T) -> Result<(), Fault> {
+    if item.fits(31) { Ok(()) } else { Err(NESTING) }
+}
 macro_rules! leaf {
     ($($t:ty),*) => { $(impl Aggregate for $t {
         const LEAF: bool = true;
@@ -49,6 +53,6 @@ impl<T: Aggregate, E: Aggregate> Aggregate for Result<T, E> {
 impl<K: Aggregate, V: Aggregate> Aggregate for UbiMap<K,V> {
     fn fits(&self, n: u8) -> bool {
         n > 0 && ((K::LEAF && V::LEAF) ||
-            self.0.iter().all(|(k,v)| k.fits(n - 1) && v.fits(n - 1)))
+            self.entries().iter().all(|(k,v)| k.fits(n - 1) && v.fits(n - 1)))
     }
 }

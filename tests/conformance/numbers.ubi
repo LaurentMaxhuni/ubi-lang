@@ -106,3 +106,37 @@ export fn parseFloatRejects() -> bool {
 export fn parseFloatKeepsNegativeZero() -> float { parseFloat("-0") ?? 1.0 }
 // expect 1200.0
 export fn parseFloatExponent() -> float { parseFloat("+1.2E+3") ?? 0.0 }
+
+// The largest and smallest results that fit, computed from values.
+fn plus(a: int, b: int) -> int { a + b }
+fn minus(a: int, b: int) -> int { a - b }
+fn times(a: int, b: int) -> int { a * b }
+// expect 2147483647
+export fn addToMaximum() -> int { plus(2147483646, 1) }
+// expect -2147483648
+export fn addToMinimum() -> int { plus(-2147483647, -1) }
+// fault UBI-R0001
+export fn addBelowMinimum() -> int { plus(-2147483648, -1) }
+// expect 2147483647
+export fn subtractToMaximum() -> int { minus(-1, -2147483648) }
+// fault UBI-R0001
+export fn subtractAboveMaximum() -> int { minus(0, -2147483648) }
+// expect -2147483648
+export fn multiplyValuesToMinimum() -> int { times(65536, -32768) }
+// fault UBI-R0001
+export fn multiplyAboveMaximum() -> int { times(65536, 32768) }
+// expect 2147483647
+export fn multiplyToMaximum() -> int { times(-2147483647, -1) }
+// fault UBI-R0001
+export fn multiplyMinimumByMinusOne() -> int { times(-2147483648, -1) }
+// fault UBI-R0001
+export fn multiplyMinimumByItself() -> int { times(-2147483648, -2147483648) }
+// Integers have a single zero, whichever way it was computed.
+// expect "0 0 0 Infinity Infinity Infinity"
+export fn integerZeroHasNoSign() -> string {
+    let zeroes = [times(-1, 0), times(0, -5), plus(times(-1, 0), times(-1, 0)), minus(times(-3, 0), 0)]
+    let sign = (n: int) => if 1.0 / toFloat(n) > 0.0 { "Infinity" } else { "-Infinity" }
+    zeroes.sliceList(0, 3).map(n => toString(n)).join(" ") + " " + zeroes.sliceList(1, 4).map(sign).join(" ")
+}
+// expect 0.0
+export fn productZeroIsPositive() -> int { times(-1, 0) }

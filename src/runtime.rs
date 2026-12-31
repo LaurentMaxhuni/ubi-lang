@@ -693,6 +693,7 @@ fn encode(value: &Value, budget: &mut BoundaryBudget, depth: usize) -> Result<Js
         }
         Value::Map { entries, .. } => Json::Array(
             entries
+                .entries()
                 .iter()
                 .map(|(k, v)| {
                     Ok(json!([

@@ -882,7 +882,8 @@ host argument types.
 
 `Map<K,V>` accepts int/bool/string keys. `mapEmpty`, `mapSet`, `mapGet`,
 `mapHas`, `mapRemove`, `mapKeys`, `mapValues`, and `length` preserve immutable
-values and insertion order. Map host arguments use serialized entry arrays;
+values and insertion order. Large maps find keys by hash since 0.6. Map host
+arguments use serialized entry arrays;
 Result uses the enum tag/values envelope.
 
 Run focused examples:

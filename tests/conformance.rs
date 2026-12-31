@@ -10,13 +10,14 @@ use serde_json::{json, Value as Json};
 use ubi_lang::{Compiler, ProgramHost, Severity};
 
 /// `rules` holds the examples from SPEC.md.
-const TOPICS: [&str; 7] = [
+const TOPICS: [&str; 8] = [
     "numbers",
     "strings",
     "control",
     "data",
     "functions",
     "types",
+    "collections",
     "rules",
 ];
 const EFFECTS: &str = include_str!("conformance/effects.ubi");
