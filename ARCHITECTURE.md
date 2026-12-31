@@ -20,6 +20,7 @@ Expect `maps: apples, pears; total=8`. Follow that input through the code below.
 | Interpreter | [Compiler::runtime](src/lib.rs) hands analysis to the [runtime](src/runtime.rs) and [interpreter](src/interpreter.rs) | Values, errors and resource limits |
 | JavaScript | [ir::lower](src/ir.rs) → [js_backend::emit](src/js_backend.rs) | Generated modules and observable behavior |
 | Compiled targets | The same IR → [rust_backend::emit](src/rust_backend.rs) | Supported operations and explicit diagnostics for unsupported ones |
+| Fast native builds (0.6 development, `cranelift` feature) | The same IR → [cranelift_backend::compile](src/cranelift_backend.rs) → [native_link](src/native_link.rs) | Same results as generated Rust, and a fallback to it for anything unsupported |
 
 The intermediate representation (IR) is the shared form used by the emitters. A passing interpreter test alone cannot establish that either emitter implements a change.
 
