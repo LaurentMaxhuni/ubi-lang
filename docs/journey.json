@@ -3,9 +3,10 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
-      "title": "Prepare the 0.5 release candidate",
-      "detail": "Version, release notes, guides and website updated. Testing setup, starters and packaging with a release build in fresh folders.",
+      "state": "done",
+      "title": "Ship Ubi 0.5",
+      "detail": "Published v0.5.0 in run 52976648178. All archive checksums match. The Windows installer, a fresh starter, the live site and its playground were checked.",
+      "commit": "131178e",
       "category": "Releases",
       "phase": "Roadmap",
       "target": "0.5"
