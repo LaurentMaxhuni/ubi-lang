@@ -6,7 +6,11 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const RUNTIME: &str = include_str!("native_runtime.rs.in");
+const RUNTIME: &str = concat!(
+    "#![allow(dead_code)]\n",
+    include_str!("native_runtime.rs.in"),
+    include_str!("numeric.rs")
+);
 const LIBRARY: &str = if cfg!(target_env = "msvc") {
     "runtime.lib"
 } else {

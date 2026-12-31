@@ -1,17 +1,21 @@
-//! Compiles integer programs straight from Ubi's IR to an object file, for development
+//! Compiles programs with integers and strings straight from Ubi's IR to an object file, for development
 //! builds. The first thing it cannot compile stops it, and the caller uses Rust instead.
+//!
+//! A string is a pointer that the runtime counts references to. Every expression gives its
+//! user a reference to keep or release, and calls take over the references passed to them.
+//! Faults end the program, so they release nothing.
 use std::collections::{HashMap, VecDeque};
 
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::{I32, I64, I8};
 use cranelift_codegen::ir::{
-    AbiParam, Block, BlockArg, FuncRef, InstBuilder, Signature, Type, Value,
+    AbiParam, Block, BlockArg, FuncRef, InstBuilder, MemFlagsData, Signature, Type, Value,
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_codegen::Context;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
-use cranelift_module::{default_libcall_names, FuncId, Linkage, Module};
+use cranelift_module::{default_libcall_names, DataDescription, FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use crate::analyzer::{FunctionKey, ValueType};
@@ -24,7 +28,11 @@ const MAX_CALLS: i32 = 1000;
 /// Faults are the number in their code, such as 1 for UBI-R0001. Zero means none.
 const OVERFLOW: i64 = 1;
 const ZERO: i64 = 2;
+const LENGTH: i64 = 3;
 const CALLS: i64 = 5;
+
+/// Strings are the only values this wide.
+const STRING: Type = I64;
 
 /// What stopped this backend, and where.
 pub(crate) struct Unsupported {
@@ -62,13 +70,14 @@ fn machine_type(ty: ValueType, span: &Span) -> Lowered<Option<Type>> {
     match ty {
         ValueType::Int => Ok(Some(I32)),
         ValueType::Bool => Ok(Some(I8)),
+        ValueType::String => Ok(Some(STRING)),
         ValueType::Unit => Ok(None),
         other => unsupported(format!("the type {}", other.name()), span),
     }
 }
 
-/// Exports `ubi_entry`, which runs `main` and returns its value in the low 32 bits.
-/// The high bits are 0 for int, 1 for bool, 2 for unit and 10 more than a fault.
+/// Exports `ubi_entry`, which runs `main` and stores its value where it is told to. It
+/// returns 0 for int, 1 for bool, 2 for unit, 3 for a string and 10 more than a fault.
 pub(crate) fn compile(program: &Program, entry: &str) -> Lowered<Vec<u8>> {
     let main = program
         .functions
@@ -161,33 +170,35 @@ fn define_entry(
 ) -> Lowered<()> {
     module.clear_context(context);
     context.func.signature = module.make_signature();
-    context.func.signature.returns.push(AbiParam::new(I64));
+    context.func.signature.params.push(AbiParam::new(I64));
+    context.func.signature.returns.push(AbiParam::new(I32));
     let id = module
         .declare_function("ubi_entry", Linkage::Export, &context.func.signature)
         .map_err(failed)?;
     let config = module.target_config();
     let mut builder = FunctionBuilder::new(&mut context.func, scratch);
     let block = builder.create_block();
+    builder.append_block_params_for_function_params(block);
     builder.switch_to_block(block);
+    let output = builder.block_params(block)[0];
     let target = module.declare_func_in_func(main_id, builder.func);
     let depth = builder.ins().iconst(I32, 0);
     let call = builder.ins().call(target, &[depth]);
     let results = builder.inst_results(call).to_vec();
     let fault = *results.last().unwrap();
     let (kind, value) = match main.return_type {
-        ValueType::Int => (0, results[0]),
-        ValueType::Bool => (1, builder.ins().uextend(I32, results[0])),
-        _ => (2, depth),
+        ValueType::Int => (0, builder.ins().uextend(I64, results[0])),
+        ValueType::Bool => (1, builder.ins().uextend(I64, results[0])),
+        ValueType::String => (3, results[0]),
+        _ => (2, output),
     };
+    builder
+        .ins()
+        .store(MemFlagsData::trusted(), value, output, 0);
     let kind = builder.ins().iconst(I32, kind);
     let ten = builder.ins().iconst(I32, 10);
     let code = builder.ins().iadd(fault, ten);
-    let tag = builder.ins().select(fault, code, kind);
-    let value = builder.ins().uextend(I64, value);
-    let tag = builder.ins().uextend(I64, tag);
-    let shift = builder.ins().iconst(I32, 32);
-    let tag = builder.ins().ishl(tag, shift);
-    let result = builder.ins().bor(tag, value);
+    let result = builder.ins().select(fault, code, kind);
     builder.ins().return_(&[result]);
     builder.seal_all_blocks();
     builder.finalize(config);
@@ -215,6 +226,24 @@ impl<'a> Functions<'a> {
         self.queue.push_back(function);
         Ok(id)
     }
+
+    /// A function of the runtime in native_runtime.rs.in.
+    fn runtime(&mut self, name: &str, inputs: &[Type], output: Option<Type>) -> Lowered<FuncId> {
+        let abi = |ty| {
+            let parameter = AbiParam::new(ty);
+            if ty == I8 {
+                parameter.uext()
+            } else {
+                parameter
+            }
+        };
+        let mut signature = self.module.make_signature();
+        signature.params.extend(inputs.iter().copied().map(abi));
+        signature.returns.extend(output.map(abi));
+        self.module
+            .declare_function(name, Linkage::Import, &signature)
+            .map_err(failed)
+    }
 }
 
 fn lower_function<'a>(
@@ -236,6 +265,7 @@ fn lower_function<'a>(
         depth: *inputs.last().unwrap(),
         returns: function.return_type,
         scopes: vec![HashMap::new()],
+        owned: Vec::new(),
         loops: Vec::new(),
         targets: HashMap::new(),
         builder,
@@ -263,6 +293,21 @@ fn lower_function<'a>(
     Ok(())
 }
 
+/// A string this function must release.
+#[derive(Clone, Copy)]
+enum Owned {
+    Variable(Variable),
+    /// An operand that waits for the ones after it.
+    Value(Value),
+}
+
+struct Loop {
+    next: Block,
+    exit: Block,
+    /// How many strings were owned outside the loop's body.
+    owned: usize,
+}
+
 struct Lowerer<'a, 'f, 'b, 'c> {
     program: &'a Program,
     functions: &'f mut Functions<'a>,
@@ -272,16 +317,22 @@ struct Lowerer<'a, 'f, 'b, 'c> {
     depth: Value,
     returns: ValueType,
     scopes: Vec<HashMap<&'c str, Variable>>,
-    /// Where `continue` and `break` go, innermost loop last.
-    loops: Vec<(Block, Block)>,
+    owned: Vec<Owned>,
+    /// Innermost last.
+    loops: Vec<Loop>,
     targets: HashMap<FuncId, FuncRef>,
 }
 
 impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
     fn block(&mut self, block: &'a BlockIr) -> Lowered<Out> {
+        let outside = self.owned.len();
         self.scopes.push(HashMap::new());
         let result = self.statements(block);
         self.scopes.pop();
+        if !matches!(result, Err(_) | Ok(Out::Never)) {
+            self.release_from(outside)?;
+        }
+        self.owned.truncate(outside);
         result
     }
 
@@ -310,13 +361,15 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
                     return Ok(Out::Never);
                 };
                 let variable = self.variable(name, span)?;
+                let old = self.builder.use_var(variable);
+                self.release(old)?;
                 self.builder.def_var(variable, value);
             }
-            S::Expression(value) => {
-                if let Out::Never = self.expr(value)? {
-                    return Ok(Out::Never);
-                }
-            }
+            S::Expression(value) => match self.expr(value)? {
+                Out::Value(value) => self.release(value)?,
+                Out::Unit => {}
+                Out::Never => return Ok(Out::Never),
+            },
             S::Return(value) => {
                 let result = match value {
                     Some(value) => self.expr(value)?,
@@ -334,9 +387,10 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
                 body,
             } => return self.for_loop(name, iterable, body),
             S::Break | S::Continue => {
-                let Some(&(next, exit)) = self.loops.last() else {
+                let Some(&Loop { next, exit, owned }) = self.loops.last() else {
                     return unsupported("a loop exit here", span);
                 };
+                self.release_from(owned)?;
                 let target = if matches!(statement, S::Break) {
                     exit
                 } else {
@@ -370,9 +424,17 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
     }
 
     fn for_loop(&mut self, name: &'a str, iterable: &'a ExprIr, body: &'a BlockIr) -> Lowered<Out> {
+        if iterable.ty == ValueType::String {
+            return self.for_character(name, iterable, body);
+        }
         let bounds = match &iterable.kind {
             E::Builtin { name, arguments } if name == "range" => arguments.as_slice(),
-            _ => return unsupported("loops over anything except a range", &iterable.span),
+            _ => {
+                return unsupported(
+                    "loops over anything except a range or string",
+                    &iterable.span,
+                )
+            }
         };
         let Some(bounds) = self.operands(bounds)? else {
             return Ok(Out::Never);
@@ -408,8 +470,63 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         Ok(Out::Unit)
     }
 
+    /// Runs the body with one string for each Unicode scalar.
+    fn for_character(
+        &mut self,
+        name: &'a str,
+        iterable: &'a ExprIr,
+        body: &'a BlockIr,
+    ) -> Lowered<Out> {
+        let result = self.expr(iterable)?;
+        let Some(text) = self.value(result, &iterable.span)? else {
+            return Ok(Out::Never);
+        };
+        let outside = self.owned.len();
+        self.owned.push(Owned::Value(text));
+        let position = self.builder.declare_var(I64);
+        let zero = self.builder.ins().iconst(I64, 0);
+        self.builder.def_var(position, zero);
+        let [next, inside, exit] = [(); 3].map(|()| self.builder.create_block());
+        self.builder.ins().jump(next, &[]);
+
+        // The position after this scalar, or zero at the end.
+        self.builder.switch_to_block(next);
+        let start = self.builder.use_var(position);
+        let end = self.runtime("ubi_next", &[text, start], Some(I64))?;
+        self.builder.def_var(position, end);
+        self.builder.ins().brif(end, inside, &[], exit, &[]);
+
+        self.enter(inside);
+        let item = self.runtime("ubi_part", &[text, start, end], Some(STRING))?;
+        self.scopes.push(HashMap::new());
+        self.loops.push(Loop {
+            next,
+            exit,
+            owned: self.owned.len(),
+        });
+        self.bind(name, item);
+        let result = self.block(body);
+        self.loops.pop();
+        self.scopes.pop();
+        if !matches!(result?, Out::Never) {
+            // The item is owned by the body, unlike the string it came from.
+            self.release_from(outside + 1)?;
+            self.builder.ins().jump(next, &[]);
+        }
+        self.builder.seal_block(next);
+        self.enter(exit);
+        self.owned.truncate(outside + 1);
+        self.release_from(outside)?;
+        self.owned.truncate(outside);
+        Ok(Out::Unit)
+    }
+
     fn loop_body(&mut self, body: &'a BlockIr, next: Block, exit: Block) -> Lowered<()> {
-        self.loops.push((next, exit));
+        self.loops.push(Loop {
+            next,
+            exit,
+            owned: self.owned.len(),
+        });
         let result = self.block(body);
         self.loops.pop();
         if !matches!(result?, Out::Never) {
@@ -425,8 +542,13 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
             E::Unit => return Ok(Out::Unit),
             E::Local(name) => {
                 let variable = self.variable(name, &expr.span)?;
-                self.builder.use_var(variable)
+                let value = self.builder.use_var(variable);
+                if expr.ty == ValueType::String {
+                    self.runtime("ubi_retain", &[value], None)?;
+                }
+                value
             }
+            E::String(text) => self.literal(text)?,
             E::Block(block) => return self.block(block),
             E::If {
                 condition,
@@ -457,7 +579,7 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
                 operator,
                 right,
             } => return self.binary(expr, left, *operator, right),
-            E::Builtin { name, .. } => return unsupported(format!("`{name}`"), &expr.span),
+            E::Builtin { name, arguments } => return self.builtin(expr, name, arguments),
             E::Match { .. } => return unsupported("`match`", &expr.span),
             // Mostly values of other types, so the type says the most.
             _ => {
@@ -528,11 +650,7 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
             return unsupported("this call", &expr.span);
         };
         let id = self.functions.id(function)?;
-        let target = *self.targets.entry(id).or_insert_with(|| {
-            self.functions
-                .module
-                .declare_func_in_func(id, self.builder.func)
-        });
+        let target = self.target(id);
         let one = self.builder.ins().iconst(I32, 1);
         arguments.push(self.builder.ins().iadd(self.depth, one));
         let call = self.builder.ins().call(target, &arguments);
@@ -557,11 +675,11 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         right: &'a ExprIr,
     ) -> Lowered<Out> {
         use Symbol::*;
-        let result = self.expr(left)?;
-        let Some(a) = self.value(result, &left.span)? else {
-            return Ok(Out::Never);
-        };
         if matches!(operator, AndAnd | OrOr) {
+            let result = self.expr(left)?;
+            let Some(a) = self.value(result, &left.span)? else {
+                return Ok(Out::Never);
+            };
             let [rest, after] = [(); 2].map(|()| self.builder.create_block());
             let known = [BlockArg::Value(a)];
             if operator == AndAnd {
@@ -574,10 +692,22 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
             self.join(result, after, expr)?;
             return self.after(after, expr);
         }
-        let result = self.expr(right)?;
-        let Some(b) = self.value(result, &right.span)? else {
+        let Some(values) = self.operands([left, right])? else {
             return Ok(Out::Never);
         };
+        let (a, b) = (values[0], values[1]);
+        if left.ty == ValueType::String {
+            return Ok(Out::Value(match operator {
+                Plus => self.runtime("ubi_concat", &values, Some(STRING))?,
+                EqualEqual => self.runtime("ubi_equal", &values, Some(I8))?,
+                BangEqual => {
+                    let equal = self.runtime("ubi_equal", &values, Some(I8))?;
+                    let one = self.builder.ins().iconst(I8, 1);
+                    self.builder.ins().bxor(equal, one)
+                }
+                _ => return unsupported("this operator", &expr.span),
+            }));
+        }
         if expr.ty == ValueType::Int {
             return self.arithmetic(expr, a, operator, b, right);
         }
@@ -634,16 +764,120 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         Ok(Out::Value(value))
     }
 
+    /// Built-in functions that the runtime has too. It takes over their arguments.
+    fn builtin(&mut self, expr: &ExprIr, name: &str, arguments: &'a [ExprIr]) -> Lowered<Out> {
+        use ValueType::{Bool, Int, String};
+        let types: Vec<_> = arguments.iter().map(|argument| argument.ty).collect();
+        let function = match (name, &types[..]) {
+            ("length", [String]) => "ubi_length",
+            ("toString", [Int]) => "ubi_int_text",
+            ("toString", [Bool]) => "ubi_bool_text",
+            ("toString", [String]) => return self.expr(&arguments[0]),
+            ("contains", [String, String]) => "ubi_contains",
+            ("startsWith", _) => "ubi_starts_with",
+            ("endsWith", _) => "ubi_ends_with",
+            ("indexOf", _) => "ubi_index_of",
+            ("lastIndexOf", _) => "ubi_last_index_of",
+            ("trim", _) => "ubi_trim",
+            ("asciiLower", _) => "ubi_ascii_lower",
+            ("asciiUpper", _) => "ubi_ascii_upper",
+            ("reverseString", _) => "ubi_reverse",
+            ("replace", _) => "ubi_replace",
+            ("slice", _) => "ubi_slice",
+            _ => return unsupported(format!("`{name}`"), &expr.span),
+        };
+        let Some(values) = self.operands(arguments)? else {
+            return Ok(Out::Never);
+        };
+        let result = self.runtime(function, &values, machine_type(expr.ty, &expr.span)?)?;
+        if name == "length" {
+            let long = self.compare(IntCC::SignedLessThan, result, 0);
+            self.fault_if(long, LENGTH);
+        }
+        Ok(Out::Value(result))
+    }
+
+    /// Calls a runtime function, which must have exactly these types. The result is
+    /// meaningless when it returns nothing.
+    fn runtime(&mut self, name: &str, inputs: &[Value], output: Option<Type>) -> Lowered<Value> {
+        let types: Vec<_> = inputs
+            .iter()
+            .map(|value| self.builder.func.dfg.value_type(*value))
+            .collect();
+        let id = self.functions.runtime(name, &types, output)?;
+        let target = self.target(id);
+        let call = self.builder.ins().call(target, inputs);
+        Ok(self
+            .builder
+            .inst_results(call)
+            .first()
+            .copied()
+            .unwrap_or(self.depth))
+    }
+
+    fn target(&mut self, id: FuncId) -> FuncRef {
+        *self.targets.entry(id).or_insert_with(|| {
+            self.functions
+                .module
+                .declare_func_in_func(id, self.builder.func)
+        })
+    }
+
+    fn literal(&mut self, text: &str) -> Lowered<Value> {
+        let module = &mut self.functions.module;
+        let id = module
+            .declare_anonymous_data(false, false)
+            .map_err(failed)?;
+        let mut data = DataDescription::new();
+        // An empty section would have no address.
+        data.define(if text.is_empty() { " " } else { text }.as_bytes().into());
+        module.define_data(id, &data).map_err(failed)?;
+        let place = module.declare_data_in_func(id, self.builder.func);
+        let start = self.builder.ins().symbol_value(I64, place);
+        let length = self.builder.ins().iconst(I64, text.len() as i64);
+        self.runtime("ubi_text", &[start, length], Some(STRING))
+    }
+
+    fn release(&mut self, value: Value) -> Lowered<()> {
+        if self.builder.func.dfg.value_type(value) == STRING {
+            self.runtime("ubi_release", &[value], None)?;
+        }
+        Ok(())
+    }
+
+    /// Releases every string owned since there were `outside` of them. The list stays,
+    /// because other paths through the code still own them.
+    fn release_from(&mut self, outside: usize) -> Lowered<()> {
+        for index in (outside..self.owned.len()).rev() {
+            let value = match self.owned[index] {
+                Owned::Variable(variable) => self.builder.use_var(variable),
+                Owned::Value(value) => value,
+            };
+            self.release(value)?;
+        }
+        Ok(())
+    }
+
     /// Runs operands in order, or returns none if one of them never completes.
-    fn operands(&mut self, operands: &'a [ExprIr]) -> Lowered<Option<Vec<Value>>> {
-        let mut values = Vec::with_capacity(operands.len() + 1);
+    /// The caller then owns the values.
+    fn operands(
+        &mut self,
+        operands: impl IntoIterator<Item = &'a ExprIr>,
+    ) -> Lowered<Option<Vec<Value>>> {
+        let outside = self.owned.len();
+        let mut values = Vec::new();
         for operand in operands {
             let result = self.expr(operand)?;
             let Some(value) = self.value(result, &operand.span)? else {
+                self.owned.truncate(outside);
                 return Ok(None);
             };
             values.push(value);
+            if operand.ty == ValueType::String {
+                self.owned.push(Owned::Value(value));
+            }
         }
+        self.owned.truncate(outside);
         Ok(Some(values))
     }
 
@@ -657,10 +891,11 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
 
     fn return_value(&mut self, result: Out, span: &Span) -> Lowered<()> {
         let mut results = match (result, self.returns) {
-            (Out::Value(value), ValueType::Int | ValueType::Bool) => vec![value],
+            (Out::Value(value), ty) if ty != ValueType::Unit => vec![value],
             (Out::Unit, ValueType::Unit) => vec![],
             _ => return unsupported("this return value", span),
         };
+        self.release_from(0)?;
         results.push(self.builder.ins().iconst(I32, 0));
         self.builder.ins().return_(&results);
         Ok(())
@@ -696,6 +931,9 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         let ty = self.builder.func.dfg.value_type(value);
         let variable = self.builder.declare_var(ty);
         self.builder.def_var(variable, value);
+        if ty == STRING {
+            self.owned.push(Owned::Variable(variable));
+        }
         self.scopes.last_mut().unwrap().insert(name, variable);
     }
 

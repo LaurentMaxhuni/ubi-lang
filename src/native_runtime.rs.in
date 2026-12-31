@@ -1,21 +1,101 @@
 // The part of a fast native build that is the same for every program. Ubi compiles it
 // once, then links each program's `ubi_entry` with it. Results match generated Rust.
+use std::rc::Rc;
+
 extern "C" {
-    // The value is in the low 32 bits, and what it means is in the high ones.
-    fn ubi_entry() -> i64;
+    // Stores the value and returns what it is.
+    fn ubi_entry(value: *mut i64) -> i32;
 }
 
 fn run() {
-    let result = unsafe { ubi_entry() };
-    let value = result as i32;
-    match (result >> 32) as i32 {
-        0 => println!("{value}"),
+    let mut value = 0;
+    match unsafe { ubi_entry(&mut value) } {
+        0 => println!("{}", value as i32),
         1 => println!("{}", value != 0),
         2 => println!(),
+        3 => println!("{}", unsafe { take(value as Text) }),
         fault => {
             eprintln!("UBI-R{:04}", fault - 10);
             std::process::exit(1);
         }
+    }
+}
+
+// A counted reference to a string. A function owns the references it receives, unless it
+// says that it borrows them.
+type Text = *const String;
+
+fn give(text: String) -> Text {
+    Rc::into_raw(Rc::new(text))
+}
+unsafe fn take(text: Text) -> String {
+    Rc::unwrap_or_clone(Rc::from_raw(text))
+}
+
+#[no_mangle]
+unsafe extern "C" fn ubi_text(start: *const u8, length: usize) -> Text {
+    let bytes = std::slice::from_raw_parts(start, length);
+    give(std::str::from_utf8_unchecked(bytes).to_owned())
+}
+#[no_mangle]
+unsafe extern "C" fn ubi_retain(text: Text) {
+    Rc::increment_strong_count(text);
+}
+#[no_mangle]
+unsafe extern "C" fn ubi_release(text: Text) {
+    Rc::decrement_strong_count(text);
+}
+// Where the scalar at `start` ends, or zero at the end of the text. Borrows it.
+#[no_mangle]
+unsafe extern "C" fn ubi_next(text: Text, start: usize) -> usize {
+    let text: &str = &*text;
+    text[start..].chars().next().map_or(0, |c| start + c.len_utf8())
+}
+// Borrows the text.
+#[no_mangle]
+unsafe extern "C" fn ubi_part(text: Text, start: usize, end: usize) -> Text {
+    let text: &str = &*text;
+    give(text[start..end].to_owned())
+}
+
+macro_rules! functions {
+    ($($name:ident($($a:ident: $kind:ident),*) -> $output:ty $body:block)*) => { $(
+        #[no_mangle]
+        unsafe extern "C" fn $name($($a: functions!(@type $kind)),*) -> $output {
+            $(let $a = functions!(@value $kind $a);)*
+            $body
+        }
+    )* };
+    (@type text) => { Text };
+    (@type $other:ident) => { $other };
+    (@value text $a:ident) => { Rc::from_raw($a) };
+    (@value $other:ident $a:ident) => { $a };
+}
+
+functions! {
+    ubi_concat(a: text, b: text) -> Text {
+        let mut joined = Rc::unwrap_or_clone(a);
+        joined.push_str(&b);
+        give(joined)
+    }
+    ubi_equal(a: text, b: text) -> bool { a == b }
+    ubi_length(a: text) -> i32 { i32::try_from(a.chars().count()).unwrap_or(-1) }
+    ubi_int_text(a: i32) -> Text { give(a.to_string()) }
+    ubi_bool_text(a: bool) -> Text { give(a.to_string()) }
+    ubi_contains(a: text, b: text) -> bool { a.contains(b.as_str()) }
+    ubi_starts_with(a: text, b: text) -> bool { a.starts_with(b.as_str()) }
+    ubi_ends_with(a: text, b: text) -> bool { a.ends_with(b.as_str()) }
+    ubi_index_of(a: text, b: text) -> i32 { string_index(&a, &b, false) }
+    ubi_last_index_of(a: text, b: text) -> i32 { string_index(&a, &b, true) }
+    ubi_trim(a: text) -> Text { give(a.trim_matches([' ', '\t', '\r', '\n']).to_owned()) }
+    ubi_ascii_lower(a: text) -> Text { give(a.to_ascii_lowercase()) }
+    ubi_ascii_upper(a: text) -> Text { give(a.to_ascii_uppercase()) }
+    ubi_reverse(a: text) -> Text { give(a.chars().rev().collect()) }
+    ubi_replace(a: text, b: text, c: text) -> Text { give(a.replace(b.as_str(), &c)) }
+    ubi_slice(a: text, start: i32, end: i32) -> Text {
+        let start = start.max(0) as usize;
+        let count = (end.max(0) as usize).saturating_sub(start);
+        give(a.chars().skip(start).take(count).collect())
     }
 }
 
