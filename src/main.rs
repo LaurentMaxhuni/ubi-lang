@@ -5,6 +5,8 @@ mod desktop_cache;
 mod dev;
 mod lsp;
 mod mcp;
+#[cfg(feature = "cranelift")]
+mod native_link;
 mod package;
 mod project;
 #[cfg(feature = "native-ui")]

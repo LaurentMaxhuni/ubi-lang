@@ -43,6 +43,11 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate"], opt
 tar = { version = "0.4", default-features = false, optional = true }
 flate2 = { version = "1", optional = true }
 sha2 = { version = "0.10", optional = true }
+cranelift-codegen = { version = "0.138", default-features = false, features = ["std", "unwind", "host-arch"], optional = true }
+cranelift-frontend = { version = "0.138", optional = true }
+cranelift-module = { version = "0.138", optional = true }
+cranelift-native = { version = "0.138", optional = true }
+cranelift-object = { version = "0.138", optional = true }
 
 # macOS cannot poll /dev/tty through kqueue, which `curl | sh` needs.
 [target.'cfg(unix)'.dependencies]
@@ -51,9 +56,13 @@ crossterm = { version = "0.29", features = ["use-dev-tty"], optional = true }
 [target.'cfg(windows)'.dependencies]
 winreg = { version = "0.55", optional = true }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"], optional = true }
+find-msvc-tools = { version = "0.1", optional = true }
 
 [features]
 native-ui = ["dep:ubi-ui-platform", "dep:ubi-ui-core", "dep:getrandom", "dep:reqwest", "dep:tokio-tungstenite", "dep:futures-util", "dep:ratatui", "dep:crossterm", "dep:zip", "dep:tar", "dep:flate2", "dep:sha2", "dep:winreg", "dep:windows-sys"]
+
+# Development builds that skip rustc. Off by default: it adds about 5 MB to the CLI.
+cranelift = ["dep:cranelift-codegen", "dep:cranelift-frontend", "dep:cranelift-module", "dep:cranelift-native", "dep:cranelift-object", "dep:find-msvc-tools"]
 
 [[bin]]
 name = "ubi"
