@@ -38,8 +38,9 @@ fn data_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     }
 }
 
-/// Run an app and show a failure where the user can see it. Windows opens a console
-/// for a double-clicked app. Close it, and report errors in a message box instead.
+/// Run an app and show a failure where the user can see it. A double-clicked app has
+/// no console on Windows 11 24H2 and newer, because of its manifest. Older versions
+/// open one, so close it. Either way, report errors in a message box instead.
 pub fn run<E: std::fmt::Display>(
     title: &str,
     start: impl FnOnce() -> Result<(), E>,
@@ -55,8 +56,16 @@ pub fn run<E: std::fmt::Display>(
 #[cfg(windows)]
 fn close_own_console() -> bool {
     use std::io::IsTerminal;
+    use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
-    if std::env::args_os().len() > 1 || !std::io::stderr().is_terminal() {
+    if std::env::args_os().len() > 1 {
+        return false;
+    }
+    // Without a console, only a parent that passed on its output has a handle here.
+    if std::io::stderr().as_raw_handle().is_null() {
+        return true;
+    }
+    if !std::io::stderr().is_terminal() {
         return false;
     }
     let mut processes = [0; 2];
@@ -114,6 +123,19 @@ fn only_apps_that_save_get_a_default_database() {
     };
     let plain = runtime("export fn init() -> int { 0 }");
     assert_eq!(database(&plain, "main.ubi", None, None).unwrap(), None);
+    // The UI never calls these, so they need no database.
+    for helper in [
+        "async fn onStart(store: Storage, model: int) -> int { model }",
+        "export fn onStart(store: Storage, model: int) -> int { model }",
+        "export fn onComplete(store: Storage, model: int) -> int { model }",
+    ] {
+        let unused = runtime(&format!("export fn init() -> int {{ 0 }}\n{helper}"));
+        assert_eq!(database(&unused, "main.ubi", None, None).unwrap(), None);
+    }
+    let loads = runtime(
+        "export fn init() -> int { 0 }\nexport async fn onStart(store: Storage, model: int) -> int { model }",
+    );
+    assert!(database(&loads, "main.ubi", None, None).is_err());
     let saves = runtime("export fn init(store: Storage) -> int { 0 }");
     let chosen = Some(PathBuf::from("mine.sqlite"));
     assert_eq!(

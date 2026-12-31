@@ -843,6 +843,16 @@ export fn view(model: string) -> View<Message> {{ heading("title", model, 1) }}
 
     package("notes", &[]);
     let (_notes, notes) = relocated(&project, "desktop", "ubi-app");
+    // The CLI contains the manifest once as data. The app also has it as a resource.
+    if cfg!(windows) {
+        let manifests = |path: &std::path::Path| {
+            let text = b">detached</consoleAllocationPolicy>";
+            let bytes = fs::read(path).unwrap();
+            bytes.windows(text.len()).filter(|b| b == text).count()
+        };
+        let cli = manifests(env!("CARGO_BIN_EXE_ubi").as_ref());
+        assert_eq!(manifests(&notes), cli + 1);
+    }
     package("budget", &["--app-name", "My Budget"]);
     let (_budget, budget) = relocated(&project, "desktop", "My Budget");
     // Each app finds its own value again on the second launch.

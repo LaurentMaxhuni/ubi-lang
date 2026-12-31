@@ -143,7 +143,18 @@ pub(crate) fn executable(
     })
     .map_err(|e| e.to_string())?;
     let path = std::env::current_exe().map_err(|e| format!("cannot locate Ubi: {e}"))?;
-    let mut bytes = std::fs::read(path).map_err(|e| format!("cannot read Ubi: {e}"))?;
+    let mut bytes = if kind == Kind::Desktop && cfg!(windows) {
+        // Resources must change before the payload is added to the end.
+        let staged = std::env::temp_dir().join(format!("ubi-app-{}.exe", std::process::id()));
+        let bytes = std::fs::copy(path, &staged)
+            .map_err(|e| format!("cannot stage the app: {e}"))
+            .and_then(|_| crate::standalone::hide_console(&staged))
+            .and_then(|()| std::fs::read(&staged).map_err(|e| format!("cannot read Ubi: {e}")));
+        let _ = std::fs::remove_file(&staged);
+        bytes?
+    } else {
+        std::fs::read(path).map_err(|e| format!("cannot read Ubi: {e}"))?
+    };
     bytes.extend(&payload);
     bytes.extend((payload.len() as u64).to_le_bytes());
     bytes.extend(MARKER);

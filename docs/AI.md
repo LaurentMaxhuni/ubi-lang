@@ -4,9 +4,9 @@ Use this guide when editing a Ubi application. For compiler work, follow the che
 
 ## Install the skill or connect the tools
 
-The [Ubi skill](../skills/ubi/SKILL.md) is a shorter guide in the format that most AI agents load by themselves. It has tested examples of the whole language and a complete app that saves data. Copy the `skills/ubi` folder into `.agents/skills/` in your project, or into `.claude/skills/` for Claude Code.
+The [Ubi skill](../skills/ubi/SKILL.md) is a shorter guide in the format that most AI agents load by themselves. It has tested examples of the whole language and a complete app that saves data. Run `ubi skill` in your project to install it for the agents you use.
 
-In 0.5 development builds, `ubi skill` does this for you, and `ubi mcp` gives agents tools to check, run and test Ubi. See [Connect an AI agent](REFERENCE.md#connect-an-ai-agent).
+`ubi mcp` gives agents tools to check, run and test Ubi. See [Connect an AI agent](REFERENCE.md#connect-an-ai-agent).
 
 ## Build a first app
 
@@ -18,7 +18,7 @@ survive a restart. Here is a prompt for the universal starter.
 
 ### Identify the starter
 
-Run `ubi --version` and record where the binary came from. This guide matches v0.4.0. A build from source can print the same version as a release, so keep its Git revision with the test results. Avoid updating the compiler during a feature change.
+Run `ubi --version` and record where the binary came from. This guide matches v0.5.0. A build from source can print the same version as a release, so keep its Git revision with the test results. Avoid updating the compiler during a feature change.
 
 Reuse an existing project. If starting from an empty parent directory, choose one row and enter the new directory before running checks.
 

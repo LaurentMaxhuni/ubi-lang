@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::analyzer::{
     builtin_name, contains_function, infer_type_arguments, substitute_type_existing, Analysis,
@@ -751,7 +752,7 @@ pub(crate) fn decode_host_value(
 }
 
 fn find_function<'a>(
-    modules: &'a BTreeMap<String, Module>,
+    modules: &'a BTreeMap<String, Arc<Module>>,
     key: &FunctionKey,
 ) -> Option<&'a Function> {
     modules
@@ -1103,8 +1104,9 @@ impl Interpreter<'_> {
     fn expression_type(&self, expression: &Expr) -> Result<ValueType, EvalError> {
         let ty = self
             .analysis
-            .expression_types
-            .get(&(self.key.clone(), expression.span.clone()))
+            .facts
+            .get(&self.key)
+            .and_then(|facts| facts.expression_types.get(&expression.span))
             .copied()
             .ok_or_else(invariant_error)?;
         if self.type_arguments.is_empty() {

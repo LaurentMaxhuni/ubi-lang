@@ -4,12 +4,12 @@ Ubi aims to let developers build websites, desktop and mobile apps, servers and 
 
 ## Path to 1.0
 
-[Explore the interactive roadmap](https://ubi-lang.vercel.app/roadmap.html). [Ubi 0.4](docs/releases/v0.4.0.md) is the latest preview. Work on 0.5 is underway. Later version assignments are proposals, with no committed dates.
+[Explore the interactive roadmap](https://ubi-lang.vercel.app/roadmap.html). [Ubi 0.5](docs/releases/v0.5.0.md) is the latest preview. Later version assignments are proposals, with no committed dates.
 
 | Milestone | Evidence |
 | --- | --- |
-| 0.5 · Specify how Ubi programs behave | Run the same programs through the interpreter and compiled backends. Compare values, side effects and diagnostics for invalid programs. Edit one line in a large project and recheck only the affected modules. |
-| 0.6 · Test a direct LLVM backend | Compare output, build time, runtime, peak memory and binary size against the Rust path on x64 and ARM64. Keep the experiment optional until it earns wider support. |
+| 0.5 · Specify how Ubi programs behave | Run the same programs through the interpreter and compiled backends. Compare values, side effects and diagnostics for invalid programs. Edit a function in a large project and recheck only the affected modules. |
+| 0.6 · Test a direct LLVM backend | Lower checked functions to a shared typed IR. Compare output, build time, runtime, peak memory and binary size against the Rust path on x64 and ARM64. Keep the experiment optional until it earns wider support. |
 | 0.7 · Make libraries safe to combine | Restore a project on a clean machine, upgrade a dependency and roll back. Cancel an in-flight request and verify that its resources are released. |
 | 0.8 · Ship one product across targets | Build a full app that people can use every day. Package it, test real Android and iOS devices and record distribution results. Publish which features work on each supported target. |
 | 0.9 · Rehearse the upgrade to stable | Migrate real projects from the preview, rerun their tests and reproduce release builds. Document every breaking change and resolve release blockers. |
@@ -24,11 +24,11 @@ One-line edits should stay fast as projects grow. The check times are analysis o
 
 | Step | Today | Plan |
 | --- | --- | --- |
-| Repackage a compiled desktop app from a source checkout | 5 s after a one-line edit in 0.5 development, down from 65 s | Done: keep the build cache and compile the app incrementally. |
-| Desktop builds during development | `ubi package --target desktop --fast` skips optimizing the app in 0.5 development. A one-line edit took about 7 s instead of 9.5 s on a busy PC. | Done: releases stay optimized. |
-| Check a project after an edit | 0.06 s at 18,000 lines and 0.38 s at 90,000 in 0.5 development. 0.4 took 0.27 s at 18,000 and rejected the larger project. Sessions such as `ubi dev` recheck an edit in 0.05 s and 0.3 s by reusing parsed files. | Recheck only affected modules if real projects need it. |
-| Project size | 1,024 modules or 16 MiB of source in 0.5 development, up from 128 modules or 4 MiB | Done: a test checks and builds 250 modules with 10,000 functions. |
-| Start `ubi` on Windows | 0.12 s in 0.5 development, down from 0.18 s on the same busy PC | Done: load graphics libraries only when a window opens. |
+| Repackage a compiled desktop app from a source checkout | 5 s after a one-line edit in 0.5, down from 65 s | Done: keep the build cache and compile the app incrementally. |
+| Desktop builds during development | `ubi package --target desktop --fast` skips optimizing the app in 0.5. A one-line edit took about 7 s instead of 9.5 s on a busy PC. | Done: releases stay optimized. |
+| Check a project after an edit | 0.06 s at 18,000 lines and 0.38 s at 90,000 in 0.5. 0.4 took 0.27 s at 18,000 and rejected the larger project. Sessions such as `ubi dev` and the language server recheck an edit inside a function in 0.01 s and 0.05 s. | Done: an edit rechecks its module, plus modules that import something whose declaration changed. An edit that adds or removes a type can recheck more of the project, but never more than a full check. |
+| Project size | 1,024 modules or 16 MiB of source in 0.5, up from 128 modules or 4 MiB | Done: a test checks and builds 250 modules with 10,000 functions. |
+| Start `ubi` on Windows | 0.12 s in 0.5, down from 0.18 s on the same busy PC | Done: load graphics libraries only when a window opens. |
 | Compile through Rust | Rust optimization takes most of a cached desktop rebuild | 0.6: measure the direct LLVM backend against it, and compare equivalent programs with Blood. |
 
 ## Build a full app

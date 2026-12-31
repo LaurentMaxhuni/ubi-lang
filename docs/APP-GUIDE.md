@@ -194,7 +194,7 @@ Rust is not required. This mode embeds application source and runs it through th
 
 ## 6. Web, mobile and further reading
 
-**Static website (0.5 development only).** With the development CLI, run
+**Static website.** Run
 `& $ubi add '@ubi/web'` in a web project. Export `site() Site` for metadata and
 `view(path: string) List<Element>` for content. Preview with `& $ubi dev` and
 write complete HTML with `& $ubi package --target web`. See the

@@ -95,7 +95,7 @@ export fn site() Site {
                 "Edit, format and run Ubi programs in your browser with the Ubi WebAssembly interpreter.",
                 "play", [css("/ubi-ui/renderer.css"), css("/playground.css")], "/playground.js"),
             route("/roadmap.html", "Ubi roadmap — The path to 1.0",
-                "Follow Ubi from the 0.4 preview to 1.0, including language rules, the LLVM experiment, packages and compatibility checks.",
+                "Follow Ubi from the 0.5 preview to 1.0, including language rules, the LLVM experiment, packages and compatibility checks.",
                 "gallery hub", [css("/ubi-ui/renderer.css"), css("/components.css"), css("/community.css")], "/community.js"),
             route("/showcase.html", "Built with Ubi — Interactive project showcase",
                 "Try a packing list, Portuguese flashcards and a scorekeeper written in Ubi. Open the source and edit each app in your browser.",

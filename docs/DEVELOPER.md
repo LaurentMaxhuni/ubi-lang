@@ -95,7 +95,7 @@ includes offline packages such as the following. A scoped import works from any 
 | --- | --- |
 | `@ubi/ui` | Component functions backed by the existing Ubi UI source library |
 | `@ubi/router` | Typed screen stacks with `navigate`, `current` and root-preserving `back` |
-| `@ubi/web` | [Static pages and HTML helpers](REFERENCE.md#web-pages) (0.5 development only) |
+| `@ubi/web` | [Static pages and HTML helpers](REFERENCE.md#web-pages) |
 | `@ubi/state` | Immutable snapshot history with `history`, `commit`, `value`, `undo` and `redo` |
 | `@ubi/forms` | `textField(raw, minimum, maximum)` returns trimmed text or a typed field error |
 | `@ubi/date` | Calendar validation and ISO dates |
@@ -676,8 +676,8 @@ workflow creates a GitHub prerelease. Existing releases are never overwritten.
 
 ## Project size limits
 
-A project can have 1,024 modules and 16 MiB of source in 0.5 development builds.
-Ubi 0.4 allows 128 modules and 4 MiB. Each source file can be up to 1 MiB.
+A project can have 1,024 modules and 16 MiB of source since Ubi 0.5.
+Each source file can be up to 1 MiB.
 Packages stay limited to 128 modules and 4 MiB. Larger input reports `UBI0090`.
 
 Run `cargo test --release --test large_project -- --ignored --nocapture` to time

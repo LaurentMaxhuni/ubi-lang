@@ -80,7 +80,7 @@ prints the line to add if one is needed.
 
 | Variable | Effect |
 | --- | --- |
-| `UBI_VERSION` | Install a release tag such as `v0.4.0`. |
+| `UBI_VERSION` | Install a release tag such as `v0.5.0`. |
 | `UBI_INSTALL_DIR` | Use another folder. |
 | `UBI_NO_MODIFY_PATH=1` | Leave the user PATH alone. |
 | `UBI_NO_MENU=1` | Skip the menu. A `CI` variable does the same. |
@@ -225,7 +225,7 @@ build your own, run `cargo build --locked --features native-ui --bin ubi`.
 | --- | --- |
 | `ubi dev` | Uses web when declared, otherwise the first configured target. API starters use server. |
 | `ubi dev --desktop` | Keeps the current model and reconciles keyed controls in the native window. Requires a pure UI. |
-| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. In 0.5 development it also serves [web pages](#web-pages). |
+| `ubi dev --web` | Runs the web host or a built-in renderer for UI projects without web/index.html. It also serves [web pages](#web-pages). |
 | `ubi dev --android` | Opens the web preview in a connected device browser via adb. Select one device with ANDROID_SERIAL. |
 | `ubi dev --ios` | Opens the web preview in a booted iOS Simulator with xcrun on macOS. |
 | `ubi dev --cli` | Reruns main in the interpreter when the entry or an import changes. |
@@ -491,10 +491,8 @@ cargo run -- --version
 
 ### Web pages
 
-**0.5 development only.** Build the CLI from this checkout. In a project with
-a web target, run `ubi add @ubi/web`. The [two-page example](../examples/web-pages/README.md)
-includes a fresh-directory walkthrough. The published 0.4 CLI still uses
-the UI and custom hosts described below.
+In a project with a web target, run `ubi add @ubi/web`. The [two-page example](../examples/web-pages/README.md)
+includes a fresh-directory walkthrough.
 
 Import `Site`, `Page`, `Element`, `Attribute` and the helpers from `@ubi/web`.
 Export both functions from the entry, without type parameters, async or effects.
@@ -605,15 +603,16 @@ and `.ubi-dist/cli/standalone/ubi-app` (`.exe` on Windows). Use `--app-name` to 
 elsewhere. Desktop apps need graphics support and a CLI with native UI, which
 release builds include. Grant `--db FILE` and `--allow-origin ORIGIN` at launch.
 
-In 0.5 development builds, a desktop package that uses `Storage` starts without
+A desktop package that uses `Storage` starts without
 `--db`. It keeps its data in `ubi-apps/NAME/data.sqlite` inside `%LOCALAPPDATA%`
 on Windows, `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or
 `~/.local/share` on Linux. NAME is `--app-name`, or `name` from `ubi.json`. Two
 apps with the same name share this file, and a renamed app starts with a new one.
 `ubi new` names a project after its folder. Projects still called `ubi-desktop`
 or `ubi-universal` by the 0.4 starters need `--app-name`, a new `name` or `--db`.
-On Windows, a double-clicked app closes its console and shows startup errors in a
-message box. Apps that use `Http` still need `--allow-origin` at launch.
+On Windows, a double-clicked app shows startup errors in a message box. No console
+appears on Windows 11 24H2 and newer. Older versions may show one for a moment.
+Started from a terminal, the app prints there and returns its exit code as usual. Apps that use `Http` still need `--allow-origin` at launch.
 
 Servers also accept `--port`, `--max-body`, `--max-steps` and `--shutdown-stdin`.
 
@@ -628,16 +627,14 @@ built from a checkout that still exists, and otherwise embed sources as above.
 `--icon` always needs that checkout. The first compiled desktop build can take
 several minutes.
 
-In 0.5 development builds, later desktop packages reuse that work. On one
+Later desktop packages reuse that work. On one
 Windows PC, a one-line edit repackaged in 5 seconds instead of 65. The cache
 takes about 1.2 GB in `%LOCALAPPDATA%\ubi\cache\desktop` on Windows or
 `~/.local/share/ubi/cache/desktop` elsewhere. Set `UBI_HOME` to move it, or
 delete the folder to free the space. Simultaneous packages take turns.
-`CARGO_TARGET_DIR` still chooses where compiled dependencies go. In 0.4, set it
-to an absolute directory to reuse them.
+`CARGO_TARGET_DIR` still chooses where compiled dependencies go.
 
-While developing, add `--fast` to skip optimizing your app's own code (0.5
-development builds):
+While developing, add `--fast` to skip optimizing your app's own code:
 
 ```powershell
 ubi package src/main.ubi --target desktop --fast
@@ -1340,7 +1337,7 @@ sources change. Add `--filter NAME` to narrow the suite. Ctrl+C stops polling.
 
 ## Connect an AI agent
 
-`ubi skill` and `ubi mcp` are 0.5 development commands. Ubi 0.4.0 doesn't have them. Build Ubi from source to try them.
+`ubi skill` and `ubi mcp` need Ubi 0.5 or newer.
 
 ### `ubi skill`
 
