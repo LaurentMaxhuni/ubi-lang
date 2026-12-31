@@ -838,3 +838,26 @@ the program generator from `benchmarks/languages/run.py`:
   differ more.
 
 Next: decide whether releases include it, then strings, lists and records.
+
+## Cranelift backend, strings (2027-01-01)
+
+Fast native builds now support strings. Medians after a one-line edit, on the same
+Windows x64 PC. The 500 row has five paired rounds and the 2,000 row three:
+
+| Route | 500 string functions | 2,000 string functions |
+| --- | ---: | ---: |
+| `--backend native` | 14.00 s | 48.71 s |
+| `--backend native --fast` | 0.30 s | 0.67 s |
+
+- **Layout.** A string is a pointer to Rust's own counted string. The runtime uses
+  the standard library for every operation, and shares index code with generated Rust.
+- **Ownership.** Every expression gives its user a reference, and calls take over the
+  references they receive. The compiler tracks what a function owns, including
+  operands that wait for later ones, and releases it on every way out of a block.
+- **Faults** end the program, so they release nothing.
+- **Checks.** A test counts what is still allocated when `main` returns. Removing the
+  release for `break` or `return` makes it fail.
+- **Program speed.** A loop that builds and searches 3 million short strings took
+  0.9 s, against 0.5 s through rustc.
+
+Next: records and lists, with the same ownership rules.
