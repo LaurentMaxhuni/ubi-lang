@@ -143,22 +143,25 @@ pub(crate) fn executable(
     })
     .map_err(|e| e.to_string())?;
     let path = std::env::current_exe().map_err(|e| format!("cannot locate Ubi: {e}"))?;
-    let mut bytes = if kind == Kind::Desktop && cfg!(windows) {
-        // Resources must change before the payload is added to the end.
-        let staged = std::env::temp_dir().join(format!("ubi-app-{}.exe", std::process::id()));
-        let bytes = std::fs::copy(path, &staged)
-            .map_err(|e| format!("cannot stage the app: {e}"))
-            .and_then(|_| crate::standalone::hide_console(&staged))
-            .and_then(|()| std::fs::read(&staged).map_err(|e| format!("cannot read Ubi: {e}")));
-        let _ = std::fs::remove_file(&staged);
-        bytes?
-    } else {
-        std::fs::read(path).map_err(|e| format!("cannot read Ubi: {e}"))?
-    };
+    let mut bytes = std::fs::read(path).map_err(|e| format!("cannot read Ubi: {e}"))?;
+    if kind == Kind::Desktop && cfg!(windows) {
+        hide_console(&mut bytes);
+    }
     bytes.extend(&payload);
     bytes.extend((payload.len() as u64).to_le_bytes());
     bytes.extend(MARKER);
     Ok(bytes)
+}
+
+/// Switches the manifest of a copied CLI, so that opening the app shows no console.
+/// Changing it here lets the caller write the executable once. Virus scanners check
+/// every new version of an executable, so editing the written file costs another scan.
+fn hide_console(cli: &mut [u8]) {
+    use crate::app_manifest::{APP, CLI};
+    // Resources follow the program's own constants, which include this text too.
+    if let Some(at) = cli.windows(CLI.len()).rposition(|b| b == CLI.as_bytes()) {
+        cli[at..at + APP.len()].copy_from_slice(APP.as_bytes());
+    }
 }
 
 /// Return the app embedded in this executable, or None for the plain CLI.
@@ -315,6 +318,15 @@ fn desktop(compiler: &Compiler, bundle: Bundle, args: Vec<String>) -> Result<(),
 #[cfg(not(feature = "native-ui"))]
 fn desktop(_: &Compiler, _: Bundle, _: Vec<String>) -> Result<(), String> {
     Err("this app needs a Ubi build with native UI".into())
+}
+
+#[test]
+fn hiding_the_console_changes_only_the_last_manifest() {
+    use crate::app_manifest::{resources, APP, CLI};
+    assert_eq!(APP.len(), CLI.len());
+    let mut cli = [CLI.as_bytes(), &resources(CLI), b"code"].concat();
+    hide_console(&mut cli);
+    assert_eq!(cli, [CLI.as_bytes(), &resources(APP), b"code"].concat());
 }
 
 #[test]

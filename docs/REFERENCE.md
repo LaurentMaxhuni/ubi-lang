@@ -634,6 +634,12 @@ takes about 1.2 GB in `%LOCALAPPDATA%\ubi\cache\desktop` on Windows or
 delete the folder to free the space. Simultaneous packages take turns.
 `CARGO_TARGET_DIR` still chooses where compiled dependencies go.
 
+Antivirus software can scan every executable a build writes. In 0.6, which is in
+development, Windows builds no longer rewrite a finished executable. Bitdefender
+then scans it once per build instead of twice. On one Windows PC, a native build
+fell from 0.90 to 0.83 seconds, and a desktop package that embeds its sources
+from 0.48 to 0.28. The first launch takes as long as before.
+
 While developing, add `--fast` to skip optimizing your app's own code:
 
 ```powershell
