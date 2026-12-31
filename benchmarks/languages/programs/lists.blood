@@ -1,0 +1,19 @@
+namespace bench
+
+fn pass(seed: i32) -> i32 {
+    let items = Vec.new<i32>()
+    for n in 0..1000000i32 { items.push((n * 7 + seed) % 1000) }
+    let kept = Vec.new<i32>()
+    for n in items { if n % 3 == 0 { kept.push(n) } }
+    let mapped = Vec.new<i32>()
+    for n in kept { mapped.push(n * 2 + 1) }
+    let sum: i32 = 0
+    for n in mapped { sum = (sum + n) % 1000003 }
+    sum
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let total: i32 = 0
+    for seed in 0..20i32 { total = (total + pass(seed)) % 1000003 }
+    std.sys.Stdio.write_out("${total}\n")?
+}

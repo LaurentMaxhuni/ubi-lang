@@ -196,3 +196,87 @@ export fn excessive() -> Map<string,Chain> {
     assert_eq!(fault.code, "UBI-R0005");
     node(&a, "let value={tag:'End',values:[]}; for(let i=0;i<30;i++) value={tag:'Next',values:[value]}; const legal=[['x',value]]; assert.deepEqual(m.echo(JSON.stringify(legal)),m.make()); value={tag:'Next',values:[value]}; assert.throws(()=>m.echo(JSON.stringify([['x',value]])),TypeError); assert.throws(()=>m.excessive(),e=>e.code==='UBI-R0005');");
 }
+
+#[test]
+fn ordered_map_matches_a_plain_list_of_entries() {
+    use crate::ordered_map::UbiMap;
+    let mut random = 7u32;
+    let mut next = |below: u32| {
+        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (random >> 8) % below
+    };
+    // Few keys give many replacements, and many keys give a map that grows.
+    for keys in [4, 30, 400] {
+        let mut plain: Vec<(u32, u32)> = Vec::new();
+        let mut map = UbiMap::default();
+        for step in 0..3000 {
+            let key = next(keys);
+            let found = plain.iter().position(|entry| entry.0 == key);
+            match (next(8), found) {
+                (0, Some(at)) => {
+                    plain.remove(at);
+                    map.remove(&key);
+                }
+                (0, None) => map.remove(&key),
+                (1..5, Some(at)) => {
+                    plain[at].1 = step;
+                    map.insert(key, step);
+                }
+                (1..5, None) => {
+                    plain.push((key, step));
+                    map.insert(key, step);
+                }
+                (5, _) => map = UbiMap::from(plain.clone()),
+                (6, _) => map = map.clone(),
+                _ => {
+                    let mut reversed = plain.clone();
+                    reversed.reverse();
+                    assert!(map == UbiMap::from(reversed));
+                }
+            }
+            assert_eq!(
+                map.get(&key).copied(),
+                plain.iter().find(|e| e.0 == key).map(|e| e.1)
+            );
+            assert_eq!(map.entries(), plain);
+        }
+    }
+}
+
+#[test]
+fn javascript_results_stay_frozen_after_changes_in_place() {
+    let analysis = checked(&[(
+        "main.ubi",
+        r#"
+export fn lists() -> (List<List<int>>, List<int>) {
+  var inner = [1]; var all = [inner];
+  for n in 2..20 { inner = append(inner, n); all = append(all, inner) }
+  all = set(all, 0, [7]) ?? all;
+  (all, inner)
+}
+export fn groups() -> Map<string, List<int>> {
+  var m: Map<string, List<int>> = mapEmpty()
+  for n in 0..40 { m = mapSet(m, toString(n % 20), append(mapGet(m, toString(n % 20)) ?? [], n)) }
+  m
+}
+export fn passed(m: Map<int, int>, xs: List<int>) -> (Map<int, int>, List<int>, int) {
+  var more = m; var ys = xs
+  more = mapSet(more, 1, 5); ys = append(ys, 9);
+  (more, ys, length(m) + length(xs))
+}
+"#,
+    )]);
+    node(
+        &analysis,
+        r#"
+const frozen = v => { if (v && typeof v === 'object') { assert.ok(Object.isFrozen(v)); Object.values(v).forEach(frozen); } return v; };
+const [all, inner] = frozen(m.lists());
+assert.deepEqual(all[0], [7]); assert.deepEqual(all[1], [1, 2]); assert.equal(all.at(-1).length, 19);
+assert.equal(inner.length, 19);
+const groups = frozen(m.groups());
+assert.equal(groups.length, 20); assert.deepEqual(groups[3], ["3", [3, 23]]);
+assert.equal(JSON.stringify(groups.slice(0, 2)), '[["0",[0,20]],["1",[1,21]]]');
+assert.deepEqual(frozen(m.passed("[[1,2],[3,4]]", "[1]")), [[[1, 5], [3, 4]], [1, 9], 3]);
+"#,
+    );
+}

@@ -239,7 +239,7 @@ export fn entries(x: Map<string,fn() -> int>) -> int { 1 / 0 }
             },
             ValueType::Map(type_id) => Value::Map {
                 type_id,
-                entries: Rc::new(vec![]),
+                entries: Rc::new(vec![].into()),
             },
             ValueType::Record(type_id) => {
                 let ValueType::List(list_id) = a.records[type_id].fields["value"] else {

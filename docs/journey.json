@@ -3,9 +3,19 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
-      "title": "Prepare the 0.5 release candidate",
-      "detail": "Version, release notes, guides and website updated. Testing setup, starters and packaging with a release build in fresh folders.",
+      "state": "done",
+      "title": "Speed up lists, maps and JavaScript integers",
+      "detail": "Filling a list or map in a loop no longer copies it each time, large maps find keys by hash, and JavaScript integers use plain numbers. Results match on all four engines.",
+      "commit": "54b6c54",
+      "category": "Compiler",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Ship Ubi 0.5",
+      "detail": "Published v0.5.0 in run 52976648178. All archive checksums match. The Windows installer, a fresh starter, the live site and its playground were checked.",
+      "commit": "131178e",
       "category": "Releases",
       "phase": "Roadmap",
       "target": "0.5"
@@ -516,9 +526,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "active",
       "title": "Compare performance with Blood",
-      "detail": "Use equivalent programs and publish build time, executable size, memory and throughput with reproducible commands.",
+      "detail": "Five programs and two build sizes in Ubi, Rust, Go, Node, Blood and Rattle, all in one container. The slow spots it found are fixed. Next: measure all languages again.",
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "0.6"

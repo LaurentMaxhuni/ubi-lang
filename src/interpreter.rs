@@ -8,6 +8,7 @@ use crate::analyzer::{
 };
 use crate::diagnostics::Severity;
 use crate::lexer::Symbol;
+use crate::ordered_map::UbiMap;
 use crate::parser::{
     Block, Declaration, Expr, ExprKind, Function, Module, Pattern, PatternKind, Statement,
     StatementKind,
@@ -56,7 +57,7 @@ pub(crate) enum Value {
     },
     Map {
         type_id: usize,
-        entries: Rc<Vec<(Value, Value)>>,
+        entries: Rc<UbiMap<Value, Value>>,
     },
     Option {
         type_id: usize,
@@ -233,11 +234,9 @@ fn values_equal(
         ) => {
             a == b
                 && av.len() == bv.len()
-                && av.iter().all(|(key, value)| {
-                    bv.iter().any(|(other_key, other_value)| {
-                        values_equal(key, other_key, cache)
-                            && values_equal(value, other_value, cache)
-                    })
+                && av.entries().iter().all(|(key, value)| {
+                    bv.get(key)
+                        .is_some_and(|other| values_equal(value, other, cache))
                 })
         }
         (
@@ -490,7 +489,7 @@ fn valid_value(
             };
             let mut keys = BTreeSet::new();
             depth < 32
-                && entries.iter().all(|(entry_key, entry_value)| {
+                && entries.entries().iter().all(|(entry_key, entry_value)| {
                     valid_value(entry_key, *key, analysis, depth + 1, host)
                         && valid_value(entry_value, *value, analysis, depth + 1, host)
                         && keys.insert(match entry_key {
@@ -539,7 +538,23 @@ fn aggregate_depth(value: &Value) -> usize {
                 return *depth;
             }
         }
+        // `Option.None` is not scalar: a later item can hold a value.
+        let scalar = |value: Option<&Value>| {
+            value.is_none_or(|v| {
+                matches!(
+                    v,
+                    Value::Int(_)
+                        | Value::Float(_)
+                        | Value::Bool(_)
+                        | Value::String(_)
+                        | Value::Unit
+                )
+            })
+        };
         let depth = match value {
+            // Items share one type, so the first tells whether any adds a level.
+            Value::List { elements, .. } if scalar(elements.first()) => 1,
+            Value::Map { entries, .. } if scalar(entries.entries().first().map(|e| &e.1)) => 1,
             Value::Record { fields, .. } => {
                 1 + fields
                     .values()
@@ -556,6 +571,7 @@ fn aggregate_depth(value: &Value) -> usize {
             }
             Value::Map { entries, .. } => {
                 1 + entries
+                    .entries()
                     .iter()
                     .map(|(key, value)| depth(key, cache).max(depth(value, cache)))
                     .max()
@@ -740,10 +756,10 @@ pub(crate) fn decode_host_value(
                         decode_host_value(&entry[1], *value, analysis, depth + 1)?,
                     ))
                 })
-                .collect::<Option<_>>()?;
+                .collect::<Option<Vec<_>>>()?;
             Value::Map {
                 type_id,
-                entries: Rc::new(entries),
+                entries: Rc::new(entries.into()),
             }
         }
         _ => return None,
@@ -767,6 +783,18 @@ fn find_function<'a>(
         })
 }
 
+/// Map keys are always int, bool or string.
+impl std::hash::Hash for Value {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        match self {
+            Value::Int(value) => value.hash(state),
+            Value::Bool(value) => value.hash(state),
+            Value::String(value) => value.hash(state),
+            _ => {}
+        }
+    }
+}
+
 struct Interpreter<'a> {
     analysis: &'a Analysis,
     steps: u64,
@@ -785,6 +813,8 @@ enum LastUse {
     None,
     /// `name = call(...)`: the old value of `name` in this scope is replaced.
     Replaced(*const Expr, usize, String),
+    /// `name = call(...) ?? other`: the same, if the call is a `set` that succeeds.
+    Present(*const Expr, usize, String),
     /// `(...) => call(...)`: every local of the closure ends with the call.
     Closure(*const Expr),
 }
@@ -1013,8 +1043,17 @@ impl Interpreter<'_> {
                     .iter()
                     .rposition(|scope| scope.contains_key(&name.name))
                     .ok_or_else(invariant_error)?;
-                if matches!(expression.kind, ExprKind::Call { .. }) {
-                    self.last_use = LastUse::Replaced(expression, scope, name.name.clone());
+                match &expression.kind {
+                    ExprKind::Call { .. } => {
+                        self.last_use = LastUse::Replaced(expression, scope, name.name.clone());
+                    }
+                    ExprKind::Match { subject, arms }
+                        if matches!(subject.kind, ExprKind::Call { .. })
+                            && matches!(&arms[0].body.kind, ExprKind::Name(n) if n.name == "$present") =>
+                    {
+                        self.last_use = LastUse::Present(&**subject, scope, name.name.clone());
+                    }
+                    _ => {}
                 }
                 let value = value!(self.eval_expr(expression));
                 self.scopes[scope].insert(name.name.clone(), value);
@@ -1471,6 +1510,13 @@ impl Interpreter<'_> {
             LastUse::Replaced(call, scope, name) if std::ptr::eq(call, expression) => {
                 self.scopes[scope].insert(name, Value::Unit);
             }
+            LastUse::Present(call, scope, name)
+                if std::ptr::eq(call, expression)
+                    && builtin == Some("set")
+                    && set_position(&values).is_some() =>
+            {
+                self.scopes[scope].insert(name, Value::Unit);
+            }
             LastUse::Closure(call) if std::ptr::eq(call, expression) => {
                 self.scopes.iter_mut().for_each(BTreeMap::clear);
             }
@@ -1557,14 +1603,63 @@ impl Interpreter<'_> {
         })
     }
 
-    fn map(&self, ty: ValueType, entries: Vec<(Value, Value)>) -> Result<Value, EvalError> {
-        let ValueType::Map(type_id) = ty else {
-            return Err(invariant_error());
-        };
-        bounded(Value::Map {
-            type_id,
-            entries: Rc::new(entries),
-        })
+    /// Built-ins that return a changed collection. `Rc::make_mut` copies it only when
+    /// another value still shares it. Items that stay were checked when it was built.
+    fn change(&self, name: &str, arguments: Vec<Value>, ty: ValueType) -> Result<Value, EvalError> {
+        let position = set_position(&arguments);
+        let mut arguments = arguments.into_iter();
+        let mut next = || arguments.next().ok_or_else(invariant_error);
+        match (name, next()?) {
+            (
+                "append",
+                Value::List {
+                    type_id,
+                    mut elements,
+                },
+            ) => {
+                let item = next()?;
+                check_item(&item)?;
+                Rc::make_mut(&mut elements).push(item);
+                Ok(Value::List { type_id, elements })
+            }
+            (
+                "set",
+                Value::List {
+                    type_id,
+                    mut elements,
+                },
+            ) => {
+                let Some(position) = position else {
+                    return self.option(ty, None);
+                };
+                next()?;
+                Rc::make_mut(&mut elements)[position] = next()?;
+                self.option(ty, Some(Value::List { type_id, elements }))
+            }
+            (
+                "mapSet",
+                Value::Map {
+                    type_id,
+                    mut entries,
+                },
+            ) => {
+                let (key, value) = (next()?, next()?);
+                check_item(&value)?;
+                Rc::make_mut(&mut entries).insert(key, value);
+                Ok(Value::Map { type_id, entries })
+            }
+            (
+                "mapRemove",
+                Value::Map {
+                    type_id,
+                    mut entries,
+                },
+            ) => {
+                Rc::make_mut(&mut entries).remove(&next()?);
+                Ok(Value::Map { type_id, entries })
+            }
+            _ => Err(invariant_error()),
+        }
     }
 
     fn step(&mut self) -> Result<(), EvalError> {
@@ -1715,8 +1810,8 @@ impl Interpreter<'_> {
         arguments: Vec<Value>,
         ty: ValueType,
     ) -> Result<Value, EvalError> {
-        if name == "append" {
-            return append(arguments, ty);
+        if matches!(name, "append" | "set" | "mapSet" | "mapRemove") {
+            return self.change(name, arguments, ty);
         }
         match (name, arguments.as_slice()) {
             (
@@ -1731,53 +1826,26 @@ impl Interpreter<'_> {
             ("length", [Value::String(text)]) => checked_length(text.chars().count()),
             ("length", [Value::List { elements, .. }]) => checked_length(elements.len()),
             ("length", [Value::Map { entries, .. }]) => checked_length(entries.len()),
-            ("mapEmpty", []) => self.map(ty, Vec::new()),
-            ("mapSet", [Value::Map { entries, .. }, key, value]) => {
-                let mut result = entries.as_ref().clone();
-                if let Some((_, old_value)) =
-                    result.iter_mut().find(|(entry_key, _)| entry_key == key)
-                {
-                    *old_value = value.clone();
-                } else {
-                    result.push((key.clone(), value.clone()));
-                }
-                self.map(ty, result)
+            ("mapEmpty", []) => match ty {
+                ValueType::Map(type_id) => Ok(Value::Map {
+                    type_id,
+                    entries: Rc::default(),
+                }),
+                _ => Err(invariant_error()),
+            },
+            ("mapGet", [Value::Map { entries, .. }, key]) => {
+                self.option(ty, entries.get(key).cloned())
             }
-            ("mapGet", [Value::Map { entries, .. }, key]) => self.option(
-                ty,
-                entries
-                    .iter()
-                    .find(|(entry_key, _)| entry_key == key)
-                    .map(|(_, value)| value.clone()),
-            ),
-            ("mapHas", [Value::Map { entries, .. }, key]) => Ok(Value::Bool(
-                entries.iter().any(|(entry_key, _)| entry_key == key),
-            )),
-            ("mapRemove", [Value::Map { entries, .. }, key]) => self.map(
-                ty,
-                entries
-                    .iter()
-                    .filter(|(entry_key, _)| entry_key != key)
-                    .cloned()
-                    .collect(),
-            ),
+            ("mapHas", [Value::Map { entries, .. }, key]) => {
+                Ok(Value::Bool(entries.get(key).is_some()))
+            }
             ("mapKeys", [Value::Map { entries, .. }]) => {
-                self.list(ty, entries.iter().map(|(key, _)| key.clone()).collect())
+                let keys = entries.entries().iter().map(|(key, _)| key.clone());
+                self.list(ty, keys.collect())
             }
             ("mapValues", [Value::Map { entries, .. }]) => {
-                self.list(ty, entries.iter().map(|(_, value)| value.clone()).collect())
-            }
-            ("set", [list @ Value::List { elements, .. }, Value::Int(index), value]) => {
-                let result = usize::try_from(*index)
-                    .ok()
-                    .filter(|index| *index < elements.len())
-                    .map(|index| {
-                        let mut result = elements.as_ref().clone();
-                        result[index] = value.clone();
-                        self.list(list.ty(), result)
-                    })
-                    .transpose()?;
-                self.option(ty, result)
+                let values = entries.entries().iter().map(|(_, value)| value.clone());
+                self.list(ty, values.collect())
             }
             ("map", [Value::List { elements, .. }, callback]) => {
                 let mut result = Vec::with_capacity(elements.len());
@@ -2021,20 +2089,21 @@ impl Interpreter<'_> {
     }
 }
 
-fn append(arguments: Vec<Value>, ty: ValueType) -> Result<Value, EvalError> {
-    let mut arguments = arguments.into_iter();
-    let (Some(Value::List { mut elements, .. }), Some(value), None, ValueType::List(type_id)) =
-        (arguments.next(), arguments.next(), arguments.next(), ty)
-    else {
-        return Err(invariant_error());
+/// The place in a list that `set(list, index, item)` changes, if there is one.
+fn set_position(arguments: &[Value]) -> Option<usize> {
+    let [Value::List { elements, .. }, Value::Int(index), _] = arguments else {
+        return None;
     };
-    // Existing elements already passed this check when the list was built.
-    if aggregate_depth(&value) >= 32 {
+    usize::try_from(*index)
+        .ok()
+        .filter(|index| *index < elements.len())
+}
+
+fn check_item(value: &Value) -> Result<(), EvalError> {
+    if aggregate_depth(value) >= 32 {
         return Err(nesting_fault());
     }
-    // Copies only when another value still shares the list.
-    Rc::make_mut(&mut elements).push(value);
-    Ok(Value::List { type_id, elements })
+    Ok(())
 }
 
 fn checked_length(length: usize) -> Result<Value, EvalError> {

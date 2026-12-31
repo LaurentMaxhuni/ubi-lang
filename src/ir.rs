@@ -169,6 +169,113 @@ pub(crate) struct MatchArmIr {
     pub(crate) span: Span,
 }
 
+impl ExprIr {
+    /// Whether evaluating this can give `name` another value. Waiting counts, because
+    /// other code can run meanwhile. An inner variable with the same name counts too.
+    pub(crate) fn may_assign(&self, name: &str) -> bool {
+        let any = |items: &[ExprIr]| items.iter().any(|item| item.may_assign(name));
+        match &self.kind {
+            ExprKind::Await(_) => true,
+            // An arrow captures values, so running it cannot assign an outer variable.
+            ExprKind::Integer(_)
+            | ExprKind::Float(_)
+            | ExprKind::String(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Unit
+            | ExprKind::Local(_)
+            | ExprKind::None
+            | ExprKind::FunctionRef(_)
+            | ExprKind::Arrow { .. } => false,
+            ExprKind::List(items) | ExprKind::Tuple(items) => any(items),
+            ExprKind::Enum { values, .. } => any(values),
+            ExprKind::Builtin { arguments, .. } | ExprKind::Call { arguments, .. } => {
+                any(arguments)
+            }
+            ExprKind::Invoke { callee, arguments } => callee.may_assign(name) || any(arguments),
+            ExprKind::Some(value) | ExprKind::Propagate(value) => value.may_assign(name),
+            ExprKind::Member { object, .. } => object.may_assign(name),
+            ExprKind::Unary { operand, .. } => operand.may_assign(name),
+            ExprKind::Index { object, index } => object.may_assign(name) || index.may_assign(name),
+            ExprKind::Binary { left, right, .. } => left.may_assign(name) || right.may_assign(name),
+            ExprKind::Match { subject, arms } => {
+                subject.may_assign(name)
+                    || arms.iter().any(|arm| {
+                        arm.guard.as_ref().is_some_and(|g| g.may_assign(name))
+                            || arm.body.may_assign(name)
+                    })
+            }
+            ExprKind::Record { base, fields } => {
+                base.as_ref().is_some_and(|base| base.may_assign(name))
+                    || fields.iter().any(|(_, value)| value.may_assign(name))
+            }
+            ExprKind::Block(block) => block.may_assign(name),
+            ExprKind::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                condition.may_assign(name)
+                    || then_branch.may_assign(name)
+                    || else_branch.may_assign(name)
+            }
+        }
+    }
+
+    /// The index and item in `name = set(name, index, item) ?? name`, when neither
+    /// assigns `name`. That statement can change the list in place.
+    pub(crate) fn set_in_place(&self, name: &str) -> Option<(&ExprIr, &ExprIr)> {
+        let is = |e: &ExprIr, name: &str| matches!(&e.kind, ExprKind::Local(n) if n == name);
+        let ExprKind::Match { subject, arms } = &self.kind else {
+            return None;
+        };
+        let ExprKind::Builtin {
+            name: op,
+            arguments,
+        } = &subject.kind
+        else {
+            return None;
+        };
+        let ([list, index, item], [some, none]) = (arguments.as_slice(), arms.as_slice()) else {
+            return None;
+        };
+        // The parser gives the value of `??` a name that programs cannot use.
+        (op == "set"
+            && is(list, name)
+            && is(&some.body, "$present")
+            && is(&none.body, name)
+            && ![index, item].iter().any(|e| e.may_assign(name)))
+        .then_some((index, item))
+    }
+}
+
+impl BlockIr {
+    fn may_assign(&self, name: &str) -> bool {
+        self.tail.as_ref().is_some_and(|tail| tail.may_assign(name))
+            || self
+                .statements
+                .iter()
+                .any(|statement| match &statement.kind {
+                    StatementKind::Assign {
+                        name: target,
+                        value,
+                    } => target == name || value.may_assign(name),
+                    StatementKind::Let { value, .. }
+                    | StatementKind::LetPattern { value, .. }
+                    | StatementKind::Expression(value) => value.may_assign(name),
+                    StatementKind::Return(value) => {
+                        value.as_ref().is_some_and(|v| v.may_assign(name))
+                    }
+                    StatementKind::While { condition, body } => {
+                        condition.may_assign(name) || body.may_assign(name)
+                    }
+                    StatementKind::For { iterable, body, .. } => {
+                        iterable.may_assign(name) || body.may_assign(name)
+                    }
+                    StatementKind::Break | StatementKind::Continue => false,
+                })
+    }
+}
+
 pub(crate) fn lower(analysis: &Analysis) -> Result<Program, Diagnostic> {
     if let Some(diagnostic) = analysis
         .diagnostics

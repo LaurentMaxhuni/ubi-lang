@@ -31,6 +31,17 @@ Run on Linux from the checkout. The separate allocation build counts calls
 to allocate or grow memory and total requested bytes across 128 inputs.
 This includes input preparation on both sides. It does not measure peak RSS.
 
+This section needs the development version of Ubi. The published 0.5.0 CLI
+generates a `UbiMap` without the conversions that `data.rs` uses, so the build
+fails. Build the CLI from this checkout and put it first on PATH:
+
+```sh
+cargo build --locked --release --bin ubi
+export PATH="$PWD/target/release:$PATH"
+```
+
+To use 0.5.0 instead, check out the `v0.5.0` tag and follow its README.
+
 ```sh
 set -e
 out=target/ubi-perf/data
@@ -49,8 +60,7 @@ build_data --cfg allocations -o "$out/alloc"
 "$out/alloc"
 ```
 
-Ordered map operations use the same vector of pairs specified by the Rust
-export ABI. The separate index benchmark builds a Rust HashMap from 1,024
+Ordered map operations convert the same vector of pairs with `UbiMap::from`. The separate index benchmark builds a Rust HashMap from 1,024
 keys with duplicates and queries it. Sorting uses sort_unstable on integers.
 JSON compares typed integer arrays against the repository's locked serde_json.
 
@@ -82,7 +92,8 @@ on each target. The following totals include all 128 calls per case.
 | Decode | 1,536 | 256 | 7,542,656 | 6,700,416 |
 
 Private integer indexes can use hashing when only a final lookup or membership
-test observes the result. Exported maps retain insertion order and linear search.
+test observes the result. Exported maps keep insertion order. The first search of
+a map scans it, and later searches use an index.
 Compact integer arrays decode directly. Whitespace and decimal notation use the
 general parser. These results do not cover arbitrary object graphs or key types.
 

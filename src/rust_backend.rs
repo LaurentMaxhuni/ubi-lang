@@ -21,13 +21,6 @@ pub struct Fault {
 }
 #[derive(Clone,Debug,PartialEq)]
 pub enum HostError { Failure(String), Decode(String), Cancelled(String) }
-impl<K: PartialEq, V: PartialEq> PartialEq for UbiMap<K, V> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|(entry, at_index)| {
-            entry == at_index || other.0.contains(entry)
-        })
-    }
-}
 pub type Console = std::rc::Rc<dyn Fn(&str) -> Result<(), HostError>>;
 pub type Host = std::rc::Rc<dyn Fn(&'static str, Vec<String>) -> std::pin::Pin<Box<dyn std::future::Future<Output=Result<Option<String>,HostError>>>>>;
 const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
@@ -84,6 +77,7 @@ struct Emitter<'a> {
     codecs: std::cell::RefCell<BTreeMap<ValueType, (usize, Span)>>,
     writes_json: std::cell::Cell<bool>,
     phantoms: BTreeMap<&'a FunctionKey, Vec<ValueType>>,
+    levels: std::cell::RefCell<BTreeMap<ValueType, Option<usize>>>,
     // How many loops surround the code being emitted, and whether that code is a
     // `while` condition.
     loops: std::cell::Cell<usize>,
@@ -124,6 +118,7 @@ pub(crate) fn emit(
         codecs: Default::default(),
         writes_json: Default::default(),
         phantoms: types::phantom_parameters(program),
+        levels: Default::default(),
         loops: Default::default(),
         in_condition: Default::default(),
         desktop: target == RustTarget::Desktop,
@@ -138,6 +133,7 @@ pub(crate) fn emit(
     let mut out = PRELUDE.to_owned();
     out.push_str(include_str!("rust_backend/depth.rs.in"));
     out.push_str(include_str!("numeric.rs"));
+    out.push_str(include_str!("ordered_map.rs"));
     if emitter.native {
         out.push_str("\nmod file_grants {\n");
         out.push_str(include_str!("file_grants.rs"));
@@ -434,11 +430,20 @@ impl Emitter<'_> {
                         self.expr(value)?
                     )
                 }
-                S::Assign { name, value } => format!(
-                    "{} = {}",
-                    local_name(name),
-                    self.emit_expr(value, LastUse::Replaced(name))?
-                ),
+                S::Assign { name, value } => match value.set_in_place(name) {
+                    Some((index, item)) if self.fits_inside(value.ty, 1) => format!(
+                        "{{ let index = {}; let item: {} = {}; if let Some(slot) = {}.get_mut(index as usize) {{ *slot = item; }} }}",
+                        self.expr(index)?,
+                        self.ty(item.ty),
+                        self.expr(item)?,
+                        local_name(name)
+                    ),
+                    _ => format!(
+                        "{} = {}",
+                        local_name(name),
+                        self.emit_expr(value, LastUse::Replaced(name))?
+                    ),
+                },
                 S::Return(Some(value)) => format!("return Ok({})", self.expr(value)?),
                 S::Return(None) => "return Ok(())".into(),
                 S::Expression(value) => self.expr(value)?,
@@ -646,6 +651,19 @@ impl Emitter<'_> {
         Ok(result)
     }
 
+    /// A local, or a field inside one, that Rust can read without copying the rest.
+    /// Returns the local's name and the Rust expression.
+    fn place<'e>(&self, expr: &'e ExprIr) -> Option<(&'e str, String)> {
+        match &expr.kind {
+            E::Local(name) => Some((name, local_name(name))),
+            E::Member { object, name } if !matches!(object.ty, ValueType::Option(_)) => {
+                let (root, path) = self.place(object)?;
+                Some((root, format!("{path}.v_{name}")))
+            }
+            _ => None,
+        }
+    }
+
     fn expr(&self, expr: &ExprIr) -> Result<String, Diagnostic> {
         self.emit_expr(expr, LastUse::None)
     }
@@ -758,8 +776,15 @@ impl Emitter<'_> {
                 self.expr(v)?
             ),
             E::Index { object, index } => {
-                let obj = self.expr(object)?;
-                let index = self.expr(index)?;
+                let place = self
+                    .place(object)
+                    .filter(|(root, _)| !index.may_assign(root));
+                let obj = match place {
+                    Some((_, path)) => path,
+                    None => self.expr(object)?,
+                };
+                // The index can read the same local, so it comes first.
+                let index = format!("{{ {} }}", self.expr(index)?);
                 if object.ty == ValueType::String {
                     format!("{obj}.chars().nth({index} as usize).map(|c| c.to_string())")
                 } else {
@@ -769,7 +794,10 @@ impl Emitter<'_> {
             E::Member { object, name } if matches!(object.ty, ValueType::Option(_)) => {
                 format!("{}.map(|item|item.v_{name})", self.expr(object)?)
             }
-            E::Member { object, name } => format!("{}.v_{name}", self.expr(object)?),
+            E::Member { object, name } => match self.place(expr) {
+                Some((_, path)) => format!("{path}.clone()"),
+                None => format!("{}.v_{name}", self.expr(object)?),
+            },
             E::Record { base, fields } => {
                 let mut result = String::new();
                 if let Some(base) = base {
@@ -833,18 +861,23 @@ impl Emitter<'_> {
             }
             E::Arrow { .. } => self.arrow(expr, true)?,
         };
-        let constructs = matches!(
-            expr.kind,
-            E::List(_)
-                | E::Tuple(_)
-                | E::Some(_)
-                | E::Record { .. }
-                | E::Enum { .. }
-                | E::Builtin { .. }
-                | E::Index { .. }
-                | E::Invoke { .. }
-                | E::Await(_)
-        );
+        // `append` and `mapSet` check the new item. The rest passed when it was built.
+        let checked =
+            matches!(&expr.kind, E::Builtin { name, .. } if name == "append" || name == "mapSet");
+        let constructs = !checked
+            && !self.fits_inside(expr.ty, 0)
+            && matches!(
+                expr.kind,
+                E::List(_)
+                    | E::Tuple(_)
+                    | E::Some(_)
+                    | E::Record { .. }
+                    | E::Enum { .. }
+                    | E::Builtin { .. }
+                    | E::Index { .. }
+                    | E::Invoke { .. }
+                    | E::Await(_)
+            );
         if constructs
             && matches!(
                 expr.ty,

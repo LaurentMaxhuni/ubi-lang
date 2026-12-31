@@ -1,0 +1,335 @@
+// Lists and maps are values: changing one never changes another that shares its contents.
+// expect "1,2 / 1,2,3"
+export fn appendKeepsAlias() -> string {
+    var items = [1]
+    items = append(items, 2)
+    let before = items
+    items = append(items, 3)
+    show(before) + " / " + show(items)
+}
+// expect "1,2,3 / 1,2,4 / 1,2"
+export fn appendTwiceToOneList() -> string {
+    var items = [1]
+    items = append(items, 2)
+    let a = append(items, 3)
+    let b = append(items, 4)
+    show(a) + " / " + show(b) + " / " + show(items)
+}
+// expect "1,1,2,4"
+export fn appendReadsItself() -> string {
+    var items = [1]
+    items = append(items, length(items))
+    items = append(items, length(items))
+    items = append(items, items.fold(0, (sum, n) => sum + n))
+    show(items)
+}
+// expect "0,1,2 / 0,1,0,1,2"
+export fn appendItselfToItself() -> string {
+    var items = [0]
+    items = append(items, 1)
+    var both = concatLists(items, items)
+    items = append(items, 2)
+    both = append(both, 2)
+    show(items) + " / " + show(both)
+}
+// The list is read before the later argument replaces it.
+// expect "1,9"
+export fn appendArgumentReassigns() -> string {
+    var items = [1]
+    items = append(items, { items = [5, 6]; 9 })
+    show(items)
+}
+// expect "1,2,9"
+export fn appendArgumentAppends() -> string {
+    var items = [1]
+    items = append(items, 2)
+    items = append(items, { items = append(items, 7); 9 })
+    show(items)
+}
+// expect "1,2,2 / 5"
+export fn appendArgumentReassignsAndReads() -> string {
+    var items = [1, 2]
+    var seen = 0
+    items = append(items, { let n = length(items); items = [5]; seen = items[0] ?? 0; n })
+    show(items) + " / " + toString(seen)
+}
+// expect 3
+export fn indexArgumentReassigns() -> int {
+    var items = [1, 2]
+    items = append(items, 3)
+    items[{ items = append(items, 4); items = [9]; 2 }] ?? -1
+}
+// expect "2 / 1"
+export fn readArgumentGrowsMap() -> string {
+    var counts: Map<string, int> = mapEmpty()
+    counts = mapSet(counts, "a", 1)
+    let found = mapGet(counts, { counts = mapSet(counts, "a", 2); "a" }) ?? 0
+    toString(mapGet(counts, "a") ?? 0) + " / " + toString(found)
+}
+// expect "1,2 / 1,2,3,2"
+export fn closureKeepsItsList() -> string {
+    var items = [1]
+    items = append(items, 2)
+    let old = () => items
+    items = append(items, 3)
+    items = append(items, length(old()))
+    show(old()) + " / " + show(items)
+}
+// expect "1,2,2 / 1,2,2,4"
+export fn closureInsideArgument() -> string {
+    var items = [1, 2]
+    var kept: List<fn() -> List<int>> = []
+    for n in 0..2 {
+        items = append(items, { let read = () => items; kept = append(kept, read); length(read()) * (n + 1) - n * 2 })
+    }
+    let last = kept[1]
+    let text = match (last) { Option.Some(read) => show(read()), Option.None => "none" }
+    text + " / " + show(items)
+}
+// The loop keeps visiting the list it started with.
+// expect "1,2,3,10,20,30"
+export fn appendWhileVisiting() -> string {
+    var items = [1, 2]
+    items = append(items, 3)
+    for n in items { items = append(items, n * 10) }
+    show(items)
+}
+// expect "0,1,2 / 0,1,2"
+export fn leavingInsideArgument() -> string {
+    var items: List<int> = []
+    for n in 0..9 { items = append(items, if n == 3 { break } else { n }) }
+    var odd: List<int> = []
+    for n in 0..4 { odd = append(odd, if n == 3 { continue } else { n }) }
+    show(items) + " / " + show(odd)
+}
+// expect "1,2 none"
+export fn propagatingInsideArgument() -> string {
+    show(grow([1], Option.Some(2)) ?? []) + " " + (match (grow([1], Option.None)) { Option.Some(xs) => show(xs), Option.None => "none" })
+}
+fn grow(start: List<int>, next: Option<int>) -> Option<List<int>> {
+    var items = start
+    items = append(items, next?)
+    Option.Some(items)
+}
+// expect "7,2 / 1,2"
+export fn setKeepsAlias() -> string {
+    var items = [1, 2]
+    let before = items
+    items = set(items, 0, 7) ?? items
+    show(items) + " / " + show(before)
+}
+// expect "1,8,3 / 1,2,3 / 1,8,9"
+export fn setAfterAppend() -> string {
+    var items = [1, 2]
+    items = append(items, 3)
+    let before = items
+    items = set(items, 1, 8) ?? items
+    let middle = items
+    items = set(items, 2, 9) ?? items
+    show(middle) + " / " + show(before) + " / " + show(items)
+}
+// expect "1,2,3"
+export fn setOutsideChangesNothing() -> string {
+    var items = [1, 2]
+    items = append(items, 3)
+    items = set(items, 3, 7) ?? items
+    items = set(items, -1, 7) ?? items
+    items = set(items, -2147483648, 7) ?? items
+    show(items)
+}
+// expect "3,2,3 / 2,1"
+export fn setReadsItself() -> string {
+    var items = [1, 2, 3]
+    items = set(items, 0, length(items)) ?? items
+    var pair = [1, 2]
+    let first = pair[0] ?? 0
+    pair = set(pair, 0, pair[1] ?? 0) ?? pair
+    pair = set(pair, 1, first) ?? pair
+    show(items) + " / " + show(pair)
+}
+// The fallback is a different list, or the arguments replace the list.
+// expect "0 / 1,9 / 5"
+export fn setFallbacks() -> string {
+    var a = [1]
+    a = set(a, 4, 2) ?? [0]
+    var b = [1, 2]
+    b = set(b, { b = [5]; 1 }, 9) ?? b
+    var c = [1]
+    c = set(c, { c = [5]; 4 }, 9) ?? c
+    show(a) + " / " + show(b) + " / " + show(c)
+}
+// expect "a1 b2 / a1 b2 c3 / a7 b2 c3"
+export fn mapSetKeepsAlias() -> string {
+    var m: Map<string, int> = mapEmpty()
+    m = mapSet(m, "a", 1)
+    m = mapSet(m, "b", 2)
+    let two = m
+    m = mapSet(m, "c", 3)
+    let three = m
+    m = mapSet(m, "a", 7)
+    entries(two) + " / " + entries(three) + " / " + entries(m)
+}
+// expect "a1 b1 c2"
+export fn mapSetReadsItself() -> string {
+    var m: Map<string, int> = mapEmpty()
+    m = mapSet(m, "a", length(m) + 1)
+    m = mapSet(m, "b", mapGet(m, "a") ?? 9)
+    m = mapSet(m, "c", (mapGet(m, "a") ?? 9) + (mapGet(m, "b") ?? 9))
+    entries(m)
+}
+// expect "a1 c3"
+export fn mapSetArgumentReassigns() -> string {
+    var m: Map<string, int> = mapEmpty()
+    m = mapSet(m, "a", 1)
+    m = mapSet(m, "c", { m = mapSet(m, "b", 2); m = mapSet(m, "a", 9); 3 })
+    entries(m)
+}
+// expect "a1 / a1 b2"
+export fn closureKeepsItsMap() -> string {
+    var m: Map<string, int> = mapEmpty()
+    m = mapSet(m, "a", 1)
+    let old = () => entries(m)
+    m = mapSet(m, "b", 2)
+    old() + " / " + entries(m)
+}
+
+// Large maps behave like small ones.
+fn squares(size: int) -> Map<int, int> {
+    var m: Map<int, int> = mapEmpty()
+    for n in 0..size { m = mapSet(m, n * 7 - 50, n * n) }
+    m
+}
+// expect "100 -50,-43,-36 9801 none 1"
+export fn largeMap() -> string {
+    let m = squares(100)
+    let missing = match (mapGet(m, 1000)) { Option.Some(n) => toString(n), Option.None => "none" }
+    toString(length(m)) + " " + show(sliceList(mapKeys(m), 0, 3)) + " " + toString(mapGet(m, 643) ?? -1)
+        + " " + missing + " " + toString(mapGet(m, -43) ?? -1)
+}
+// expect "100 -50,-43 5 1"
+export fn largeMapReplaces() -> string {
+    let old = squares(100)
+    var m = old
+    for n in 0..100 { m = mapSet(m, n * 7 - 50, 5) }
+    toString(length(m)) + " " + show(sliceList(mapKeys(m), 0, 2)) + " " + toString(mapGet(m, -43) ?? -1)
+        + " " + toString(mapGet(old, -43) ?? -1)
+}
+// expect "98 false true 9801 -29 643 -43 100"
+export fn largeMapRemoves() -> string {
+    let old = squares(100)
+    var m = old
+    m = mapRemove(m, -43)
+    let gone = mapHas(m, -43)
+    m = mapRemove(m, -36)
+    let kept = mapHas(m, -29)
+    m = mapRemove(m, 1000)
+    let size = length(m)
+    let last = mapGet(m, 643) ?? -1
+    let keys = mapKeys(m)
+    m = mapSet(m, -43, 0)
+    let after = mapKeys(m)
+    toString(size) + " " + toString(gone) + " " + toString(kept) + " " + toString(last) + " " + toString(keys[1] ?? 0)
+        + " " + toString(after[97] ?? 0) + " " + toString(after[98] ?? 0) + " " + toString(length(old))
+}
+// expect "true false false"
+export fn largeMapEquality() -> string {
+    let a = squares(40)
+    var b: Map<int, int> = mapEmpty()
+    for n in 0..40 { b = mapSet(b, (39 - n) * 7 - 50, (39 - n) * (39 - n)) }
+    toString(a == b) + " " + toString(a == mapSet(b, -50, 1)) + " " + toString(a == mapSet(mapRemove(b, -50), 1, 0))
+}
+// expect "3000 k0 k2999 2999 -1"
+export fn largeTextMap() -> string {
+    var m: Map<string, int> = mapEmpty()
+    for n in 0..3000 { m = mapSet(m, "k" + toString(n), n) }
+    let keys = mapKeys(m)
+    toString(length(m)) + " " + (keys[0] ?? "") + " " + (keys[2999] ?? "") + " " + toString(mapGet(m, "k2999") ?? -1)
+        + " " + toString(mapGet(m, "k3000") ?? -1)
+}
+// expect "0:0,2,4 1:1,3"
+export fn mapOfLists() -> string {
+    var groups: Map<int, List<int>> = mapEmpty()
+    for n in 0..5 { groups = mapSet(groups, n % 2, append(mapGet(groups, n % 2) ?? [], n)) }
+    mapKeys(groups).map(key => toString(key) + ":" + show(mapGet(groups, key) ?? [])).join(" ")
+}
+record Bag { items: List<int>, seen: Map<string, int> }
+// expect "1,2 / 1,2,3 / 2 / x4"
+export fn collectionsInRecords() -> string {
+    var bag = Bag { items: [1, 2], seen: mapEmpty() }
+    let before = bag
+    bag = Bag { ...bag, items: append(bag.items, 3), seen: mapSet(bag.seen, "x", 4) }
+    show(before.items) + " / " + show(bag.items) + " / " + toString(bag.items[1] ?? 0) + " / " + entries(bag.seen)
+}
+// expect 20000
+export fn longList() -> int {
+    var bags: List<Bag> = []
+    for n in 0..20000 { bags = append(bags, Bag { items: [n], seen: mapEmpty() }) }
+    length(bags)
+}
+
+// A value of depth 30 fits in a list or map. The Option that set returns needs one more level.
+enum Deep { End, Next(Deep) }
+fn deep(levels: int) -> Deep {
+    var value = Deep.End
+    for n in 1..levels { value = Deep.Next(value) }
+    value
+}
+// expect 2
+export fn deepestAppend() -> int { var xs = [Deep.End]; xs = append(xs, deep(31)); length(xs) }
+// fault UBI-R0005
+export fn appendTooDeep() -> int { var xs = [Deep.End]; xs = append(xs, deep(32)); length(xs) }
+// expect 1
+export fn deepestSet() -> int { var xs = [Deep.End]; xs = set(xs, 0, deep(30)) ?? xs; length(xs) }
+// fault UBI-R0005
+export fn setTooDeep() -> int { var xs = [Deep.End]; xs = set(xs, 0, deep(31)) ?? xs; length(xs) }
+// The list itself is too deep for an Option, whatever the new item is.
+// fault UBI-R0005
+export fn setInDeepList() -> int {
+    var xs = [Deep.End]
+    xs = append(xs, deep(31))
+    xs = set(xs, 0, Deep.End) ?? xs
+    length(xs)
+}
+// expect 2
+export fn setOutsideDeepList() -> int {
+    var xs = [Deep.End]
+    xs = append(xs, deep(31))
+    xs = set(xs, 5, Deep.End) ?? xs
+    length(xs)
+}
+// expect 1
+export fn deepestMapSet() -> int { var m: Map<int, Deep> = mapEmpty(); m = mapSet(m, 1, deep(31)); length(m) }
+// fault UBI-R0005
+export fn mapSetTooDeep() -> int { var m: Map<int, Deep> = mapEmpty(); m = mapSet(m, 1, deep(32)); length(m) }
+// Replacing the deepest value makes the whole collection shallower.
+// expect 3
+export fn replacingDeepValues() -> int {
+    var m: Map<int, Deep> = mapEmpty()
+    m = mapSet(m, 1, deep(31))
+    m = mapSet(m, 1, Deep.End)
+    var xs = [Deep.End]
+    xs = append(xs, deep(30))
+    xs = set(xs, 1, Deep.End) ?? xs
+    length([Option.Some(m)]) + length([Option.Some(xs)]) + 1
+}
+
+// A first item without levels of its own says nothing about the ones after it.
+record Link { next: List<Option<Link>> }
+// fault UBI-R0005
+export fn noneDoesNotHideDepth() -> int {
+    var link = Link { next: [] }
+    for n in 0..20 { link = Link { next: [Option.None, Option.Some(link)] } }
+    length(link.next)
+}
+record Room { doors: Map<int, Option<Room>> }
+// fault UBI-R0005
+export fn noneDoesNotHideMapDepth() -> int {
+    var room = Room { doors: mapEmpty() }
+    for n in 0..20 { room = Room { doors: mapSet(mapSet(room.doors, 1, Option.None), 2, Option.Some(room)) } }
+    length(room.doors)
+}
+
+fn show(items: List<int>) -> string { items.map(n => toString(n)).join(",") }
+fn entries(m: Map<string, int>) -> string {
+    mapKeys(m).map(key => key + toString(mapGet(m, key) ?? -1)).join(" ")
+}
