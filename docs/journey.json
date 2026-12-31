@@ -525,9 +525,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "active",
       "title": "Compare performance with Blood",
-      "detail": "Use equivalent programs and publish build time, executable size, memory and throughput with reproducible commands.",
+      "detail": "Five programs and two build sizes in Ubi, Rust, Go, Node, Blood and Rattle, all in one container. Next: fix the slow spots found and measure again.",
       "category": "Compiler",
       "phase": "Roadmap",
       "target": "0.6"

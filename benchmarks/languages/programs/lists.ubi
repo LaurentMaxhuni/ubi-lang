@@ -1,0 +1,10 @@
+fn pass(seed: int) -> int {
+    var items: List<int> = []
+    for n in 0..1000000 { items = append(items, (n * 7 + seed) % 1000) }
+    items.filter(n => n % 3 == 0).map(n => n * 2 + 1).fold(0, (sum, n) => (sum + n) % 1000003)
+}
+export fn main() -> int {
+    var total = 0
+    for seed in 0..20 { total = (total + pass(seed)) % 1000003 }
+    total
+}

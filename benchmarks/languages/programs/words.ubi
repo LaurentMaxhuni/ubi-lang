@@ -1,0 +1,14 @@
+fn text() -> string {
+    var words: List<string> = []
+    for n in 0..200000 { words = append(words, "w" + toString(n * 7919 % 1009)) }
+    words.join(" ")
+}
+export fn main() -> int {
+    var counts: Map<string, int> = mapEmpty()
+    for word in text().split(" ") {
+        let before = mapGet(counts, word) ?? 0
+        counts = mapSet(counts, word, before + 1)
+    }
+    let common = mapGet(counts, "w5") ?? 0
+    length(mapKeys(counts)) * 1000 + common
+}
