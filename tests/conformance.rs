@@ -332,7 +332,11 @@ const FAST: &str = "
     subtractionAssociatesLeft addToMaximum addToMinimum addBelowMinimum
     subtractToMaximum subtractAboveMaximum multiplyValuesToMinimum
     multiplyAboveMaximum multiplyToMaximum multiplyMinimumByMinusOne
-    multiplyMinimumByItself productZeroIsPositive operandsRunLeftToRight
+    multiplyMinimumByItself productZeroIsPositive lengthCountsScalars
+    combiningMarksStaySeparate noNormalization escapes sliceUsesScalars sliceClamps
+    sliceReversed trimAscii trimKeepsOtherSpaces replaceDoesNotOverlap
+    replaceEmptyNeedle replacementIsLiteral needleIsLiteral emptyNeedleMatches
+    toStringScalars interpolation iteration operandsRunLeftToRight
     argumentsRunLeftToRight namedArgumentsRunInParameterOrder
     discardedValuesStillFault andSkipsRight orSkipsRight branchIsLazy
     pipelinePassesFirstArgument namedArguments shadowingEndsWithBlock
@@ -345,14 +349,15 @@ const FAST: &str = "
     breakInInnerCondition skippedTailMayDiffer skippedReturnMayDiffer
     skippedCodeSeesBindings skippedArrowKeepsItsType skippedAfterBreak
     privateFunctionInfersResult mutualRecursion returnsOnEveryPath
-    defaultRemainderAndMinimum leadingZeroIsDecimal commentsDoNotNest
-    operatorContinuesLine semicolonEndsStatement multiplicationFirst
-    subtractionGroupsLeft andBeforeOr prefixBeforeComparison sumBeforeRange
-    initializerSeesOuterName blockHasValue leavingBranchHasNoType inclusiveRangeSums
-    inclusiveRangeNeedsNextInt loopsStopEarly defaultsAndNames dotAndPipelineCalls
-    additionOverflows minimumIsALiteral divisionDropsFraction remainderFollowsLeft
-    divisionByZeroFaults operandsReadInOrder namedArgumentsFollowParameters
-    compoundAssignmentReadsFirst firstFaultWins
+    shadowingMayChangeType defaultRemainderAndMinimum leadingZeroIsDecimal
+    commentsDoNotNest escapeIsOneScalar templateInsertsValues operatorContinuesLine
+    semicolonEndsStatement multiplicationFirst subtractionGroupsLeft andBeforeOr
+    prefixBeforeComparison sumBeforeRange initializerSeesOuterName blockHasValue
+    leavingBranchHasNoType inclusiveRangeSums inclusiveRangeNeedsNextInt
+    loopsStopEarly defaultsAndNames dotAndPipelineCalls additionOverflows
+    minimumIsALiteral divisionDropsFraction remainderFollowsLeft
+    divisionByZeroFaults lengthIsInScalars operandsReadInOrder
+    namedArgumentsFollowParameters compoundAssignmentReadsFirst firstFaultWins
 ";
 
 #[cfg(feature = "cranelift")]
@@ -394,6 +399,9 @@ fn fast_builds_follow_the_specification() {
         let output = Command::new(folder.0.join(app)).output().unwrap();
         let printed = String::from_utf8(output.stdout).unwrap();
         let actual = match output.status.code() {
+            Some(0) if expected.starts_with("string") => {
+                format!("string {:?}", printed.strip_suffix('\n').unwrap())
+            }
             Some(0) if expected.starts_with("number") => {
                 number(printed.trim_end().parse().unwrap())
             }
