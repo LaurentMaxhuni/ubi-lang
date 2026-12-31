@@ -9,14 +9,14 @@ Ubi aims to let developers build websites, desktop and mobile apps, servers and 
 | Milestone | Evidence |
 | --- | --- |
 | 0.5 · Specify how Ubi programs behave | Run the same programs through the interpreter and compiled backends. Compare values, side effects and diagnostics for invalid programs. Edit a function in a large project and recheck only the affected modules. |
-| 0.6 · Test a direct LLVM backend | Lower checked functions to a shared typed IR. Compare output, build time, runtime, peak memory and binary size against the Rust path on x64 and ARM64. Keep the experiment optional until it earns wider support. |
+| 0.6 · Test a direct backend with Cranelift | Compile development builds from the shared typed IR without rustc. Compare output, build time, runtime, peak memory and binary size against the Rust path on x64 and ARM64. Keep the experiment optional until it earns wider support. |
 | 0.7 · Make libraries safe to combine | Restore a project on a clean machine, upgrade a dependency and roll back. Cancel an in-flight request and verify that its resources are released. |
 | 0.8 · Ship one product across targets | Build a full app that people can use every day. Package it, test real Android and iOS devices and record distribution results. Publish which features work on each supported target. |
 | 0.9 · Rehearse the upgrade to stable | Migrate real projects from the preview, rerun their tests and reproduce release builds. Document every breaking change and resolve release blockers. |
 | 1.0 · Publish the compatibility promise | Publish the specification, conformance results, platform matrix and upgrade guide alongside verified downloads. Mark experimental backends separately. |
 | Beyond · Explore a compiler written in Ubi | Start with a parser written in Ubi. Eventually build the compiler twice and compare the programs each generation produces. |
 
-A direct LLVM backend could replace the Rust compilation step for supported programs. Runtime dependencies, toolchain distribution and self-hosting are separate decisions. None is required for language stability.
+Cranelift compiles quickly, so 0.6 uses it for development builds. A direct LLVM backend could later replace rustc in release builds. We will revisit it once strings, lists and records work without Rust. Runtime dependencies, toolchain distribution and self-hosting are separate decisions. None is required for language stability.
 
 ## Build speed
 
@@ -30,7 +30,7 @@ One-line edits should stay fast as projects grow. The check times are analysis o
 | Project size | 1,024 modules or 16 MiB of source in 0.5, up from 128 modules or 4 MiB | Done: a test checks and builds 250 modules with 10,000 functions. |
 | Start `ubi` on Windows | 0.12 s in 0.5, down from 0.18 s on the same busy PC | Done: load graphics libraries only when a window opens. |
 | Native builds during development | In 0.6 development, `ubi build --backend native --fast` builds integer programs with Cranelift instead of rustc. 2,000 functions took 0.44 s instead of 10.1 s after a one-line edit. It needs a CLI built with the `cranelift` feature. | Next: strings, lists and records. Decide whether released CLIs include it, since it adds 5.5 MB. |
-| Compile through Rust | Rust optimization takes most of a cached desktop rebuild | 0.6: measure the direct LLVM backend against it, and compare equivalent programs with Blood. |
+| Compile through Rust | Rust optimization takes most of a cached desktop rebuild | Beyond 1.0: measure a direct LLVM backend against it, and compare equivalent programs with Blood. |
 
 ## Build a full app
 

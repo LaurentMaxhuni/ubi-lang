@@ -775,15 +775,15 @@
     },
     {
       "state": "next",
-      "title": "Prototype direct LLVM code generation",
-      "detail": "Lower validated IR for integers, branches and calls. Verify LLVM IR, emit an object, link a CLI and compare results with the Rust backend. Keep selection opt-in.",
+      "title": "Try LLVM for release builds",
+      "detail": "Revisit once strings, lists and records compile without Rust. Compare build time, program speed and toolchain size with rustc, which already uses LLVM.",
       "category": "Compiler",
       "phase": "Roadmap",
-      "target": "0.6"
+      "target": "Beyond"
     },
     {
       "state": "next",
-      "title": "Decide whether to expand LLVM support",
+      "title": "Decide whether releases include Cranelift",
       "detail": "Measure build time, runtime, peak memory and binary size on x64 and ARM64 against Rust. Include sorting, allocations, maps, JSON and strings as support grows. Document remaining Rust dependencies.",
       "category": "Performance",
       "phase": "Roadmap",
@@ -1014,7 +1014,7 @@
   "targets": {
     "0.4": "Tooling",
     "0.5": "Language",
-    "0.6": "LLVM trial",
+    "0.6": "Cranelift trial",
     "0.7": "Libraries",
     "0.8": "Platforms",
     "0.9": "Upgrade",
