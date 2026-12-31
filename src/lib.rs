@@ -129,7 +129,9 @@ impl Compiler {
                 let parser::Declaration::Function(f) = decl else {
                     continue;
                 };
-                let key = (id.to_owned(), f.name.name.clone());
+                let Some(facts) = a.facts.get(&(id.to_owned(), f.name.name.clone())) else {
+                    continue;
+                };
                 for s in &f.body.statements {
                     let parser::StatementKind::Let {
                         name,
@@ -143,7 +145,7 @@ impl Compiler {
                     if name.name.starts_with('$') {
                         continue;
                     }
-                    if let Some(ty) = a.expression_types.get(&(key.clone(), value.span.clone())) {
+                    if let Some(ty) = facts.expression_types.get(&value.span) {
                         if let Ok(label) = inspect::type_name(a, *ty, &name.span) {
                             hints.push((name.span.clone(), label));
                         }
@@ -155,16 +157,22 @@ impl Compiler {
     }
 
     pub fn local_references(&self, id: &str, offset: usize) -> Option<Vec<Span>> {
-        let locals = &self.analysis().locals;
-        let (&start, selected) = locals.iter().find_map(|(s, k)| {
-            (s.source_id == id && s.start <= offset && offset < s.end).then_some((k, s))
+        let locals: BTreeMap<&Span, usize> = self
+            .analysis()
+            .facts
+            .iter()
+            .filter(|((module, _), _)| module == id)
+            .flat_map(|(_, facts)| facts.locals.iter().map(|(span, start)| (span, *start)))
+            .collect();
+        let (start, selected) = locals.iter().find_map(|(s, k)| {
+            (s.source_id == id && s.start <= offset && offset < s.end).then_some((*k, *s))
         })?;
         let bytes = self.source_bytes(id)?;
         let name = bytes.get(selected.start..selected.end)?;
         let group: Vec<_> = locals
             .iter()
             .filter(|(s, k)| s.source_id == id && **k == start)
-            .map(|(s, _)| s.clone())
+            .map(|(s, _)| (*s).clone())
             .collect();
         if group.first()?.start != start
             || group
@@ -198,7 +206,11 @@ impl Compiler {
                 }
             }
         }
-        for ((_, span), target) in &analysis.reference_targets {
+        for (span, target) in analysis
+            .facts
+            .values()
+            .flat_map(|facts| &facts.reference_targets)
+        {
             if let Some(group) = groups.get_mut(target) {
                 if self
                     .source_bytes(&span.source_id)?
@@ -383,7 +395,7 @@ fn check_result(analysis: &Analysis) -> CheckResult {
     let imports = analysis
         .modules
         .iter()
-        .flat_map(|(importer_id, module): (&String, &Module)| {
+        .flat_map(|(importer_id, module): (&String, &Arc<Module>)| {
             module.imports.iter().map(move |import| ImportRequest {
                 importer_id: importer_id.clone(),
                 path: import.path.clone(),

@@ -20,17 +20,17 @@ struct Entry {
 }
 
 impl ParseCache {
-    /// Analysis rewrites calls inside modules, so callers get their own copy.
-    pub(crate) fn module(&self, file: &SourceFile, text: &str) -> Result<Module, ParseError> {
+    /// Analysis rewrites calls inside its own copy of a module.
+    pub(crate) fn module(&self, file: &SourceFile, text: &str) -> Result<Arc<Module>, ParseError> {
         let known = self
             .entries()
             .get(file.id())
             .filter(|entry| entry.revision == file.revision())
             .map(|entry| entry.module.clone());
         if let Some(module) = known {
-            return Ok((*module).clone());
+            return Ok(module);
         }
-        let module = parse(file.id(), text)?;
+        let module = Arc::new(parse(file.id(), text)?);
         let mut entries = self.entries();
         if entries.len() >= MAX_ENTRIES {
             entries.clear();
@@ -39,7 +39,7 @@ impl ParseCache {
             file.id().to_owned(),
             Entry {
                 revision: file.revision().to_owned(),
-                module: Arc::new(module.clone()),
+                module: module.clone(),
             },
         );
         Ok(module)
@@ -56,7 +56,7 @@ mod tests {
 
     fn parsed(cache: &ParseCache, source: &str) -> Module {
         let file = SourceFile::new("main.ubi", source.as_bytes().to_vec()).unwrap();
-        cache.module(&file, source).unwrap()
+        (*cache.module(&file, source).unwrap()).clone()
     }
 
     #[test]

@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::analyzer::{
-    contains_function, infer_type_arguments, Analysis, FunctionKey, TypeInfo, ValueType,
+    contains_function, infer_type_arguments, Analysis, FunctionFacts, FunctionKey, TypeInfo,
+    ValueType,
 };
 use crate::diagnostics::Diagnostic;
 use crate::parser::{
@@ -120,6 +121,7 @@ pub(crate) fn check(analysis: &Analysis) -> Vec<Diagnostic> {
                         analysis,
                         declared: &declared,
                         key: &key,
+                        facts: analysis.facts.get(&key).map(|facts| &**facts),
                         diagnostics: &mut diagnostics,
                         asynchronous: function.asynchronous,
                         awaited: None,
@@ -200,6 +202,7 @@ struct Checker<'a> {
     analysis: &'a Analysis,
     declared: &'a BTreeMap<FunctionKey, BTreeSet<String>>,
     key: &'a FunctionKey,
+    facts: Option<&'a FunctionFacts>,
     diagnostics: &'a mut Vec<Diagnostic>,
     asynchronous: bool,
     awaited: Option<Span>,
@@ -245,10 +248,7 @@ impl Checker<'_> {
     }
 
     fn ty(&self, expression: &Expr) -> Option<ValueType> {
-        self.analysis
-            .expression_types
-            .get(&(self.key.clone(), expression.span.clone()))
-            .copied()
+        self.facts?.expression_types.get(&expression.span).copied()
     }
 
     fn error(&mut self, expression: &Expr, message: &str) {
@@ -343,12 +343,9 @@ impl Checker<'_> {
         {
             self.error(expression, "Arrows cannot capture or use capabilities");
         }
-        let reference_target = self.target(expression).or_else(|| {
-            self.analysis
-                .reference_targets
-                .get(&(self.key.clone(), expression.span.clone()))
-                .cloned()
-        });
+        let reference_target = self
+            .target(expression)
+            .or_else(|| self.facts?.reference_targets.get(&expression.span).cloned());
         if let Some(target) = reference_target.as_ref() {
             let forbidden = self
                 .analysis

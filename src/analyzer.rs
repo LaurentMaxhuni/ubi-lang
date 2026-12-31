@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
 
 use crate::diagnostics::{sort_diagnostics, Diagnostic, RelatedDiagnostic};
 use crate::parse_cache::ParseCache;
@@ -115,7 +116,7 @@ struct TypeTable {
 
 impl TypeTable {
     /// Larger projects declare more types. The ceiling keeps expansion finite.
-    fn for_project(modules: &BTreeMap<String, Module>) -> Self {
+    fn for_project(modules: &BTreeMap<String, Arc<Module>>) -> Self {
         let declarations: usize = modules.values().map(|m| m.declarations.len()).sum();
         Self {
             infos: Vec::new(),
@@ -253,14 +254,21 @@ struct ModuleEdges {
 pub(crate) struct Analysis {
     pub(crate) types: Vec<TypeInfo>,
     pub(crate) diagnostics: Vec<Diagnostic>,
-    pub(crate) modules: BTreeMap<String, Module>,
+    pub(crate) modules: BTreeMap<String, Arc<Module>>,
     pub(crate) module_symbols: BTreeMap<String, BTreeMap<String, FunctionKey>>,
     pub(crate) signatures: BTreeMap<FunctionKey, Signature>,
-    pub(crate) expression_types: BTreeMap<(FunctionKey, Span), ValueType>,
-    pub(crate) locals: BTreeMap<Span, usize>,
-    pub(crate) reference_targets: BTreeMap<(FunctionKey, Span), FunctionKey>,
+    pub(crate) facts: BTreeMap<FunctionKey, Arc<FunctionFacts>>,
     pub(crate) records: Vec<RecordInfo>,
     pub(crate) record_keys: BTreeMap<FunctionKey, usize>,
+}
+
+/// What checking one function body established.
+#[derive(Default)]
+pub(crate) struct FunctionFacts {
+    pub(crate) expression_types: BTreeMap<Span, ValueType>,
+    pub(crate) reference_targets: BTreeMap<Span, FunctionKey>,
+    /// Uses and declarations of local bindings, with the declaration's start.
+    pub(crate) locals: BTreeMap<Span, usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -430,7 +438,7 @@ fn analyze_with(
     field_calls: &mut BTreeSet<Span>,
 ) -> Analysis {
     let mut diagnostics = Vec::new();
-    let mut modules = BTreeMap::<String, Module>::new();
+    let mut modules = BTreeMap::<String, Arc<Module>>::new();
 
     for file in sources.iter() {
         let text = match file.text() {
@@ -455,9 +463,7 @@ fn analyze_with(
             modules,
             module_symbols: BTreeMap::new(),
             signatures: BTreeMap::new(),
-            expression_types: BTreeMap::new(),
-            locals: BTreeMap::new(),
-            reference_targets: BTreeMap::new(),
+            facts: BTreeMap::new(),
             records: Vec::new(),
             record_keys: BTreeMap::new(),
         };
@@ -481,9 +487,7 @@ fn analyze_with(
             modules,
             module_symbols,
             signatures: BTreeMap::new(),
-            expression_types: BTreeMap::new(),
-            locals: BTreeMap::new(),
-            reference_targets: BTreeMap::new(),
+            facts: BTreeMap::new(),
             records: Vec::new(),
             record_keys: BTreeMap::new(),
         };
@@ -513,9 +517,7 @@ fn analyze_with(
         functions.contains_key(key)
     });
     let components = strongly_connected_components(&call_graph);
-    let mut expression_types = BTreeMap::new();
-    let mut locals = BTreeMap::new();
-    let mut reference_targets = BTreeMap::new();
+    let mut facts = BTreeMap::new();
 
     for component in components.into_iter().rev() {
         let recursive = component.len() > 1
@@ -537,31 +539,19 @@ fn analyze_with(
                 ));
             }
 
-            let (inferred_return, function_types, references, bindings, mut function_diagnostics) =
-                check_function(
-                    &key,
-                    function,
-                    &signature,
-                    &signatures,
-                    &module_symbols,
-                    &mut records,
-                    &record_keys,
-                    &mut types,
-                    &dot_calls,
-                    field_calls,
-                );
-            locals.extend(bindings);
-            reference_targets.extend(
-                references
-                    .into_iter()
-                    .map(|(span, target)| ((key.clone(), span), target)),
+            let (inferred_return, function_facts, mut function_diagnostics) = check_function(
+                &key,
+                function,
+                &signature,
+                &signatures,
+                &module_symbols,
+                &mut records,
+                &record_keys,
+                &mut types,
+                &dot_calls,
+                field_calls,
             );
             diagnostics.append(&mut function_diagnostics);
-            expression_types.extend(
-                function_types
-                    .into_iter()
-                    .map(|(span, ty)| ((key.clone(), span), ty)),
-            );
             if signature.return_type.is_none() {
                 if let Some(return_type) = inferred_return.filter(|ty| *ty != ValueType::Error) {
                     if let Some(signature) = signatures.get_mut(&key) {
@@ -569,13 +559,13 @@ fn analyze_with(
                     }
                 }
             }
+            facts.insert(key, Arc::new(function_facts));
         }
     }
 
     materialize_calls(
         &signatures,
-        &expression_types,
-        &reference_targets,
+        &facts,
         &mut records,
         &mut types,
         &mut diagnostics,
@@ -599,9 +589,7 @@ fn analyze_with(
         modules,
         module_symbols,
         signatures,
-        expression_types,
-        locals,
-        reference_targets,
+        facts,
         records,
         record_keys,
     };
@@ -622,7 +610,7 @@ fn parse_diagnostic(error: ParseError) -> Diagnostic {
 
 fn resolve_imports(
     sources: &SourceSet,
-    modules: &BTreeMap<String, Module>,
+    modules: &BTreeMap<String, Arc<Module>>,
     module_symbols: &mut BTreeMap<String, BTreeMap<String, FunctionKey>>,
     edges: &mut Vec<ModuleEdges>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -868,7 +856,7 @@ fn generic_parameters(
 }
 
 fn collect_records(
-    modules: &BTreeMap<String, Module>,
+    modules: &BTreeMap<String, Arc<Module>>,
     module_symbols: &mut BTreeMap<String, BTreeMap<String, FunctionKey>>,
     types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
@@ -1225,7 +1213,7 @@ fn check_public_type(
 }
 
 fn collect_signatures<'a>(
-    modules: &'a BTreeMap<String, Module>,
+    modules: &'a BTreeMap<String, Arc<Module>>,
     module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
     records: &mut Vec<RecordInfo>,
     record_keys: &BTreeMap<FunctionKey, usize>,
@@ -2151,8 +2139,7 @@ fn refresh_nominals(
 
 fn materialize_calls(
     signatures: &BTreeMap<FunctionKey, Signature>,
-    expression_types: &BTreeMap<(FunctionKey, Span), ValueType>,
-    references: &BTreeMap<(FunctionKey, Span), FunctionKey>,
+    facts: &BTreeMap<FunctionKey, Arc<FunctionFacts>>,
     records: &mut Vec<RecordInfo>,
     types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
@@ -2180,16 +2167,10 @@ fn materialize_calls(
             ));
             return;
         }
-        // Entries sort by function, so start at this one's first and stop after its last.
-        let first = Span {
-            source_id: String::new(),
-            start: 0,
-            end: 0,
+        let Some(function) = facts.get(&key) else {
+            continue;
         };
-        for ((owner, span), ty) in expression_types.range((key.clone(), first)..) {
-            if owner != &key {
-                break;
-            }
+        for (span, ty) in &function.expression_types {
             let actual = match substitute_type(*ty, &mapping, records, types) {
                 Ok(ty) => ty,
                 Err(error) => {
@@ -2197,7 +2178,7 @@ fn materialize_calls(
                     return;
                 }
             };
-            if let Some(target) = references.get(&(key.clone(), span.clone())) {
+            if let Some(target) = function.reference_targets.get(span) {
                 let signature = &signatures[target];
                 if signature.type_parameters.is_empty() {
                     continue;
@@ -2276,7 +2257,7 @@ struct Calls<'a> {
 }
 
 fn build_call_graph(
-    modules: &mut BTreeMap<String, Module>,
+    modules: &mut BTreeMap<String, Arc<Module>>,
     module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
     field_calls: &BTreeSet<Span>,
     dot_calls: &mut BTreeSet<Span>,
@@ -2304,7 +2285,7 @@ fn build_call_graph(
     let mut graph = BTreeMap::new();
     for (id, module) in modules {
         let mut remaining = crate::source::MAX_SOURCE_BYTES;
-        for decl in &mut module.declarations {
+        for decl in &mut Arc::make_mut(module).declarations {
             let Declaration::Function(function) = decl else {
                 continue;
             };
@@ -2620,13 +2601,7 @@ fn check_function(
     types: &mut TypeTable,
     dot_calls: &BTreeSet<Span>,
     field_calls: &mut BTreeSet<Span>,
-) -> (
-    Option<ValueType>,
-    BTreeMap<Span, ValueType>,
-    BTreeMap<Span, FunctionKey>,
-    BTreeMap<Span, usize>,
-    Vec<Diagnostic>,
-) {
+) -> (Option<ValueType>, FunctionFacts, Vec<Diagnostic>) {
     let mut checker = FunctionChecker {
         dot_calls,
         field_calls,
@@ -2686,9 +2661,11 @@ fn check_function(
     }
     (
         checker.inferred_return,
-        checker.expression_types,
-        checker.reference_targets,
-        checker.locals,
+        FunctionFacts {
+            expression_types: checker.expression_types,
+            reference_targets: checker.reference_targets,
+            locals: checker.locals,
+        },
         checker.diagnostics,
     )
 }
