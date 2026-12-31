@@ -1347,6 +1347,22 @@ const MAX_CALLS: u32 = if PHONE { 250 } else { 1000 };"#
     ));
 }
 
+/// rustc slows down sharply when every expression has extra parentheses.
+#[test]
+fn simple_expressions_are_not_wrapped() {
+    let p = Project::new("wrapping");
+    fs::write(
+        p.0.join("main.ubi"),
+        "fn twice(n: int) -> int { let m = if n > 0 { n * 2 } else { n - 1 }; m + 1 }
+        export fn main() -> int { twice(-3 + 4) }",
+    )
+    .unwrap();
+    success(p.ubi(&["build", "main.ubi", "--backend", "rust"]));
+    let source = fs::read_to_string(p.0.join(".ubi-build/ubi.rs")).unwrap();
+    let functions = &source[source.find("pub fn ubi_main").unwrap()..];
+    assert!(!functions.contains("({ "), "{functions}");
+}
+
 #[test]
 fn native_and_wasm_run_utf8_and_report_faults() {
     let p = Project::new("platform");

@@ -427,7 +427,7 @@ impl Emitter<'_> {
                         "let {modifier}{}: {} = {}",
                         local_name(name),
                         self.ty(value.ty),
-                        self.expr(value)?
+                        self.whole(value)?
                     )
                 }
                 S::Assign { name, value } => match value.set_in_place(name) {
@@ -441,10 +441,10 @@ impl Emitter<'_> {
                     _ => format!(
                         "{} = {}",
                         local_name(name),
-                        self.emit_expr(value, LastUse::Replaced(name))?
+                        self.emit_expr(value, LastUse::Replaced(name), true)?
                     ),
                 },
-                S::Return(Some(value)) => format!("return Ok({})", self.expr(value)?),
+                S::Return(Some(value)) => format!("return Ok({})", self.whole(value)?),
                 S::Return(None) => "return Ok(())".into(),
                 S::Expression(value) => self.expr(value)?,
                 // The loop never starts, and Rust would treat it as completing.
@@ -464,7 +464,7 @@ impl Emitter<'_> {
                 S::While { condition, body } => {
                     // An exit in the condition belongs to the loop outside.
                     let outer = self.in_condition.replace(true);
-                    let condition = self.expr(condition);
+                    let condition = self.whole(condition);
                     self.in_condition.set(outer);
                     self.labelled(format!(
                         "while {} {{ {}; }}",
@@ -509,6 +509,7 @@ impl Emitter<'_> {
                 } else {
                     LastUse::None
                 },
+                true,
             )?);
         }
         out.push('}');
@@ -611,7 +612,7 @@ impl Emitter<'_> {
     fn args(&self, args: &[ExprIr]) -> Result<String, Diagnostic> {
         let mut out = String::new();
         for a in args {
-            write!(out, "{},", self.expr(a)?).unwrap();
+            write!(out, "{},", self.whole(a)?).unwrap();
         }
         Ok(out)
     }
@@ -664,11 +665,22 @@ impl Emitter<'_> {
         }
     }
 
+    /// Code that can go next to any operator or method call.
     fn expr(&self, expr: &ExprIr) -> Result<String, Diagnostic> {
-        self.emit_expr(expr, LastUse::None)
+        self.emit_expr(expr, LastUse::None, false)
     }
 
-    fn emit_expr(&self, expr: &ExprIr, last_use: LastUse<'_>) -> Result<String, Diagnostic> {
+    /// Code for a place that already ends the expression, such as an argument.
+    fn whole(&self, expr: &ExprIr) -> Result<String, Diagnostic> {
+        self.emit_expr(expr, LastUse::None, true)
+    }
+
+    fn emit_expr(
+        &self,
+        expr: &ExprIr,
+        last_use: LastUse<'_>,
+        whole: bool,
+    ) -> Result<String, Diagnostic> {
         use Symbol::*;
         if let Some(code) = self.diverging(expr)? {
             return Ok(code);
@@ -688,14 +700,14 @@ impl Emitter<'_> {
                 else_branch,
             } => format!(
                 "if {} {} else {{ {} }}",
-                self.expr(condition)?,
+                self.whole(condition)?,
                 self.block(then_branch)?,
-                self.expr(else_branch)?
+                self.whole(else_branch)?
             ),
             E::Call { target, arguments } => {
                 let mut args = String::new();
                 for arg in arguments {
-                    write!(args, "{}, ", self.expr(arg)?).unwrap();
+                    write!(args, "{}, ", self.whole(arg)?).unwrap();
                 }
                 let call = format!("f{}({args}depth + 1)", self.ids[target]);
                 if self.program.functions[target].asynchronous {
@@ -705,7 +717,8 @@ impl Emitter<'_> {
                 }
             }
             E::Unary { operator, operand } => {
-                let arg = self.expr(operand)?;
+                let checked = expr.ty == ValueType::Int;
+                let arg = self.emit_expr(operand, LastUse::None, checked)?;
                 match operator {
                     Minus if expr.ty == ValueType::Int => {
                         format!("i32::checked_neg({arg}).ok_or(OVERFLOW)?")
@@ -720,8 +733,10 @@ impl Emitter<'_> {
                 operator,
                 right,
             } => {
-                let a = self.expr(left)?;
-                let b = self.expr(right)?;
+                // Integer operands become arguments of a checked call.
+                let checked = expr.ty == ValueType::Int;
+                let a = self.emit_expr(left, LastUse::None, checked)?;
+                let b = self.emit_expr(right, LastUse::None, checked)?;
                 match (operator, expr.ty) {
                     (Plus, ValueType::Int) => {
                         format!("i32::checked_add({a}, {b}).ok_or(OVERFLOW)?")
@@ -890,11 +905,29 @@ impl Emitter<'_> {
                     | ValueType::Parameter(_)
             )
         {
-            return Ok(format!(
-                "({{ bounded::<{}>({{ {value} }})? }})",
-                self.ty(expr.ty)
-            ));
+            return Ok(format!("bounded::<{}>({{ {value} }})?", self.ty(expr.ty)));
+        }
+        let ends_itself = matches!(
+            expr.kind,
+            E::Block(_) | E::If { .. } | E::Match { .. } | E::Binary { .. }
+        );
+        if stands_alone(expr) || (whole && ends_itself) {
+            return Ok(value);
         }
         Ok(format!("({{ {value} }})"))
+    }
+}
+
+/// Whether the Rust code for an expression keeps its meaning next to any operator or
+/// method call. Wrapping it anyway is correct but slow: rustc records a lint for each
+/// extra pair of parentheses, and the cost grows with the square of their number.
+fn stands_alone(expr: &ExprIr) -> bool {
+    match &expr.kind {
+        E::Integer(n) => *n >= 0,
+        E::Float(_) | E::String(_) | E::Bool(_) | E::Local(_) | E::Call { .. } => true,
+        E::Unary { operator, .. } => *operator == Symbol::Minus && expr.ty == ValueType::Int,
+        // Integer arithmetic becomes a checked call.
+        E::Binary { .. } => expr.ty == ValueType::Int,
+        _ => false,
     }
 }

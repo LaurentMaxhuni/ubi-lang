@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Compile generated Rust faster",
+      "detail": "0.6 development. Generated Rust no longer wraps simple expressions, which slowed rustc sharply in large programs. A native build of 2,000 functions takes about half as long.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
       "title": "Scan each Windows executable once",
       "detail": "0.6 development. Builds no longer rewrite a finished executable, so Bitdefender scans it once per build. Native builds fell from 896 to 832 ms and embedded desktop packages from 480 to 278 ms. Full tests pass.",
       "category": "Performance",
