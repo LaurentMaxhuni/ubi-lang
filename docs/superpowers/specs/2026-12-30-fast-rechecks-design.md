@@ -109,6 +109,13 @@ app notices edits up to 250 ms sooner. Both are estimates.
 
 ### Step 3: Reuse checked modules, only if needed
 
+**Built on 2026-12-31, without stable type names.** Type numbers are positions in
+tables that only grow. A function keeps its result if its module and imported
+interfaces are unchanged and the tables start the same way as before. An edit
+that adds or removes a type shifts later numbers, so functions checked after it
+are checked again. In a generated 82,000-line app, a body edit takes 69 ms and a
+new type 521 ms, against 869 ms for a full check.
+
 Start this only if a real project misses the targets after step 2.
 
 Two language rules make it possible. Exported functions must declare their

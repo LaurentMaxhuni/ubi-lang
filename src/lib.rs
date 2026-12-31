@@ -24,7 +24,7 @@ pub mod terminal;
 #[cfg(feature = "native-ui")]
 pub mod ui;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use analyzer::Analysis;
@@ -102,7 +102,7 @@ pub const MAX_PACKAGE_MODULES: usize = source::MAX_PACKAGE_MODULES;
 #[derive(Default)]
 pub struct Compiler {
     sources: SourceSet,
-    analysis: OnceLock<Arc<Analysis>>,
+    analysis: OnceLock<(Arc<Analysis>, usize)>,
     parses: ParseCache,
 }
 
@@ -116,8 +116,21 @@ impl std::fmt::Debug for Compiler {
 
 impl Compiler {
     fn analysis(&self) -> &Arc<Analysis> {
-        self.analysis
-            .get_or_init(|| Arc::new(analyzer::analyze_reusing(&self.sources, &self.parses)))
+        &self.checked().0
+    }
+
+    fn checked(&self) -> &(Arc<Analysis>, usize) {
+        self.analysis.get_or_init(|| {
+            let mut checked = BTreeSet::new();
+            let analysis = analyzer::analyze_reusing(&self.sources, &self.parses, &mut checked);
+            (analysis, checked.len())
+        })
+    }
+
+    /// How many functions this compiler had to check. The rest were unaffected
+    /// by edits since the last valid check that shares its `ParseCache`.
+    pub fn checked_functions(&self) -> usize {
+        self.checked().1
     }
 
     /// Checked types of unannotated bindings directly inside each function.
@@ -232,7 +245,7 @@ impl Compiler {
         Self::default()
     }
 
-    /// Start a compiler that reuses files parsed by earlier ones.
+    /// Start a compiler that reuses files parsed and functions checked by earlier ones.
     pub fn with_parse_cache(parses: ParseCache) -> Self {
         Self {
             parses,

@@ -241,7 +241,19 @@ pub(crate) struct Signature {
     pub(crate) type_parameters: Vec<ValueType>,
     pub(crate) parameters: Vec<ValueType>,
     pub(crate) return_type: Option<ValueType>,
+    effects: Vec<String>,
     name_span: Span,
+}
+
+impl Signature {
+    /// Whether callers in other modules see the same function.
+    fn same_interface(&self, other: &Self) -> bool {
+        self.asynchronous == other.asynchronous
+            && self.type_parameters == other.type_parameters
+            && self.parameters == other.parameters
+            && self.return_type == other.return_type
+            && self.effects == other.effects
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -260,15 +272,129 @@ pub(crate) struct Analysis {
     pub(crate) facts: BTreeMap<FunctionKey, Arc<FunctionFacts>>,
     pub(crate) records: Vec<RecordInfo>,
     pub(crate) record_keys: BTreeMap<FunctionKey, usize>,
+    field_calls: BTreeSet<Span>,
+    calls: BTreeMap<String, Arc<ModuleCalls>>,
+}
+
+/// One module before and after its calls were resolved.
+struct ModuleCalls {
+    parsed: Arc<Module>,
+    resolved: Arc<Module>,
+    layouts: Arc<BTreeMap<String, Layout>>,
+    edges: Vec<(FunctionKey, Vec<FunctionKey>)>,
+    dot_calls: BTreeSet<Span>,
 }
 
 /// What checking one function body established.
-#[derive(Default)]
 pub(crate) struct FunctionFacts {
     pub(crate) expression_types: BTreeMap<Span, ValueType>,
     pub(crate) reference_targets: BTreeMap<Span, FunctionKey>,
     /// Uses and declarations of local bindings, with the declaration's start.
     pub(crate) locals: BTreeMap<Span, usize>,
+    inferred_return: Option<ValueType>,
+    /// Sizes of the type and record tables before and after the check.
+    before: TableSizes,
+    after: TableSizes,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct TableSizes {
+    types: usize,
+    records: usize,
+}
+
+impl TableSizes {
+    fn of(types: &[TypeInfo], records: &[RecordInfo]) -> Self {
+        Self {
+            types: types.len(),
+            records: records.len(),
+        }
+    }
+}
+
+/// The last analysis without errors, compared with the one in progress.
+///
+/// Type ids are positions in tables that only grow. An earlier result means the
+/// same thing now if the function sees the same names and both tables start the
+/// same way, up to the sizes they had when the function was checked.
+struct Reuse<'a> {
+    previous: &'a Analysis,
+    modules: BTreeSet<String>,
+    functions: BTreeSet<FunctionKey>,
+    /// How far the tables of both analyses agree.
+    shared: TableSizes,
+}
+
+impl<'a> Reuse<'a> {
+    /// Keep only modules whose own and imported declarations are unchanged.
+    fn compare_interfaces(
+        &mut self,
+        module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
+        signatures: &BTreeMap<FunctionKey, Signature>,
+        record_keys: &BTreeMap<FunctionKey, usize>,
+    ) {
+        let previous = self.previous;
+        self.modules.retain(|id| {
+            module_symbols[id].values().all(|key| {
+                record_keys.get(key) == previous.record_keys.get(key)
+                    && match (signatures.get(key), previous.signatures.get(key)) {
+                        (None, None) => true,
+                        (Some(new), Some(old)) if new.return_type.is_none() && key.0 == *id => {
+                            // The body decides this return type, and it is unchanged.
+                            new.same_interface(&Signature {
+                                return_type: None,
+                                ..old.clone()
+                            })
+                        }
+                        (Some(new), Some(old)) => new.same_interface(old),
+                        _ => false,
+                    }
+            })
+        });
+    }
+
+    fn compare_tables(&mut self, types: &[TypeInfo], records: &[RecordInfo]) {
+        fn extend<T: PartialEq>(shared: &mut usize, new: &[T], old: &[T]) {
+            *shared += new[*shared..]
+                .iter()
+                .zip(&old[*shared..])
+                .take_while(|(new, old)| new == old)
+                .count();
+        }
+        extend(&mut self.shared.types, types, &self.previous.types);
+        extend(&mut self.shared.records, records, &self.previous.records);
+    }
+
+    /// The earlier result for a function, after adding the types it added then.
+    fn facts(
+        &mut self,
+        key: &FunctionKey,
+        types: &mut TypeTable,
+        records: &mut Vec<RecordInfo>,
+    ) -> Option<Arc<FunctionFacts>> {
+        if !self.modules.contains(&key.0) {
+            return None;
+        }
+        self.compare_tables(types, records);
+        let facts = self.previous.facts.get(key)?;
+        let (before, after) = (facts.before, facts.after);
+        if before.types > self.shared.types
+            || before.records > self.shared.records
+            || types.is_full(records)
+        {
+            return None;
+        }
+        if before != after {
+            if TableSizes::of(types, records) != before || after.types + after.records > types.limit
+            {
+                return None;
+            }
+            types.extend_from_slice(&self.previous.types[before.types..after.types]);
+            records.extend_from_slice(&self.previous.records[before.records..after.records]);
+        }
+        self.functions.insert(key.clone());
+        Some(Arc::clone(facts))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -405,19 +531,44 @@ pub(crate) fn check(sources: &SourceSet) -> Vec<Diagnostic> {
 /// those calls left as field calls. Each pass must find a new one to continue.
 #[cfg(test)]
 pub(crate) fn analyze(sources: &SourceSet) -> Analysis {
-    analyze_reusing(sources, &ParseCache::default())
+    analyze_passes(sources, &ParseCache::default(), None, &mut BTreeSet::new())
 }
 
-pub(crate) fn analyze_reusing(sources: &SourceSet, parses: &ParseCache) -> Analysis {
+/// Analyze a project, checking again only the functions that an edit since the
+/// last analysis without errors can affect. `checked` receives their names.
+pub(crate) fn analyze_reusing(
+    sources: &SourceSet,
+    parses: &ParseCache,
+    checked: &mut BTreeSet<FunctionKey>,
+) -> Arc<Analysis> {
+    let previous = parses.last_valid();
+    let analysis = Arc::new(analyze_passes(
+        sources,
+        parses,
+        previous.as_deref(),
+        checked,
+    ));
+    if analysis.diagnostics.is_empty() {
+        parses.keep(&analysis);
+    }
+    analysis
+}
+
+fn analyze_passes(
+    sources: &SourceSet,
+    parses: &ParseCache,
+    previous: Option<&Analysis>,
+    checked: &mut BTreeSet<FunctionKey>,
+) -> Analysis {
     let mut field_calls = BTreeSet::new();
     for _ in 0..MAX_FIELD_CALL_PASSES {
         let known = field_calls.len();
-        let analysis = analyze_with(sources, parses, &mut field_calls);
+        let analysis = analyze_with(sources, parses, &mut field_calls, previous, checked);
         if field_calls.len() == known {
             return analysis;
         }
     }
-    let mut analysis = analyze_with(sources, parses, &mut field_calls);
+    let mut analysis = analyze_with(sources, parses, &mut field_calls, previous, checked);
     if let Some(span) = field_calls.into_iter().next() {
         analysis.diagnostics.push(Diagnostic::error(
             "UBI0090",
@@ -436,6 +587,8 @@ fn analyze_with(
     sources: &SourceSet,
     parses: &ParseCache,
     field_calls: &mut BTreeSet<Span>,
+    previous: Option<&Analysis>,
+    checked: &mut BTreeSet<FunctionKey>,
 ) -> Analysis {
     let mut diagnostics = Vec::new();
     let mut modules = BTreeMap::<String, Arc<Module>>::new();
@@ -466,6 +619,8 @@ fn analyze_with(
             facts: BTreeMap::new(),
             records: Vec::new(),
             record_keys: BTreeMap::new(),
+            field_calls: BTreeSet::new(),
+            calls: BTreeMap::new(),
         };
     }
 
@@ -490,20 +645,36 @@ fn analyze_with(
             facts: BTreeMap::new(),
             records: Vec::new(),
             record_keys: BTreeMap::new(),
+            field_calls: BTreeSet::new(),
+            calls: BTreeMap::new(),
         };
     }
 
     let mut types = TypeTable::for_project(&modules);
     let (mut records, record_keys) =
         collect_records(&modules, &mut module_symbols, &mut types, &mut diagnostics);
-    let mut dot_calls = BTreeSet::new();
-    let mut call_graph = build_call_graph(
+    let mut reuse = previous.map(|previous| Reuse {
+        previous,
+        modules: BTreeSet::new(),
+        functions: BTreeSet::new(),
+        shared: TableSizes::default(),
+    });
+    let calls = resolve_calls(
         &mut modules,
         &module_symbols,
         field_calls,
-        &mut dot_calls,
+        reuse.as_mut(),
         &mut diagnostics,
     );
+    let starting_field_calls = field_calls.clone();
+    let dot_calls: BTreeSet<Span> = calls
+        .values()
+        .flat_map(|calls| calls.dot_calls.iter().cloned())
+        .collect();
+    let mut call_graph: BTreeMap<_, _> = calls
+        .values()
+        .flat_map(|calls| calls.edges.iter().cloned())
+        .collect();
     let (functions, mut signatures) = collect_signatures(
         &modules,
         &module_symbols,
@@ -516,6 +687,9 @@ fn analyze_with(
         edges.retain(|target| functions.contains_key(target));
         functions.contains_key(key)
     });
+    if let Some(reuse) = &mut reuse {
+        reuse.compare_interfaces(&module_symbols, &signatures, &record_keys);
+    }
     let components = strongly_connected_components(&call_graph);
     let mut facts = BTreeMap::new();
 
@@ -539,33 +713,45 @@ fn analyze_with(
                 ));
             }
 
-            let (inferred_return, function_facts, mut function_diagnostics) = check_function(
-                &key,
-                function,
-                &signature,
-                &signatures,
-                &module_symbols,
-                &mut records,
-                &record_keys,
-                &mut types,
-                &dot_calls,
-                field_calls,
-            );
-            diagnostics.append(&mut function_diagnostics);
+            let known = reuse
+                .as_mut()
+                .and_then(|reuse| reuse.facts(&key, &mut types, &mut records));
+            let function_facts = known.unwrap_or_else(|| {
+                checked.insert(key.clone());
+                let (facts, mut function_diagnostics) = check_function(
+                    &key,
+                    function,
+                    &signature,
+                    &signatures,
+                    &module_symbols,
+                    &mut records,
+                    &record_keys,
+                    &mut types,
+                    &dot_calls,
+                    field_calls,
+                );
+                diagnostics.append(&mut function_diagnostics);
+                Arc::new(facts)
+            });
             if signature.return_type.is_none() {
-                if let Some(return_type) = inferred_return.filter(|ty| *ty != ValueType::Error) {
+                if let Some(return_type) = function_facts
+                    .inferred_return
+                    .filter(|ty| *ty != ValueType::Error)
+                {
                     if let Some(signature) = signatures.get_mut(&key) {
                         signature.return_type = Some(return_type);
                     }
                 }
             }
-            facts.insert(key, Arc::new(function_facts));
+            facts.insert(key, function_facts);
         }
     }
 
+    let reused = reuse.map(|reuse| reuse.functions).unwrap_or_default();
     materialize_calls(
         &signatures,
         &facts,
+        &reused,
         &mut records,
         &mut types,
         &mut diagnostics,
@@ -592,10 +778,12 @@ fn analyze_with(
         facts,
         records,
         record_keys,
+        field_calls: starting_field_calls,
+        calls,
     };
     analysis
         .diagnostics
-        .extend(crate::effects::check(&analysis));
+        .extend(crate::effects::check(&analysis, &reused));
     sort_diagnostics(&mut analysis.diagnostics);
     analysis
 }
@@ -1292,6 +1480,7 @@ fn collect_signatures<'a>(
                     type_parameters,
                     parameters,
                     return_type,
+                    effects: function.effects.iter().map(|e| e.name.clone()).collect(),
                     name_span: function.name.span.clone(),
                 },
             );
@@ -2140,6 +2329,7 @@ fn refresh_nominals(
 fn materialize_calls(
     signatures: &BTreeMap<FunctionKey, Signature>,
     facts: &BTreeMap<FunctionKey, Arc<FunctionFacts>>,
+    reused: &BTreeSet<FunctionKey>,
     records: &mut Vec<RecordInfo>,
     types: &mut TypeTable,
     diagnostics: &mut Vec<Diagnostic>,
@@ -2170,6 +2360,18 @@ fn materialize_calls(
         let Some(function) = facts.get(&key) else {
             continue;
         };
+        // Without type arguments the walk below only looks for generic calls,
+        // or reports types that are too large. Neither can be new here.
+        if mapping.is_empty()
+            && !types.is_full(records)
+            && reused.contains(&key)
+            && function
+                .reference_targets
+                .values()
+                .all(|target| signatures[target].type_parameters.is_empty())
+        {
+            continue;
+        }
         for (span, ty) in &function.expression_types {
             let actual = match substitute_type(*ty, &mapping, records, types) {
                 Ok(ty) => ty,
@@ -2206,6 +2408,7 @@ fn materialize_calls(
     }
 }
 
+#[derive(PartialEq)]
 struct Layout {
     names: BTreeMap<String, usize>,
     defaults: Vec<Option<Expr>>,
@@ -2247,43 +2450,100 @@ impl Layout {
         Ok(())
     }
 }
+
+/// Parameters of every function, by module and name.
+#[derive(Default)]
+struct Layouts(BTreeMap<String, Arc<BTreeMap<String, Layout>>>);
+
+impl Layouts {
+    fn get(&self, key: &FunctionKey) -> Option<&Layout> {
+        self.0.get(&key.0)?.get(&key.1)
+    }
+
+    fn contains_key(&self, key: &FunctionKey) -> bool {
+        self.get(key).is_some()
+    }
+}
+
 struct Calls<'a> {
     edges: Vec<FunctionKey>,
-    layouts: &'a BTreeMap<FunctionKey, Layout>,
+    layouts: &'a Layouts,
     field_calls: &'a BTreeSet<Span>,
     dot_calls: &'a mut BTreeSet<Span>,
     diagnostics: &'a mut Vec<Diagnostic>,
     remaining: &'a mut usize,
 }
 
-fn build_call_graph(
+/// Normalize the calls in every module and record which functions they name.
+/// Modules that cannot differ from the previous analysis are taken from it.
+fn resolve_calls(
     modules: &mut BTreeMap<String, Arc<Module>>,
     module_symbols: &BTreeMap<String, BTreeMap<String, FunctionKey>>,
     field_calls: &BTreeSet<Span>,
-    dot_calls: &mut BTreeSet<Span>,
+    mut reuse: Option<&mut Reuse<'_>>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> BTreeMap<FunctionKey, Vec<FunctionKey>> {
-    let mut layouts = BTreeMap::new();
-    for (id, module) in modules.iter() {
-        for decl in &module.declarations {
-            if let Declaration::Function(f) = decl {
-                layouts.insert(
-                    (id.clone(), f.name.name.clone()),
-                    Layout {
-                        names: f
-                            .parameters
-                            .iter()
-                            .enumerate()
-                            .map(|(i, p)| (p.name.name.clone(), i))
-                            .collect(),
-                        defaults: f.defaults.clone(),
-                    },
+) -> BTreeMap<String, Arc<ModuleCalls>> {
+    let previous = reuse.as_ref().map(|reuse| reuse.previous);
+    let unchanged = |id: &String, module: &Arc<Module>| {
+        previous
+            .and_then(|previous| previous.calls.get(id))
+            .filter(|calls| Arc::ptr_eq(&calls.parsed, module))
+    };
+    let layouts = Layouts(
+        modules
+            .iter()
+            .map(|(id, module)| {
+                let layouts = unchanged(id, module).map_or_else(
+                    || Arc::new(module_layouts(module)),
+                    |calls| Arc::clone(&calls.layouts),
                 );
-            }
-        }
-    }
-    let mut graph = BTreeMap::new();
+                (id.clone(), layouts)
+            })
+            .collect(),
+    );
+    let same_field_calls = |id: &str| {
+        previous.is_some_and(|previous| {
+            let within = |calls: &BTreeSet<Span>| -> Vec<Span> {
+                let from = |id: &str| Span {
+                    source_id: id.to_owned(),
+                    start: 0,
+                    end: 0,
+                };
+                calls
+                    .range(from(id)..)
+                    .take_while(|span| span.source_id == id)
+                    .cloned()
+                    .collect()
+            };
+            within(field_calls) == within(&previous.field_calls)
+        })
+    };
+    let mut resolved = BTreeMap::new();
     for (id, module) in modules {
+        let symbols = module_symbols.get(id);
+        let known = unchanged(id, module).filter(|_| {
+            let previous = previous.unwrap();
+            // Default arguments are copied from other modules into calls here.
+            symbols == previous.module_symbols.get(id)
+                && same_field_calls(id)
+                && symbols.into_iter().flatten().all(|(_, key)| {
+                    let old = previous.calls.get(&key.0);
+                    key.0 == *id
+                        || layouts.get(key) == old.and_then(|calls| calls.layouts.get(&key.1))
+                            && same_field_calls(&key.0)
+                })
+        });
+        if let Some(calls) = known {
+            *module = Arc::clone(&calls.resolved);
+            resolved.insert(id.clone(), Arc::clone(calls));
+            if let Some(reuse) = &mut reuse {
+                reuse.modules.insert(id.clone());
+            }
+            continue;
+        }
+        let parsed = Arc::clone(module);
+        let mut edges = Vec::new();
+        let mut dot_calls = BTreeSet::new();
         let mut remaining = crate::source::MAX_SOURCE_BYTES;
         for decl in &mut Arc::make_mut(module).declarations {
             let Declaration::Function(function) = decl else {
@@ -2294,7 +2554,7 @@ fn build_call_graph(
                 edges: vec![],
                 layouts: &layouts,
                 field_calls,
-                dot_calls,
+                dot_calls: &mut dot_calls,
                 diagnostics,
                 remaining: &mut remaining,
             };
@@ -2303,18 +2563,45 @@ fn build_call_graph(
                 .iter()
                 .map(|parameter| parameter.name.name.clone())
                 .collect::<HashSet<_>>()];
-            collect_block_calls(
-                &mut function.body,
-                module_symbols.get(&key.0),
-                &mut scopes,
-                &mut calls,
-            );
+            collect_block_calls(&mut function.body, symbols, &mut scopes, &mut calls);
             calls.edges.sort();
             calls.edges.dedup();
-            graph.insert(key, calls.edges);
+            edges.push((key, calls.edges));
         }
+        resolved.insert(
+            id.clone(),
+            Arc::new(ModuleCalls {
+                parsed,
+                resolved: Arc::clone(module),
+                layouts: Arc::clone(&layouts.0[id]),
+                edges,
+                dot_calls,
+            }),
+        );
     }
-    graph
+    resolved
+}
+
+fn module_layouts(module: &Module) -> BTreeMap<String, Layout> {
+    module
+        .declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            Declaration::Function(function) => Some((
+                function.name.name.clone(),
+                Layout {
+                    names: function
+                        .parameters
+                        .iter()
+                        .enumerate()
+                        .map(|(i, parameter)| (parameter.name.name.clone(), i))
+                        .collect(),
+                    defaults: function.defaults.clone(),
+                },
+            )),
+            _ => None,
+        })
+        .collect()
 }
 
 fn collect_block_calls(
@@ -2601,7 +2888,8 @@ fn check_function(
     types: &mut TypeTable,
     dot_calls: &BTreeSet<Span>,
     field_calls: &mut BTreeSet<Span>,
-) -> (Option<ValueType>, FunctionFacts, Vec<Diagnostic>) {
+) -> (FunctionFacts, Vec<Diagnostic>) {
+    let before = TableSizes::of(types, records);
     let mut checker = FunctionChecker {
         dot_calls,
         field_calls,
@@ -2660,11 +2948,13 @@ fn check_function(
         checker.record_return(body_type, completion_span);
     }
     (
-        checker.inferred_return,
         FunctionFacts {
             expression_types: checker.expression_types,
             reference_targets: checker.reference_targets,
             locals: checker.locals,
+            inferred_return: checker.inferred_return,
+            before,
+            after: TableSizes::of(checker.types, checker.records),
         },
         checker.diagnostics,
     )

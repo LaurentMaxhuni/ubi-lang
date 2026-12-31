@@ -27,7 +27,8 @@ fn async_host(name: &str) -> bool {
     )
 }
 
-pub(crate) fn check(analysis: &Analysis) -> Vec<Diagnostic> {
+/// Functions in `reused` passed this check before, and nothing they use changed.
+pub(crate) fn check(analysis: &Analysis, reused: &BTreeSet<FunctionKey>) -> Vec<Diagnostic> {
     let declared: BTreeMap<FunctionKey, BTreeSet<String>> = analysis
         .modules
         .iter()
@@ -67,6 +68,9 @@ pub(crate) fn check(analysis: &Analysis) -> Vec<Diagnostic> {
                 }
                 Declaration::Function(function) => {
                     let key = (id.clone(), function.name.name.clone());
+                    if reused.contains(&key) {
+                        continue;
+                    }
                     if let Some(signature) = analysis.signatures.get(&key) {
                         for (parameter, ty) in function.parameters.iter().zip(&signature.parameters)
                         {

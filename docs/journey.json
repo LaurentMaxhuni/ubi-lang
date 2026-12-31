@@ -492,9 +492,9 @@
       "target": "0.5"
     },
     {
-      "state": "next",
+      "state": "done",
       "title": "Recheck only changed modules",
-      "detail": "On hold until a real project needs it. Design it together with the shared typed IR, which also needs stable type names.",
+      "detail": "0.5 development. A body edit in an 82,000-line test app checks 32 functions in 69 ms, down from 869 ms for a full check. An edit that adds a type can recheck more. Results match a fresh compiler across random edits to two real projects.",
       "category": "Performance",
       "phase": "Roadmap",
       "target": "0.5"
