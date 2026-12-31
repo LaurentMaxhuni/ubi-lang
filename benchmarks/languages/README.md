@@ -41,6 +41,22 @@ The small size uses a fraction of that data. There, starting the program takes u
 
 These are small programs on one computer. They don't show how a full app performs. JSON and servers aren't covered yet.
 
+## Ubi on `dev` after 0.5.0
+
+These use the full-size programs on Windows 11, on the same PC as the results below but outside the container.
+Compare the rows here with each other, not with the tables below. The other languages have not been measured again.
+Times are medians and include starting the program: five runs for native, three for JavaScript. The two versions took turns.
+
+| | calls | floats | lists | words | records |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ubi 0.5.0 native | 1.32 s | 141 ms | over 20 s | over 20 s | 94 ms |
+| Ubi `dev` native | 1.32 s | 140 ms | 93 ms | 59 ms | 19 ms |
+| Ubi 0.5.0 JavaScript | over 20 s | 3.23 s | over 20 s | over 20 s | 4.69 s |
+| Ubi `dev` JavaScript | 6.48 s | 839 ms | 1.30 s | 221 ms | 4.59 s |
+
+Lists and maps now change in place when nothing else shares them, large maps find keys by hash, and JavaScript integers no longer use `BigInt`.
+Recursive calls and records are still slow in the JavaScript output. Measured at commit 54b6c54.
+
 ## Results for Ubi 0.5.0
 
 Measured on AMD Ryzen 7 7800X3D 8-Core Processor, Docker on Windows. Raw data: [0.5.0.json](results/0.5.0.json).
