@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Build string programs with Cranelift",
-      "detail": "0.6 development. Fast native builds now support strings, with a check that every string is released. 2,000 string functions took 0.67 s after an edit instead of 48.7 s. Linux checks are pending.",
+      "detail": "0.6 development. Fast native builds now support strings, with a check that every string is released. 2,000 string functions took 0.67 s after an edit instead of 48.7 s. Tests pass on Windows and Linux.",
       "category": "Performance",
       "phase": "Roadmap",
       "target": "0.6"
