@@ -325,39 +325,50 @@ fn rust_follows_the_specification() {
 /// fails the test. Each program becomes `main`, which keeps its number of nested calls.
 #[cfg(feature = "cranelift")]
 const FAST: &str = "
-    minimumLiteral minimumWithLeadingZero addOverflow subtractOverflow
-    multiplyOverflow multiplyToMinimum negateMinimum divideMinimum remainderMinimum
-    divisionTruncates remainderKeepsDividendSign remainderIgnoresDivisorSign
-    divideByZero remainderByZero hugeProduct leadingZeroes precedence
-    subtractionAssociatesLeft addToMaximum addToMinimum addBelowMinimum
-    subtractToMaximum subtractAboveMaximum multiplyValuesToMinimum
-    multiplyAboveMaximum multiplyToMaximum multiplyMinimumByMinusOne
-    multiplyMinimumByItself productZeroIsPositive lengthCountsScalars
-    combiningMarksStaySeparate noNormalization escapes sliceUsesScalars sliceClamps
-    sliceReversed trimAscii trimKeepsOtherSpaces replaceDoesNotOverlap
+    minimumLiteral minimumWithLeadingZero minimumPattern addOverflow
+    subtractOverflow multiplyOverflow multiplyToMinimum negateMinimum divideMinimum
+    remainderMinimum divisionTruncates remainderKeepsDividendSign
+    remainderIgnoresDivisorSign divideByZero remainderByZero hugeProduct
+    leadingZeroes precedence subtractionAssociatesLeft parseIntAcceptsPlus
+    addToMaximum addToMinimum addBelowMinimum subtractToMaximum subtractAboveMaximum
+    multiplyValuesToMinimum multiplyAboveMaximum multiplyToMaximum
+    multiplyMinimumByMinusOne multiplyMinimumByItself productZeroIsPositive
+    lengthCountsScalars combiningMarksStaySeparate noNormalization
+    indexReturnsOneScalar indexPastEnd negativeIndex escapes sliceUsesScalars
+    sliceClamps sliceReversed trimAscii trimKeepsOtherSpaces replaceDoesNotOverlap
     replaceEmptyNeedle replacementIsLiteral needleIsLiteral emptyNeedleMatches
     toStringScalars interpolation iteration operandsRunLeftToRight
-    argumentsRunLeftToRight namedArgumentsRunInParameterOrder
-    discardedValuesStillFault andSkipsRight orSkipsRight branchIsLazy
+    argumentsRunLeftToRight tupleItemsRunLeftToRight fieldsRunInWrittenOrder
+    updateFieldsRunInWrittenOrder namedArgumentsRunInParameterOrder
+    discardedValuesStillFault andSkipsRight orSkipsRight fallbackIsLazy branchIsLazy
     pipelinePassesFirstArgument namedArguments shadowingEndsWithBlock
     assignmentReachesOuterBlock returnLeavesNestedExpression returnLeavesLoop
     returnInsideAddition faultBeforeReturn continueInsideCondition emptyRange
-    inclusiveRange breakAndContinueUseInnerLoop deepestCall tooManyCalls unitResult
-    skippedReturnContinues skippedReturnContinuesOr takenReturnInAnd
-    returnOnTheRightKeepsBool returnBeforeCall returnBeforeSecondArgument
-    returnBeforeUnresolvedCall returnBeforeBranches returnBeforeLoop
+    inclusiveRange breakAndContinueUseInnerLoop tupleAssignmentReadsFirst
+    deepestCall tooManyCalls unitResult skippedReturnContinues
+    skippedReturnContinuesOr takenReturnInAnd returnOnTheRightKeepsBool
+    returnBeforeCall returnBeforeSecondArgument returnBeforeUnresolvedCall
+    returnBeforeBranches returnBeforeLoop returnInsideTuple returnInsideOption
     breakInInnerCondition skippedTailMayDiffer skippedReturnMayDiffer
     skippedCodeSeesBindings skippedArrowKeepsItsType skippedAfterBreak
-    privateFunctionInfersResult mutualRecursion returnsOnEveryPath
-    shadowingMayChangeType defaultRemainderAndMinimum leadingZeroIsDecimal
-    commentsDoNotNest escapeIsOneScalar templateInsertsValues operatorContinuesLine
-    semicolonEndsStatement multiplicationFirst subtractionGroupsLeft andBeforeOr
-    prefixBeforeComparison sumBeforeRange initializerSeesOuterName blockHasValue
-    leavingBranchHasNoType inclusiveRangeSums inclusiveRangeNeedsNextInt
-    loopsStopEarly defaultsAndNames dotAndPipelineCalls additionOverflows
-    minimumIsALiteral divisionDropsFraction remainderFollowsLeft
-    divisionByZeroFaults lengthIsInScalars operandsReadInOrder
-    namedArgumentsFollowParameters compoundAssignmentReadsFirst firstFaultWins
+    returnBeforeFallback returnBeforeCatch returnBeforeMatch updateLeavesOriginal
+    recordsCompareByValue recursiveEnum importedEnum stringPatterns tuplePatterns
+    nestedDestructuring recordDestructuring singletonTuple singletonTuplePattern
+    propagatesOk firstErrorWins catchDoesNotHideFaults catchRecovers
+    unusedEnumParameter propagateThenFallBack privateFunctionInfersResult
+    mutualRecursion nestedGenericRecords returnsOnEveryPath unreachableArmIsAllowed
+    shadowingMayChangeType defaultRemainderAndMinimum refinementMinimum
+    leadingZeroIsDecimal commentsDoNotNest escapeIsOneScalar templateInsertsValues
+    operatorContinuesLine semicolonEndsStatement multiplicationFirst
+    subtractionGroupsLeft andBeforeOr prefixBeforeComparison sumBeforeRange
+    fallbackGroupsRight initializerSeesOuterName assignmentKeepsOtherNames
+    swapReadsBothFirst blockHasValue leavingBranchHasNoType inclusiveRangeSums
+    inclusiveRangeNeedsNextInt loopsStopEarly defaultsAndNames dotAndPipelineCalls
+    additionOverflows minimumIsALiteral divisionDropsFraction remainderFollowsLeft
+    divisionByZeroFaults lengthIsInScalars indexIsInScalars updateMakesNewRecord
+    optionalField nestedTuplePattern propagationTakesPayload firstErrorIsReturned
+    operandsReadInOrder namedArgumentsFollowParameters compoundAssignmentReadsFirst
+    skippedSideNeverRuns firstFaultWins catchDoesNotStopFaults
 ";
 
 #[cfg(feature = "cranelift")]
