@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Build records and match with Cranelift",
-      "detail": "0.6 development. Fast native builds now support records, tuples, enums, Option, Result and match. 500 functions took 0.37 s after an edit instead of 11 s. Running the full test suites next.",
+      "detail": "0.6 development. Fast native builds now support records, tuples, enums, Option, Result and match. 500 functions took 0.37 s after an edit instead of 11 s. The full test suites pass on Windows.",
       "category": "Performance",
       "phase": "Roadmap",
       "target": "0.6"
