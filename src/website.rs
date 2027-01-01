@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use ubi_lang::{Compiler, DeclarationSummary, Runtime};
 
-use crate::website_html::Site;
+use crate::website_html::{Element, Site};
 
 pub(crate) struct Website {
     runtime: Runtime,
@@ -90,16 +90,34 @@ impl Website {
         self.metadata.get(name).map(Vec::as_slice)
     }
 
-    pub(crate) fn render(&self, path: &str) -> Result<Option<String>, String> {
-        let Some(&index) = self.routes.get(path) else {
-            return Ok(None);
-        };
+    fn elements(&self, path: &str) -> Result<Vec<Element>, String> {
         let value = self
             .runtime
             .invoke(&self.entry, "view", &[path.into()])
             .map_err(|e| format!("{path}: {e}"))?;
-        let elements =
-            serde_json::from_value(value).map_err(|e| format!("{path}: invalid view: {e}"))?;
+        serde_json::from_value(value).map_err(|e| format!("{path}: invalid view: {e}"))
+    }
+
+    /// Finds links to IDs that no element on the page has, and repeated IDs.
+    pub(crate) fn check_links(&self) -> Result<(), String> {
+        let mut problems = Vec::new();
+        for (path, &index) in &self.routes {
+            let elements = self.elements(path)?;
+            for problem in self.site.pages[index].link_problems(&elements) {
+                problems.push(format!("{path}: {problem}"));
+            }
+        }
+        if problems.is_empty() {
+            return Ok(());
+        }
+        Err(format!("broken page links\n{}", problems.join("\n")))
+    }
+
+    pub(crate) fn render(&self, path: &str) -> Result<Option<String>, String> {
+        let Some(&index) = self.routes.get(path) else {
+            return Ok(None);
+        };
+        let elements = self.elements(path)?;
         self.site
             .render(&self.site.pages[index], elements)
             .map(Some)
@@ -320,6 +338,42 @@ export fn view(path: string) List<Element> {
                 "{err}"
             );
         }
+    }
+
+    #[test]
+    fn link_check_reports_missing_and_repeated_ids() {
+        let check = |body: &str| {
+            let (site, _) = EXAMPLE.split_once("export fn view").unwrap();
+            load(&format!(
+                "{site}export fn view(path: string) List<Element> {{ if (path != \"/\") {{ return []; }}; {body} }}"
+            ))
+            .unwrap()
+            .check_links()
+        };
+        let link = |href: &str| format!("el(\"a\", [attr(\"href\", \"{href}\")], [])");
+        let target = |id: &str| format!("el(\"p\", [attr(\"id\", \"{id}\")], [])");
+        for (href, id) in [
+            ("#team", "team"),
+            ("/#team", "team"),
+            ("#caf%C3%A9", "café"),
+            ("#50%25", "50%"),
+            ("#a%20b", "a%20b"),
+            ("#", "x"),
+            ("#Top", "x"),
+            ("#:~:text=hi", "x"),
+            ("/about.html#elsewhere", "x"),
+            ("https://example.org/#x", "y"),
+        ] {
+            let body = format!("[el(\"div\", [], [{}]), {}]", link(href), target(id));
+            assert_eq!(check(&body), Ok(()), "{href}");
+        }
+        let error = check(&format!("[{}]", link("#missing"))).unwrap_err();
+        assert!(
+            error.contains("/: no element has the ID for #missing"),
+            "{error}"
+        );
+        let error = check(&format!("[{}, {}]", target("a"), target("a"))).unwrap_err();
+        assert!(error.contains("/: ID a is used 2 times"), "{error}");
     }
 
     #[test]

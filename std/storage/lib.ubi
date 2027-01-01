@@ -32,3 +32,55 @@ export async fn saveJson<T: Equatable>(store: Storage, key: string, value: T) ->
         Option.None => Result.Err(HostError.Decode("Value exceeds JSON limits"))
     }
 }
+
+/// A record with the ID that insertJson gave it.
+export record Saved<T> { id: int, value: T }
+
+/// Pass next as the following after value. None means the end.
+export record SavedPage<T> { items: List<Saved<T>>, next: Option<int> }
+
+/// The key of one record, for readJson, writeJson and storageRemove.
+export fn recordKey(collection: string, id: int) -> string {
+    "collection:" + collection + ":" + toString(id)
+}
+
+fn lastKey(collection: string) -> string { "collection:" + collection + ":last" }
+
+fn lastId(store: Storage, collection: string) -> Result<int, HostError> effects(storage) {
+    match (storageGet(store, lastKey(collection))?) {
+        Option.None => Result.Ok(0),
+        Option.Some(saved) => match (parseInt(saved)) {
+            Option.Some(id) => Result.Ok(id),
+            Option.None => Result.Err(HostError.Decode("Invalid collection counter"))
+        }
+    }
+}
+
+/// Saves a record under the next ID, starting at 1. IDs are never reused.
+export fn insertJson<T: Equatable>(store: Storage, collection: string, value: T) -> Result<int, HostError> effects(storage) {
+    let id = lastId(store, collection)? + 1;
+    writeJson(store, recordKey(collection, id), value)?;
+    storageSet(store, lastKey(collection), toString(id))?;
+    Result.Ok(id)
+}
+
+/// Reads up to limit records (1 to 100) with IDs above after, oldest first.
+/// One call checks at most 1,000 IDs, so a page can be short if many were removed.
+export fn listJson<T>(store: Storage, collection: string, after: int, limit: int, decode: fn(string) -> Option<T>) -> Result<SavedPage<T>, HostError> effects(storage) {
+    if (after < 0 || limit < 1 || limit > 100) {
+        return Result.Err(HostError.Failure("Expected after of 0 or more and limit from 1 to 100"));
+    };
+    let last = lastId(store, collection)?;
+    let mut items: List<Saved<T>> = [];
+    let mut id = after;
+    let mut checked = 0;
+    while (id < last && length(items) < limit && checked < 1000) {
+        id = id + 1;
+        checked = checked + 1;
+        match (readJson(store, recordKey(collection, id), decode)?) {
+            Option.Some(value) => { items = append(items, Saved { id: id, value: value }); },
+            Option.None => {}
+        };
+    };
+    Result.Ok(SavedPage { items: items, next: if (id < last) { Option.Some(id) } else { Option.None } })
+}

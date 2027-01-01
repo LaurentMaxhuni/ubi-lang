@@ -139,3 +139,87 @@ for(const bad of [out,'{"tag":"Ok","value":1}','{"tag":"Ok","values":[]}','{"tag
 "#,
     );
 }
+
+#[test]
+fn annotated_binding_types_a_propagated_decode() {
+    let source = r#"
+record Demo { email: string }
+fn direct(body: string) -> Option<Demo> {
+    let raw: Demo = jsonDecode(body)?;
+    Option.Some(raw)
+}
+fn bound(body: string) -> Option<Demo> {
+    let decoded: Option<Demo> = jsonDecode(body);
+    let raw = decoded?;
+    Option.Some(raw)
+}
+fn known(items: List<int>) -> Option<int> {
+    let first: int = items[0]?;
+    Option.Some(first)
+}
+export fn main() -> string {
+    let good = "{\"email\":\"a@b.c\"}";
+    let text = match (direct(good)) { Option.Some(d) => d.email, Option.None => "none" };
+    let same = direct(good) == bound(good) && direct("{}") == Option.None;
+    text + toString(same) + toString(known([4]) ?? 0)
+}"#;
+    let a = checked(&[("main.ubi", source)]);
+    assert_eq!(
+        run(&a, "main", vec![]),
+        Ok(Value::String("a@b.ctrue4".into()))
+    );
+    node(&a, "assert.equal(m.main(), 'a@b.ctrue4');");
+}
+
+#[test]
+fn failed_operands_do_not_also_report_propagation() {
+    for source in [
+        "fn f(s: string) -> Option<int> { let x = jsonDecode(s)?; Option.Some(1) }",
+        "fn f(s: string) -> int { let x: int = jsonDecode(s)?; x }",
+        "fn f() -> Option<int> { let x = missing?; Option.None }",
+    ] {
+        let a = analysis(&[("main.ubi", source)]);
+        assert_eq!(a.diagnostics.len(), 1, "{source}: {:#?}", a.diagnostics);
+        assert_ne!(a.diagnostics[0].code, "UBI0033", "{source}");
+    }
+}
+
+#[test]
+fn a_list_read_as_an_index_points_at_the_bracket() {
+    for (source, bracket) in [
+        (
+            "fn f() -> List<string> {\n let title = \"Hi\"\n [title]\n}",
+            "[title]",
+        ),
+        (
+            "fn f() -> List<string> {\n let a = \"Hi\"\n [\"b\"]\n}",
+            "[\"b\"]",
+        ),
+        (
+            "fn f() -> List<string> {\n let a = \"x\" + \"y\"\n [a + a]\n}",
+            "[a + a]",
+        ),
+        (
+            "fn f() -> List<string> {\n let a = \"Hi\"\n [a, a]\n}",
+            "[a, a]",
+        ),
+        ("fn f() -> List<string> {\n let a = \"Hi\"\n []\n}", "[]"),
+    ] {
+        let a = analysis(&[("main.ubi", source)]);
+        assert_eq!(a.diagnostics.len(), 1, "{source}: {:#?}", a.diagnostics);
+        let d = &a.diagnostics[0];
+        assert!(d.message.contains("return ["), "{d:?}");
+        assert_eq!(d.primary.start, source.find(bracket).unwrap());
+        assert_eq!(d.primary.end, d.primary.start + 1);
+    }
+    // Real indexes may start a line, and ordinary mistakes keep their message.
+    checked(&[(
+        "main.ubi",
+        "fn f(xs: List<int>, i: int) -> Option<int> {\n let a = xs\n  [i]\n a\n}\nfn g() -> List<string> {\n let a = \"Hi\"\n return [a]\n}\nfn h() -> List<string> {\n let a = \"Hi\";\n [a]\n}",
+    )]);
+    let a = analysis(&[(
+        "main.ubi",
+        "fn f(xs: List<int>) -> Option<int> {\n let a = xs\n  [missing]\n a\n}",
+    )]);
+    assert_eq!(a.diagnostics[0].code, "UBI0010");
+}

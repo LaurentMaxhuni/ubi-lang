@@ -34,7 +34,10 @@ const task = {title: "Publish λ", done: false};
 await serve(db, async request => {
   assert.equal(await request("health", 200), "ok");
   await request("tasks/", 404);
-  await request("tasks/a", 405, {method: "POST"});
+  const allow = methods => headers => assert.equal(headers.get("allow"), methods);
+  await request("tasks/a", 405, {method: "POST"}, allow("GET, PUT, DELETE"));
+  await request("health", 405, {method: "POST"}, allow("GET"));
+  await request("missing", 404, {method: "POST"}, allow(null));
   await request("tasks/a", 400, {method: "PUT", body: '{"title":1}'});
   await request("tasks/a", 413, {method: "PUT", body: "x".repeat(1048577)});
   await request("tasks/a", 413, {method: "PUT", duplex: "half", body: (async function* () {
@@ -129,7 +132,7 @@ await serve(["routes.ubi"], async (request,url) => {
   assert.equal(await request("users/private",403,{},h=>assert.equal(h.get("x-app"),"Ubi")),"Denied");
   await request("users/public",200,{},h=>assert.equal(h.get("x-app"),"Ubi"));
   assert.equal(await request("users", 200, {method:"POST"}), "new");
-  await request("users/1", 405, {method:"DELETE"});
+  await request("users/1", 405, {method:"DELETE"}, h => assert.equal(h.get("allow"), "GET"));
   await request("other", 404);
   assert.equal(await request("items/42?id=2&active=true", 200), "42:true");
   assert.equal(await request("items/0", 200), "0:false");
@@ -207,6 +210,29 @@ await serve(["faults.ubi", "--max-steps", "1000000"], async request => {
   await request("spin", 500, {method: "POST"});
   assert.equal(await request("read", 200), "kept");
 });
+// Two servers can share one file. A handler reads, decides and saves before
+// the other server's handler reads, so a seat is never lost or sold twice.
+writeFileSync("seats.ubi", `
+import { Request, Response, text } from "@ubi/server";
+export fn handle(req: Request, store: Storage) -> Response effects(storage) {
+    match (storageGet(store, req.path)) {
+        Result.Err(_) => text(500, "read"),
+        Result.Ok(Option.Some(_)) => text(409, "taken"),
+        Result.Ok(Option.None) => match (storageSet(store, req.path, req.body)) {
+            Result.Ok(_) => text(201, "yours"), Result.Err(_) => text(500, "write")
+        }
+    }
+}`);
+const seats = ["seats.ubi", "--db", "seats.sqlite"];
+const urls = [];
+await serve(seats, (_, first) => serve(seats, async (_, second) => {
+  urls.push(first, second);
+  for (let seat = 0; seat < 20; seat++) {
+    const replies = await Promise.all(urls.map(url => fetch(url + "seat" + seat,
+      {method: "PUT", body: "me", signal: AbortSignal.timeout(10000)})));
+    assert.deepEqual(replies.map(r => r.status).sort(), [201, 409], "seat " + seat);
+  }
+}));
 // The slow handler runs until its budget ends. Other requests finish first.
 // Its budget is large so a busy machine can't finish it during the wait.
 await serve(["faults.ubi", "--max-steps", "20000000"], async request => {

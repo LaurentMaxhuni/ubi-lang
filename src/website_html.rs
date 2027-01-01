@@ -36,6 +36,55 @@ struct Attribute {
     value: String,
 }
 
+impl Page {
+    /// Links are checked within their own page only.
+    pub(crate) fn link_problems(&self, elements: &[Element]) -> Vec<String> {
+        let mut ids: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut fragments = Vec::new();
+        let mut pending: Vec<&Element> = elements.iter().rev().collect();
+        for attribute in &self.body {
+            if attribute.name.eq_ignore_ascii_case("id") {
+                *ids.entry(&attribute.value).or_default() += 1;
+            }
+        }
+        while let Some(element) = pending.pop() {
+            let link = ["a", "area"]
+                .iter()
+                .any(|tag| element.tag.eq_ignore_ascii_case(tag));
+            for Attribute { name, value } in &element.attributes {
+                if name.eq_ignore_ascii_case("id") {
+                    *ids.entry(value).or_default() += 1;
+                } else if link && name.eq_ignore_ascii_case("href") {
+                    if let Some((page, fragment)) = value.trim().split_once('#') {
+                        if page.is_empty() || page == self.path {
+                            fragments.push(fragment);
+                        }
+                    }
+                }
+            }
+            pending.extend(element.children.iter().rev());
+        }
+        let mut problems: Vec<_> = ids
+            .iter()
+            .filter(|(_, count)| **count > 1)
+            .map(|(id, count)| format!("ID {id} is used {count} times"))
+            .collect();
+        for fragment in fragments {
+            // Text fragments name words, not an ID.
+            let id = fragment.split(":~:").next().unwrap_or_default();
+            let decoded = percent_encoding::percent_decode_str(id).decode_utf8_lossy();
+            if !id.is_empty()
+                && !decoded.eq_ignore_ascii_case("top")
+                && !ids.contains_key(id)
+                && !ids.contains_key(decoded.as_ref())
+            {
+                problems.push(format!("no element has the ID for #{fragment}"));
+            }
+        }
+        problems
+    }
+}
+
 impl Site {
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.language.trim().is_empty() {

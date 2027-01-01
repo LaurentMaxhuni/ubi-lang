@@ -18,6 +18,8 @@ Ubi aims to let developers build websites, desktop and mobile apps, servers and 
 
 Cranelift compiles quickly, so 0.6 uses it for development builds. A direct LLVM backend could later replace rustc in release builds. We will revisit it once strings, lists and records work without Rust. Runtime dependencies, toolchain distribution and self-hosting are separate decisions. None is required for language stability.
 
+Every open issue belongs to a [GitHub milestone](https://github.com/LaurentMaxhuni/ubi-lang/milestones) for one of these versions. You can pick up an issue before its milestone starts.
+
 ## Build speed
 
 One-line edits should stay fast as projects grow. The check times are analysis only, on Windows, for generated projects. Downloaded releases embed sources in desktop packages instead of compiling them, so the desktop rows apply to CLIs built from a checkout.

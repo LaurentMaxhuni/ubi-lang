@@ -350,7 +350,8 @@ public final class MainActivity extends Activity {
                     if (previous != null) parent.removeViewAt(slot);
                     parent.addView(next, slot);
                 }
-                int height = next instanceof SeekBar ? dp(48) : -2;
+                // A plain View fills the space it is offered, so a separator needs its height.
+                int height = next instanceof SeekBar ? dp(48) : spec.getString("kind").equals("Separator") ? dp(1) : -2;
                 float weight = row && preferred == 0 ? Math.max(1, (float)spec.getDouble("grow")) : 0;
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(weight > 0 ? 0 : actual, height, weight);
                 if (slot > 0) { if (row || columns > 1) params.setMarginStart(gap); else params.topMargin = gap; }

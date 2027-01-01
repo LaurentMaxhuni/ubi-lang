@@ -529,6 +529,16 @@ same path as both file and directory. Remove leftover host files that conflict
 with generated pages. Packaging preserves old files, so use a new `--out-dir`
 after removing or renaming pages.
 
+Two options are new in 0.6 development:
+
+- `ubi package --target web --static` leaves out the compiled modules under
+  `modules/`, which a site without scripts never loads. Packaging stops and names
+  the file if a page or script does load one.
+- `ubi package --target web --check-links` stops if a link such as `#team` has no
+  element with that ID on its page, or if an ID is used twice. It reads the
+  rendered pages and makes no requests. Leave it out if scripts create the
+  targets. Links to other pages are not checked.
+
 The head contains UTF-8 charset, viewport, title, description, canonical link,
 `og:title`, `og:description`, `og:url`, `og:type`, shared head, page head and
 module scripts, in order. Empty origin omits canonical, `og:url`, `sitemap.xml`
@@ -1363,6 +1373,11 @@ The runnable [example](../examples/project/ubi.json) emits its shared modules to
 `ubi check` or `ubi build` inside a project reads its `ubi.json`; `--out-dir` can
 override the build directory. Explicit source commands above still work.
 
+API projects made with `--template api` have no `ubi.json`, because `server` is a
+package and preview target, not a project target. In 0.6 development, `ubi check`,
+`ubi inspect` and `ubi fmt` use `main.ubi` there. In 0.5, name the file, as in
+`ubi check main.ubi`.
+
 By default all targets produce JavaScript ES modules. `build` emits shared logic; `package`
 adds the project's public interface and selected web, CLI or mobile host. Desktop
 packages are native executables.
@@ -1389,6 +1404,11 @@ commands above.
 Registration follows Microsoft's [file association guidance](https://learn.microsoft.com/en-us/windows/win32/shell/fa-file-types).
 
 ## Development commands
+
+`ubi help` lists every command, and `ubi check --help` shows the options of one
+with an example. Both work outside a project, print to stdout and exit with
+code 0 (0.6 development). In 0.5, `ubi` lists the commands but `--help` after a
+command is an error.
 
 `ubi doc lib.ubi > API.md` writes checked export signatures and doc comments.
 `ubi test --watch` reruns the selected suite when the entry or its imported

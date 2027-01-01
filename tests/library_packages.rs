@@ -394,6 +394,47 @@ fn original_server_lock_still_installs() {
 }
 
 #[test]
+fn storage_locks_from_0_5_keep_their_source() {
+    let p = Project::new("legacy-storage");
+    let lock = json!({"dependencies":{"@ubi/storage":{
+        "path":"bundled:","manifest":{"name":"@ubi/storage","version":"0.1.0","exports":"lib.ubi"},
+        "files":{"lib.ubi":"sha256:39e94d38102a38770c0dbb6bf02412f26e3b16862c2f1db08e83599b97b854f7"}
+    }}});
+    fs::write(p.0.join("ubi.lock.json"), lock.to_string()).unwrap();
+    p.ubi(&["install"]);
+    assert_eq!(
+        fs::read_to_string(p.0.join("ubi_modules/@ubi/storage/lib.ubi")).unwrap(),
+        include_str!("../std/storage/legacy/ubi-0.5.0.ubi")
+    );
+}
+
+#[test]
+fn storage_tests_start_empty_and_never_open_a_file() {
+    let p = Project::new("storage-tests");
+    fs::copy("std/storage/lib.ubi", p.0.join("lib.ubi")).unwrap();
+    fs::copy("std/storage/tests.ubi", p.0.join("tests.ubi")).unwrap();
+    p.ubi(&["test", "tests.ubi"]);
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 2);
+    fs::write(
+        p.0.join("bad.ubi"),
+        "export fn test_a(store: Storage, n: int) -> bool effects(storage) { true }\nexport fn test_b(store: Storage) -> bool effects(storage) { storageGet(store, \"a\") == Result.Ok(Option.Some(\"x\")) }\n",
+    )
+    .unwrap();
+    let bad = Command::new(env!("CARGO_BIN_EXE_ubi"))
+        .current_dir(&p.0)
+        .args(["test", "bad.ubi"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&bad.stdout);
+    assert_eq!(bad.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("FAIL test_a — expected a synchronous test"),
+        "{text}"
+    );
+    assert!(text.contains("FAIL test_b — returned false"), "{text}");
+}
+
+#[test]
 fn server_drains_pending_requests_without_node() {
     let p = Project::new("server-drain");
     fs::copy("examples/api/ubi.lock.json", p.0.join("ubi.lock.json")).unwrap();
@@ -554,7 +595,12 @@ fn record_generators() {
         task
     );
     assert_eq!(request("POST", "/task", "{}")["status"], 400);
-    assert_eq!(request("GET", "/task", "")["status"], 405);
+    let refused = request("GET", "/task", "");
+    assert_eq!(refused["status"], 405);
+    assert_eq!(
+        refused["headers"],
+        json!([{"name": "Allow", "value": "POST"}])
+    );
     assert_eq!(request("POST", "/other", "")["status"], 404);
     p.node(
         r#"import { Task } from "./src/model.ubi";

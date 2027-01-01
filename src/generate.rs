@@ -78,11 +78,11 @@ export fn decode{name}(body: string) -> Option<{name}> {{
 fn http(name: &str) -> String {
     let path = name.to_ascii_lowercase();
     format!(
-        r#"import {{ Request, Response, json, text }} from "@ubi/server";
+        r#"import {{ Request, Response, header, json, text }} from "@ubi/server";
 
 export fn handle(req: Request) -> Response {{
     if (req.path != "/{path}") {{ return text(404, "Not found"); }};
-    if (req.method != "POST") {{ return text(405, "Use POST"); }};
+    if (req.method != "POST") {{ return text(405, "Use POST").header("Allow", "POST"); }};
     let data: Option<{name}> = jsonDecode(req.body);
     match (data) {{
         Option.Some(value) => json(200, value),

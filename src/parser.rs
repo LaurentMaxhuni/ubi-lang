@@ -212,6 +212,8 @@ pub(crate) enum ExprKind {
     Index {
         object: Box<Expr>,
         index: Box<Expr>,
+        /// The opening bracket, if it starts a new line.
+        new_line: Option<Span>,
     },
     Propagate(Box<Expr>),
     Block(Block),
@@ -292,6 +294,16 @@ fn from_lex_error(error: LexError) -> ParseError {
         code: error.code,
         message: error.message,
         primary: error.primary,
+    }
+}
+
+pub(crate) const LIST_AS_INDEX: &str = "This `[` continues the line above as an index. To start a list, write `return [` or end the line above with `;`";
+
+fn list_as_index(bracket: &Span) -> ParseError {
+    ParseError {
+        code: "UBI0002".to_owned(),
+        message: LIST_AS_INDEX.to_owned(),
+        primary: bracket.clone(),
     }
 }
 
@@ -1206,8 +1218,21 @@ impl Parser<'_> {
                 };
                 continue;
             }
-            if self.eat_symbol(Symbol::LBracket).is_some() {
+            if self.at_symbol(Symbol::LBracket) {
+                let new_line = self.newline();
+                let bracket = self.advance().span.clone();
+                let new_line = new_line.then_some(bracket);
+                if let Some(bracket) = &new_line {
+                    if self.at_symbol(Symbol::RBracket) {
+                        return Err(list_as_index(bracket));
+                    }
+                }
                 let index = self.parse_expression(0)?;
+                if let Some(bracket) = &new_line {
+                    if self.at_symbol(Symbol::Comma) {
+                        return Err(list_as_index(bracket));
+                    }
+                }
                 let end = self.expect_symbol(Symbol::RBracket)?.span;
                 let span = cover(&left.span, &end);
                 let nesting =
@@ -1218,6 +1243,7 @@ impl Parser<'_> {
                     kind: ExprKind::Index {
                         object: Box::new(left),
                         index: Box::new(index),
+                        new_line,
                     },
                 };
                 continue;

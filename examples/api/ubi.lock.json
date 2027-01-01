@@ -19,7 +19,7 @@
         "exports": "lib.ubi"
       },
       "files": {
-        "lib.ubi": "sha256:39e94d38102a38770c0dbb6bf02412f26e3b16862c2f1db08e83599b97b854f7"
+        "lib.ubi": "sha256:31faa8d610665dfdcd3d0ac811287c3262232cf2eaabe7663ad373cdec855740"
       }
     }
   }
