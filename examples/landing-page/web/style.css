@@ -7,6 +7,63 @@
 * {
   box-sizing: border-box;
 }
+:root {
+  --scroll-thumb: #7890b8;
+  --scroll-thumb-hover: #174fd9;
+  --scroll-track: #fafcff;
+}
+:root.night {
+  --scroll-thumb: #536ca3;
+  --scroll-thumb-hover: #97baff;
+  --scroll-track: #080f28;
+}
+/* Code blocks are dark in both themes. */
+.source {
+  --scroll-thumb: #ffffff70;
+  --scroll-thumb-hover: #ffffffb0;
+}
+/* Setting scrollbar-color or scrollbar-width turns off the rounded version in Chrome. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+  :root {
+    scrollbar-width: auto;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+}
+/* Touch screens keep their own scrollbars, and so do high contrast themes. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  /* Chrome styles the page scrollbar from body. */
+  :is(:root, body)::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  :is(:root, body)::-webkit-scrollbar-track,
+  :is(:root, body)::-webkit-scrollbar-corner {
+    background: var(--scroll-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    min-width: 40px;
+    min-height: 40px;
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background: var(--scroll-thumb) content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--scroll-thumb-hover);
+  }
+}
 body {
   margin: 0;
   font:
