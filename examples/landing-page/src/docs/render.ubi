@@ -112,7 +112,10 @@ export fn inGroup(guides: List<Guide>, group: string) -> List<Guide> {
 }
 
 export fn sidebar(guides: List<Guide>, path: string) -> Element {
-    let mut nodes: List<Element> = [];
+    let mut nodes = [
+        el("strong", [], [text("Get started")]),
+        link("/get-started.html", "Install Ubi")
+    ];
     for group in groups(guides) {
         nodes = append(nodes, el("strong", [], [text(group)]));
         for guide in inGroup(guides, group) {

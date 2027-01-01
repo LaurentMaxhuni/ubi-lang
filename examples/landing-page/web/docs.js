@@ -78,11 +78,11 @@ async function readPages() {
       if (!response.ok) throw new Error(path + ' returned ' + response.status);
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       const name = page.querySelector('h1').textContent;
-      return [...page.querySelectorAll('.topic')].map((topic) => {
-        const lines = [...topic.querySelectorAll('h2,p,li,td,pre')]
+      return [...page.querySelectorAll('.topic, article > ol > li')].map((topic) => {
+        const lines = [...topic.querySelectorAll('h2,h3,p,li,td,pre')]
           .flatMap((node) => node.textContent.split('\n'))
           .map((line) => line.trim());
-        const title = topic.querySelector('h2').textContent;
+        const title = topic.querySelector('h2,h3').textContent;
         return { url: path + '#' + topic.id, name, title, lines, text: (name + ' ' + lines.join(' ')).toLowerCase() };
       });
     }),

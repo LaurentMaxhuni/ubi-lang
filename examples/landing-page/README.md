@@ -49,7 +49,8 @@ attach interactions to the existing HTML. Interactive demos use the Ubi UI rende
 Each page under `/docs/` is one module in `src/docs/`. It returns a `Guide`
 with sections made of the parts in `src/docs/guide.ubi`. To add a page, write
 the module and list it in `src/docs/contents.ubi`. The sidebar, the overview at
-`/docs.html`, the previous and next links, search and the sitemap follow that list.
+`/docs.html`, the previous and next links, search and the sitemap follow that list. The Get started links above it are
+written in `src/docs.ubi` and `src/docs/render.ubi`.
 
 `docs.test.mjs` replays every page in order with the real CLI. It saves each
 `Part.File`, runs the commands in `Part.Terminal` and compares `Part.Output`,
