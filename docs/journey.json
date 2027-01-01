@@ -3,6 +3,14 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Shorten the website header",
+      "detail": "The desktop header keeps Docs, Playground, Examples and Packages. The footer and mobile menu link to every main page. Next: merge and deploy.",
+      "category": "Documentation",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
       "state": "done",
       "title": "Build records and match with Cranelift",
       "detail": "0.6 development. Fast native builds now support records, tuples, enums, Option, Result and match. 500 functions took 0.37 s after an edit instead of 11 s. The full test suites pass on Windows.",

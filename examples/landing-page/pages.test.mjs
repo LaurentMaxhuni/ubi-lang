@@ -60,3 +60,17 @@ for (const [name, bodyClass, title, description] of pages) {
     assert.ok(boot > 0 && boot < html.search(/<link rel=["']stylesheet/));
   });
 }
+
+test('the short header leaves every main page in the footer and mobile menu', () => {
+  const html = readFileSync(join(root, 'index.html'), 'utf8');
+  const links = (part) => [...part.matchAll(/<a\b[^>]*>/g)].map(([tag]) => ({
+    url: tag.match(/href="([^"]*)"/)[1],
+    menuOnly: /menu-link|start-link/.test(tag),
+  }));
+  const menu = links(html.match(/<nav id="links"[\s\S]*?<\/nav>/)[0]);
+  const header = menu.filter((link) => !link.menuOnly).map((link) => link.url);
+  assert.deepEqual(header, ['/docs.html', '/playground.html', '/examples.html', '/packages.html']);
+  const footer = links(html.match(/<footer[\s\S]*?<\/footer>/)[0]).map((link) => link.url);
+  for (const { url } of menu) assert.ok(footer.includes(url), url + ' is missing from the footer');
+  assert.ok(footer.includes('/roadmap.html'));
+});
