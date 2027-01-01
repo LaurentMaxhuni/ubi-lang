@@ -488,7 +488,9 @@ Semicolons still separate statements on one line. Operators and calls can
 continue onto the next line. A final expression supplies the block value.
 Use `not (a or b)` with a space. The adjacent spelling `not(x)` calls a
 function named not. In f strings, interpolate a name or field path of type
-string, int or bool. Write `{{` and `}}` for literal braces.
+string, int or bool. Put any other expression in parentheses. In 0.6
+development it may contain quotes, as in `f"{(join(names, ", "))}"`. Write
+`{{` and `}}` for literal braces.
 
 Use `try operation()` or `operation()?` to return an error to the caller.
 The enclosing function must return Result with the same error type.

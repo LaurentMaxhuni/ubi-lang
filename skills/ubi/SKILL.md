@@ -79,7 +79,7 @@ Tea is first, 450 cents to pay
 | `items.push(x)` | `items = append(items, x)` with `var items` | Lists, maps and records never change |
 | `item.done = true` | `Item { ...item, done: true }` | Make a changed copy |
 | `let x = []` | `let x: List<int> = []` | An empty list needs a type |
-| `f"{join(items, ", ")}"` | Name the value first, then `f"{joined}"` | No quotes inside `{ }` |
+| `f"{join(items, ", ")}"` | Name the value first, then `f"{joined}"` | Before Ubi 0.6, no quotes inside `{ }` |
 | `f"{a + b}"` | `f"{(a + b)}"` | Anything longer than a name needs parentheses |
 | `(int) -> int` as a type | `fn(int) -> int` | Function types start with `fn` |
 | `x => x + 1` alone in a `let` | `(x: int) => x + 1` | Nothing tells Ubi the type |

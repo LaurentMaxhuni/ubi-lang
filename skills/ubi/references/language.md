@@ -29,7 +29,7 @@ Porto 15 3 8 5
 
 ## Text
 
-For string interpolation, put `f` in front of the text. An f-string takes `string`, `int` and `bool`. `{name}` and `{person.name}` work directly, anything longer needs parentheses. Quotes can't appear inside `{ }`. Write `{{` and `}}` for real braces.
+For string interpolation, put `f` in front of the text. An f-string takes `string`, `int` and `bool`. `{name}` and `{person.name}` work directly, anything longer needs parentheses. Before Ubi 0.6, quotes can't appear inside `{ }`, so name the value first. Write `{{` and `}}` for real braces.
 
 ```ubi
 // main.ubi

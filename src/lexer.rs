@@ -129,6 +129,7 @@ pub(crate) fn lex(source_id: &str, source: &str) -> Result<Lexed, LexError> {
         offset: 0,
         tokens: Vec::new(),
         comments: Vec::new(),
+        unclosed: false,
     }
     .scan()
 }
@@ -139,6 +140,68 @@ struct Lexer<'a> {
     offset: usize,
     tokens: Vec<Token>,
     comments: Vec<Comment>,
+    /// An unclosed interpolation was found. Later ones are not searched for,
+    /// so a file full of them stays fast to read.
+    unclosed: bool,
+}
+
+/// The offset after the `}` that closes the interpolation starting at `open`.
+/// Strings inside it, including other f-strings, are skipped as a whole.
+pub(crate) fn interpolation_end(source: &str, open: usize) -> Option<usize> {
+    enum Inside {
+        Braces,
+        Text,
+        Template,
+    }
+    let bytes = source.as_bytes();
+    let mut stack = vec![Inside::Braces];
+    let mut position = open + 1;
+    let mut after_f = false;
+    loop {
+        let byte = *bytes.get(position)?;
+        if matches!(byte, b'\r' | b'\n') {
+            return None;
+        }
+        let next = bytes.get(position + 1).copied();
+        let mut length = 1;
+        match stack.last()? {
+            Inside::Braces => {
+                let word = bytes[position..]
+                    .iter()
+                    .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+                    .count();
+                let started_f = after_f;
+                after_f = after_f && is_whitespace(byte.into());
+                match byte {
+                    b'"' if started_f => stack.push(Inside::Template),
+                    b'"' => stack.push(Inside::Text),
+                    b'{' => stack.push(Inside::Braces),
+                    b'}' => {
+                        stack.pop();
+                        if stack.is_empty() {
+                            return Some(position + 1);
+                        }
+                    }
+                    _ if word > 0 => {
+                        after_f = &bytes[position..position + word] == b"f";
+                        length = word;
+                    }
+                    _ => {}
+                }
+            }
+            Inside::Text | Inside::Template if byte == b'\\' => {
+                let unicode = next == Some(b'u') && bytes.get(position + 2) == Some(&b'{');
+                length = if unicode { 3 } else { 2 };
+            }
+            Inside::Text | Inside::Template if byte == b'"' => {
+                stack.pop();
+            }
+            Inside::Template if byte == b'{' && next == Some(b'{') => length = 2,
+            Inside::Template if byte == b'{' => stack.push(Inside::Braces),
+            _ => {}
+        }
+        position += length;
+    }
 }
 
 impl Lexer<'_> {
@@ -247,6 +310,10 @@ impl Lexer<'_> {
 
     fn string(&mut self) -> Result<(), LexError> {
         let start = self.offset;
+        let template = matches!(
+            self.tokens.last().map(|token| &token.kind),
+            Some(TokenKind::Identifier(name)) if name == "f"
+        );
         self.advance();
         let mut value = String::new();
 
@@ -263,6 +330,18 @@ impl Lexer<'_> {
                     return Err(self.error(error_start, self.offset, "Raw newline in string"));
                 }
                 '\\' => self.escape(&mut value, start)?,
+                '{' if template && self.starts_with("{{") => {
+                    self.advance_n(2);
+                    value.push_str("{{");
+                }
+                '{' if template && !self.unclosed => {
+                    let open = self.offset;
+                    // The parser reports an interpolation that never closes.
+                    let end = interpolation_end(self.source, open).unwrap_or(open + 1);
+                    self.unclosed = end == open + 1;
+                    self.advance_n(end - open);
+                    value.push_str(&self.source[open..end]);
+                }
                 other => {
                     self.advance();
                     value.push(other);

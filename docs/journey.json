@@ -4,6 +4,14 @@
   "items": [
     {
       "state": "done",
+      "title": "Give clearer errors and allow quotes inside f-strings",
+      "detail": "0.6 development. Misspelled names and fields get a suggestion, an incomplete match names its missing cases, and f-string braces accept whole expressions. Native UI code is checked by clippy in CI, and the Stars sample is centered. Issues #94, #95, #97, #106 and #108.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
       "title": "Share and test saved data, and ship pages without scripts",
       "detail": "0.6 development. Servers sharing a SQLite file wait their turn, tests can take Storage, and @ubi/storage numbers and pages records. Web packaging gains --static and --check-links. Issues #137, #138, #141, #142 and #143.",
       "category": "Data & APIs",

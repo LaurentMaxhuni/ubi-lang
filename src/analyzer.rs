@@ -3264,7 +3264,8 @@ impl FunctionChecker<'_> {
         };
         let unknown = format!("Unknown name: {name}");
         let names_binding = self.diagnostics[count..].iter().any(|d| {
-            d.code == "UBI0010" && d.message == unknown && index.span.start <= d.primary.start
+            let found = d.message.split(DID_YOU_MEAN).next();
+            d.code == "UBI0010" && found == Some(&unknown) && index.span.start <= d.primary.start
         });
         let other_type = self
             .expression_types
@@ -3532,7 +3533,15 @@ impl FunctionChecker<'_> {
                 self.diagnostics.push(Diagnostic::error(
                     "UBI0030",
                     if matches!(ty, ValueType::Record(_)) {
-                        format!("Record has no field named {}", name.name)
+                        let ValueType::Record(id) = ty else {
+                            unreachable!()
+                        };
+                        let fields = self.records[id].fields.keys().map(String::as_str);
+                        format!(
+                            "Record has no field named {}{}",
+                            name.name,
+                            self.did_you_mean(&name.name, fields)
+                        )
                     } else {
                         format!("Field {} requires a record receiver", name.name)
                     },
@@ -3683,7 +3692,7 @@ impl FunctionChecker<'_> {
         }
         self.diagnostics.push(Diagnostic::error(
             "UBI0010",
-            format!("Unknown name: {}", name.name),
+            self.unknown_name(&name.name),
             name.span.clone(),
         ));
         ValueType::Error
@@ -3901,9 +3910,17 @@ impl FunctionChecker<'_> {
             let duplicate = !seen.insert(field.name.clone());
             if duplicate || !record.fields.contains_key(&field.name) {
                 let issue = if duplicate { "Duplicate" } else { "Unknown" };
+                let hint = if duplicate {
+                    String::new()
+                } else {
+                    // A field this literal already sets is not the one meant.
+                    let unset = record.fields.keys().map(String::as_str);
+                    let unset = unset.filter(|known| !fields.iter().any(|(f, _)| f.name == *known));
+                    self.did_you_mean(&field.name, unset)
+                };
                 self.diagnostics.push(Diagnostic::error(
                     "UBI0030",
-                    format!("{issue} field {} in record {}", field.name, name.name),
+                    format!("{issue} field {} in record {}{hint}", field.name, name.name),
                     field.span.clone(),
                 ));
             }
@@ -4411,6 +4428,45 @@ impl FunctionChecker<'_> {
         ))
     }
 
+    /// Writes an uncovered case as the pattern that would cover it.
+    fn missing_case<'c>(
+        &self,
+        ty: ValueType,
+        choices: &mut impl Iterator<Item = &'c String>,
+    ) -> String {
+        let Some(choice) = choices.next().filter(|choice| *choice != "_") else {
+            return "_".into();
+        };
+        let (name, payloads) = match ty {
+            ValueType::Tuple(id) => match &self.types[id] {
+                TypeInfo::Tuple(elements) => (String::new(), elements.clone()),
+                _ => unreachable!(),
+            },
+            ValueType::Unit => return "()".into(),
+            ValueType::Option(id) => match self.types[id] {
+                TypeInfo::Option(inner) if choice == "Some" => {
+                    ("Option.Some".to_owned(), vec![inner])
+                }
+                _ => return "Option.None".into(),
+            },
+            ValueType::Enum(id) => match &self.types[id] {
+                TypeInfo::Enum { key, variants, .. } => {
+                    (format!("{}.{choice}", key.1), variants[choice].clone())
+                }
+                _ => unreachable!(),
+            },
+            _ => return choice.clone(),
+        };
+        if payloads.is_empty() {
+            return name;
+        }
+        let payloads: Vec<_> = payloads
+            .into_iter()
+            .map(|payload| self.missing_case(payload, choices))
+            .collect();
+        format!("{name}({})", payloads.join(", "))
+    }
+
     fn check_match(
         &mut self,
         expression: &Expr,
@@ -4463,9 +4519,26 @@ impl FunctionChecker<'_> {
             .map(|arm| &arm.pattern)
             .collect();
         if subject_ty != ValueType::Error && patterns_fit {
-            match patterns_exhaustive(subject_ty, &patterns, self.types) {
-                Ok(true) => {}
-                Ok(false) => self.error(&expression.span, "Match patterns are not exhaustive"),
+            match missing_cases(subject_ty, &patterns, self.types) {
+                Ok(missing) if missing.is_empty() => {}
+                Ok(missing) => {
+                    let missing: Vec<_> = missing
+                        .iter()
+                        .map(|case| self.missing_case(subject_ty, &mut case.iter()))
+                        .collect();
+                    let hint = if missing == ["_"] {
+                        "Add a `_` case".to_owned()
+                    } else if missing.len() > MAX_MISSING_CASES {
+                        let shown = missing[..MAX_MISSING_CASES].join(", ");
+                        format!("Missing: {shown} and more")
+                    } else {
+                        format!("Missing: {}", missing.join(", "))
+                    };
+                    self.error(
+                        &expression.span,
+                        &format!("Match patterns are not exhaustive. {hint}"),
+                    );
+                }
                 Err(()) => self.diagnostics.push(Diagnostic::error(
                     "UBI0090",
                     "Match coverage resource limit exceeded",
@@ -5151,10 +5224,31 @@ impl FunctionChecker<'_> {
         }
         self.diagnostics.push(Diagnostic::error(
             "UBI0010",
-            format!("Unknown name: {}", name.name),
+            self.unknown_name(&name.name),
             name.span.clone(),
         ));
         None
+    }
+
+    fn unknown_name(&self, name: &str) -> String {
+        let locals = self.scopes.iter().rev().flat_map(BTreeMap::keys);
+        let symbols = self.module_symbols.get(self.module_id);
+        let known = locals
+            .chain(symbols.into_iter().flat_map(BTreeMap::keys))
+            .map(String::as_str)
+            .chain(BUILTINS.iter().copied());
+        format!("Unknown name: {name}{}", self.did_you_mean(name, known))
+    }
+
+    /// Ends a message with the closest known name, or adds nothing.
+    fn did_you_mean<'n>(&self, name: &str, known: impl Iterator<Item = &'n str>) -> String {
+        // A file with this many mistakes gains little from more comparisons.
+        if self.diagnostics.len() >= 50 {
+            return String::new();
+        }
+        closest_name(name, known)
+            .map(|close| format!("{DID_YOU_MEAN}`{close}`?"))
+            .unwrap_or_default()
     }
 
     fn lookup_local(&self, name: &str) -> Option<ValueType> {
@@ -5544,24 +5638,89 @@ fn collect_pattern_names(pattern: &Pattern, names: &mut HashSet<String>) {
     }
 }
 
-fn patterns_exhaustive(
+const DID_YOU_MEAN: &str = ". Did you mean ";
+
+/// How many missing cases an error names before it says "and more".
+const MAX_MISSING_CASES: usize = 10;
+
+/// The known name that is most likely meant, if one is close enough.
+fn closest_name<'n>(name: &str, known: impl Iterator<Item = &'n str>) -> Option<&'n str> {
+    let length = name.len();
+    if !(3..=64).contains(&length) {
+        return None;
+    }
+    known
+        // Compiler-made names contain `$`.
+        .filter(|other| other.len() > 1 && !other.contains('$'))
+        .filter_map(|other| {
+            let allowed = length.max(other.len()) / 3;
+            if length.abs_diff(other.len()) > allowed {
+                return None;
+            }
+            let distance = if name.eq_ignore_ascii_case(other) {
+                0
+            } else {
+                edit_distance(name.as_bytes(), other.as_bytes())
+            };
+            (distance <= allowed).then_some((distance, other))
+        })
+        .min_by_key(|(distance, _)| *distance)
+        .map(|(_, other)| other)
+}
+
+/// Counts added, removed, changed and swapped neighboring letters.
+fn edit_distance(from: &[u8], to: &[u8]) -> usize {
+    let mut before = vec![0; to.len() + 1];
+    let mut previous: Vec<usize> = (0..=to.len()).collect();
+    for (i, a) in from.iter().enumerate() {
+        let mut row = vec![i + 1];
+        for (j, b) in to.iter().enumerate() {
+            let mut cost = (previous[j] + usize::from(a != b))
+                .min(previous[j + 1] + 1)
+                .min(row[j] + 1);
+            if i > 0 && j > 0 && *a == to[j - 1] && from[i - 1] == *b {
+                cost = cost.min(before[j - 1] + 1);
+            }
+            row.push(cost);
+        }
+        before = std::mem::replace(&mut previous, row);
+    }
+    previous[to.len()]
+}
+
+/// The cases no pattern covers, or none if the patterns are exhaustive.
+/// Each is the list of constructors chosen on the way, in reading order.
+/// Everything after the last one can be `_`.
+fn missing_cases(
     ty: ValueType,
     patterns: &[&Pattern],
     types: &[TypeInfo],
-) -> Result<bool, ()> {
+) -> Result<Vec<Vec<String>>, ()> {
     // Specialize whole rows: checking payload columns separately loses correlations.
     // An explicit stack also bounds compiler stack usage for wide enum payloads.
     let rows = patterns
         .iter()
         .map(|pattern| vec![Some(*pattern)])
         .collect::<Vec<_>>();
-    let mut pending = vec![(vec![ty], rows)];
+    let mut pending = vec![(vec![ty], rows, Vec::new())];
+    let mut missing = Vec::new();
     let mut budget = 100_000usize;
-    while let Some((columns, rows)) = pending.pop() {
+    while let Some((columns, rows, choices)) = pending.pop() {
         let work = 1 + rows.iter().map(|row| 1 + row.len()).sum::<usize>();
-        budget = budget.checked_sub(work).ok_or(())?;
+        let Some(left) = budget.checked_sub(work) else {
+            return if missing.is_empty() {
+                Err(())
+            } else {
+                Ok(missing)
+            };
+        };
+        budget = left;
         if rows.is_empty() {
-            return Ok(false);
+            missing.push(choices);
+            if missing.len() > MAX_MISSING_CASES {
+                break;
+            }
+            continue;
         }
         if columns.is_empty()
             || rows
@@ -5602,14 +5761,22 @@ fn patterns_exhaustive(
                 .filter(|row| catch_all(row[0]))
                 .map(|row| row.into_iter().skip(1).collect())
                 .collect();
-            pending.push((columns.into_iter().skip(1).collect(), defaults));
+            let mut choices = choices;
+            choices.push("_".to_owned());
+            pending.push((columns.into_iter().skip(1).collect(), defaults, choices));
         } else {
-            for (tag, payload_types) in constructors {
+            // The last one pushed is checked first.
+            for (tag, payload_types) in constructors.into_iter().rev() {
                 let mut specialized = Vec::new();
                 for row in &rows {
-                    budget = budget
-                        .checked_sub(1 + row.len() + payload_types.len())
-                        .ok_or(())?;
+                    let Some(left) = budget.checked_sub(1 + row.len() + payload_types.len()) else {
+                        return if missing.is_empty() {
+                            Err(())
+                        } else {
+                            Ok(missing)
+                        };
+                    };
+                    budget = left;
                     let mut payloads = if catch_all(row[0]) {
                         vec![None; payload_types.len()]
                     } else {
@@ -5637,11 +5804,13 @@ fn patterns_exhaustive(
                 }
                 let mut next_types = payload_types;
                 next_types.extend_from_slice(&columns[1..]);
-                pending.push((next_types, specialized));
+                let mut next_choices = choices.clone();
+                next_choices.push(tag.to_owned());
+                pending.push((next_types, specialized, next_choices));
             }
         }
     }
-    Ok(true)
+    Ok(missing)
 }
 
 fn catch_all(pattern: Option<&Pattern>) -> bool {

@@ -12,6 +12,8 @@ mod interpreter;
 mod ir;
 mod js_backend;
 mod lexer;
+#[cfg(not(target_arch = "wasm32"))]
+mod native_store;
 // Generated Rust includes this file and uses the rest of it.
 #[allow(dead_code)]
 mod ordered_map;

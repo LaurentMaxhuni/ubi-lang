@@ -1,3 +1,4 @@
+use crate::native_store as store;
 use crate::terminal::{report_done, report_failed, report_notice};
 use crate::{Compiler, DeclarationSummary, Runtime};
 use axum::{
@@ -13,8 +14,6 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-#[path = "native_store.rs"]
-mod store;
 
 #[derive(serde::Deserialize)]
 struct Route {

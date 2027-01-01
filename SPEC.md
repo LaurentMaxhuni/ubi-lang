@@ -977,7 +977,8 @@ have identical types, including statically unreachable arms. Every arm's pattern
 and body are typechecked; reachability alone never causes rejection.
 Coverage is exhaustive; guarded arms do not establish
 coverage. Some coverage requires exhaustive payload coverage. Other types need a
-catch-all. Duplicate pattern bindings are rejected. `UBI0020` reports type,
+catch-all. The error names up to 10 missing cases, or asks for a `_` case when
+the type has no fixed list. Duplicate pattern bindings are rejected. `UBI0020` reports type,
 callback, loop-placement, and coverage errors; unresolved names use `UBI0010`.
 Immutable assignment, including captured names and loop variables, keeps the
 existing `UBI0022` code. `if` statements may omit a separating semicolon.
@@ -1672,7 +1673,10 @@ declaration and name ranges. Completion includes the new declaration spellings.
 - `f"Hello, {user.name} ({count})"` interpolates names and dotted field paths
   using toString (string, int, bool). Double braces produce literal braces.
   Parenthesized expressions such as `f"Next {(n + 1)}"` may also appear
-  inside braces, excluding nested braces, comments and string literals.
+  inside braces, excluding comments. Since 0.6 they may contain braces and
+  string literals, including other f-strings: `f"{(join(names, ", "))}"`.
+  An interpolation ends at the brace that matches its opening brace. Braces
+  inside a nested string do not count. It stays on one line.
   Ordinary quoted strings remain literal.
 - Direct calls to named functions accept trailing scalar expression defaults
   (nonnegative int or float, string, bool, up to 1024 source bytes per
