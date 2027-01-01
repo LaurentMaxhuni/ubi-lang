@@ -71,6 +71,9 @@ fn load(root: &Path) -> Result<Project, String> {
     }
     let mut seen = BTreeSet::new();
     for platform in &project.targets {
+        if platform == "server" {
+            return Err("ubi.json has no server target. Delete ubi.json and keep the API in main.ubi, or pass the entry file. `ubi package --target server --standalone` packages it".to_owned());
+        }
         if !valid_target(platform) {
             return Err(format!(
                 "unknown ubi.json target: {platform}; expected web, mobile, desktop, or cli"
@@ -81,6 +84,15 @@ fn load(root: &Path) -> Result<Project, String> {
         }
     }
     Ok(project)
+}
+
+/// Whether this root has no `ubi.json`. A broken link still counts as a file.
+pub(crate) fn missing(root: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(root.join("ubi.json")) {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(format!("cannot inspect ubi.json: {error}")),
+    }
 }
 
 pub(crate) fn entry(root: &Path) -> Result<String, String> {

@@ -4,6 +4,22 @@
   "items": [
     {
       "state": "done",
+      "title": "Share and test saved data, and ship pages without scripts",
+      "detail": "0.6 development. Servers sharing a SQLite file wait their turn, tests can take Storage, and @ubi/storage numbers and pages records. Web packaging gains --static and --check-links. Issues #137, #138, #141, #142 and #143.",
+      "category": "Data & APIs",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Fix seven problems found by building real apps",
+      "detail": "0.6 development. Command help, bare ubi check in API projects, typed decoding with ?, clearer errors for lists read as indexes, Allow on 405 replies, route parameter docs and Android separators. Issues #130, #136, #139, #140, #144, #145 and #150.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
       "title": "Shorten the website header",
       "detail": "The desktop header keeps Docs, Playground, Examples and Packages. The footer and mobile menu link to every main page. Live since January 1, 2027.",
       "category": "Documentation",

@@ -28,6 +28,10 @@ export fn test_leap_day() -> bool {
 }
 ```
 
+In 0.6 development, a test can also take a `Storage` and declare
+`effects(storage)`. It gets its own empty store in memory. See
+[Test handlers with storage](../examples/api/README.md#test-handlers-with-storage).
+
 Each test must be synchronous, pure, non-generic and take no arguments.
 The interpreter applies its [limits](REFERENCE.md#limits) per test and continues after a
 fault. Use `--json` for machine-readable outcomes. Compilation errors use the
@@ -247,7 +251,9 @@ Use `ubi package` separately to distribute an application.
 
 See [lib.ubi](../examples/developer/lib.ubi) and the
 [Node host](../examples/developer/loopback.mjs) for working code.
-`jsonDecode(text)` uses the surrounding concrete `Option<T>` type. An
+`jsonDecode(text)` uses the surrounding concrete `Option<T>` type. In 0.6
+development, `let task: Task = jsonDecode(text)?` also works in a function that
+returns an `Option`. An
 incompatible shape or malformed input returns None. Records require exactly
 the declared fields. Lists and tuples use arrays. Maps use arrays of key/value
 pairs. Options and enums use the tagged host representation in
@@ -332,6 +338,8 @@ and `Transport(error)` separately. Transport preserves the original host
 error, including cancellation. For a response without a JSON body use
 `httpRequest` directly or pass a decoder that accepts empty text.
 
+`insertJson` and `listJson` number and page through records (0.6 development).
+See the [API guide](../examples/api/README.md#save-records-without-choosing-keys).
 `readJson` and `writeJson` use synchronous Storage. `loadJson` and
 `saveJson` use asynchronous Storage. Reads return `Ok(None)` for missing
 keys and a decode error for values that fail the supplied decoder. Writes

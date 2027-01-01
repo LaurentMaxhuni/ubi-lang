@@ -2778,7 +2778,7 @@ fn collect_expression_calls(
                 collect_expression_calls(value, symbols, scopes, calls);
             }
         }
-        ExprKind::Index { object, index } => {
+        ExprKind::Index { object, index, .. } => {
             collect_expression_calls(object, symbols, scopes, calls);
             collect_expression_calls(index, symbols, scopes, calls);
         }
@@ -2992,14 +2992,31 @@ struct FunctionChecker<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 
+/// The last index in this expression whose bracket starts a new line.
+fn new_line_index(expression: &Expr) -> Option<(&Span, &Expr)> {
+    match &expression.kind {
+        ExprKind::Index {
+            index,
+            new_line: Some(bracket),
+            ..
+        } => Some((bracket, index)),
+        ExprKind::Index { object, .. } | ExprKind::Member { object, .. } => new_line_index(object),
+        ExprKind::Propagate(operand) | ExprKind::Unary { operand, .. } => new_line_index(operand),
+        ExprKind::Binary { right, .. } => new_line_index(right),
+        _ => None,
+    }
+}
+
 impl FunctionChecker<'_> {
     fn check_block(&mut self, block: &Block) -> Option<ValueType> {
         let expected = self.expected_expr.take();
         self.scopes.push(BTreeMap::new());
         let outer_skipped = self.skipped;
         let mut completes = true;
+        let mut took_tail = false;
         for statement in &block.statements {
             self.skipped = outer_skipped || !completes;
+            took_tail = false;
             match &statement.kind {
                 StatementKind::Let {
                     name,
@@ -3019,7 +3036,12 @@ impl FunctionChecker<'_> {
                             &mut self.diagnostics,
                         )
                     });
-                    let value_type = self.check_expr_expected(value, bound_type);
+                    let count = self.diagnostics.len();
+                    let mut value_type = self.check_expr_expected(value, bound_type);
+                    if self.list_as_index(&name.name, value, count) {
+                        took_tail = true;
+                        value_type = value_type.map(|_| ValueType::Error);
+                    }
                     // Later code can still name a binding that is never created.
                     completes &= value_type.is_some();
                     let value_type = value_type.unwrap_or(ValueType::Error);
@@ -3190,6 +3212,7 @@ impl FunctionChecker<'_> {
                 None
             }
             Some(tail) => self.check_expr_expected(tail, expected),
+            None if took_tail => Some(ValueType::Error),
             None => Some(ValueType::Unit),
         }
         .filter(|_| completes);
@@ -3233,7 +3256,37 @@ impl FunctionChecker<'_> {
             .push(Diagnostic::error("UBI0020", message, span.clone()));
     }
 
+    /// Replaces the errors from a list that was read as an index on the `let`
+    /// above it. Returns true if it did.
+    fn list_as_index(&mut self, name: &str, value: &Expr, count: usize) -> bool {
+        let Some((bracket, index)) = new_line_index(value) else {
+            return false;
+        };
+        let unknown = format!("Unknown name: {name}");
+        let names_binding = self.diagnostics[count..].iter().any(|d| {
+            d.code == "UBI0010" && d.message == unknown && index.span.start <= d.primary.start
+        });
+        let other_type = self
+            .expression_types
+            .get(&index.span)
+            .is_some_and(|ty| !matches!(ty, ValueType::Int | ValueType::Error | ValueType::Never));
+        if !names_binding && !other_type {
+            return false;
+        }
+        // Unknown names on the line above are separate mistakes.
+        let mut position = 0;
+        self.diagnostics.retain(|d| {
+            position += 1;
+            position <= count || (d.code == "UBI0010" && d.primary.end <= bracket.start)
+        });
+        self.error(bracket, crate::parser::LIST_AS_INDEX);
+        true
+    }
+
     fn propagate(&mut self, expression: &Expr, operand: &Expr, ty: ValueType) -> Option<ValueType> {
+        if ty == ValueType::Error {
+            return Some(ty);
+        }
         if self.propagation_allowed && matches!(self.expected_return, Some(ValueType::Option(_))) {
             if let Some(inner) = self.option_inner(ty) {
                 return Some(inner);
@@ -3490,7 +3543,7 @@ impl FunctionChecker<'_> {
             ExprKind::Record { name, base, fields } => {
                 self.check_record(expression, name, base.as_deref(), fields, expected)
             }
-            ExprKind::Index { object, index } => {
+            ExprKind::Index { object, index, .. } => {
                 let object_ty = self.check_expr(object);
                 let index_ty = self.check_expr(index);
                 let object_ty = object_ty?;
@@ -3512,7 +3565,18 @@ impl FunctionChecker<'_> {
                 Some(intern_type(self.types, TypeInfo::Option(item)))
             }
             ExprKind::Propagate(operand) => {
-                let ty = self.check_expr(operand)?;
+                // `let task: Task = jsonDecode(body)?` decodes an Option<Task>.
+                let wanted = match self.known(expected) {
+                    Some(ty)
+                        if ty != ValueType::Error
+                            && self.propagation_allowed
+                            && matches!(self.expected_return, Some(ValueType::Option(_))) =>
+                    {
+                        Some(intern_type(self.types, TypeInfo::Option(ty)))
+                    }
+                    _ => None,
+                };
+                let ty = self.check_expr_expected(operand, wanted)?;
                 self.propagate(expression, operand, ty)
             }
             ExprKind::Block(block) => {

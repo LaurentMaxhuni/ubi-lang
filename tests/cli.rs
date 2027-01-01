@@ -1423,3 +1423,83 @@ fn max_steps_accepts_one_positive_number_for_servers_only() {
         assert!(stderr.contains(message), "{args:?}: {stderr}");
     }
 }
+
+#[test]
+fn help_succeeds_outside_a_project_and_lists_every_command() {
+    let empty = TempDir::new();
+    let text = |arguments: &[&str]| {
+        let output = ubi_in(empty.path(), arguments);
+        assert!(output.status.success(), "{arguments:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{arguments:?}: {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let all = text(&["--help"]);
+    assert_eq!(all, text(&["help"]));
+    assert_eq!(all, text(&["-h"]));
+    for name in ["check", "package", "doc", "repl", "skill", "mcp"] {
+        assert!(all.contains(&format!("\n  {name} ")), "{name}: {all}");
+        let one = text(&[name, "--help"]);
+        assert!(one.contains(&format!("Usage:\n  ubi {name}")), "{one}");
+        assert!(one.contains("Example:\n  ubi "), "{one}");
+        assert_eq!(one, text(&["help", name]));
+    }
+    assert!(text(&["package", "--help"]).contains("--standalone"));
+    assert!(text(&["check", "--help"]).contains("--json"));
+
+    for arguments in [
+        &[][..],
+        &["nonsense"],
+        &["nonsense", "--help"],
+        &["help", "nonsense"],
+    ] {
+        let output = ubi_in(empty.path(), arguments);
+        assert_eq!(output.status.code(), Some(2), "{arguments:?}");
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("`doc`"), "{error}");
+    }
+    // The flag stays a value when an option expects one.
+    let value = ubi_in(empty.path(), &["run", "--function", "--help"]);
+    assert_eq!(value.status.code(), Some(2));
+    assert_eq!(fs::read_dir(empty.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn api_starter_checks_without_an_entry_or_project_file() {
+    let project = TempDir::new();
+    assert!(ubi_in(project.path(), &["new", "api", "--template", "api"])
+        .status
+        .success());
+    let api = project.path().join("api");
+    for arguments in [
+        &["check"][..],
+        &["check", "main.ubi"],
+        &["inspect"],
+        &["test"],
+        &["fmt"],
+        &["package", "--target", "server", "--standalone"],
+    ] {
+        let output = ubi_in(&api, arguments);
+        assert!(output.status.success(), "{arguments:?}: {output:?}");
+    }
+
+    // A project file that is present but wrong is still reported.
+    for (json, expected) in [
+        ("{", "invalid ubi.json"),
+        (
+            r#"{"schemaVersion":1,"name":"api","entry":"main.ubi","targets":["server"]}"#,
+            "ubi package --target server --standalone",
+        ),
+    ] {
+        fs::write(api.join("ubi.json"), json).unwrap();
+        let output = ubi_in(&api, &["check"]);
+        assert_eq!(output.status.code(), Some(2));
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains(expected), "{error}");
+    }
+
+    let empty = TempDir::new();
+    let output = ubi_in(empty.path(), &["check"]);
+    assert!(String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("cannot open ubi.json"));
+}

@@ -543,7 +543,7 @@ impl Checker<'_> {
                 self.expression(operand, arrow, false)
             }
             ExprKind::Member { object, .. } => self.expression(object, arrow, false),
-            ExprKind::Index { object, index } => {
+            ExprKind::Index { object, index, .. } => {
                 self.expression(object, arrow, false);
                 self.expression(index, arrow, false);
             }

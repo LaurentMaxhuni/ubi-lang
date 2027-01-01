@@ -762,7 +762,7 @@ impl FunctionLowerer<'_> {
                 then_branch: Box::new(self.lower_block(then_branch)?),
                 else_branch: Box::new(self.lower_expr(else_branch)?),
             },
-            AstExprKind::Index { object, index } => ExprKind::Index {
+            AstExprKind::Index { object, index, .. } => ExprKind::Index {
                 object: Box::new(self.lower_expr(object)?),
                 index: Box::new(self.lower_expr(index)?),
             },

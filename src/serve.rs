@@ -52,6 +52,15 @@ impl Route {
 /// Names the host type for handlers that take no storage.
 type NoStorage = fn(&str, &[String]) -> Result<String, ()>;
 
+/// The transaction could not start or finish, so nothing was saved.
+const BUSY: &str = "Storage transaction failed";
+
+/// An empty store that lives as long as the returned host. `ubi test` uses it.
+pub fn memory_storage() -> Result<crate::StorageHost, String> {
+    let db = store::Store::open(Path::new(":memory:"), "api").map_err(|e| e.to_string())?;
+    Ok(Box::new(move |op, args| Ok(db.call(op, args))))
+}
+
 struct Api {
     draining: tokio::sync::watch::Sender<bool>,
     origins: Vec<String>,
@@ -78,7 +87,7 @@ impl Api {
                 .runtime
                 .invoke_cli(&self.entry, &route.handler, args, storage);
         };
-        let fault = |_| crate::CliInvocationError::Fault("Storage transaction failed".into());
+        let fault = |_| crate::CliInvocationError::Fault(BUSY.into());
         // The guarded value is (), so a panicking handler leaves nothing invalid.
         let _turn = self
             .transaction
@@ -752,14 +761,15 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
         .keys()
         .map(|k| (k.as_str(), headers.get(k).unwrap().to_str().unwrap_or("")))
         .collect();
-    let mut matched = false;
+    let mut allowed = std::collections::BTreeSet::new();
     let upgrading = parts.method == "GET"
         && headers
             .get(header::UPGRADE)
             .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"));
     let Some((route, captures)) = api.routes.iter().enumerate().find_map(|(index, r)| {
         let captures = r.capture(&path)?;
-        matched = true;
+        // A WebSocket upgrade is a GET request.
+        allowed.insert(if r.method == "WS" { "GET" } else { &r.method });
         (if upgrading {
             r.method == "WS"
         } else {
@@ -767,11 +777,15 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
         })
         .then_some((index, captures))
     }) else {
-        return if matched {
-            fail(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed")
-        } else {
-            fail(StatusCode::NOT_FOUND, "Not found")
-        };
+        if allowed.is_empty() {
+            return fail(StatusCode::NOT_FOUND, "Not found");
+        }
+        let allowed = allowed.into_iter().collect::<Vec<_>>().join(", ");
+        let mut reply = fail(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed");
+        if let Ok(value) = allowed.parse() {
+            reply.headers_mut().insert(header::ALLOW, value);
+        }
+        return reply;
     };
     let inputs = &api.routes[route].inputs;
     let mut args = vec![Value::Null];
@@ -829,6 +843,13 @@ async fn dispatch(api: Arc<Api>, mut parts: axum::http::request::Parts, body: Bo
                 Ok(value) => service.finish(value),
                 Err(crate::CliInvocationError::Invalid(_)) if has_body => {
                     fail(StatusCode::BAD_REQUEST, "Invalid JSON shape")
+                }
+                Err(crate::CliInvocationError::Fault(reason)) if reason == BUSY => {
+                    let mut reply = fail(StatusCode::SERVICE_UNAVAILABLE, "Storage is busy");
+                    reply
+                        .headers_mut()
+                        .insert(header::RETRY_AFTER, header::HeaderValue::from_static("1"));
+                    reply
                 }
                 Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "Handler failed"),
             }

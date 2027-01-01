@@ -1,4 +1,5 @@
-import { route } from "@ubi/server";
+import { Request, Response, route } from "@ubi/server";
+import { handle } from "../main.ubi";
 
 export fn test_task_path() -> bool {
     match (route("/tasks/42", "/tasks/:id")) {
@@ -11,4 +12,24 @@ export fn test_reject_missing_or_extra_segments() -> bool {
     route("/tasks/", "/tasks/:id") == Option.None &&
     route("/tasks/42/edit", "/tasks/:id") == Option.None &&
     route("/other/42", "/tasks/:id") == Option.None
+}
+
+fn send(store: Storage, method: string, path: string, body: string) -> Response effects(storage) {
+    handle(Request { method: method, path: path, body: body, query: mapEmpty(), headers: mapEmpty(), params: mapEmpty() }, store)
+}
+
+// Each test that takes a Storage gets its own empty one. It never opens your --db file.
+export fn test_saved_tasks_can_be_read_and_removed(store: Storage) -> bool effects(storage) {
+    let before = send(store, "GET", "/tasks/42", "");
+    let saved = send(store, "PUT", "/tasks/42", "{\"title\":\"Ship\",\"done\":false}");
+    let read = send(store, "GET", "/tasks/42", "");
+    let removed = send(store, "DELETE", "/tasks/42", "");
+    let after = send(store, "GET", "/tasks/42", "");
+    before.status == 404 && saved.status == 200 && read.body == saved.body && removed.status == 204 && after.status == 404
+}
+
+export fn test_rejected_tasks_change_nothing(store: Storage) -> bool effects(storage) {
+    let rejected = send(store, "PUT", "/tasks/42", "{\"title\":1}");
+    let read = send(store, "GET", "/tasks/42", "");
+    rejected.status == 400 && read.status == 404
 }

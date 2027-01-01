@@ -3,6 +3,7 @@ mod bundle;
 mod cli;
 mod desktop_cache;
 mod dev;
+mod help;
 mod lsp;
 mod mcp;
 #[cfg(feature = "cranelift")]
@@ -37,6 +38,16 @@ fn main() -> ExitCode {
     if std::env::args_os().skip(1).eq(["--licenses"]) {
         print!("{}", bundle::licenses());
         return ExitCode::SUCCESS;
+    }
+    let arguments: Option<Vec<_>> = std::env::args_os()
+        .skip(1)
+        .map(|argument| argument.into_string().ok())
+        .collect();
+    let arguments = arguments.unwrap_or_default();
+    let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
+    if let Some(help) = help::requested(&arguments) {
+        ubi_lang::terminal::detect();
+        return cli::show_help(arguments.len() == 1, help);
     }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("setup")) {
         #[cfg(feature = "native-ui")]

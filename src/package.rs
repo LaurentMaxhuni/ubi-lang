@@ -147,6 +147,15 @@ pub(crate) fn init(destination: &Path, template: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Options for sites made with `@ubi/web`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WebOptions {
+    /// Leave out the compiled modules.
+    pub(crate) html_only: bool,
+    /// Refuse pages with links to missing or repeated IDs.
+    pub(crate) check_links: bool,
+}
+
 /// Package already checked, freshly generated modules with the project's hosts.
 pub(crate) fn package(
     compiler: &ubi_lang::Compiler,
@@ -155,6 +164,7 @@ pub(crate) fn package(
     target: &str,
     out_dir: &Path,
     modules: &BTreeMap<String, String>,
+    options: WebOptions,
 ) -> Result<(), String> {
     if !crate::project::valid_target(target) {
         return Err(format!("unknown package target: {target}"));
@@ -183,6 +193,12 @@ pub(crate) fn package(
     } else {
         None
     };
+    if (options.html_only || options.check_links) && website.is_none() {
+        return Err(
+            "--static and --check-links need an entry that exports site() and view() from @ubi/web"
+                .into(),
+        );
+    }
     let built_in = target == "web" && website.is_none() && !has_web_host(&root)?;
     if let Some(mut site) = website {
         let web = root.join("web");
@@ -191,6 +207,9 @@ pub(crate) fn package(
         }
         for name in files.keys() {
             site.check_asset(name)?;
+        }
+        if options.check_links {
+            site.check_links()?;
         }
         for (name, contents) in site.files()? {
             // Only exact robots.txt and sitemap.xml overrides passed validation.
@@ -280,7 +299,14 @@ pub(crate) fn package(
                 crate::web_imports::rewrite(contents, &format!("{base}modules/"), entry_url);
         }
     }
+    if options.html_only {
+        drop_modules(&mut files, modules)?;
+    }
     let out_dir = output_directory(out_dir)?;
+    if options.html_only && out_dir.join("modules").exists() {
+        let text = "modules/ is left from an earlier build; use a new --out-dir to leave it out";
+        ubi_lang::terminal::report_notice(&format!("ubi: {text}"), text);
+    }
     // Complete input and destination validation before touching existing outputs.
     for name in files.keys() {
         validate_relative(name)?;
@@ -304,6 +330,38 @@ pub(crate) fn package(
         fs::create_dir_all(path.parent().unwrap())
             .map_err(|error| format!("cannot create package directory: {error}"))?;
         crate::cli::replace_artifact(&path, &contents)?;
+    }
+    Ok(())
+}
+
+/// Removes the compiled modules, unless a page or script loads one.
+fn drop_modules(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    modules: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    for name in modules.keys() {
+        files.remove(&format!("modules/{name}"));
+    }
+    for (name, contents) in files.iter() {
+        if ![".html", ".js", ".mjs"]
+            .iter()
+            .any(|end| name.ends_with(end))
+        {
+            continue;
+        }
+        let text = String::from_utf8_lossy(contents);
+        for module in modules.keys() {
+            let address = format!("modules/{}", module_url(module));
+            // Page text escapes quotes, so a quote after the address ends a real URL.
+            if ["\"", "'", "`", "?"]
+                .iter()
+                .any(|end| text.contains(&format!("{address}{end}")))
+            {
+                return Err(format!(
+                    "--static leaves out compiled modules, but {name} loads {address}. Remove that script or package without --static"
+                ));
+            }
+        }
     }
     Ok(())
 }
