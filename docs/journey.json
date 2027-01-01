@@ -3,9 +3,9 @@
   "title": "Development journey",
   "items": [
     {
-      "state": "active",
+      "state": "done",
       "title": "Shorten the website header",
-      "detail": "The desktop header keeps Docs, Playground, Examples and Packages. The footer and mobile menu link to every main page. Next: merge and deploy.",
+      "detail": "The desktop header keeps Docs, Playground, Examples and Packages. The footer and mobile menu link to every main page. Live since January 1, 2027.",
       "category": "Documentation",
       "phase": "Roadmap",
       "target": "0.6"
