@@ -861,3 +861,30 @@ Windows x64 PC. The 500 row has five paired rounds and the 2,000 row three:
   0.9 s, against 0.5 s through rustc.
 
 Next: records and lists, with the same ownership rules.
+
+## Cranelift backend, records and `match` (2027-01-01)
+
+Fast native builds now support records, tuples, enums, `Option`, `Result`, patterns
+and `?`. Medians after a one-line edit, on the same Windows x64 PC. Every function
+matches an enum and updates a record. The 500 row has three paired rounds and the
+2,000 row only one:
+
+| Route | 500 functions | 2,000 functions |
+| --- | ---: | ---: |
+| `--backend native` | 11.01 s | 45.34 s |
+| `--backend native --fast` | 0.37 s | 1.02 s |
+
+- **Layout.** Every such value is one counted object in the runtime, with a variant
+  number and a list of fields. Rust then compares and frees nested values, and the
+  compiler needs no layout for each type.
+- **Nesting.** Each object stores how many levels it holds, so the 32-level limit costs
+  one comparison when a value is made.
+- **Ownership** follows the string rules. Patterns only look at the matched value, and
+  names take their own reference.
+- **Checks.** 45 more conformance cases run without rustc. The random programs now use
+  records, enums and guards, and one run compared 400 of them with the interpreter.
+  Skipping a release after a failed guard or a field read makes the leak test fail.
+- **Program speed.** A loop of 5 million matches and record updates took 0.67 s, against
+  0.39 s through rustc.
+
+Next: lists.
