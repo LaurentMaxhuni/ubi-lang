@@ -704,12 +704,14 @@ cargo build --release --features cranelift --bin ubi
 ./.ubi-build/ubi-app
 ```
 
-It supports `int`, `bool`, `string` and `unit` values, `if`, `while`, `for` over
-ranges and strings, variables and calls. These built-in functions work too: `length`,
-`toString`, `contains`, `startsWith`, `endsWith`, `indexOf`, `lastIndexOf`, `trim`,
-`asciiLower`, `asciiUpper`, `reverseString`, `replace` and `slice`. Only functions
-that `main` can reach count. If they use anything else, such as lists, records,
-floats, `Console` or `match`, the whole program compiles through Rust as usual and a note on stderr says why:
+It supports `int`, `bool`, `string` and `unit` values, records, tuples, enums,
+`Option` and `Result`. It also supports `match`, `?`, `??`, `if`, `while`, `for` over
+ranges and strings, variables and calls. These built-in functions work on strings and
+numbers: `length`, `toString`, `parseInt`, `contains`, `startsWith`, `endsWith`,
+`indexOf`, `lastIndexOf`, `trim`, `asciiLower`, `asciiUpper`, `reverseString`,
+`replace` and `slice`. Only functions that `main` can reach count. If they use
+anything else, such as lists, maps, floats, generic functions or `Console`, the whole
+program compiles through Rust as usual and a note on stderr says why:
 
 ```text
 Compiled with Rust instead: main.ubi:3: `length`
@@ -726,6 +728,8 @@ On one Windows PC, a build after a one-line edit took this long:
 | 2,000 integer functions | 10.13 s | 0.44 s |
 | 500 string functions | 14.00 s | 0.30 s |
 | 2,000 string functions | 48.71 s | 0.67 s |
+| 500 functions with records and `match` | 11.01 s | 0.37 s |
+| 2,000 functions with records and `match` | 45.34 s | 1.02 s |
 
 The first fast build also compiles a small runtime with rustc, which takes about
 half a second, and keeps it in `cache/native` under Ubi's data folder. It links with

@@ -1,15 +1,18 @@
-//! Compiles programs with integers and strings straight from Ubi's IR to an object file, for development
-//! builds. The first thing it cannot compile stops it, and the caller uses Rust instead.
+//! Compiles programs without floats, lists, maps or closures straight from Ubi's IR to an
+//! object file, for development builds. The first thing it cannot compile stops it, and the
+//! caller uses Rust instead.
 //!
-//! A string is a pointer that the runtime counts references to. Every expression gives its
-//! user a reference to keep or release, and calls take over the references passed to them.
+//! Strings, records, tuples, options and enums are pointers that the runtime counts
+//! references to. Every expression gives its user a reference to keep or release, and
+//! calls take over the references passed to them.
 //! Faults end the program, so they release nothing.
 use std::collections::{HashMap, VecDeque};
 
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::{I32, I64, I8};
 use cranelift_codegen::ir::{
-    AbiParam, Block, BlockArg, FuncRef, InstBuilder, MemFlagsData, Signature, Type, Value,
+    AbiParam, Block, BlockArg, FuncRef, InstBuilder, MemFlagsData, Signature, StackSlot,
+    StackSlotData, StackSlotKind, TrapCode, Type, Value,
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_codegen::settings::{self, Configurable};
@@ -18,9 +21,12 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
 use cranelift_module::{default_libcall_names, DataDescription, FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
-use crate::analyzer::{FunctionKey, ValueType};
-use crate::ir::{BlockIr, ExprIr, ExprKind as E, FunctionIr, Program, StatementKind as S};
+use crate::analyzer::{FunctionKey, TypeInfo, ValueType};
+use crate::ir::{
+    BlockIr, ExprIr, ExprKind as E, FunctionIr, MatchArmIr, Program, StatementKind as S,
+};
 use crate::lexer::Symbol;
+use crate::parser::{Pattern, PatternKind as P};
 use crate::Span;
 
 /// The same limit as in generated Rust. This backend never targets phones.
@@ -30,9 +36,10 @@ const OVERFLOW: i64 = 1;
 const ZERO: i64 = 2;
 const LENGTH: i64 = 3;
 const CALLS: i64 = 5;
+const NESTING: i64 = 5;
 
-/// Strings are the only values this wide.
-const STRING: Type = I64;
+/// References are the only values this wide.
+const REFERENCE: Type = I64;
 
 /// What stopped this backend, and where.
 pub(crate) struct Unsupported {
@@ -47,6 +54,11 @@ fn unsupported<T>(reason: impl Into<String>, span: &Span) -> Lowered<T> {
         reason: reason.into(),
         span: Some(span.clone()),
     })
+}
+
+fn is_reference(ty: ValueType) -> bool {
+    use ValueType::*;
+    matches!(ty, String | Record(_) | Tuple(_) | Option(_) | Enum(_))
 }
 
 fn failed(error: impl std::fmt::Display) -> Unsupported {
@@ -70,20 +82,39 @@ fn machine_type(ty: ValueType, span: &Span) -> Lowered<Option<Type>> {
     match ty {
         ValueType::Int => Ok(Some(I32)),
         ValueType::Bool => Ok(Some(I8)),
-        ValueType::String => Ok(Some(STRING)),
+        ValueType::String
+        | ValueType::Record(_)
+        | ValueType::Tuple(_)
+        | ValueType::Option(_)
+        | ValueType::Enum(_) => Ok(Some(REFERENCE)),
         ValueType::Unit => Ok(None),
         other => unsupported(format!("the type {}", other.name()), span),
     }
 }
 
 /// Exports `ubi_entry`, which runs `main` and stores its value where it is told to. It
-/// returns 0 for int, 1 for bool, 2 for unit, 3 for a string and 10 more than a fault.
+/// returns 0 for int, 1 for bool, 2 for unit, 3 for a string, 4 for a `Result` of two
+/// strings and 10 more than a fault.
 pub(crate) fn compile(program: &Program, entry: &str) -> Lowered<Vec<u8>> {
     let main = program
         .functions
         .get(&(entry.to_owned(), "main".to_owned()))
         .filter(|main| main.exported && main.parameters.is_empty())
         .ok_or_else(|| failed("it needs an exported main() without parameters"))?;
+    let kind = match main.return_type {
+        ValueType::Int => 0,
+        ValueType::Bool => 1,
+        ValueType::Unit => 2,
+        ValueType::String => 3,
+        ValueType::Enum(id)
+            if matches!(&program.types[id], TypeInfo::Enum { key, arguments, .. }
+                if key.0.is_empty() && key.1 == "Result"
+                    && arguments[..] == [ValueType::String, ValueType::String]) =>
+        {
+            4
+        }
+        _ => return unsupported("this result of main", &main.span),
+    };
 
     let mut flags = settings::builder();
     let mut set = |name, value| flags.set(name, value).map_err(failed);
@@ -131,7 +162,7 @@ pub(crate) fn compile(program: &Program, entry: &str) -> Lowered<Vec<u8>> {
         &mut functions.module,
         &mut context,
         &mut scratch,
-        main,
+        kind,
         main_id,
     )?;
     functions.module.finish().emit().map_err(failed)
@@ -165,7 +196,7 @@ fn define_entry(
     module: &mut ObjectModule,
     context: &mut Context,
     scratch: &mut FunctionBuilderContext,
-    main: &FunctionIr,
+    kind: i64,
     main_id: FuncId,
 ) -> Lowered<()> {
     module.clear_context(context);
@@ -186,11 +217,10 @@ fn define_entry(
     let call = builder.ins().call(target, &[depth]);
     let results = builder.inst_results(call).to_vec();
     let fault = *results.last().unwrap();
-    let (kind, value) = match main.return_type {
-        ValueType::Int => (0, builder.ins().uextend(I64, results[0])),
-        ValueType::Bool => (1, builder.ins().uextend(I64, results[0])),
-        ValueType::String => (3, results[0]),
-        _ => (2, output),
+    let value = match results[..] {
+        [value, _] if kind < 2 => builder.ins().uextend(I64, value),
+        [value, _] => value,
+        _ => output,
     };
     builder
         .ins()
@@ -268,6 +298,7 @@ fn lower_function<'a>(
         owned: Vec::new(),
         loops: Vec::new(),
         targets: HashMap::new(),
+        fields: None,
         builder,
     };
     let limit = lowerer.compare(IntCC::UnsignedGreaterThanOrEqual, lowerer.depth, MAX_CALLS);
@@ -293,7 +324,7 @@ fn lower_function<'a>(
     Ok(())
 }
 
-/// A string this function must release.
+/// A reference this function must release.
 #[derive(Clone, Copy)]
 enum Owned {
     Variable(Variable),
@@ -304,7 +335,7 @@ enum Owned {
 struct Loop {
     next: Block,
     exit: Block,
-    /// How many strings were owned outside the loop's body.
+    /// How many references were owned outside the loop's body.
     owned: usize,
 }
 
@@ -321,6 +352,8 @@ struct Lowerer<'a, 'f, 'b, 'c> {
     /// Innermost last.
     loops: Vec<Loop>,
     targets: HashMap<FuncId, FuncRef>,
+    /// Where new values put their fields for the runtime. As large as the largest one.
+    fields: Option<StackSlot>,
 }
 
 impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
@@ -352,7 +385,8 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         match statement {
             S::Let { name, value, .. } => match self.expr(value)? {
                 Out::Value(value) => self.bind(name, value),
-                Out::Unit => return unsupported("unit variables", span),
+                // The type says all there is to know about it.
+                Out::Unit => {}
                 Out::Never => return Ok(Out::Never),
             },
             S::Assign { name, value } => {
@@ -399,7 +433,19 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
                 self.builder.ins().jump(target, &[]);
                 return Ok(Out::Never);
             }
-            S::LetPattern { .. } => return unsupported("destructuring", span),
+            S::LetPattern { pattern, value } => {
+                let ty = value.ty;
+                let result = self.expr(value)?;
+                let Some(value) = self.value(result, &value.span)? else {
+                    return Ok(Out::Never);
+                };
+                let other = self.builder.create_block();
+                let mut bindings = Vec::new();
+                self.pattern(pattern, ty, value, other, &mut bindings)?;
+                self.bind_all(bindings)?;
+                self.release(value)?;
+                self.impossible(other);
+            }
         }
         Ok(Out::Unit)
     }
@@ -497,7 +543,7 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         self.builder.ins().brif(end, inside, &[], exit, &[]);
 
         self.enter(inside);
-        let item = self.runtime("ubi_part", &[text, start, end], Some(STRING))?;
+        let item = self.runtime("ubi_part", &[text, start, end], Some(REFERENCE))?;
         self.scopes.push(HashMap::new());
         self.loops.push(Loop {
             next,
@@ -540,12 +586,11 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
             E::Integer(n) => self.integer(*n),
             E::Bool(b) => self.builder.ins().iconst(I8, i64::from(*b)),
             E::Unit => return Ok(Out::Unit),
+            E::Local(_) if expr.ty == ValueType::Unit => return Ok(Out::Unit),
             E::Local(name) => {
                 let variable = self.variable(name, &expr.span)?;
                 let value = self.builder.use_var(variable);
-                if expr.ty == ValueType::String {
-                    self.runtime("ubi_retain", &[value], None)?;
-                }
+                self.retain(value)?;
                 value
             }
             E::String(text) => self.literal(text)?,
@@ -580,7 +625,23 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
                 right,
             } => return self.binary(expr, left, *operator, right),
             E::Builtin { name, arguments } => return self.builtin(expr, name, arguments),
-            E::Match { .. } => return unsupported("`match`", &expr.span),
+            E::Match { subject, arms } => return self.match_arms(expr, subject, arms),
+            E::Tuple(items) => return self.group(0, items),
+            E::Some(value) => return self.group(1, std::iter::once(&**value)),
+            E::None => return self.group(0, []),
+            E::Enum { tag, values } => {
+                let tag = self.variant(expr.ty, tag, &expr.span)?.0;
+                return self.group(tag, values);
+            }
+            E::Record { base, fields } => return self.record(expr, base.as_deref(), fields),
+            E::Member { object, name } => return self.member(expr, object, name),
+            E::Index { object, index } if object.ty == ValueType::String => {
+                let Some(values) = self.operands([&**object, &**index])? else {
+                    return Ok(Out::Never);
+                };
+                self.runtime("ubi_character", &values, Some(REFERENCE))?
+            }
+            E::Propagate(value) => return self.propagate(value),
             // Mostly values of other types, so the type says the most.
             _ => {
                 machine_type(expr.ty, &expr.span)?;
@@ -696,9 +757,11 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
             return Ok(Out::Never);
         };
         let (a, b) = (values[0], values[1]);
-        if left.ty == ValueType::String {
+        if is_reference(left.ty) {
             return Ok(Out::Value(match operator {
-                Plus => self.runtime("ubi_concat", &values, Some(STRING))?,
+                Plus if left.ty == ValueType::String => {
+                    self.runtime("ubi_concat", &values, Some(REFERENCE))?
+                }
                 EqualEqual => self.runtime("ubi_equal", &values, Some(I8))?,
                 BangEqual => {
                     let equal = self.runtime("ubi_equal", &values, Some(I8))?;
@@ -782,6 +845,7 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
             ("asciiLower", _) => "ubi_ascii_lower",
             ("asciiUpper", _) => "ubi_ascii_upper",
             ("reverseString", _) => "ubi_reverse",
+            ("parseInt", _) => "ubi_parse_int",
             ("replace", _) => "ubi_replace",
             ("slice", _) => "ubi_slice",
             _ => return unsupported(format!("`{name}`"), &expr.span),
@@ -835,17 +899,24 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         let place = module.declare_data_in_func(id, self.builder.func);
         let start = self.builder.ins().symbol_value(I64, place);
         let length = self.builder.ins().iconst(I64, text.len() as i64);
-        self.runtime("ubi_text", &[start, length], Some(STRING))
+        self.runtime("ubi_text", &[start, length], Some(REFERENCE))
+    }
+
+    fn retain(&mut self, value: Value) -> Lowered<()> {
+        if self.builder.func.dfg.value_type(value) == REFERENCE {
+            self.runtime("ubi_retain", &[value], None)?;
+        }
+        Ok(())
     }
 
     fn release(&mut self, value: Value) -> Lowered<()> {
-        if self.builder.func.dfg.value_type(value) == STRING {
+        if self.builder.func.dfg.value_type(value) == REFERENCE {
             self.runtime("ubi_release", &[value], None)?;
         }
         Ok(())
     }
 
-    /// Releases every string owned since there were `outside` of them. The list stays,
+    /// Releases every reference owned since there were `outside` of them. The list stays,
     /// because other paths through the code still own them.
     fn release_from(&mut self, outside: usize) -> Lowered<()> {
         for index in (outside..self.owned.len()).rev() {
@@ -858,6 +929,346 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         Ok(())
     }
 
+    /// Makes a tuple, option or enum. The tag says which variant it is.
+    fn group(&mut self, tag: i32, fields: impl IntoIterator<Item = &'a ExprIr>) -> Lowered<Out> {
+        Ok(match self.operands(fields)? {
+            Some(values) => Out::Value(self.build(tag, &values)?),
+            None => Out::Never,
+        })
+    }
+
+    fn build(&mut self, tag: i32, fields: &[Value]) -> Lowered<Value> {
+        if fields.len() > 63 {
+            return Err(failed("a value has more than 63 fields"));
+        }
+        let size = fields.len().max(1) as u32 * 8;
+        let slot = *self.fields.get_or_insert_with(|| {
+            let slot = StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3);
+            self.builder.create_sized_stack_slot(slot)
+        });
+        let known = &mut self.builder.func.sized_stack_slots[slot].size;
+        *known = size.max(*known);
+        // One bit for each field that is a reference.
+        let mut references = 0;
+        for (index, field) in fields.iter().enumerate() {
+            let mut field = *field;
+            if self.builder.func.dfg.value_type(field) == REFERENCE {
+                references |= 1 << index;
+            } else {
+                field = self.builder.ins().uextend(I64, field);
+            }
+            self.builder
+                .ins()
+                .stack_store(I64, field, slot, index as i32 * 8);
+        }
+        let tag = self.integer(tag);
+        let start = self.builder.ins().stack_addr(I64, slot, 0);
+        let count = self.builder.ins().iconst(I64, fields.len() as i64);
+        let references = self.builder.ins().iconst(I64, references);
+        let inputs = [tag, start, count, references];
+        let value = self.runtime("ubi_group", &inputs, Some(REFERENCE))?;
+        let none = self.builder.ins().iconst(I64, 0);
+        let too_deep = self.builder.ins().icmp(IntCC::Equal, value, none);
+        self.fault_if(too_deep, NESTING);
+        Ok(value)
+    }
+
+    fn record(
+        &mut self,
+        expr: &ExprIr,
+        base: Option<&'a ExprIr>,
+        fields: &'a [(String, ExprIr)],
+    ) -> Lowered<Out> {
+        let program = self.program;
+        let ValueType::Record(id) = expr.ty else {
+            return unsupported("this record", &expr.span);
+        };
+        // The base runs first, then the fields as written.
+        let operands = base
+            .into_iter()
+            .chain(fields.iter().map(|(_, value)| value));
+        let Some(mut values) = self.operands(operands)? else {
+            return Ok(Out::Never);
+        };
+        let base = base.map(|_| values.remove(0));
+        let mut ordered = Vec::new();
+        for (index, (name, ty)) in program.records[id].fields.iter().enumerate() {
+            let given = fields.iter().position(|(field, _)| field == name);
+            ordered.push(match (given, base) {
+                (Some(given), _) => values[given],
+                (None, Some(base)) => {
+                    let value = self.peek(base, index, *ty, &expr.span)?;
+                    self.retain(value)?;
+                    value
+                }
+                _ => return unsupported("this record", &expr.span),
+            });
+        }
+        let value = self.build(0, &ordered)?;
+        if let Some(base) = base {
+            self.release(base)?;
+        }
+        Ok(Out::Value(value))
+    }
+
+    fn member(&mut self, expr: &ExprIr, object: &'a ExprIr, name: &str) -> Lowered<Out> {
+        let program = self.program;
+        let optional = match object.ty {
+            ValueType::Option(id) => match program.types[id] {
+                TypeInfo::Option(item) => Some(item),
+                _ => None,
+            },
+            _ => None,
+        };
+        let ValueType::Record(id) = optional.unwrap_or(object.ty) else {
+            return unsupported("this field", &expr.span);
+        };
+        let Some(index) = program.records[id].fields.keys().position(|f| f == name) else {
+            return unsupported("this field", &expr.span);
+        };
+        let result = self.expr(object)?;
+        let Some(object) = self.value(result, &object.span)? else {
+            return Ok(Out::Never);
+        };
+        if optional.is_some() {
+            let index = self.builder.ins().iconst(I64, index as i64);
+            let value = self.runtime("ubi_optional_field", &[object, index], Some(REFERENCE))?;
+            return Ok(Out::Value(value));
+        }
+        self.take_field(object, index, expr.ty, &expr.span)
+    }
+
+    /// `value?` gives the payload, or returns the `None` or `Err` as it is. Those look the
+    /// same in every option and result.
+    fn propagate(&mut self, value: &'a ExprIr) -> Lowered<Out> {
+        let (good, payload) = match value.ty {
+            ValueType::Option(id) => match self.program.types[id] {
+                TypeInfo::Option(item) => (1, item),
+                _ => return unsupported("`?` here", &value.span),
+            },
+            _ => {
+                let (tag, payloads) = self.variant(value.ty, "Ok", &value.span)?;
+                (tag, payloads[0])
+            }
+        };
+        let result = self.expr(value)?;
+        let Some(whole) = self.value(result, &value.span)? else {
+            return Ok(Out::Never);
+        };
+        let tag = self.runtime("ubi_tag", &[whole], Some(I32))?;
+        let is_good = self.compare(IntCC::Equal, tag, good);
+        let [proceed, leave] = [(); 2].map(|()| self.builder.create_block());
+        self.builder.ins().brif(is_good, proceed, &[], leave, &[]);
+        self.enter(leave);
+        self.return_value(Out::Value(whole), &value.span)?;
+        self.enter(proceed);
+        self.take_field(whole, 0, payload, &value.span)
+    }
+
+    /// Gives one field of a value and releases the rest.
+    fn take_field(
+        &mut self,
+        object: Value,
+        index: usize,
+        ty: ValueType,
+        span: &Span,
+    ) -> Lowered<Out> {
+        let result = if ty == ValueType::Unit {
+            Out::Unit
+        } else {
+            let value = self.peek(object, index, ty, span)?;
+            self.retain(value)?;
+            Out::Value(value)
+        };
+        self.release(object)?;
+        Ok(result)
+    }
+
+    /// Reads a field, which still belongs to `object`.
+    fn peek(&mut self, object: Value, index: usize, ty: ValueType, span: &Span) -> Lowered<Value> {
+        let index = self.builder.ins().iconst(I64, index as i64);
+        let value = self.runtime("ubi_peek", &[object, index], Some(I64))?;
+        Ok(match machine_type(ty, span)? {
+            Some(REFERENCE) => value,
+            Some(ty) => self.builder.ins().ireduce(ty, value),
+            None => self.integer(0),
+        })
+    }
+
+    /// The number and payload types of a variant.
+    fn variant(&self, ty: ValueType, name: &str, span: &Span) -> Lowered<(i32, &'a [ValueType])> {
+        let program = self.program;
+        if let ValueType::Enum(id) = ty {
+            if let TypeInfo::Enum { variants, .. } = &program.types[id] {
+                let found = variants
+                    .iter()
+                    .enumerate()
+                    .find(|(_, (tag, _))| *tag == name);
+                if let Some((index, (_, payloads))) = found {
+                    return Ok((index as i32, payloads));
+                }
+            }
+        }
+        unsupported("this variant", span)
+    }
+
+    fn match_arms(
+        &mut self,
+        expr: &ExprIr,
+        subject: &'a ExprIr,
+        arms: &'a [MatchArmIr],
+    ) -> Lowered<Out> {
+        let result = self.expr(subject)?;
+        let Some(value) = self.value(result, &subject.span)? else {
+            return Ok(Out::Never);
+        };
+        // Patterns only look at the subject, so it stays until an arm is done.
+        let outside = self.owned.len();
+        if is_reference(subject.ty) {
+            self.owned.push(Owned::Value(value));
+        }
+        let after = self.builder.create_block();
+        let mut continues = false;
+        for arm in arms {
+            let next = self.builder.create_block();
+            let mut bindings = Vec::new();
+            self.pattern(&arm.pattern, subject.ty, value, next, &mut bindings)?;
+            let unbound = self.owned.len();
+            self.scopes.push(HashMap::new());
+            self.bind_all(bindings)?;
+            let mut matched = true;
+            if let Some(guard) = &arm.guard {
+                let result = self.expr(guard)?;
+                match self.value(result, &guard.span)? {
+                    Some(guard) => {
+                        let [body, skip] = [(); 2].map(|()| self.builder.create_block());
+                        self.builder.ins().brif(guard, body, &[], skip, &[]);
+                        self.enter(skip);
+                        self.release_from(unbound)?;
+                        self.builder.ins().jump(next, &[]);
+                        self.enter(body);
+                    }
+                    None => matched = false,
+                }
+            }
+            if matched {
+                let result = self.expr(&arm.body)?;
+                if !matches!(result, Out::Never) {
+                    self.release_from(outside)?;
+                }
+                continues |= self.join(result, after, expr)?;
+            }
+            self.scopes.pop();
+            self.owned.truncate(unbound);
+            self.enter(next);
+        }
+        self.owned.truncate(outside);
+        // The analyzer checked that the arms cover every value.
+        self.builder.ins().trap(TrapCode::unwrap_user(1));
+        if !continues {
+            return Ok(Out::Never);
+        }
+        self.after(after, expr)
+    }
+
+    /// Goes to `other` unless `value` matches. Collects names with what they stand for.
+    fn pattern(
+        &mut self,
+        pattern: &'a Pattern,
+        ty: ValueType,
+        value: Value,
+        other: Block,
+        bindings: &mut Vec<(&'c str, Value, ValueType)>,
+    ) -> Lowered<()> {
+        let program = self.program;
+        let span = &pattern.span;
+        let (tag, payloads, patterns): (_, &[ValueType], &'a [Pattern]) = match (&pattern.kind, ty)
+        {
+            (P::Wildcard, _) => return Ok(()),
+            (P::Binding(name), _) => {
+                bindings.push((&name.name, value, ty));
+                return Ok(());
+            }
+            (P::Bool(expected), _) => {
+                let (yes, no) = (self.builder.create_block(), other);
+                let (yes, no) = if *expected { (yes, no) } else { (no, yes) };
+                self.builder.ins().brif(value, yes, &[], no, &[]);
+                self.enter(if *expected { yes } else { no });
+                return Ok(());
+            }
+            (P::Integer(text), _) => {
+                let Ok(expected) = text.parse() else {
+                    return unsupported("this pattern", span);
+                };
+                let equal = self.compare(IntCC::Equal, value, expected);
+                self.require(equal, other);
+                return Ok(());
+            }
+            (P::String(text), _) => {
+                self.retain(value)?;
+                let expected = self.literal(text)?;
+                let equal = self.runtime("ubi_equal", &[value, expected], Some(I8))?;
+                self.require(equal, other);
+                return Ok(());
+            }
+            (P::Tuple(patterns), ValueType::Tuple(id)) => match &program.types[id] {
+                TypeInfo::Tuple(types) => (None, types, patterns),
+                _ => return unsupported("this pattern", span),
+            },
+            (P::None, _) => (Some(0), &[], &[]),
+            (P::Some(inner), ValueType::Option(id)) => match &program.types[id] {
+                TypeInfo::Option(item) => (
+                    Some(1),
+                    std::slice::from_ref(item),
+                    std::slice::from_ref(&**inner),
+                ),
+                _ => return unsupported("this pattern", span),
+            },
+            (P::Variant { name, payloads, .. }, _) => {
+                let (tag, types) = self.variant(ty, &name.name, span)?;
+                (Some(tag), types, payloads)
+            }
+            _ => return unsupported("this pattern", span),
+        };
+        if let Some(expected) = tag {
+            let tag = self.runtime("ubi_tag", &[value], Some(I32))?;
+            let equal = self.compare(IntCC::Equal, tag, expected);
+            self.require(equal, other);
+        }
+        for (index, (pattern, ty)) in patterns.iter().zip(payloads).enumerate() {
+            if !matches!(pattern.kind, P::Wildcard) {
+                let part = self.peek(value, index, *ty, span)?;
+                self.pattern(pattern, *ty, part, other, bindings)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn require(&mut self, condition: Value, other: Block) {
+        let next = self.builder.create_block();
+        self.builder.ins().brif(condition, next, &[], other, &[]);
+        self.enter(next);
+    }
+
+    fn bind_all(&mut self, bindings: Vec<(&'c str, Value, ValueType)>) -> Lowered<()> {
+        for (name, value, ty) in bindings {
+            if ty != ValueType::Unit {
+                self.retain(value)?;
+                self.bind(name, value);
+            }
+        }
+        Ok(())
+    }
+
+    /// Ends a block that a checked program never reaches, then carries on.
+    fn impossible(&mut self, block: Block) {
+        let next = self.builder.create_block();
+        self.builder.ins().jump(next, &[]);
+        self.enter(block);
+        self.builder.ins().trap(TrapCode::unwrap_user(1));
+        self.enter(next);
+    }
+
     /// Runs operands in order, or returns none if one of them never completes.
     /// The caller then owns the values.
     fn operands(
@@ -867,13 +1278,17 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         let outside = self.owned.len();
         let mut values = Vec::new();
         for operand in operands {
-            let result = self.expr(operand)?;
-            let Some(value) = self.value(result, &operand.span)? else {
-                self.owned.truncate(outside);
-                return Ok(None);
+            let value = match self.expr(operand)? {
+                Out::Value(value) => value,
+                // Every unit is the same, so any number stands for it.
+                Out::Unit => self.integer(0),
+                Out::Never => {
+                    self.owned.truncate(outside);
+                    return Ok(None);
+                }
             };
             values.push(value);
-            if operand.ty == ValueType::String {
+            if is_reference(operand.ty) {
                 self.owned.push(Owned::Value(value));
             }
         }
@@ -931,7 +1346,7 @@ impl<'a: 'c, 'c> Lowerer<'a, '_, '_, 'c> {
         let ty = self.builder.func.dfg.value_type(value);
         let variable = self.builder.declare_var(ty);
         self.builder.def_var(variable, value);
-        if ty == STRING {
+        if ty == REFERENCE {
             self.owned.push(Owned::Variable(variable));
         }
         self.scopes.last_mut().unwrap().insert(name, variable);
