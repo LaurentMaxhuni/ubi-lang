@@ -1126,6 +1126,7 @@ export fn view(path: string) -> List<Element> {{
 
     for (scripts, asset) in [
         (r#""/modules/main.mjs""#, ""),
+        (r##""/modules/main.mjs#v1""##, ""),
         (
             r#""/app.js""#,
             "import { site } from '/__ubi/modules/main.mjs';\n",

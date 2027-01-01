@@ -353,7 +353,7 @@ fn drop_modules(
         for module in modules.keys() {
             let address = format!("modules/{}", module_url(module));
             // Page text escapes quotes, so a quote after the address ends a real URL.
-            if ["\"", "'", "`", "?"]
+            if ["\"", "'", "`", "?", "#"]
                 .iter()
                 .any(|end| text.contains(&format!("{address}{end}")))
             {
