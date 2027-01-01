@@ -1183,6 +1183,10 @@ Unknown name: missing
   --> src/main.ubi:7:9
 ```
 
+In 0.6 development, errors for misspelled names and fields suggest the closest
+one, for example ``Unknown name: totla. Did you mean `total`?``. An incomplete
+`match` names the missing cases.
+
 In a terminal, the message also shows the source line:
 
 ```text

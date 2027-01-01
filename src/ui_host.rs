@@ -1,6 +1,7 @@
 use super::{Error, Event, Runtime, Value};
 use crate::analyzer::CapabilityKind;
 use crate::interpreter::{HostCapability, Value as Argument};
+use crate::native_store as store;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::Path;
@@ -8,9 +9,6 @@ use std::rc::Rc;
 use std::sync::{mpsc, Arc};
 #[path = "native_http.rs"]
 mod http;
-
-#[path = "native_store.rs"]
-mod store;
 
 pub(super) struct Host {
     http: Option<http::Http>,
@@ -66,9 +64,7 @@ impl Host {
                     match kind {
                         CapabilityKind::Http if host.borrow().http.is_some() => (),
                         CapabilityKind::Storage
-                            if host.borrow().storage.is_some() || host.borrow().files.is_some() =>
-                        {
-                            ()
+                            if host.borrow().storage.is_some() || host.borrow().files.is_some() => {
                         }
                         _ => return None,
                     }

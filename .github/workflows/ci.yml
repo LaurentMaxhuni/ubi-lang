@@ -167,6 +167,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $sizes = 'fast', 'again' | ForEach-Object { (Get-Item "target/$_-select/ubi-app.exe").Length }
           if ($sizes[0] -le $sizes[1]) { throw "Expected the optimized app to be smaller: $sizes" }
+      - name: Check the native UI code for warnings
+        if: matrix.os != 'macos-latest' && matrix.node == '22'
+        run: cargo clippy --locked --features native-ui --all-targets -- -D warnings
       - name: Verify native counter reload and rollback
         if: matrix.node == '22'
         run: cargo test --locked --features native-ui --test native_ui reload_preserves_live_state_and_rejects_invalid_views_atomically -- --exact

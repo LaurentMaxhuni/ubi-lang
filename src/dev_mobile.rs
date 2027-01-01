@@ -289,100 +289,6 @@ android {
     crate::cli::write_artifacts(dir, &files)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[ignore = "needs the Android tools from ubi setup"]
-    fn setup_tools_build_the_android_preview() {
-        let dir = std::env::temp_dir().join(format!("ubi-apk-{}", std::process::id()));
-        generate(&dir, "android", 1, "token").unwrap();
-        let status = gradle(crate::setup::managed_gradle(), crate::setup::managed_jdk())
-            .current_dir(&dir)
-            .args(["assembleDebug", "--no-daemon"])
-            .status()
-            .unwrap();
-        let built = dir
-            .join("build/outputs/apk/debug/UbiApp-debug.apk")
-            .is_file();
-        std::fs::remove_dir_all(dir).unwrap();
-        assert!(status.success() && built);
-    }
-
-    #[test]
-    fn deploys_with_setup_tools_when_they_exist() {
-        let plain = gradle(None, None);
-        let name = if cfg!(windows) {
-            "gradle.bat"
-        } else {
-            "gradle"
-        };
-        assert_eq!(plain.get_program(), name);
-        assert_eq!(plain.get_envs().count(), 0);
-        let managed = gradle(Some("/ubi/gradle".into()), Some("/ubi/jdk".into()));
-        assert_eq!(managed.get_program(), "/ubi/gradle");
-        let home = managed.get_envs().next().unwrap();
-        assert_eq!(home, ("JAVA_HOME".as_ref(), Some("/ubi/jdk".as_ref())));
-    }
-
-    #[test]
-    fn native_session_preserves_state_and_rejects_stale_events() {
-        let entry = "examples/counter.ubi";
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("ubi-ui")
-            .canonicalize()
-            .unwrap();
-        let compiler = crate::cli::load_compiler(&root, entry).unwrap();
-        let mut live = Session::start(&compiler, entry).unwrap();
-        let tap = json!({"revision":1, "event":{"key":"counter","tag":"Activate"}});
-        assert!(live.exchange(json!({"revision":1})).unwrap().is_none());
-        assert_eq!(
-            live.exchange(tap.clone()).unwrap().unwrap()["screen"]["nodes"]["counter"]["text"],
-            "Count: 1"
-        );
-        let mut invalid = Compiler::new();
-        invalid
-            .add_source(entry, "export fn main() int = 0")
-            .unwrap();
-        assert!(live.reload(&invalid).is_err());
-        assert_eq!(live.revision, 1);
-        live.reload(&compiler).unwrap();
-        assert_eq!(live.exchange(tap).unwrap().unwrap()["revision"], 2);
-        assert_eq!(live.screen.model, 1);
-        assert!(live
-            .exchange(json!({"revision":2,"event":{"key":"forged","tag":"Activate"}}))
-            .is_err());
-    }
-
-    #[test]
-    fn client_projects_use_native_controls_and_exclude_release_bridges() {
-        for platform in ["android", "ios"] {
-            let root = std::env::temp_dir().join(format!(
-                "ubi-preview-test-{}-{platform}",
-                std::process::id()
-            ));
-            std::fs::create_dir(&root).unwrap();
-            generate(&root, platform, 1357, "session-key").unwrap();
-            let source = std::fs::read_to_string(root.join(if platform == "ios" {
-                "UbiApp.swift"
-            } else {
-                "src/main/java/dev/ubi/app/MainActivity.java"
-            }))
-            .unwrap();
-            assert!(source.contains("http://127.0.0.1:1357/screen"));
-            assert!(source.contains("session-key"));
-            assert!(source.contains(if platform == "ios" {
-                "NodeView("
-            } else {
-                "new Button("
-            }));
-            assert!(!source.contains("ubi_ui_send") && !source.contains("System.loadLibrary"));
-            std::fs::remove_dir_all(root).unwrap();
-        }
-    }
-}
-
 /// Gradle and the JDK from `ubi setup` when they exist, otherwise PATH.
 fn gradle(managed: Option<PathBuf>, jdk: Option<PathBuf>) -> Command {
     let name = if cfg!(windows) {
@@ -475,5 +381,99 @@ fn deploy(dir: &Path, platform: &str, target: &super::Target) -> Result<(), Stri
                 "dev.ubi.preview",
             ],
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs the Android tools from ubi setup"]
+    fn setup_tools_build_the_android_preview() {
+        let dir = std::env::temp_dir().join(format!("ubi-apk-{}", std::process::id()));
+        generate(&dir, "android", 1, "token").unwrap();
+        let status = gradle(crate::setup::managed_gradle(), crate::setup::managed_jdk())
+            .current_dir(&dir)
+            .args(["assembleDebug", "--no-daemon"])
+            .status()
+            .unwrap();
+        let built = dir
+            .join("build/outputs/apk/debug/UbiApp-debug.apk")
+            .is_file();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(status.success() && built);
+    }
+
+    #[test]
+    fn deploys_with_setup_tools_when_they_exist() {
+        let plain = gradle(None, None);
+        let name = if cfg!(windows) {
+            "gradle.bat"
+        } else {
+            "gradle"
+        };
+        assert_eq!(plain.get_program(), name);
+        assert_eq!(plain.get_envs().count(), 0);
+        let managed = gradle(Some("/ubi/gradle".into()), Some("/ubi/jdk".into()));
+        assert_eq!(managed.get_program(), "/ubi/gradle");
+        let home = managed.get_envs().next().unwrap();
+        assert_eq!(home, ("JAVA_HOME".as_ref(), Some("/ubi/jdk".as_ref())));
+    }
+
+    #[test]
+    fn native_session_preserves_state_and_rejects_stale_events() {
+        let entry = "examples/counter.ubi";
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("ubi-ui")
+            .canonicalize()
+            .unwrap();
+        let compiler = crate::cli::load_compiler(&root, entry).unwrap();
+        let mut live = Session::start(&compiler, entry).unwrap();
+        let tap = json!({"revision":1, "event":{"key":"counter","tag":"Activate"}});
+        assert!(live.exchange(json!({"revision":1})).unwrap().is_none());
+        assert_eq!(
+            live.exchange(tap.clone()).unwrap().unwrap()["screen"]["nodes"]["counter"]["text"],
+            "Count: 1"
+        );
+        let mut invalid = Compiler::new();
+        invalid
+            .add_source(entry, "export fn main() int = 0")
+            .unwrap();
+        assert!(live.reload(&invalid).is_err());
+        assert_eq!(live.revision, 1);
+        live.reload(&compiler).unwrap();
+        assert_eq!(live.exchange(tap).unwrap().unwrap()["revision"], 2);
+        assert_eq!(live.screen.model, 1);
+        assert!(live
+            .exchange(json!({"revision":2,"event":{"key":"forged","tag":"Activate"}}))
+            .is_err());
+    }
+
+    #[test]
+    fn client_projects_use_native_controls_and_exclude_release_bridges() {
+        for platform in ["android", "ios"] {
+            let root = std::env::temp_dir().join(format!(
+                "ubi-preview-test-{}-{platform}",
+                std::process::id()
+            ));
+            std::fs::create_dir(&root).unwrap();
+            generate(&root, platform, 1357, "session-key").unwrap();
+            let source = std::fs::read_to_string(root.join(if platform == "ios" {
+                "UbiApp.swift"
+            } else {
+                "src/main/java/dev/ubi/app/MainActivity.java"
+            }))
+            .unwrap();
+            assert!(source.contains("http://127.0.0.1:1357/screen"));
+            assert!(source.contains("session-key"));
+            assert!(source.contains(if platform == "ios" {
+                "NodeView("
+            } else {
+                "new Button("
+            }));
+            assert!(!source.contains("ubi_ui_send") && !source.contains("System.loadLibrary"));
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 }

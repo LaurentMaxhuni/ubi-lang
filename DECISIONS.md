@@ -888,3 +888,16 @@ matches an enum and updates a record. The 500 row has three paired rounds and th
   0.39 s through rustc.
 
 Next: lists.
+
+## Quotes inside f-string braces (2027-01-01)
+
+An interpolation now ends at the brace that matches its opening brace, and strings inside
+it are read as a whole. `f"{(join(names, ", "))}"` works without naming the value first
+(#97).
+
+- **Compatible.** Interpolations could not contain quotes or braces before, so every
+  f-string that compiled still means the same.
+- **Parentheses stay.** Anything longer than a name or field path still needs them.
+- **One line, no comments.** Both limits already applied to f-strings.
+- **Unclosed braces.** The string then ends at its next quote, as before, so the error stays
+  on the f-string.

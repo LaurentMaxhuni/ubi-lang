@@ -43,7 +43,7 @@ export fn enumsGuide() -> Guide {
                 ]),
                 Part.Error([
                     "[error UBI0020: Type error]",
-                    "Match patterns are not exhaustive",
+                    "Match patterns are not exhaustive. Missing: Light.Yellow",
                     "  --> main.ubi:4:5"
                 ]),
                 Part.Text("This is the main reason to use enums. When you add a case later, Ubi shows you each `match` that has to learn about it.")
