@@ -245,6 +245,18 @@ fn quick_fix_matches_only_the_missing_export() {
         fixes[0]["edit"]["changes"]["file:///a"][0]["newText"],
         "import"
     );
+
+    // A hint for a common foreign name still leaves the name readable.
+    let items = [json!({"label":"print","detail":"Import print","additionalTextEdits":[]})];
+    let hinted =
+        json!([{"source":"ubi","message":"Unknown name: print. Return the text from `main`"}]);
+    assert_eq!(
+        quick_fixes("file:///a", &hinted, &items)
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 fn publish(out: &mut impl Write, uri: &str, diagnostics: Vec<Value>) -> io::Result<()> {

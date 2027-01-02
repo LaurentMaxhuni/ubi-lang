@@ -152,3 +152,76 @@ fn a_long_list_of_missing_cases_is_cut() {
         )],
     );
 }
+
+#[test]
+fn habits_from_other_languages_get_a_hint() {
+    for (body, message) in [
+        ("null", "Ubi has no null. Use `Option.None`"),
+        ("undefined", "Ubi has no undefined. Use `Option.None`"),
+        (
+            "let x: null = 1; x",
+            "Ubi has no null. Use `Option<T>` for a value that can be missing",
+        ),
+        (
+            "match (Option.Some(1)) { null => 1, _ => 2 }",
+            "Ubi has no null. Use `Option.None`",
+        ),
+        (
+            "match (Option.Some(1)) { Some(n) => n, _ => 2 }",
+            "Write `Option.Some(...)` in a pattern",
+        ),
+        (
+            "match 1 { _ => 2 }",
+            "Expected `(`. Write `match (value) { ... }`",
+        ),
+        ("Some(1)", "Unknown name: Some. Write `Option.Some(...)`"),
+        ("None", "Unknown name: None. Write `Option.None`"),
+        ("Ok(1)", "Unknown name: Ok. Write `Result.Ok(...)`"),
+        ("Err(1)", "Unknown name: Err. Write `Result.Err(...)`"),
+        (
+            "let items = [1]; items.push(2)",
+            "Lists don't change. `append(items, value)` returns a new list",
+        ),
+        (
+            "print(\"x\")",
+            "Unknown name: print. Return the text from `main`, or use `consoleLog(console, text)?` in a native build",
+        ),
+    ] {
+        check(&format!("export fn main() -> int {{ {body} }}"), &[message]);
+    }
+}
+
+#[test]
+fn own_names_that_match_a_hint_still_compile() {
+    for source in [
+        "fn print(x: int) -> int { x } export fn main() -> int { print(1) }",
+        "fn Some(x: int) -> int { x } export fn main() -> int { Some(1) }",
+        "record Stack { push: fn(int) -> int } export fn main() -> int { let s = Stack { push: (x: int) => x }; s.push(1) }",
+    ] {
+        let mut compiler = Compiler::new();
+        compiler.add_source("main.ubi", source).unwrap();
+        let report = compiler.check();
+        assert!(report.diagnostics.is_empty(), "{source}: {:?}", report.diagnostics);
+    }
+}
+
+#[test]
+fn a_hinted_name_keeps_the_list_as_index_error() {
+    let mut compiler = Compiler::new();
+    compiler
+        .add_source(
+            "main.ubi",
+            "export fn main() -> List<int> {\n    let print = 1\n    [print]\n}",
+        )
+        .unwrap();
+    let report = compiler.check();
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .all(|d| !d.message.starts_with("Unknown name")),
+        "{:?}",
+        report.diagnostics
+    );
+    assert_eq!(report.diagnostics.len(), 1);
+}

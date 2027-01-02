@@ -3264,7 +3264,8 @@ impl FunctionChecker<'_> {
         };
         let unknown = format!("Unknown name: {name}");
         let names_binding = self.diagnostics[count..].iter().any(|d| {
-            let found = d.message.split(DID_YOU_MEAN).next();
+            // The message can end with a hint.
+            let found = d.message.split(". ").next();
             d.code == "UBI0010" && found == Some(&unknown) && index.span.start <= d.primary.start
         });
         let other_type = self
@@ -3542,6 +3543,8 @@ impl FunctionChecker<'_> {
                             name.name,
                             self.did_you_mean(&name.name, fields)
                         )
+                    } else if matches!(ty, ValueType::List(_)) && name.name == "push" {
+                        "Lists don't change. `append(items, value)` returns a new list".to_owned()
                     } else {
                         format!("Field {} requires a record receiver", name.name)
                     },
@@ -5231,6 +5234,16 @@ impl FunctionChecker<'_> {
     }
 
     fn unknown_name(&self, name: &str) -> String {
+        // Names people bring from other languages. The editor and
+        // `list_as_index` read the name up to the first ". ".
+        if let Some(case) = crate::parser::full_case_name(name) {
+            return format!("Unknown name: {name}. Write `{case}`");
+        }
+        if matches!(name, "print" | "println") {
+            return format!(
+                "Unknown name: {name}. Return the text from `main`, or use `consoleLog(console, text)?` in a native build"
+            );
+        }
         let locals = self.scopes.iter().rev().flat_map(BTreeMap::keys);
         let symbols = self.module_symbols.get(self.module_id);
         let known = locals
