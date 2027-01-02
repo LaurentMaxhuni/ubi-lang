@@ -30,7 +30,7 @@ let title = "Hello"
 [title]
 ```
 
-Write `return [title]`, or end the line above with `;`. In 0.6 development the
+Write `return [title]`, or end the line above with `;`. Since 0.6 the
 error points at the bracket and says so. In 0.5 it reports an unknown name or a
 wrong return type.
 

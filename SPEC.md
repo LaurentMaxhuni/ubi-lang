@@ -504,7 +504,7 @@ export fn main() -> int { match (1) { _ => 1, 2 => "two" } }
 
 `Option` and `Result` hold outcomes that a caller is expected to handle:
 
-- `value?` and `try value` take the payload of `Some` or `Ok`. On `None` or `Err` they return it from the enclosing function at once. That function must be a declared one, with a stated `Option` return type for an `Option` and a `Result` with exactly the same error type for a `Result` (`UBI0033`). They cannot be used in an arrow. When the surrounding code expects a type `T` in a function that returns an `Option`, the operand is checked against `Option<T>`, so `let task: Task = jsonDecode(text)?` works (0.6 development).
+- `value?` and `try value` take the payload of `Some` or `Ok`. On `None` or `Err` they return it from the enclosing function at once. That function must be a declared one, with a stated `Option` return type for an `Option` and a `Result` with exactly the same error type for a `Result` (`UBI0033`). They cannot be used in an arrow. When the surrounding code expects a type `T` in a function that returns an `Option`, the operand is checked against `Option<T>`, so `let task: Task = jsonDecode(text)?` works.
 - `fail error` returns `Result.Err(error)`.
 - `try value catch e { ... }` takes the payload of `Ok`, or runs the block with the error in `e`. It works in any function.
 - `value ?? fallback` takes the payload of `Some`, or evaluates the fallback.
@@ -674,9 +674,9 @@ ubi dev [entry.ubi] [--root <project-dir>] [--target web|desktop|mobile|android|
 
 `--root` defaults to the current working directory. The entry is a canonical root-relative source ID ending in `.ubi`, using `/` separators; absolute paths, empty segments, `.`/`..` segments, backslashes, and Unicode control characters are rejected. The CLI canonicalizes the root and each file it reads. Every resolved file must remain within the canonical root, including after symlink resolution. It loads only the transitive named-import graph reachable from the entry; unrelated files under the root are not inputs. Missing, nonportable, or out-of-root imported files are reported as `UBI0012` at the importing path. Other root/entry/read failures are operational errors.
 
-`help`, `--help` and `-h` print usage to stdout and exit 0 without reading a project. `--help` counts as a request for help only directly after the command (0.6 development).
+`help`, `--help` and `-h` print usage to stdout and exit 0 without reading a project. `--help` counts as a request for help only directly after the command.
 
-Without an entry or target, `check`, `inspect` and `fmt` use `main.ubi` when the root has that file and no `ubi.json` (0.6 development).
+Without an entry or target, `check`, `inspect` and `fmt` use `main.ubi` when the root has that file and no `ubi.json`.
 
 `check` analyzes the reachable graph and writes diagnostics without creating artifacts. `build` emits one deterministic ESM file for every reachable source: replace that source ID's `.ubi` suffix with `.mjs`, preserve its relative directories under the output directory, and rewrite imports to the corresponding `.mjs` files. Explicit-entry builds default to `<root>/.ubi-build`; config-driven builds use section 13's target directory. A relative `--out-dir` is resolved from the process working directory. Build creates needed directories and writes only its generated `.mjs` files; it does not clean the directory or modify other files there. It refuses an artifact symlink or a parent symlink that would write outside the canonical output directory. `.mjs` makes artifacts directly importable by Node and browsers without package metadata.
 
@@ -1379,7 +1379,7 @@ all destinations before writing complete HTML, compiled modules, optional
 `web/` assets and, with an origin, sitemap and robots files. Use a fresh
 output directory to exclude obsolete pages. No Node.js process is required.
 
-Since 0.6 development, `--static` omits compiled modules and rejects a page or
+Since 0.6, `--static` omits compiled modules and rejects a page or
 script that loads one. `--check-links` rejects repeated IDs and same-page links
 without a matching ID. Both require a web page entry and `--target web`.
 
@@ -1586,7 +1586,7 @@ arithmetic constraints remain deferred.
   Alternatively --filter selects names containing a nonempty case-sensitive fragment.
   With --list, print names in source order without execution. JSON returns a tests array of strings.
   In declaration order run exported test_ functions in that module. Require
-  concrete pure synchronous () -> bool, or (since 0.6 development)
+  concrete pure synchronous () -> bool, or (since 0.6)
   (store: Storage) -> bool effects(storage), which receives a new empty in-memory
   store for each test. Run each in the native interpreter with a fresh budget. False, faults, invalid signatures, no tests or compiler
   errors exit 1. Report all outcomes unless --fail-fast stops at the first failure.
@@ -1720,7 +1720,7 @@ and pure `decodeStored`. A missing entry returns `Ok(None)`. An invalid
 entry returns `Err(HostError.Decode(...))`. The original capability and
 effect requirements apply transitively to these library calls.
 
-Since 0.6 development, `insertJson` stores a value under the next ID of a named
+Since 0.6, `insertJson` stores a value under the next ID of a named
 collection, and `listJson` returns up to 100 records after an ID, oldest first. IDs start
 at 1 and are not reused. `recordKey` gives the storage key of one record.
 
@@ -1857,7 +1857,7 @@ prints runtime notices instead of starting the program. `--backend native` or
 Compilation errors preserve the previous executable. Other targets and
 duplicate standalone flags are rejected.
 
-0.6 development: `ubi build ENTRY --backend native --fast` may compile without
+Since 0.6, `ubi build ENTRY --backend native --fast` may compile without
 rustc. Output, faults and exit codes match the native backend. A program that
 the fast route does not support compiles through rustc, with a note on stderr
 unless `--json` is set. It requires a CLI built with the `cranelift` feature

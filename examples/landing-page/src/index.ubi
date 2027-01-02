@@ -12,7 +12,7 @@ export fn indexPage() List<Element> {
         el("canvas", [attr("aria-hidden", "true")], []),
         el("div", [attr("id", "main")], [
             el("a", [attr("class", "release"), attr("href", "/roadmap.html")], [
-                el("strong", [], [text("0.5 preview")]),
+                el("strong", [], [text("0.6 preview")]),
                 text(" Syntax can still change")
             ]),
             el("h1", [], [text("Build anything."), el("br", [], []), text("In Ubi.")]),

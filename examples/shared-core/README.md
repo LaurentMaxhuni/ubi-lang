@@ -31,16 +31,9 @@ Run on Linux from the checkout. The separate allocation build counts calls
 to allocate or grow memory and total requested bytes across 128 inputs.
 This includes input preparation on both sides. It does not measure peak RSS.
 
-This section needs the development version of Ubi. The published 0.5.0 CLI
-generates a `UbiMap` without the conversions that `data.rs` uses, so the build
-fails. Build the CLI from this checkout and put it first on PATH:
-
-```sh
-cargo build --locked --release --bin ubi
-export PATH="$PWD/target/release:$PATH"
-```
-
-To use 0.5.0 instead, check out the `v0.5.0` tag and follow its README.
+This section needs Ubi 0.6 or newer. The 0.5.0 CLI generates a `UbiMap` without
+the conversions that `data.rs` uses, so the build fails. To use 0.5.0 instead,
+check out the `v0.5.0` tag and follow its README.
 
 ```sh
 set -e

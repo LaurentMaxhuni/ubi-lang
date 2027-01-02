@@ -529,7 +529,7 @@ same path as both file and directory. Remove leftover host files that conflict
 with generated pages. Packaging preserves old files, so use a new `--out-dir`
 after removing or renaming pages.
 
-Two options are new in 0.6 development:
+Two options are new in 0.6:
 
 - `ubi package --target web --static` leaves out the compiled modules under
   `modules/`, which a site without scripts never loads. Packaging stops and names
@@ -644,8 +644,8 @@ takes about 1.2 GB in `%LOCALAPPDATA%\ubi\cache\desktop` on Windows or
 delete the folder to free the space. Simultaneous packages take turns.
 `CARGO_TARGET_DIR` still chooses where compiled dependencies go.
 
-Antivirus software can scan every executable a build writes. In 0.6, which is in
-development, Windows builds no longer rewrite a finished executable. Bitdefender
+Antivirus software can scan every executable a build writes. Since 0.6,
+Windows builds no longer rewrite a finished executable. Bitdefender
 then scans it once per build instead of twice. On one Windows PC, a native build
 fell from 0.90 to 0.83 seconds, and a desktop package that embeds its sources
 from 0.48 to 0.28. The first launch takes as long as before.
@@ -694,7 +694,7 @@ rustup target add wasm32-unknown-unknown
 ubi build examples/maps/main.ubi --backend wasm
 ```
 
-### Fast native builds (0.6 development)
+### Fast native builds
 
 `ubi build --backend native --fast` skips rustc and turns the program into machine
 code with Cranelift. It is an experiment for development builds, and released CLIs
@@ -1183,7 +1183,7 @@ Unknown name: missing
   --> src/main.ubi:7:9
 ```
 
-In 0.6 development, errors for misspelled names and fields suggest the closest
+Since 0.6, errors for misspelled names and fields suggest the closest
 one, for example ``Unknown name: totla. Did you mean `total`?``. An incomplete
 `match` names the missing cases. `null`, `Some(x)`, `print`, `items.push(x)` and
 `match` without parentheses each say what to write in Ubi instead.
@@ -1379,7 +1379,7 @@ The runnable [example](../examples/project/ubi.json) emits its shared modules to
 override the build directory. Explicit source commands above still work.
 
 API projects made with `--template api` have no `ubi.json`, because `server` is a
-package and preview target, not a project target. In 0.6 development, `ubi check`,
+package and preview target, not a project target. Since 0.6, `ubi check`,
 `ubi inspect` and `ubi fmt` use `main.ubi` there. In 0.5, name the file, as in
 `ubi check main.ubi`.
 
@@ -1412,7 +1412,7 @@ Registration follows Microsoft's [file association guidance](https://learn.micro
 
 `ubi help` lists every command, and `ubi check --help` shows the options of one
 with an example. Both work outside a project, print to stdout and exit with
-code 0 (0.6 development). In 0.5, `ubi` lists the commands but `--help` after a
+code 0. In 0.5, `ubi` lists the commands but `--help` after a
 command is an error.
 
 `ubi doc lib.ubi > API.md` writes checked export signatures and doc comments.

@@ -57,7 +57,7 @@ The exported handler can be synchronous or async. To enable storage, add
   Use `json(status, value)` or `text(status, body)`.
 - Check the path before the method. Answer a known path with an unsupported
   method with 405 and an `Allow` header, and keep 404 for unknown paths.
-  The starter does this in `notAllowed` (0.6 development; the 0.5 starter sends
+  The starter does this in `notAllowed` (since 0.6; the 0.5 starter sends
   404 for `POST /health` and no `Allow` header).
 - The server binds to `127.0.0.1`. Any local process can reach it. It provides
   no authentication or TLS. For external traffic use an appropriately configured
@@ -91,8 +91,8 @@ export fn echo(req: Request) -> Response { text(200, req.body) }
 ```
 
 Routes match in declaration order. Put literals before overlapping captures.
-If a path matches but its method does not, the server answers 405. In 0.6
-development the reply also lists the supported methods in `Allow`.
+If a path matches but its method does not, the server answers 405. Since 0.6
+the reply also lists the supported methods in `Allow`.
 The server checks handler names at startup. It supplies the request, then
 named `int`, `bool` or `string` values (path before query), then an optional
 final `Storage` capability. Use `Option<T>` for absent values.
@@ -126,7 +126,7 @@ mismatches return 400 and unsupported media types return 415.
 - Storage writes made by one handler call are saved together. If the handler
   faults, none of them are kept. Returning an error response is not a fault,
   so earlier writes stay.
-- Several servers on one machine can share a `--db` file (0.6 development).
+- Several servers on one machine can share a `--db` file since 0.6.
   Each handler that takes `Storage` holds SQLite's write lock from start to
   finish, so its reads, decision and writes happen as one step. Others wait up
   to five seconds. After that the server answers 503 with `Retry-After: 1` and
@@ -136,7 +136,7 @@ mismatches return 400 and unsupported media types return 415.
 
 ## Test handlers with storage
 
-In 0.6 development, a test can take a `Storage`. Each one gets its own empty
+Since 0.6, a test can take a `Storage`. Each one gets its own empty
 store in memory, so tests cannot see each other's data or your `--db` file. Call
 `handle` as often as you need in one test:
 
@@ -160,7 +160,7 @@ the rollback after a fault.
 
 ## Save records without choosing keys
 
-In 0.6 development, `@ubi/storage` can number records for you. `insertJson`
+Since 0.6, `@ubi/storage` can number records for you. `insertJson`
 returns the new ID, and `listJson` reads one page, oldest first:
 
 ```ubi
@@ -180,8 +180,14 @@ export fn page(store: Storage, after: int) -> Result<SavedPage<Lead>, HostError>
 Start with `after` 0, then pass `next` until it is `None`. Use
 `recordKey("leads", id)` with `readJson`, `writeJson` or `storageRemove` for one
 record. IDs count up from 1 and are not reused, so they reveal how many records
-exist. Check who is asking before you return a list. To get these functions in a
-project made with 0.5, run `ubi remove @ubi/storage`, then `ubi add @ubi/storage`.
+exist. Check who is asking before you return a list.
+
+To get these functions in a project made with 0.5:
+
+1. Run `ubi remove @ubi/storage`. This keeps the installed files.
+2. Move `ubi_modules/@ubi/storage` out of the project, or delete it if you
+   haven't edited it.
+3. Run `ubi add @ubi/storage`.
 
 ## Release build
 
