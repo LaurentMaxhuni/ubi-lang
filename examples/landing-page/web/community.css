@@ -43,9 +43,14 @@
   margin-top: 60px;
   padding-top: 48px;
 }
-.people { margin: 32px 0; }
+.people { row-gap: 28px; margin: 32px 0; }
 .person { display: flex; gap: 15px; align-items: center; }
+.person > .credit { min-width: 0; overflow-wrap: anywhere; }
 .person img { border-radius: 50%; background: var(--soft); }
+.maintainer { margin: 32px 0 40px; }
+.maintainer img { width: 76px; height: 76px; }
+#community .maintainer strong { font-size: 23px; }
+.credits > .inline-links { margin-top: 36px; }
 #community strong { font-size: 19px; letter-spacing: -.025em; }
 #community small { display: block; font-size: 15px; color: var(--muted); }
 .inline-links a, #open-project, #community details a {

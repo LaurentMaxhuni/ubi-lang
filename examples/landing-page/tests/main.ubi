@@ -32,7 +32,7 @@ export fn test_community_pages() bool {
         let content = filter(view(route), (node: Element) => node.tag == "main");
         if (length(content) != 1) { return false; }
         for (root in content) {
-            if (route == "/community.html" && countAttribute(root, "referrerpolicy") < 2) { return false; }
+            if (route == "/community.html" && countAttribute(root, "referrerpolicy") < 8) { return false; }
             if (route == "/showcase.html" && countAttribute(root, "data-example") < 3) { return false; }
             if (route == "/roadmap.html" && countAttribute(root, "data-stage") != 10) { return false; }
         }

@@ -44,6 +44,15 @@ with site-specific helpers in `src/dom.ubi`. The classic theme script runs befor
 styles load. The first module fills the icon placeholders, then page scripts
 attach interactions to the existing HTML. Interactive demos use the Ubi UI renderer.
 
+## Community contributors
+
+`src/community.ubi` lists the maintainer and everyone with a merged pull request.
+When the page opens, `web/contributors.js` asks GitHub's public search API for
+merged pull requests, then adds new people and updates the counts. It leaves out
+bots and the maintainer. No token or deployment is needed. If GitHub is
+unavailable or limits requests, the shipped list stays. Add new people to that
+list before a deployment, most merged pull requests first and then by name.
+
 ## Documentation pages
 
 Each page under `/docs/` is one module in `src/docs/`. It returns a `Guide`

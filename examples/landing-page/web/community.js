@@ -1,6 +1,8 @@
 import './site.js';
+import { showContributors } from './contributors.js';
 
 const $ = (selector) => document.querySelector(selector);
+if ($('.people')) showContributors($('.people'));
 const filters = $('.filters');
 if (filters) {
   const goals = [...document.querySelectorAll('details[data-stage]')];

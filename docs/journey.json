@@ -109,6 +109,13 @@
     },
     {
       "state": "done",
+      "title": "Credit every contributor on the website",
+      "detail": "The community page lists everyone with a merged pull request and checks GitHub for new people on each visit. A shipped list covers GitHub outages. Checked in a browser at desktop and phone widths, in both themes and with GitHub blocked.",
+      "category": "Community",
+      "phase": "Roadmap"
+    },
+    {
+      "state": "done",
       "title": "Ship Ubi 0.5",
       "detail": "Published v0.5.0 in run 52976648178. All archive checksums match. The Windows installer, a fresh starter, the live site and its playground were checked.",
       "commit": "131178e",
