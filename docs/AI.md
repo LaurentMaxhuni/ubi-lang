@@ -18,7 +18,7 @@ survive a restart. Here is a prompt for the universal starter.
 
 ### Identify the starter
 
-Run `ubi --version` and record where the binary came from. This guide matches v0.5.0. A build from source can print the same version as a release, so keep its Git revision with the test results. Avoid updating the compiler during a feature change.
+Run `ubi --version` and record where the binary came from. This guide matches v0.6.0. A build from source can print the same version as a release, so keep its Git revision with the test results. Avoid updating the compiler during a feature change.
 
 Reuse an existing project. If starting from an empty parent directory, choose one row and enter the new directory before running checks.
 

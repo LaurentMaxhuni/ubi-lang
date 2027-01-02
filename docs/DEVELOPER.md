@@ -28,7 +28,7 @@ export fn test_leap_day() -> bool {
 }
 ```
 
-In 0.6 development, a test can also take a `Storage` and declare
+Since 0.6, a test can also take a `Storage` and declare
 `effects(storage)`. It gets its own empty store in memory. See
 [Test handlers with storage](../examples/api/README.md#test-handlers-with-storage).
 
@@ -251,8 +251,8 @@ Use `ubi package` separately to distribute an application.
 
 See [lib.ubi](../examples/developer/lib.ubi) and the
 [Node host](../examples/developer/loopback.mjs) for working code.
-`jsonDecode(text)` uses the surrounding concrete `Option<T>` type. In 0.6
-development, `let task: Task = jsonDecode(text)?` also works in a function that
+`jsonDecode(text)` uses the surrounding concrete `Option<T>` type. Since 0.6,
+`let task: Task = jsonDecode(text)?` also works in a function that
 returns an `Option`. An
 incompatible shape or malformed input returns None. Records require exactly
 the declared fields. Lists and tuples use arrays. Maps use arrays of key/value
@@ -338,7 +338,7 @@ and `Transport(error)` separately. Transport preserves the original host
 error, including cancellation. For a response without a JSON body use
 `httpRequest` directly or pass a decoder that accepts empty text.
 
-`insertJson` and `listJson` number and page through records (0.6 development).
+`insertJson` and `listJson` number and page through records. They are new in 0.6.
 See the [API guide](../examples/api/README.md#save-records-without-choosing-keys).
 `readJson` and `writeJson` use synchronous Storage. `loadJson` and
 `saveJson` use asynchronous Storage. Reads return `Ok(None)` for missing
@@ -488,8 +488,8 @@ Semicolons still separate statements on one line. Operators and calls can
 continue onto the next line. A final expression supplies the block value.
 Use `not (a or b)` with a space. The adjacent spelling `not(x)` calls a
 function named not. In f strings, interpolate a name or field path of type
-string, int or bool. Put any other expression in parentheses. In 0.6
-development it may contain quotes, as in `f"{(join(names, ", "))}"`. Write
+string, int or bool. Put any other expression in parentheses. Since
+0.6 it may contain quotes, as in `f"{(join(names, ", "))}"`. Write
 `{{` and `}}` for literal braces.
 
 Use `try operation()` or `operation()?` to return an error to the caller.
@@ -535,7 +535,7 @@ target selection. With a manifest, select `cli` for native or Rust libraries,
 `web` or `cli` for Wasm, `desktop` for the compiled UI project, and `mobile`
 for the Android or iOS archives. The backend flag applies only to build.
 Native, Wasm and mobile builds run an installed `rustc` with optimization.
-In 0.6 development, native builds can [skip it](REFERENCE.md#fast-native-builds-06-development).
+A CLI built with the `cranelift` feature can [skip it](REFERENCE.md#fast-native-builds) for native builds.
 After changing that route, run `cargo test --features cranelift --test fast_build`
 and `cargo test --features cranelift --test conformance fast_`.
 They require a synchronous exported zero-argument `main` returning an int,
