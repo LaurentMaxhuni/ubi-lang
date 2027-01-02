@@ -447,12 +447,25 @@ uses all six packages in a single program.
 
 | Package | Exports | Useful behavior |
 | --- | --- | --- |
-| `@ubi/lists` | `partition`, `compact` | Preserve input order when splitting groups or dropping absent values. |
+| `@ubi/lists` | `partition`, `compact`, `enumerate`, `flatten` | Split groups, drop absent values, pair items with zero-based indices, or join one level of nested lists. All preserve input order. |
 | `@ubi/text` | `stripPrefix`, `stripSuffix`, `lines` | Missing affixes return None. CRLF, CR and LF split consistently, including a final empty line. |
 | `@ubi/numbers` | `parseBounded`, `pageCount` | Bounds are inclusive. Negative counts and nonpositive page sizes return None. |
 | `@ubi/option` | `valueOrElse`, `mapOption` | Compute a fallback only for None and transform only present values. |
 | `@ubi/result` | `mapResult`, `mapError` | Transform one branch and preserve the other. |
 | `@ubi/maps` | `frequencies`, `groupBy` | Group by string keys in first-seen order. |
+
+The development version of `@ubi/lists` adds `enumerate` and `flatten`.
+Existing locks keep their original source. In a new project, run
+`ubi add @ubi/lists` with the development CLI to try both functions:
+
+```ubi
+import { enumerate, flatten } from "@ubi/lists";
+
+export fn test_indexed_names() -> bool {
+    let groups: List<List<string>> = [["Ada"], [], ["Bo", "Ada"]];
+    enumerate(flatten(groups)) == [(0, "Ada"), (1, "Bo"), (2, "Ada")]
+}
+```
 
 ```ubi
 import { lines, stripPrefix } from "@ubi/text";

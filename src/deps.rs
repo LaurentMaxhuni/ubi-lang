@@ -171,6 +171,10 @@ const PREVIOUS: &[(&str, &str)] = &[
         "@ubi/color",
         include_str!("../std/color/legacy/ubi-0.3.0.ubi"),
     ),
+    (
+        "@ubi/lists",
+        include_str!("../std/lists/legacy/ubi-0.3.0.ubi"),
+    ),
     ("@ubi/url", include_str!("../std/url/legacy/ubi-0.3.0.ubi")),
     (
         "@ubi/storage",
