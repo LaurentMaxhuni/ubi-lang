@@ -529,6 +529,16 @@ same path as both file and directory. Remove leftover host files that conflict
 with generated pages. Packaging preserves old files, so use a new `--out-dir`
 after removing or renaming pages.
 
+Two options are new in 0.6:
+
+- `ubi package --target web --static` leaves out the compiled modules under
+  `modules/`, which a site without scripts never loads. Packaging stops and names
+  the file if a page or script does load one.
+- `ubi package --target web --check-links` stops if a link such as `#team` has no
+  element with that ID on its page, or if an ID is used twice. It reads the
+  rendered pages and makes no requests. Leave it out if scripts create the
+  targets. Links to other pages are not checked.
+
 The head contains UTF-8 charset, viewport, title, description, canonical link,
 `og:title`, `og:description`, `og:url`, `og:type`, shared head, page head and
 module scripts, in order. Empty origin omits canonical, `og:url`, `sitemap.xml`
@@ -634,8 +644,8 @@ takes about 1.2 GB in `%LOCALAPPDATA%\ubi\cache\desktop` on Windows or
 delete the folder to free the space. Simultaneous packages take turns.
 `CARGO_TARGET_DIR` still chooses where compiled dependencies go.
 
-Antivirus software can scan every executable a build writes. In 0.6, which is in
-development, Windows builds no longer rewrite a finished executable. Bitdefender
+Antivirus software can scan every executable a build writes. Since 0.6,
+Windows builds no longer rewrite a finished executable. Bitdefender
 then scans it once per build instead of twice. On one Windows PC, a native build
 fell from 0.90 to 0.83 seconds, and a desktop package that embeds its sources
 from 0.48 to 0.28. The first launch takes as long as before.
@@ -683,6 +693,58 @@ ubi build examples/maps/main.ubi --backend native
 rustup target add wasm32-unknown-unknown
 ubi build examples/maps/main.ubi --backend wasm
 ```
+
+### Fast native builds
+
+`ubi build --backend native --fast` skips rustc and turns the program into machine
+code with Cranelift. It is an experiment for development builds, and released CLIs
+do not include it. In a checkout, save this as `main.ubi`:
+
+```ubi
+fn factorial(n: int) -> int { if n <= 1 { 1 } else { n * factorial(n - 1) } }
+export fn main() -> int { factorial(10) }
+```
+
+Then build the CLI with the `cranelift` feature and use it. The program prints
+`3628800`:
+
+```powershell
+cargo build --release --features cranelift --bin ubi
+./target/release/ubi build main.ubi --backend native --fast
+./.ubi-build/ubi-app
+```
+
+It supports `int`, `bool`, `string` and `unit` values, records, tuples, enums,
+`Option` and `Result`. It also supports `match`, `?`, `??`, `if`, `while`, `for` over
+ranges and strings, variables and calls. These built-in functions work on strings and
+numbers: `length`, `toString`, `parseInt`, `contains`, `startsWith`, `endsWith`,
+`indexOf`, `lastIndexOf`, `trim`, `asciiLower`, `asciiUpper`, `reverseString`,
+`replace` and `slice`. Only functions that `main` can reach count. If they use
+anything else, such as lists, maps, floats, generic functions or `Console`, the whole
+program compiles through Rust as usual and a note on stderr says why:
+
+```text
+Compiled with Rust instead: main.ubi:3: `length`
+```
+
+Values, faults and exit codes are the same either way. Cranelift optimizes less
+than rustc, so leave `--fast` off for releases.
+
+On one Windows PC, a build after a one-line edit took this long:
+
+| Program | `--backend native` | With `--fast` |
+| --- | ---: | ---: |
+| 500 integer functions | 2.84 s | 0.24 s |
+| 2,000 integer functions | 10.13 s | 0.44 s |
+| 500 string functions | 14.00 s | 0.30 s |
+| 2,000 string functions | 48.71 s | 0.67 s |
+| 500 functions with records and `match` | 11.01 s | 0.37 s |
+| 2,000 functions with records and `match` | 45.34 s | 1.02 s |
+
+The first fast build also compiles a small runtime with rustc, which takes about
+half a second, and keeps it in `cache/native` under Ubi's data folder. It links with
+Microsoft's linker on Windows and `cc` elsewhere, both of which Rust needs too.
+macOS has not been tested.
 
 For desktop builds, use a CLI built from a local checkout and a fresh output
 directory. The generated project depends on that checkout.
@@ -1121,6 +1183,11 @@ Unknown name: missing
   --> src/main.ubi:7:9
 ```
 
+Since 0.6, errors for misspelled names and fields suggest the closest
+one, for example ``Unknown name: totla. Did you mean `total`?``. An incomplete
+`match` names the missing cases. `null`, `Some(x)`, `print`, `items.push(x)` and
+`match` without parentheses each say what to write in Ubi instead.
+
 In a terminal, the message also shows the source line:
 
 ```text
@@ -1311,6 +1378,11 @@ The runnable [example](../examples/project/ubi.json) emits its shared modules to
 `ubi check` or `ubi build` inside a project reads its `ubi.json`; `--out-dir` can
 override the build directory. Explicit source commands above still work.
 
+API projects made with `--template api` have no `ubi.json`, because `server` is a
+package and preview target, not a project target. Since 0.6, `ubi check`,
+`ubi inspect` and `ubi fmt` use `main.ubi` there. In 0.5, name the file, as in
+`ubi check main.ubi`.
+
 By default all targets produce JavaScript ES modules. `build` emits shared logic; `package`
 adds the project's public interface and selected web, CLI or mobile host. Desktop
 packages are native executables.
@@ -1337,6 +1409,11 @@ commands above.
 Registration follows Microsoft's [file association guidance](https://learn.microsoft.com/en-us/windows/win32/shell/fa-file-types).
 
 ## Development commands
+
+`ubi help` lists every command, and `ubi check --help` shows the options of one
+with an example. Both work outside a project, print to stdout and exit with
+code 0. In 0.5, `ubi` lists the commands but `--help` after a
+command is an error.
 
 `ubi doc lib.ubi > API.md` writes checked export signatures and doc comments.
 `ubi test --watch` reruns the selected suite when the entry or its imported

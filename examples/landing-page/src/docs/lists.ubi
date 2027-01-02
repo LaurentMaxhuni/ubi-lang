@@ -32,22 +32,6 @@ export fn listsGuide() -> Guide {
                     "    f\"{(first.join(\"\"))} {(longer.join(\"\"))} {(changed.join(\"\"))}\"",
                     "}"
                 ]),
-                Part.Error([
-                    "[error UBI0002: Syntax error]",
-                    "Unclosed interpolation",
-                    "  --> main.ubi:5:6"
-                ]),
-                Part.Text("That one is a mistake worth seeing once: the `{ }` in an `f` text can't contain quotes. Give the value a name first."),
-                Part.File("main.ubi", [
-                    "fn joined(items: List<string>) -> string { items.join(\"\") }",
-                    "",
-                    "export fn main() -> string {",
-                    "    let first = [\"a\", \"b\"]",
-                    "    let longer = append(first, \"c\")",
-                    "    let changed = set(longer, 0, \"z\") ?? longer",
-                    "    f\"{(joined(first))} {(joined(longer))} {(joined(changed))}\"",
-                    "}"
-                ]),
                 Part.Output(["ab abc zbc"]),
                 Part.Text("`set` gives an `Option` too: `Option.None` if there is no item at that place.")
             ] },

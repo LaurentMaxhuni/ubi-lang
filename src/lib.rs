@@ -1,6 +1,8 @@
 // Compiler library; source loading stays independent of filesystem access.
 
 mod analyzer;
+#[cfg(feature = "cranelift")]
+mod cranelift_backend;
 mod diagnostics;
 mod edit;
 mod effects;
@@ -10,6 +12,8 @@ mod interpreter;
 mod ir;
 mod js_backend;
 mod lexer;
+#[cfg(not(target_arch = "wasm32"))]
+mod native_store;
 // Generated Rust includes this file and uses the rest of it.
 #[allow(dead_code)]
 mod ordered_map;
@@ -346,6 +350,21 @@ impl Compiler {
                 (checked, None)
             }
         }
+    }
+
+    /// Machine code for a program that this CLI can compile without rustc, or what
+    /// stopped it. Errors in the program are left for the other backends to report.
+    #[cfg(feature = "cranelift")]
+    pub fn native_object(&self, entry: &str) -> Result<Vec<u8>, String> {
+        let program = ir::lower(self.analysis()).map_err(|error| error.message)?;
+        cranelift_backend::compile(&program, entry).map_err(|stopped| {
+            let place = stopped.span.and_then(|span| {
+                let source = std::str::from_utf8(self.source_bytes(&span.source_id)?).ok()?;
+                let line = source.get(..span.start)?.matches('\n').count() + 1;
+                Some(format!("{}:{line}: ", span.source_id))
+            });
+            format!("{}{}", place.unwrap_or_default(), stopped.reason)
+        })
     }
 
     pub fn build(&self) -> BuildResult {

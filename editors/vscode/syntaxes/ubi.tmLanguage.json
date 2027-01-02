@@ -11,7 +11,7 @@
           "begin": "\\{", "end": "\\}", "contentName": "meta.embedded.inline.ubi",
           "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.ubi" } },
           "endCaptures": { "0": { "name": "punctuation.section.embedded.end.ubi" } },
-          "patterns": [{ "name": "variable.other.readwrite.ubi", "match": "[A-Za-z_][A-Za-z_0-9]*" }]
+          "patterns": [{ "include": "$self" }, { "name": "variable.other.readwrite.ubi", "match": "[A-Za-z_][A-Za-z_0-9]*" }]
         }
       ]
     },

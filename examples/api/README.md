@@ -52,7 +52,13 @@ The exported handler can be synchronous or async. To enable storage, add
 - Requests expose `method`, decoded `path`, `query` (last value wins), lowercase
   `headers`, and a UTF-8 `body` up to 1 MiB. Encoded slashes in paths are rejected.
 - `route(req.path, "/tasks/:id")` returns an optional map of path parameters.
-  Handle HTTP methods explicitly. Use `json(status, value)` or `text(status, body)`.
+  Give each parameter its own name, as in `/events/:event/bookings/:booking`.
+  If a name repeats, the last value wins. A `routes()` table rejects repeats at startup.
+  Use `json(status, value)` or `text(status, body)`.
+- Check the path before the method. Answer a known path with an unsupported
+  method with 405 and an `Allow` header, and keep 404 for unknown paths.
+  The starter does this in `notAllowed` (since 0.6; the 0.5 starter sends
+  404 for `POST /health` and no `Allow` header).
 - The server binds to `127.0.0.1`. Any local process can reach it. It provides
   no authentication or TLS. For external traffic use an appropriately configured
   reverse proxy with an upstream Host matching the loopback address and port.
@@ -85,6 +91,8 @@ export fn echo(req: Request) -> Response { text(200, req.body) }
 ```
 
 Routes match in declaration order. Put literals before overlapping captures.
+If a path matches but its method does not, the server answers 405. Since 0.6
+the reply also lists the supported methods in `Allow`.
 The server checks handler names at startup. It supplies the request, then
 named `int`, `bool` or `string` values (path before query), then an optional
 final `Storage` capability. Use `Option<T>` for absent values.
@@ -118,6 +126,68 @@ mismatches return 400 and unsupported media types return 415.
 - Storage writes made by one handler call are saved together. If the handler
   faults, none of them are kept. Returning an error response is not a fault,
   so earlier writes stay.
+- Several servers on one machine can share a `--db` file since 0.6.
+  Each handler that takes `Storage` holds SQLite's write lock from start to
+  finish, so its reads, decision and writes happen as one step. Others wait up
+  to five seconds. After that the server answers 503 with `Retry-After: 1` and
+  saves nothing, so the client can send the same request again. Keep these
+  handlers short. In 0.5, run one server per file: two can read at the same
+  time, and then one fails to write. Do not put the file on a network drive.
+
+## Test handlers with storage
+
+Since 0.6, a test can take a `Storage`. Each one gets its own empty
+store in memory, so tests cannot see each other's data or your `--db` file. Call
+`handle` as often as you need in one test:
+
+```ubi
+import { Request, Response } from "@ubi/server";
+import { handle } from "../main.ubi";
+
+fn send(store: Storage, method: string, path: string, body: string) -> Response effects(storage) {
+    handle(Request { method: method, path: path, body: body, query: mapEmpty(), headers: mapEmpty(), params: mapEmpty() }, store)
+}
+
+export fn test_rejected_tasks_change_nothing(store: Storage) -> bool effects(storage) {
+    let rejected = send(store, "PUT", "/tasks/42", "{\"title\":1}");
+    let read = send(store, "GET", "/tasks/42", "");
+    rejected.status == 400 && read.status == 404
+}
+```
+
+These tests call your function directly. They do not run routing, middleware or
+the rollback after a fault.
+
+## Save records without choosing keys
+
+Since 0.6, `@ubi/storage` can number records for you. `insertJson`
+returns the new ID, and `listJson` reads one page, oldest first:
+
+```ubi
+import { SavedPage, insertJson, listJson } from "@ubi/storage";
+
+export record Lead { email: string }
+fn decodeLead(body: string) -> Option<Lead> { jsonDecode(body) }
+
+export fn add(store: Storage, lead: Lead) -> Result<int, HostError> effects(storage) {
+    insertJson(store, "leads", lead)
+}
+export fn page(store: Storage, after: int) -> Result<SavedPage<Lead>, HostError> effects(storage) {
+    listJson(store, "leads", after, 20, decodeLead)
+}
+```
+
+Start with `after` 0, then pass `next` until it is `None`. Use
+`recordKey("leads", id)` with `readJson`, `writeJson` or `storageRemove` for one
+record. IDs count up from 1 and are not reused, so they reveal how many records
+exist. Check who is asking before you return a list.
+
+To get these functions in a project made with 0.5:
+
+1. Run `ubi remove @ubi/storage`. This keeps the installed files.
+2. Move `ubi_modules/@ubi/storage` out of the project, or delete it if you
+   haven't edited it.
+3. Run `ubi add @ubi/storage`.
 
 ## Release build
 

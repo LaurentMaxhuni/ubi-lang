@@ -385,3 +385,63 @@ fn a_wrong_subject_is_one_error_without_hidden_names() {
         assert_eq!(messages, [message], "{body}");
     }
 }
+
+#[test]
+fn interpolation_expressions_can_contain_strings() {
+    for (value, expected) in [
+        (r#"f"{(join(["a", "b"], ", "))}""#, r#""a, b""#),
+        (r#"f"<{("}")}> {("{")} {{x}}""#, r#""<}> { {x}""#),
+        (r#"f"{(join(["a", "b"], "\""))}\"""#, r#""a\"b\"""#),
+        (r#"f"{("\\")}{("\u{7d}")}""#, r#""\\}""#),
+        (r#"f"{(f"{(f"{("deep")}!")}?")}""#, r#""deep!?""#),
+        (r#"f"{(if 1 < 2 { "yes" } else { "no" })}""#, r#""yes""#),
+        (r#"f"{("a // b")}""#, r#""a // b""#),
+        (r#"f"{(length("é"))} é {("é")}""#, r#""1 é é""#),
+    ] {
+        let source = format!("export fn main() -> bool {{\n    {value} == {expected}\n}}\n");
+        check(&source, true);
+        assert_eq!(ubi_lang::format_source(&source).unwrap(), source);
+    }
+}
+
+#[test]
+fn broken_interpolations_say_what_is_wrong() {
+    let message = |body: &str| {
+        let mut compiler = ubi_lang::Compiler::new();
+        let source = format!("export fn main() -> string {{\n{body}\n}}");
+        match compiler.add_source("main.ubi", source) {
+            Err(error) => format!("{error:?}"),
+            Ok(_) => format!("{:?}", compiler.check().diagnostics),
+        }
+    };
+    for body in [
+        r#"f"{name""#,
+        r#"f"{(join(a, ", ")""#,
+        r#"f"{("a}")""#,
+        r#"f"{ {a} ""#,
+    ] {
+        let found = message(body);
+        assert!(found.contains("Unclosed interpolation"), "{body}: {found}");
+    }
+    let found = message(r#"f"{join(a, ", ")}""#);
+    assert!(found.contains("other expression in parentheses"), "{found}");
+}
+
+#[test]
+fn hostile_interpolations_finish_quickly() {
+    let started = std::time::Instant::now();
+    for text in [
+        "f\"{".repeat(50_000),
+        "f\"{(".repeat(50_000),
+        format!("f\"{}\"", "{ ".repeat(100_000)),
+        format!("{}1{}", "f\"{(".repeat(5_000), ")}\"".repeat(5_000)),
+    ] {
+        let mut compiler = ubi_lang::Compiler::new();
+        let _ = compiler.add_source(
+            "main.ubi",
+            format!("export fn main() -> string {{ {text} }}"),
+        );
+        assert!(!compiler.check().diagnostics.is_empty());
+    }
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+}

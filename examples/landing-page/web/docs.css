@@ -460,6 +460,8 @@ dialog button {
 .source[data-kind='output'],
 .source[data-kind='printed'],
 .source[data-kind='error'] {
+  --scroll-thumb: var(--muted);
+  --scroll-thumb-hover: var(--accent);
   background: var(--tint);
   color: var(--ink);
   margin-top: 10px;

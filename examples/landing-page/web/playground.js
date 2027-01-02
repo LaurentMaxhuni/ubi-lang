@@ -90,7 +90,7 @@ export fn view(name: string) View<Message> {
   },
   'Ubi UI · Stars': {
     'main.ubi': `import { View, Event, Prop } from "./ubi_modules/@ubi/ui/core.ubi";
-import { window, column, heading, button } from "@ubi/ui";
+import { window, column, row, heading, button } from "@ubi/ui";
 import { label } from "./score.ubi";
 
 export enum Message { Add, Clear }
@@ -107,10 +107,12 @@ export fn update(n: int, event: Event<Message>) int {
 
 export fn view(n: int) View<Message> {
     window("app", [Prop.Center(true)], [
-        column("counter", [Prop.Width(210)], [
+        column("counter", [Prop.Center(true)], [
             heading("score", label(n), 2),
-            button("add", "Add a star", Message.Add, []),
-            button("clear", "Start over", Message.Clear, [])
+            row("actions", [Prop.Center(true)], [
+                button("add", "Add a star", Message.Add, []),
+                button("clear", "Start over", Message.Clear, [])
+            ])
         ])
     ])
 }`,

@@ -1,25 +1,30 @@
-import { Element, el, attr, text } from "@ubi/web";
+import { Element, Attribute, el, attr, text } from "@ubi/web";
 import { concat, box, link, heading, icon } from "./dom.ubi";
 
-fn navLink(route: string, url: string, label: string, symbol: string) Element {
+fn navProps(route: string, url: string) List<Attribute> {
     let props = [attr("href", url)];
-    let attributes = if (url == "/docs.html" && startsWith(route, "/docs/")) { append(props, attr("aria-current", "true")) } else if (route == url) { append(props, attr("aria-current", "page")) } else { props };
-    el("a", attributes, [
-        icon(symbol),
-        text(label)
-    ])
+    if (url == "/docs.html" && startsWith(route, "/docs/")) { append(props, attr("aria-current", "true")) } else if (route == url) { append(props, attr("aria-current", "page")) } else { props }
 }
+
+fn navLink(route: string, url: string, label: string, symbol: string) Element = el("a", navProps(route, url), [icon(symbol), text(label)])
+
+// Desktop shows these in the footer only. The mobile menu has room for them.
+fn menuLink(route: string, url: string, label: string, symbol: string) Element {
+    el("a", append(navProps(route, url), attr("class", "menu-link")), [icon(symbol), text(label)])
+}
+
+fn footerLink(route: string, url: string, label: string) Element = el("a", navProps(route, url), [text(label)])
 
 fn navigation(route: string) Element {
     let start = [attr("class", "start-link"), attr("href", "/get-started.html")];
     el("nav", [attr("id", "links"), attr("aria-label", "Main")], [
+        navLink(route, "/docs.html", "Docs", "book-open"),
         navLink(route, "/playground.html", "Playground", "code-xml"),
-        navLink(route, "/platforms.html", "Platforms", "layers"),
-        navLink(route, "/components.html", "Ubi UI", "layout-grid"),
         navLink(route, "/examples.html", "Examples", "panels-top-left"),
         navLink(route, "/packages.html", "Packages", "package"),
-        navLink(route, "/docs.html", "Docs", "book-open"),
-        navLink(route, "/community.html", "Community", "message-square"),
+        menuLink(route, "/platforms.html", "Platforms", "layers"),
+        menuLink(route, "/components.html", "Ubi UI", "layout-grid"),
+        menuLink(route, "/community.html", "Community", "message-square"),
         el("a", if (route == "/get-started.html") { append(start, attr("aria-current", "page")) } else { start }, [text("Get started "), icon("arrow-right")])
     ])
 }
@@ -64,6 +69,17 @@ export fn page(route: string, skip: string, hero: Element, content: List<Element
     let end = [
         el("footer", [], [
             brand(route),
+            el("div", [attr("class", "footer-links"), attr("role", "navigation"), attr("aria-label", "Footer")], [
+                footerLink(route, "/get-started.html", "Get started"),
+                footerLink(route, "/docs.html", "Docs"),
+                footerLink(route, "/playground.html", "Playground"),
+                footerLink(route, "/examples.html", "Examples"),
+                footerLink(route, "/packages.html", "Packages"),
+                footerLink(route, "/platforms.html", "Platforms"),
+                footerLink(route, "/components.html", "Ubi UI"),
+                footerLink(route, "/community.html", "Community"),
+                footerLink(route, "/roadmap.html", "Roadmap")
+            ]),
             el("a", [attr("href", if (route == "/") { "#home" } else { "#top" })], [text("Back to top"), icon("arrow-up")])
         ]),
         el("div", [attr("role", "status")], []),

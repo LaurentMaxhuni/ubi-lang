@@ -96,6 +96,21 @@ struct Arguments {
     capture: Option<PathBuf>,
     request: Option<PathBuf>,
     apply: bool,
+    web: crate::package::WebOptions,
+}
+
+/// Help that someone asked for goes to stdout and succeeds.
+pub(crate) fn show_help(all: bool, help: Result<String, String>) -> std::process::ExitCode {
+    let style = terminal::stdout();
+    match help {
+        Ok(_) if all && style.pretty() => print!("{}", screens::help(style)),
+        Ok(text) => print!("{text}"),
+        Err(error) => {
+            eprintln!("[error: Ubi CLI]\n{error}");
+            return std::process::ExitCode::from(2);
+        }
+    }
+    std::process::ExitCode::SUCCESS
 }
 
 pub(crate) fn run(
@@ -124,11 +139,7 @@ fn run_inner(
 ) -> Result<u8, String> {
     let mut args = arguments.into_iter().peekable();
     let started = Instant::now();
-    if terminal::stderr().pretty()
-        && args
-            .peek()
-            .is_none_or(|a| matches!(a.to_str(), Some("help" | "--help" | "-h")))
-    {
+    if terminal::stderr().pretty() && args.peek().is_none() {
         write!(stderr, "{}", screens::help(terminal::stderr())).map_err(|e| e.to_string())?;
         return Ok(2);
     }
@@ -286,6 +297,16 @@ fn run_inner(
             ("main.ubi".to_owned(), arguments.target.clone())
         }
         None if arguments.command == Command::Test => ("tests/main.ubi".to_owned(), None),
+        // API projects have no ubi.json. `dev`, `serve` and `package` use main.ubi too.
+        None if matches!(
+            arguments.command,
+            Command::Check | Command::Inspect | Command::Format
+        ) && arguments.target.is_none()
+            && crate::project::missing(&root)?
+            && root.join("main.ubi").is_file() =>
+        {
+            ("main.ubi".to_owned(), None)
+        }
         Some(entry) => (
             entry.clone(),
             if matches!(arguments.command, Command::Package | Command::Dev) {
@@ -612,6 +633,21 @@ fn run_inner(
                 }) {
                     return Err("Use an explicit entry or a matching project target".into());
                 }
+                #[cfg(feature = "cranelift")]
+                let skipped = if arguments.fast && arguments.command == Command::Build {
+                    match fast_build(&compiler, &entry, &out_dir) {
+                        Ok(()) => {
+                            let check = compiler.check();
+                            let status =
+                                report_check(&compiler, &check, arguments.json, stdout, stderr)?;
+                            finish(stderr, status, arguments.json, started, &built)?;
+                            return Ok(status);
+                        }
+                        Err(reason) => Some(reason),
+                    }
+                } else {
+                    None
+                };
                 let emission = if arguments.mobile_ui {
                     RustTarget::Desktop
                 } else {
@@ -648,6 +684,11 @@ fn run_inner(
                         write_artifacts(&out_dir, &BTreeMap::from([("ubi.rs".into(), source)]))?;
                     } else {
                         compile_platform(&out_dir, backend, &source, &arguments)?;
+                        #[cfg(feature = "cranelift")]
+                        if let Some(reason) = skipped.filter(|_| !arguments.json) {
+                            writeln!(stderr, "Compiled with Rust instead: {reason}")
+                                .map_err(|e| e.to_string())?;
+                        }
                     }
                 }
                 let status = report(
@@ -676,6 +717,7 @@ fn run_inner(
                     target.as_deref().unwrap(),
                     &out_dir,
                     files,
+                    arguments.web,
                 )?;
             } else {
                 write_artifacts(&out_dir, files)?;
@@ -765,40 +807,36 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         })
         .collect::<Result<Vec<_>, _>>()?
         .into_iter();
-    let command =
-        match args.next().as_deref() {
-            Some("doctor") => Command::Dependencies("doctor"),
-            Some("check") => Command::Check,
-            Some("test") => Command::Test,
-            Some("generate") => Command::Dependencies("generate"),
-            Some("publish") => Command::Dependencies("publish"),
-            Some("search") => Command::Dependencies("search"),
-            Some("add") => Command::Dependencies("add"),
-            Some("outdated") => Command::Dependencies("outdated"),
-            Some("update") => Command::Dependencies("update"),
-            Some("info") => Command::Dependencies("info"),
-            Some("tree") => Command::Dependencies("tree"),
-            Some("verify") => Command::Dependencies("verify"),
-            Some("list") => Command::Dependencies("list"),
-            Some("remove") => Command::Dependencies("remove"),
-            Some("install") => Command::Dependencies("install"),
-            Some("build") => Command::Build,
-            Some("run") => Command::Run,
-            Some("doc")=>Command::Doc,
-            Some("inspect") => Command::Inspect,
-            Some("edit") => Command::Edit,
-            Some("dev") => Command::Dev,
-            Some("serve") => Command::Serve,
-            Some("new") | Some("init") => Command::Init,
-            Some("package") => Command::Package,
-            Some("fmt") => Command::Format,
-            Some("ui") => Command::Ui,
-            Some("--version") => Command::Version,
-            _ => return Err(
-                "expected `doctor`, `check`, `test`, `inspect`, `edit`, `build`, `run`, `repl`, `script`, `dev`, `serve`, `new`, `init`, `package`, `generate`, `search`, `publish`, `add`, `install`, `list`, `remove`, `lsp`, `mcp`, `skill`, `fmt`, `ui`, or `--version`"
-                    .to_owned(),
-            ),
-        };
+    let command = match args.next().as_deref() {
+        Some("doctor") => Command::Dependencies("doctor"),
+        Some("check") => Command::Check,
+        Some("test") => Command::Test,
+        Some("generate") => Command::Dependencies("generate"),
+        Some("publish") => Command::Dependencies("publish"),
+        Some("search") => Command::Dependencies("search"),
+        Some("add") => Command::Dependencies("add"),
+        Some("outdated") => Command::Dependencies("outdated"),
+        Some("update") => Command::Dependencies("update"),
+        Some("info") => Command::Dependencies("info"),
+        Some("tree") => Command::Dependencies("tree"),
+        Some("verify") => Command::Dependencies("verify"),
+        Some("list") => Command::Dependencies("list"),
+        Some("remove") => Command::Dependencies("remove"),
+        Some("install") => Command::Dependencies("install"),
+        Some("build") => Command::Build,
+        Some("run") => Command::Run,
+        Some("doc") => Command::Doc,
+        Some("inspect") => Command::Inspect,
+        Some("edit") => Command::Edit,
+        Some("dev") => Command::Dev,
+        Some("serve") => Command::Serve,
+        Some("new") | Some("init") => Command::Init,
+        Some("package") => Command::Package,
+        Some("fmt") => Command::Format,
+        Some("ui") => Command::Ui,
+        Some("--version") => Command::Version,
+        _ => return Err(crate::help::unknown()),
+    };
 
     let mut entry = None;
     let mut operands = Vec::new();
@@ -839,6 +877,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     let mut capture = None;
     let mut request = None;
     let mut apply = false;
+    let mut web = crate::package::WebOptions::default();
     while let Some(argument) = args.next() {
         if command == Command::Version {
             return Err("`--version` accepts no additional arguments".to_owned());
@@ -1020,10 +1059,16 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
                 ))
             }
             "--msi" if command == Command::Package && !branding.msi => branding.msi = true,
+            "--static" if command == Command::Package && !web.html_only => web.html_only = true,
+            "--check-links" if command == Command::Package && !web.check_links => {
+                web.check_links = true
+            }
             "--services" if matches!(command, Command::Package | Command::Build) && !services => {
                 services = true
             }
-            "--fast" if command == Command::Package && !fast => fast = true,
+            "--fast" if matches!(command, Command::Package | Command::Build) && !fast => {
+                fast = true
+            }
             "--standalone" if command == Command::Package => {
                 if standalone {
                     return Err("`--standalone` may be specified only once".into());
@@ -1155,6 +1200,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if command == Command::Package && target.is_none() {
         return Err("expected `package [entry] --target <target>`".to_owned());
     }
+    if (web.html_only || web.check_links) && target.as_deref() != Some("web") {
+        return Err("--static and --check-links require --target web".into());
+    }
     // Desktop packages are always native executables.
     standalone |= command == Command::Package && target.as_deref() == Some("desktop");
     branding.validate(standalone)?;
@@ -1200,7 +1248,16 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
     if services && (backend != Some(Some(RustTarget::Desktop)) || state_key.is_some()) {
         return Err("--services requires a desktop build without --state-key".into());
     }
-    if fast && (backend != Some(Some(RustTarget::Desktop)) || branding.msi) {
+    if fast && command == Command::Build {
+        if backend != Some(Some(RustTarget::Native)) {
+            return Err("build --fast requires --backend native".into());
+        }
+        if !cfg!(feature = "cranelift") {
+            return Err(
+                "build --fast needs a ubi built with `cargo build --features cranelift`".into(),
+            );
+        }
+    } else if fast && (backend != Some(Some(RustTarget::Desktop)) || branding.msi) {
         return Err("--fast requires a desktop package without --msi".into());
     }
     if command == Command::Ui && (entry.is_none() || (smoke && capture.is_some())) {
@@ -1277,6 +1334,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Argu
         capture,
         request,
         apply,
+        web,
     })
 }
 
@@ -1433,7 +1491,29 @@ fn run_tests(
                     Err(fault) => Some(fault.to_string()),
                 }
             }
-            _ => Some("expected a pure synchronous test with signature () -> bool".to_owned()),
+            // A fresh store for each test, so none can see another's data.
+            DeclarationSummary::Function {
+                parameters,
+                return_type,
+                asynchronous: false,
+                effects,
+            } if matches!(&parameters[..], [store] if store.ty == "Storage")
+                && effects == ["storage"]
+                && test.type_parameters.is_empty()
+                && return_type == "bool" =>
+            {
+                let store = ubi_lang::serve::memory_storage()?;
+                match runtime.invoke_cli(entry, &test.name, &[], Some(store)) {
+                    Ok(serde_json::Value::Bool(true)) => None,
+                    Ok(_) => Some("returned false".to_owned()),
+                    Err(
+                        CliInvocationError::Invalid(text)
+                        | CliInvocationError::Fault(text)
+                        | CliInvocationError::ProgramFault { message: text, .. },
+                    ) => Some(text),
+                }
+            }
+            _ => Some("expected a synchronous test: () -> bool, or (store: Storage) -> bool effects(storage)".to_owned()),
         };
         passed += usize::from(error.is_none());
         if json {
@@ -2756,6 +2836,18 @@ fn mobile_project(
         },
     )?;
     replace_artifact(&dir.join(name), archive)
+}
+
+/// Builds an executable without rustc, or says why it could not.
+#[cfg(feature = "cranelift")]
+fn fast_build(compiler: &Compiler, entry: &str, out_dir: &Path) -> Result<(), String> {
+    let object = compiler.native_object(entry)?;
+    let cache = crate::project::home().join("cache/native");
+    let name = format!("ubi-app{}", std::env::consts::EXE_SUFFIX);
+    crate::native_link::link(&object, &cache, &name, |program| {
+        fs::create_dir_all(out_dir).map_err(|e| format!("cannot create output directory: {e}"))?;
+        replace_output(&out_dir.join(&name), Contents::Built(program))
+    })
 }
 
 fn compile_platform(

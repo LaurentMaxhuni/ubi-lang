@@ -421,7 +421,8 @@ impl Parser<'_> {
             } else if rest.starts_with('}') {
                 return Err(self.error_previous("Unmatched closing brace in interpolation"));
             } else if rest.starts_with('{') {
-                let Some(close) = rest.find('}') else {
+                let Some(close) = crate::lexer::interpolation_end(rest, 0).map(|end| end - 1)
+                else {
                     return Err(self.error_previous("Unclosed interpolation"));
                 };
                 let path = &rest[1..close];
@@ -471,9 +472,9 @@ impl Parser<'_> {
                             || part == "_"
                             || crate::KEYWORDS.contains(&part)
                         {
-                            return Err(
-                                self.error_previous("Interpolation requires a name or field path")
-                            );
+                            return Err(self.error_previous(
+                                "Interpolation requires a name or field path. Put any other expression in parentheses",
+                            ));
                         }
                         let at = span(offset, offset + part.len());
                         field = Some(if let Some(object) = field {

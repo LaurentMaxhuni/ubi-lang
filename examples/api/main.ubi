@@ -1,4 +1,4 @@
-import { Request, Response, json, route, text } from "@ubi/server";
+import { Request, Response, header, json, route, text } from "@ubi/server";
 import { readJson, writeJson } from "@ubi/storage";
 
 record Task { title: string, done: bool }
@@ -10,9 +10,13 @@ fn taskId(path: string) -> Option<string> {
     mapGet(params, "id")
 }
 
+fn notAllowed(methods: string) -> Response {
+    json(405, "Use " + methods).header("Allow", methods)
+}
+
 export fn handle(req: Request, store: Storage) -> Response effects(storage) {
-    if (req.path == "/health" && req.method == "GET") {
-        return text(200, "ok");
+    if (req.path == "/health") {
+        return if (req.method == "GET") { text(200, "ok") } else { notAllowed("GET") };
     };
     let id = taskId(req.path) ?? "";
     if (id == "") { return json(404, "Route not found"); };
@@ -32,7 +36,7 @@ export fn handle(req: Request, store: Storage) -> Response effects(storage) {
             Result.Err(_) => json(500, "Delete failed")
         };
     };
-    if (req.method != "GET") { return json(405, "Use GET, PUT or DELETE"); };
+    if (req.method != "GET") { return notAllowed("GET, PUT, DELETE"); };
     match (readJson(store, key, decodeTask)) {
         Result.Err(_) => json(500, "Read failed"),
         Result.Ok(saved) => match (saved) {

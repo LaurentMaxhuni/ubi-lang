@@ -7,6 +7,63 @@
 * {
   box-sizing: border-box;
 }
+:root {
+  --scroll-thumb: #7890b8;
+  --scroll-thumb-hover: #174fd9;
+  --scroll-track: #fafcff;
+}
+:root.night {
+  --scroll-thumb: #536ca3;
+  --scroll-thumb-hover: #97baff;
+  --scroll-track: #080f28;
+}
+/* Code blocks are dark in both themes. */
+.source {
+  --scroll-thumb: #ffffff70;
+  --scroll-thumb-hover: #ffffffb0;
+}
+/* Setting scrollbar-color or scrollbar-width turns off the rounded version in Chrome. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+  :root {
+    scrollbar-width: auto;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+}
+/* Touch screens keep their own scrollbars, and so do high contrast themes. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  /* Chrome styles the page scrollbar from body. */
+  :is(:root, body)::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  :is(:root, body)::-webkit-scrollbar-track,
+  :is(:root, body)::-webkit-scrollbar-corner {
+    background: var(--scroll-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    min-width: 40px;
+    min-height: 40px;
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background: var(--scroll-thumb) content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--scroll-thumb-hover);
+  }
+}
 body {
   margin: 0;
   font:
@@ -852,15 +909,15 @@ details[open] summary {
 }
 @media (min-width: 701px) {
   nav a,
-  footer a:last-child {
+  footer > a:last-child {
     position: relative;
   }
   nav a:hover,
-  footer a:last-child:hover {
+  footer > a:last-child:hover {
     text-decoration: none;
   }
   nav a::after,
-  footer a:last-child::after {
+  footer > a:last-child::after {
     content: '';
     position: absolute;
     inset: auto 0 -3px;
@@ -870,7 +927,7 @@ details[open] summary {
     transform-origin: left;
   }
   nav a:is(:hover, :focus-visible)::after,
-  footer a:last-child:is(:hover, :focus-visible)::after {
+  footer > a:last-child:is(:hover, :focus-visible)::after {
     scale: 1;
   }
 }
@@ -998,15 +1055,7 @@ html:has(body[data-paused='true']) {
   header .brand {font-size:26px;gap:6px}
 }
 @media(min-width:901px) and (max-width:1140px){
-  header nav {gap:18px}
   header {width:94%}
-}
-@media(min-width:701px) and (max-width:780px){
-  header nav {gap:8px;font-size:12px}
-  header .brand {font-size:0;gap:0}
-}
-@media(min-width:901px) and (max-width:1080px){
-  header .github {font-size:0;gap:0}
 }
 @media (max-width: 700px) {
   .examples h1 { font-size: clamp(38px, 11vw, 54px); }
@@ -1049,17 +1098,28 @@ footer a:has(.ubi-icon),.copy:has(.ubi-icon) { display:inline-flex; align-items:
 footer a .ubi-icon,.copy .ubi-icon,#browse .ubi-icon { width:15px; height:15px; flex:none; }
 #browse[aria-expanded="true"] .ubi-icon { rotate:180deg; }
 #links a .ubi-icon { flex:none; }
-@media(min-width:1200px) {
-  #links { gap:clamp(13px,1.65vw,28px); }
-  #links a:has(.ubi-icon):not(.start-link) { display:inline-flex; align-items:center; gap:6px; }
+@media(min-width:701px) {
+  #links .menu-link { display:none; }
+  #links { gap:clamp(18px,2.2vw,32px); }
+  #links a:has(.ubi-icon):not(.start-link,.menu-link) { display:inline-flex; align-items:center; gap:6px; }
   #links a > .ubi-icon { display:block; width:15px; height:15px; opacity:.72; }
 }
 @media(prefers-reduced-motion:no-preference) { #browse .ubi-icon { transition:rotate 150ms ease-out; } }
 
+.footer-links { display:flex; flex-wrap:wrap; gap:8px 20px; font-size:14px; }
+.footer-links a[aria-current] { font-weight:700; }
+body > footer { gap:20px 32px; height:auto; min-height:96px; padding:24px 0; }
+body > footer > a { flex:none; }
+@media(max-width:900px) {
+  body > footer { flex-wrap:wrap; }
+  .footer-links { order:1; width:100%; }
+  .footer-links a { padding:6px 0; }
+}
+
 /* Empty icons only need space when scripts can fill them. */
 @media (scripting: none) {
   :not(#run) > [data-site-icon] { width: 0 !important; height: 0 !important; }
-  footer a:has([data-site-icon]), #links a:has([data-site-icon]):not(.start-link) { display: inline; }
+  footer a:has([data-site-icon]), #links a:has([data-site-icon]):not(.start-link,.menu-link) { display: inline; }
 }
 
 /* The platform guide follows its description; only the hero uses centered actions. */

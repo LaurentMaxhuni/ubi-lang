@@ -22,12 +22,12 @@ impl Store {
     }
 
     /// Group one handler's writes so a fault cannot leave only some of them.
-    #[allow(dead_code)] // The UI host shares this file but has no requests.
+    /// Taking the write lock first lets servers share a file: a later handler
+    /// waits up to five seconds, then reads what the earlier one saved.
     pub fn begin(&self) -> rusqlite::Result<()> {
-        self.0.execute_batch("BEGIN")
+        self.0.execute_batch("BEGIN IMMEDIATE")
     }
 
-    #[allow(dead_code)]
     pub fn finish(&self, keep: bool) -> rusqlite::Result<()> {
         let result = self
             .0

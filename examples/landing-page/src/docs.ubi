@@ -1,5 +1,5 @@
 import { Element, el, attr, text } from "@ubi/web";
-import { heading, icon, link } from "./dom.ubi";
+import { concat, heading, icon, link } from "./dom.ubi";
 import { page } from "./layout.ubi";
 import { Guide } from "./docs/guide.ubi";
 import { guides } from "./docs/contents.ubi";
@@ -50,9 +50,11 @@ fn groupNote(group: string) -> string {
     }
 }
 
-fn card(guide: Guide) -> Element {
-    el("li", [], [link(guide.path, guide.title), el("p", [], [text(guide.lead)])])
+fn row(url: string, title: string, about: string) -> Element {
+    el("li", [], [link(url, title), el("p", [], [text(about)])])
 }
+
+fn card(guide: Guide) -> Element { row(guide.path, guide.title, guide.lead) }
 
 fn overview(group: string) -> Element {
     el("div", [attr("class", "overview")], [
@@ -63,6 +65,14 @@ fn overview(group: string) -> Element {
 }
 
 export fn docsPage() -> List<Element> {
+    let start = el("div", [attr("class", "overview")], [
+        el("h2", [], [text("Get started")]),
+        el("p", [], [text("Set up Ubi on your computer, or try it in the browser first.")]),
+        el("ul", [], [
+            row("/get-started.html", "Install Ubi", "Install on Windows, macOS or Linux, then build and run your first task app."),
+            row("/playground.html", "Try the playground", "Write and run Ubi in your browser. There is nothing to install.")
+        ])
+    ]);
     let more = el("div", [attr("class", "overview")], [
         el("h2", [], [text("Look something up")]),
         el("p", [], [
@@ -72,7 +82,7 @@ export fn docsPage() -> List<Element> {
         ])
     ]);
     layout("/docs.html", [heading(1, "Ubi Docs"), searchButton()],
-        el("article", [attr("id", "reading")], append(map(groups(guides()), overview), more)))
+        el("article", [attr("id", "reading")], append(concat([start], map(groups(guides()), overview)), more)))
 }
 
 export fn guidePage(path: string) -> List<Element> {

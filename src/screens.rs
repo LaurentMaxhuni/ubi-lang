@@ -67,6 +67,7 @@ pub(super) fn help(style: Style) -> String {
     for line in ALSO.lines() {
         text.push_str(&format!("    {}\n", style.dim(line.trim())));
     }
+    text.push_str("\n  ubi <command> --help shows its options.\n");
     text
 }
 
@@ -197,7 +198,7 @@ mod tests {
             }
             let error = super::super::parse_arguments([name.into()]).err();
             assert!(
-                !error.unwrap_or_default().starts_with("expected `doctor`"),
+                !error.unwrap_or_default().starts_with("expected `new`"),
                 "{name}"
             );
         }

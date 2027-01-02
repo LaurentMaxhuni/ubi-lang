@@ -1,0 +1,240 @@
+// The part of a fast native build that is the same for every program. Ubi compiles it
+// once, then links each program's `ubi_entry` with it. Results match generated Rust.
+use std::rc::Rc;
+
+extern "C" {
+    // Stores the value and returns what it is.
+    fn ubi_entry(value: *mut i64) -> i32;
+}
+
+fn run() {
+    let mut value = 0;
+    match unsafe { ubi_entry(&mut value) } {
+        0 => println!("{}", value as i32),
+        1 => println!("{}", value != 0),
+        2 => println!(),
+        3 => println!("{}", unsafe { Rc::from_raw(value as Reference) }.text()),
+        4 => match &*unsafe { Rc::from_raw(value as Reference) } {
+            // Variants are numbered by name, so 0 is Err. It rejects the program's input.
+            Value::Group { tag: 0, fields, .. } => {
+                eprintln!("{}", fields[0].kept().text());
+                std::process::exit(2);
+            }
+            Value::Group { fields, .. } => println!("{}", fields[0].kept().text()),
+            Value::Text(_) => unreachable!(),
+        },
+        fault => {
+            eprintln!("UBI-R{:04}", fault - 10);
+            std::process::exit(1);
+        }
+    }
+}
+
+#[derive(Clone, PartialEq)]
+enum Value {
+    Text(String),
+    // A record, tuple, option or enum. `levels` counts the values nested in it, and itself.
+    Group { tag: i32, levels: u8, fields: Vec<Field> },
+}
+
+#[derive(Clone, PartialEq)]
+enum Field {
+    Plain(i64),
+    Kept(Rc<Value>),
+}
+
+impl Value {
+    fn text(&self) -> &str {
+        match self {
+            Value::Text(text) => text,
+            Value::Group { .. } => unreachable!(),
+        }
+    }
+    fn fields(&self) -> &[Field] {
+        match self {
+            Value::Group { fields, .. } => fields,
+            Value::Text(_) => unreachable!(),
+        }
+    }
+    fn levels(&self) -> u8 {
+        match self {
+            Value::Group { levels, .. } => *levels,
+            Value::Text(_) => 0,
+        }
+    }
+}
+
+impl Field {
+    fn kept(&self) -> &Rc<Value> {
+        match self {
+            Field::Kept(value) => value,
+            Field::Plain(_) => unreachable!(),
+        }
+    }
+}
+
+// A counted reference to a value. A function owns the references it receives, unless it
+// says that it borrows them.
+type Reference = *const Value;
+
+fn give(text: String) -> Reference {
+    Rc::into_raw(Rc::new(Value::Text(text)))
+}
+fn option(field: Option<Field>) -> Reference {
+    let levels = 1 + match &field {
+        Some(Field::Kept(value)) => value.levels(),
+        _ => 0,
+    };
+    let (tag, fields) = (field.is_some() as i32, field.into_iter().collect());
+    Rc::into_raw(Rc::new(Value::Group { tag, levels, fields }))
+}
+
+// Null if the value would nest more than 32 levels. Bit n of `kept` says that field n is
+// a reference, which now belongs to the group.
+#[no_mangle]
+unsafe extern "C" fn ubi_group(tag: i32, start: *const i64, count: usize, kept: i64) -> Reference {
+    let mut levels = 1;
+    let mut fields = Vec::with_capacity(count);
+    for index in 0..count {
+        let field = *start.add(index);
+        fields.push(if kept >> index & 1 == 0 {
+            Field::Plain(field)
+        } else {
+            let value = Rc::from_raw(field as Reference);
+            levels = levels.max(1 + value.levels());
+            Field::Kept(value)
+        });
+    }
+    if levels > 32 {
+        return std::ptr::null();
+    }
+    Rc::into_raw(Rc::new(Value::Group { tag, levels, fields }))
+}
+// Borrows the value.
+#[no_mangle]
+unsafe extern "C" fn ubi_tag(value: Reference) -> i32 {
+    match &*value {
+        Value::Group { tag, .. } => *tag,
+        Value::Text(_) => unreachable!(),
+    }
+}
+// Borrows the value, and the field still belongs to it.
+#[no_mangle]
+unsafe extern "C" fn ubi_peek(value: Reference, index: usize) -> i64 {
+    match &(&*value).fields()[index] {
+        Field::Plain(field) => *field,
+        Field::Kept(field) => Rc::as_ptr(field) as i64,
+    }
+}
+#[no_mangle]
+unsafe extern "C" fn ubi_optional_field(value: Reference, index: usize) -> Reference {
+    let value = Rc::from_raw(value);
+    let record = value.fields().first();
+    option(record.map(|record| record.kept().fields()[index].clone()))
+}
+#[no_mangle]
+unsafe extern "C" fn ubi_text(start: *const u8, length: usize) -> Reference {
+    let bytes = std::slice::from_raw_parts(start, length);
+    give(std::str::from_utf8_unchecked(bytes).to_owned())
+}
+#[no_mangle]
+unsafe extern "C" fn ubi_retain(value: Reference) {
+    Rc::increment_strong_count(value);
+}
+#[no_mangle]
+unsafe extern "C" fn ubi_release(value: Reference) {
+    Rc::decrement_strong_count(value);
+}
+// Where the scalar at `start` ends, or zero at the end of the text. Borrows it.
+#[no_mangle]
+unsafe extern "C" fn ubi_next(text: Reference, start: usize) -> usize {
+    let text = (*text).text();
+    text[start..].chars().next().map_or(0, |c| start + c.len_utf8())
+}
+// Borrows the text.
+#[no_mangle]
+unsafe extern "C" fn ubi_part(text: Reference, start: usize, end: usize) -> Reference {
+    give((*text).text()[start..end].to_owned())
+}
+
+macro_rules! functions {
+    ($($name:ident($($a:ident: $kind:ident),*) -> $output:ty $body:block)*) => { $(
+        #[no_mangle]
+        unsafe extern "C" fn $name($($a: functions!(@type $kind)),*) -> $output {
+            $(let $a = functions!(@own $kind $a);)*
+            $(let $a = functions!(@value $kind $a);)*
+            $body
+        }
+    )* };
+    (@type value) => { Reference };
+    (@type text) => { Reference };
+    (@type $other:ident) => { $other };
+    (@own value $a:ident) => { Rc::from_raw($a) };
+    (@own text $a:ident) => { Rc::from_raw($a) };
+    (@own $other:ident $a:ident) => { $a };
+    (@value text $a:ident) => { $a.text() };
+    (@value $other:ident $a:ident) => { $a };
+}
+
+functions! {
+    ubi_concat(a: value, b: text) -> Reference {
+        let Value::Text(mut joined) = Rc::unwrap_or_clone(a) else { unreachable!() };
+        joined.push_str(b);
+        give(joined)
+    }
+    ubi_equal(a: value, b: value) -> bool { a == b }
+    ubi_length(a: text) -> i32 { i32::try_from(a.chars().count()).unwrap_or(-1) }
+    ubi_int_text(a: i32) -> Reference { give(a.to_string()) }
+    ubi_bool_text(a: bool) -> Reference { give(a.to_string()) }
+    ubi_contains(a: text, b: text) -> bool { a.contains(b) }
+    ubi_starts_with(a: text, b: text) -> bool { a.starts_with(b) }
+    ubi_ends_with(a: text, b: text) -> bool { a.ends_with(b) }
+    ubi_index_of(a: text, b: text) -> i32 { string_index(a, b, false) }
+    ubi_last_index_of(a: text, b: text) -> i32 { string_index(a, b, true) }
+    ubi_trim(a: text) -> Reference { give(a.trim_matches([' ', '\t', '\r', '\n']).to_owned()) }
+    ubi_ascii_lower(a: text) -> Reference { give(a.to_ascii_lowercase()) }
+    ubi_ascii_upper(a: text) -> Reference { give(a.to_ascii_uppercase()) }
+    ubi_reverse(a: text) -> Reference { give(a.chars().rev().collect()) }
+    // Both give an option.
+    ubi_character(a: text, index: i32) -> Reference {
+        let found = a.chars().nth(index as usize);
+        option(found.map(|c| Field::Kept(Rc::new(Value::Text(c.to_string())))))
+    }
+    ubi_parse_int(a: text) -> Reference {
+        // Integers are stored without their sign, as compiled code stores them.
+        option(a.parse::<i32>().ok().map(|n| Field::Plain(i64::from(n as u32))))
+    }
+    ubi_replace(a: text, b: text, c: text) -> Reference { give(a.replace(b, c)) }
+    ubi_slice(a: text, start: i32, end: i32) -> Reference {
+        let start = start.max(0) as usize;
+        let count = (end.max(0) as usize).saturating_sub(start);
+        give(a.chars().skip(start).take(count).collect())
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn main() -> i32 {
+    // Rust does this before its own main. A closed pipe is then an ordinary error.
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn signal(signal: i32, handler: usize) -> usize;
+        }
+        const SIGPIPE: i32 = 13;
+        const SIG_IGN: usize = 1;
+        unsafe { signal(SIGPIPE, SIG_IGN) };
+    }
+    // The default main thread can be as small as 1 MiB, too little for the call limit.
+    match std::thread::Builder::new().stack_size(64 << 20).spawn(run) {
+        Ok(thread) => {
+            if thread.join().is_err() {
+                std::process::exit(101)
+            }
+        }
+        Err(error) => {
+            eprintln!("Cannot start the program: {error}");
+            std::process::exit(1);
+        }
+    }
+    0
+}

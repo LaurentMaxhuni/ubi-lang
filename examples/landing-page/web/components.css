@@ -94,8 +94,6 @@ aside {
   overflow: auto;
   max-height: calc(100dvh - 158px);
   position: relative;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
   overscroll-behavior: contain;
   padding-right: 8px;
 }

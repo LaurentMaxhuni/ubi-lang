@@ -809,3 +809,95 @@ slower than it would be now.
 Result: worth continuing, but only as a direct backend that skips rustc. The next
 step is to lower Ubi's own IR for integers, branches and calls, behind an option,
 and to fall back to Rust for anything else.
+
+## Cranelift backend, first slice (2026-12-31)
+
+Follows the trial above. `ubi build --backend native --fast` lowers Ubi's own IR to an
+object file for integers, booleans, branches, loops and calls. Anything else that
+`main` can reach sends the whole program through Rust, as before.
+
+Medians of five paired rounds after a one-line edit, on the same Windows x64 PC, with
+the program generator from `benchmarks/languages/run.py`:
+
+| Route | 500 functions | 2,000 functions |
+| --- | ---: | ---: |
+| Check only | 0.10 s | 0.18 s |
+| `--backend native` | 2.84 s | 10.13 s |
+| `--backend native --fast` | 0.24 s | 0.44 s |
+
+- **Linking.** The prototype linked through rustc, which took 507 ms here. A runtime
+  compiled once and kept, then linked by Microsoft's linker, takes 73 ms. LLD took
+  644 ms for the same job.
+- **Cost.** Cranelift grows the default release CLI from 9.0 to 14.5 MB, and a clean
+  release build from 36 to 138 seconds. It is therefore behind the `cranelift` Cargo
+  feature, off by default. Released CLIs do not include it.
+- **Fallback.** It covers whole programs, so there is one set of value layouts and no
+  calls between the two routes. The build says when and why it happened.
+- **Runtime speed.** A program of integer loops and recursion took 0.91 s,
+  against 0.89 s through optimizing rustc. Code that rustc can inline or fold will
+  differ more.
+
+Next: decide whether releases include it, then strings, lists and records.
+
+## Cranelift backend, strings (2027-01-01)
+
+Fast native builds now support strings. Medians after a one-line edit, on the same
+Windows x64 PC. The 500 row has five paired rounds and the 2,000 row three:
+
+| Route | 500 string functions | 2,000 string functions |
+| --- | ---: | ---: |
+| `--backend native` | 14.00 s | 48.71 s |
+| `--backend native --fast` | 0.30 s | 0.67 s |
+
+- **Layout.** A string is a pointer to Rust's own counted string. The runtime uses
+  the standard library for every operation, and shares index code with generated Rust.
+- **Ownership.** Every expression gives its user a reference, and calls take over the
+  references they receive. The compiler tracks what a function owns, including
+  operands that wait for later ones, and releases it on every way out of a block.
+- **Faults** end the program, so they release nothing.
+- **Checks.** A test counts what is still allocated when `main` returns. Removing the
+  release for `break` or `return` makes it fail.
+- **Program speed.** A loop that builds and searches 3 million short strings took
+  0.9 s, against 0.5 s through rustc.
+
+Next: records and lists, with the same ownership rules.
+
+## Cranelift backend, records and `match` (2027-01-01)
+
+Fast native builds now support records, tuples, enums, `Option`, `Result`, patterns
+and `?`. Medians after a one-line edit, on the same Windows x64 PC. Every function
+matches an enum and updates a record. The 500 row has three paired rounds and the
+2,000 row only one:
+
+| Route | 500 functions | 2,000 functions |
+| --- | ---: | ---: |
+| `--backend native` | 11.01 s | 45.34 s |
+| `--backend native --fast` | 0.37 s | 1.02 s |
+
+- **Layout.** Every such value is one counted object in the runtime, with a variant
+  number and a list of fields. Rust then compares and frees nested values, and the
+  compiler needs no layout for each type.
+- **Nesting.** Each object stores how many levels it holds, so the 32-level limit costs
+  one comparison when a value is made.
+- **Ownership** follows the string rules. Patterns only look at the matched value, and
+  names take their own reference.
+- **Checks.** 45 more conformance cases run without rustc. The random programs now use
+  records, enums and guards, and one run compared 400 of them with the interpreter.
+  Skipping a release after a failed guard or a field read makes the leak test fail.
+- **Program speed.** A loop of 5 million matches and record updates took 0.67 s, against
+  0.39 s through rustc.
+
+Next: lists.
+
+## Quotes inside f-string braces (2027-01-01)
+
+An interpolation now ends at the brace that matches its opening brace, and strings inside
+it are read as a whole. `f"{(join(names, ", "))}"` works without naming the value first
+(#97).
+
+- **Compatible.** Interpolations could not contain quotes or braces before, so every
+  f-string that compiled still means the same.
+- **Parentheses stay.** Anything longer than a name or field path still needs them.
+- **One line, no comments.** Both limits already applied to f-strings.
+- **Unclosed braces.** The string then ends at its next quote, as before, so the error stays
+  on the f-string.

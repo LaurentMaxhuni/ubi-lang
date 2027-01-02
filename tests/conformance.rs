@@ -321,6 +321,128 @@ fn rust_follows_the_specification() {
     compare("Rust", output.lines().map(str::to_owned));
 }
 
+/// `ubi build --fast` skips rustc for these. Listed so that a silent fallback to Rust
+/// fails the test. Each program becomes `main`, which keeps its number of nested calls.
+#[cfg(feature = "cranelift")]
+const FAST: &str = "
+    minimumLiteral minimumWithLeadingZero minimumPattern addOverflow
+    subtractOverflow multiplyOverflow multiplyToMinimum negateMinimum divideMinimum
+    remainderMinimum divisionTruncates remainderKeepsDividendSign
+    remainderIgnoresDivisorSign divideByZero remainderByZero hugeProduct
+    leadingZeroes precedence subtractionAssociatesLeft parseIntAcceptsPlus
+    addToMaximum addToMinimum addBelowMinimum subtractToMaximum subtractAboveMaximum
+    multiplyValuesToMinimum multiplyAboveMaximum multiplyToMaximum
+    multiplyMinimumByMinusOne multiplyMinimumByItself productZeroIsPositive
+    lengthCountsScalars combiningMarksStaySeparate noNormalization
+    indexReturnsOneScalar indexPastEnd negativeIndex escapes sliceUsesScalars
+    sliceClamps sliceReversed trimAscii trimKeepsOtherSpaces replaceDoesNotOverlap
+    replaceEmptyNeedle replacementIsLiteral needleIsLiteral emptyNeedleMatches
+    toStringScalars interpolation iteration operandsRunLeftToRight
+    argumentsRunLeftToRight tupleItemsRunLeftToRight fieldsRunInWrittenOrder
+    updateFieldsRunInWrittenOrder namedArgumentsRunInParameterOrder
+    discardedValuesStillFault andSkipsRight orSkipsRight fallbackIsLazy branchIsLazy
+    pipelinePassesFirstArgument namedArguments shadowingEndsWithBlock
+    assignmentReachesOuterBlock returnLeavesNestedExpression returnLeavesLoop
+    returnInsideAddition faultBeforeReturn continueInsideCondition emptyRange
+    inclusiveRange breakAndContinueUseInnerLoop tupleAssignmentReadsFirst
+    deepestCall tooManyCalls unitResult skippedReturnContinues
+    skippedReturnContinuesOr takenReturnInAnd returnOnTheRightKeepsBool
+    returnBeforeCall returnBeforeSecondArgument returnBeforeUnresolvedCall
+    returnBeforeBranches returnBeforeLoop returnInsideTuple returnInsideOption
+    breakInInnerCondition skippedTailMayDiffer skippedReturnMayDiffer
+    skippedCodeSeesBindings skippedArrowKeepsItsType skippedAfterBreak
+    returnBeforeFallback returnBeforeCatch returnBeforeMatch updateLeavesOriginal
+    recordsCompareByValue recursiveEnum importedEnum stringPatterns tuplePatterns
+    nestedDestructuring recordDestructuring singletonTuple singletonTuplePattern
+    propagatesOk firstErrorWins catchDoesNotHideFaults catchRecovers
+    unusedEnumParameter propagateThenFallBack privateFunctionInfersResult
+    mutualRecursion nestedGenericRecords returnsOnEveryPath unreachableArmIsAllowed
+    shadowingMayChangeType defaultRemainderAndMinimum refinementMinimum
+    leadingZeroIsDecimal commentsDoNotNest escapeIsOneScalar templateInsertsValues
+    operatorContinuesLine semicolonEndsStatement multiplicationFirst
+    subtractionGroupsLeft andBeforeOr prefixBeforeComparison sumBeforeRange
+    fallbackGroupsRight initializerSeesOuterName assignmentKeepsOtherNames
+    swapReadsBothFirst blockHasValue leavingBranchHasNoType inclusiveRangeSums
+    inclusiveRangeNeedsNextInt loopsStopEarly defaultsAndNames dotAndPipelineCalls
+    additionOverflows minimumIsALiteral divisionDropsFraction remainderFollowsLeft
+    divisionByZeroFaults lengthIsInScalars indexIsInScalars updateMakesNewRecord
+    optionalField nestedTuplePattern propagationTakesPayload firstErrorIsReturned
+    operandsReadInOrder namedArgumentsFollowParameters compoundAssignmentReadsFirst
+    skippedSideNeverRuns firstFaultWins catchDoesNotStopFaults
+";
+
+#[cfg(feature = "cranelift")]
+#[test]
+fn fast_builds_follow_the_specification() {
+    let programs: Vec<_> = cases()
+        .into_iter()
+        .filter_map(|case| {
+            let text = source(case.topic).replacen(
+                &format!("export fn {}(", case.name),
+                "export fn main(",
+                1,
+            );
+            let mut compiler = Compiler::new();
+            compiler
+                .add_source("lib/shapes.ubi", source("lib/shapes"))
+                .unwrap();
+            let entry = format!("{}.ubi", case.topic);
+            compiler.add_source(&entry, text.as_str()).unwrap();
+            compiler.native_object(&entry).ok().map(|_| (case, text))
+        })
+        .collect();
+    let names: Vec<_> = programs.iter().map(|(case, _)| &*case.name).collect();
+    assert_eq!(names, FAST.split_whitespace().collect::<Vec<_>>());
+
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ubi-home");
+    let check = |folder: &Folder, case: &Case, text: &str| {
+        let Case { name, expected, .. } = case;
+        folder.write("main.ubi", text);
+        let build = Command::new(env!("CARGO_BIN_EXE_ubi"))
+            .current_dir(&folder.0)
+            .env("UBI_HOME", &home)
+            .args(["build", "main.ubi", "--backend", "native", "--fast"])
+            .output()
+            .unwrap();
+        success(&build);
+        assert!(build.stderr.is_empty(), "{name} fell back: {build:?}");
+        let app = format!(".ubi-build/ubi-app{}", std::env::consts::EXE_SUFFIX);
+        let output = Command::new(folder.0.join(app)).output().unwrap();
+        let printed = String::from_utf8(output.stdout).unwrap();
+        let actual = match output.status.code() {
+            Some(0) if expected.starts_with("string") => {
+                format!("string {:?}", printed.strip_suffix('\n').unwrap())
+            }
+            Some(0) if expected.starts_with("number") => {
+                number(printed.trim_end().parse().unwrap())
+            }
+            Some(0) if printed == "\n" => "unit".into(),
+            Some(0) => format!("bool {}", printed.trim_end()),
+            Some(1) if printed.is_empty() => {
+                let error = String::from_utf8(output.stderr).unwrap();
+                format!("fault {}", error.trim_end())
+            }
+            _ => panic!("{name}: {:?} {printed:?}", output.status),
+        };
+        assert_eq!(&actual, expected, "{name}");
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for worker in 0..4 {
+            let (next, check, programs) = (&next, &check, &programs);
+            scope.spawn(move || {
+                let folder = Folder::new(&format!("fast-{worker}"));
+                folder.write("lib/shapes.ubi", &source("lib/shapes"));
+                while let Some((case, text)) =
+                    programs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    check(&folder, case, text);
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn webassembly_follows_the_specification() {
     let target = "wasm32-unknown-unknown";

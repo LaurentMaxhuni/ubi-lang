@@ -15,7 +15,7 @@ const pages = [
   ['packages', 'gallery packages', 'Packages — Ubi', 'Search bundled Ubi libraries, copy install commands and run working examples in the playground.'],
   ['platforms', 'gallery platforms', 'Platforms — Ubi', 'Build and run Ubi apps on the web, desktop, Android, iOS and the command line.'],
   ['playground', 'play', 'Ubi Playground — Write and run Ubi', 'Edit, format and run Ubi programs in your browser with the Ubi WebAssembly interpreter.'],
-  ['roadmap', 'gallery hub', 'Ubi roadmap — The path to 1.0', 'Follow Ubi from the 0.5 preview to 1.0, including language rules, the LLVM experiment, packages and compatibility checks.'],
+  ['roadmap', 'gallery hub', 'Ubi roadmap — The path to 1.0', 'Follow Ubi from the 0.6 preview to 1.0, including language rules, the Cranelift experiment, packages and compatibility checks.'],
   ['showcase', 'gallery hub', 'Built with Ubi — Interactive project showcase', 'Try a packing list, Portuguese flashcards and a scorekeeper written in Ubi. Open the source and edit each app in your browser.'],
 ];
 // docs.test.mjs checks that the sidebar lists exactly these guides.
@@ -60,3 +60,17 @@ for (const [name, bodyClass, title, description] of pages) {
     assert.ok(boot > 0 && boot < html.search(/<link rel=["']stylesheet/));
   });
 }
+
+test('the short header leaves every main page in the footer and mobile menu', () => {
+  const html = readFileSync(join(root, 'index.html'), 'utf8');
+  const links = (part) => [...part.matchAll(/<a\b[^>]*>/g)].map(([tag]) => ({
+    url: tag.match(/href="([^"]*)"/)[1],
+    menuOnly: /menu-link|start-link/.test(tag),
+  }));
+  const menu = links(html.match(/<nav id="links"[\s\S]*?<\/nav>/)[0]);
+  const header = menu.filter((link) => !link.menuOnly).map((link) => link.url);
+  assert.deepEqual(header, ['/docs.html', '/playground.html', '/examples.html', '/packages.html']);
+  const footer = links(html.match(/<footer[\s\S]*?<\/footer>/)[0]).map((link) => link.url);
+  for (const { url } of menu) assert.ok(footer.includes(url), url + ' is missing from the footer');
+  assert.ok(footer.includes('/roadmap.html'));
+});

@@ -1078,3 +1078,71 @@ fn web_package_reports_incomplete_hosts_and_entries_without_a_ui() {
         .unwrap()
         .contains("<title>Fish &amp; &lt;Chips&gt;</title>"));
 }
+
+#[test]
+fn static_sites_can_leave_out_modules_and_check_links() {
+    let project = Project::new();
+    assert!(project.run(&["add", "@ubi/web"]).status.success());
+    let site = |scripts: &str, href: &str| {
+        format!(
+            r##"import {{ Site, Page, Element, page, el, attr, text }} from "@ubi/web";
+export fn site() -> Site {{
+    Site {{ origin: "", language: "en", head: [], pages: [Page {{ ...page("/", "Home", "Example"), scripts: [{scripts}] }}] }}
+}}
+export fn view(path: string) -> List<Element> {{
+    [el("a", [attr("href", "{href}")], [text("See \"modules/main.mjs\"")]), el("h2", [attr("id", "team")], [])]
+}}
+"##
+        )
+    };
+    let package = |out: &str, options: &[&str]| {
+        let mut arguments = vec!["package", "main.ubi", "--target", "web", "--out-dir", out];
+        arguments.extend(options);
+        project.run(&arguments)
+    };
+    let out = |name: &str| project.0.join(name);
+    let write = |name: &str, text: &str| fs::write(out(name), text).unwrap();
+    fs::create_dir(out("web")).unwrap();
+
+    write("main.ubi", &site("", "#missing"));
+    write("web/logo.svg", "<svg/>");
+    assert!(package("plain", &[]).status.success());
+    assert!(out("plain/modules/main.mjs").exists());
+    let made = package("static", &["--static"]);
+    assert!(made.status.success(), "{made:?}");
+    assert!(out("static/index.html").exists() && out("static/logo.svg").exists());
+    assert!(!out("static/modules").exists());
+
+    let broken = package("broken", &["--check-links"]);
+    assert!(!broken.status.success() && !out("broken").exists());
+    let error = String::from_utf8_lossy(&broken.stderr).into_owned();
+    assert!(
+        error.contains("/: no element has the ID for #missing"),
+        "{error}"
+    );
+    write("main.ubi", &site("", "#team"));
+    let both = package("both", &["--check-links", "--static"]);
+    assert!(both.status.success(), "{both:?}");
+
+    for (scripts, asset) in [
+        (r#""/modules/main.mjs""#, ""),
+        (r##""/modules/main.mjs#v1""##, ""),
+        (
+            r#""/app.js""#,
+            "import { site } from '/__ubi/modules/main.mjs';\n",
+        ),
+    ] {
+        write("main.ubi", &site(scripts, "#team"));
+        write("web/app.js", asset);
+        let refused = package("refused", &["--static"]);
+        let error = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(
+            !refused.status.success() && error.contains("modules/main.mjs"),
+            "{error}"
+        );
+        assert!(!out("refused").exists());
+    }
+
+    let other = project.run(&["package", "main.ubi", "--target", "cli", "--static"]);
+    assert!(String::from_utf8_lossy(&other.stderr).contains("--target web"));
+}

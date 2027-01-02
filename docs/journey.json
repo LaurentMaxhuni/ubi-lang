@@ -3,6 +3,78 @@
   "title": "Development journey",
   "items": [
     {
+      "state": "active",
+      "title": "Release Ubi 0.6.0",
+      "detail": "Version, notes, guides and website text are updated. Testing setup, starters and packaging in fresh folders. Promotion to main and the tag still need approval.",
+      "category": "Release",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Explain null, Some, print and push to newcomers",
+      "detail": "0.6 development. Common habits from other languages now get an error that says what to write in Ubi. Issue #96.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Give clearer errors and allow quotes inside f-strings",
+      "detail": "0.6 development. Misspelled names and fields get a suggestion, an incomplete match names its missing cases, and f-string braces accept whole expressions. Native UI code is checked by clippy in CI, and the Stars sample is centered. Issues #94, #95, #97, #106 and #108.",
+      "category": "Language",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Share and test saved data, and ship pages without scripts",
+      "detail": "0.6 development. Servers sharing a SQLite file wait their turn, tests can take Storage, and @ubi/storage numbers and pages records. Web packaging gains --static and --check-links. Issues #137, #138, #141, #142 and #143.",
+      "category": "Data & APIs",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Fix seven problems found by building real apps",
+      "detail": "0.6 development. Command help, bare ubi check in API projects, typed decoding with ?, clearer errors for lists read as indexes, Allow on 405 replies, route parameter docs and Android separators. Issues #130, #136, #139, #140, #144, #145 and #150.",
+      "category": "Tooling",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Shorten the website header",
+      "detail": "The desktop header keeps Docs, Playground, Examples and Packages. The footer and mobile menu link to every main page. Live since January 1, 2027.",
+      "category": "Documentation",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Build records and match with Cranelift",
+      "detail": "0.6 development. Fast native builds now support records, tuples, enums, Option, Result and match. 500 functions took 0.37 s after an edit instead of 11 s. The full test suites pass on Windows.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Build string programs with Cranelift",
+      "detail": "0.6 development. Fast native builds now support strings, with a check that every string is released. 2,000 string functions took 0.67 s after an edit instead of 48.7 s. Tests pass on Windows and Linux.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
+      "state": "done",
+      "title": "Build integer programs with Cranelift",
+      "detail": "0.6 development. An opt-in backend turns Ubi's own IR into machine code for integers, booleans, branches, loops and calls. Anything else still compiles through Rust. On Windows, 2,000 functions took 0.44 s after an edit instead of 10.1 s. Tests pass on Windows and Linux.",
+      "category": "Performance",
+      "phase": "Roadmap",
+      "target": "0.6"
+    },
+    {
       "state": "done",
       "title": "Try Cranelift for development builds",
       "detail": "A throwaway prototype built 2,000 integer functions in about 1 s after an edit. Unoptimized rustc took 15.8 s. Only a direct backend helps, so the next step is Ubi's own IR, behind an option.",
@@ -767,15 +839,15 @@
     },
     {
       "state": "next",
-      "title": "Prototype direct LLVM code generation",
-      "detail": "Lower validated IR for integers, branches and calls. Verify LLVM IR, emit an object, link a CLI and compare results with the Rust backend. Keep selection opt-in.",
+      "title": "Try LLVM for release builds",
+      "detail": "Revisit once strings, lists and records compile without Rust. Compare build time, program speed and toolchain size with rustc, which already uses LLVM.",
       "category": "Compiler",
       "phase": "Roadmap",
-      "target": "0.6"
+      "target": "Beyond"
     },
     {
       "state": "next",
-      "title": "Decide whether to expand LLVM support",
+      "title": "Decide whether releases include Cranelift",
       "detail": "Measure build time, runtime, peak memory and binary size on x64 and ARM64 against Rust. Include sorting, allocations, maps, JSON and strings as support grows. Document remaining Rust dependencies.",
       "category": "Performance",
       "phase": "Roadmap",
@@ -1006,7 +1078,7 @@
   "targets": {
     "0.4": "Tooling",
     "0.5": "Language",
-    "0.6": "LLVM trial",
+    "0.6": "Cranelift trial",
     "0.7": "Libraries",
     "0.8": "Platforms",
     "0.9": "Upgrade",

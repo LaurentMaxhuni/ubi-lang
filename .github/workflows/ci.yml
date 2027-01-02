@@ -79,7 +79,7 @@ jobs:
         run: |
           cargo build --locked --bin ubi
           project=$(mktemp -d)
-          for pkg in lists diff markdown duration semver slug math collections pagination validation color url csv text numbers option result maps; do
+          for pkg in lists diff markdown duration semver slug math collections pagination validation color url csv text numbers option result maps storage; do
             target/debug/ubi add "@ubi/$pkg" --root "$project"
             sed "s|./lib.ubi|@ubi/$pkg|" "std/$pkg/tests.ubi" > "$project/$pkg.ubi"
             target/debug/ubi test "$pkg.ubi" --root "$project"
@@ -118,6 +118,15 @@ jobs:
           cargo test --all-targets --locked --
           --skip all_web_examples_match_native_initial_views_and_controlled_event_transitions --exact
         timeout-minutes: 5
+      - name: Verify fast native builds through Cranelift
+        if: matrix.os != 'macos-latest' && matrix.node == '22'
+        timeout-minutes: 20
+        # PowerShell would carry on after a failed command.
+        shell: bash
+        run: |
+          cargo clippy --locked --features cranelift --all-targets -- -D warnings
+          cargo test --locked --features cranelift --test conformance fast_
+          cargo test --locked --features cranelift --test fast_build
       - name: Verify every web component against its native view
         run: >-
           cargo test --locked --test web_ui
@@ -158,6 +167,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $sizes = 'fast', 'again' | ForEach-Object { (Get-Item "target/$_-select/ubi-app.exe").Length }
           if ($sizes[0] -le $sizes[1]) { throw "Expected the optimized app to be smaller: $sizes" }
+      - name: Check the native UI code for warnings
+        if: matrix.os != 'macos-latest' && matrix.node == '22'
+        run: cargo clippy --locked --features native-ui --all-targets -- -D warnings
       - name: Verify native counter reload and rollback
         if: matrix.node == '22'
         run: cargo test --locked --features native-ui --test native_ui reload_preserves_live_state_and_rejects_invalid_views_atomically -- --exact

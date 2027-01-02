@@ -216,6 +216,8 @@ fn quick_fixes(uri: &str, diagnostics: &Value, items: &[Value]) -> Value {
         let Some(name) = d["message"]
             .as_str()
             .and_then(|m| m.strip_prefix("Unknown name: "))
+            // The message can end with a suggestion.
+            .and_then(|m| m.split(". ").next())
         else {
             continue;
         };
@@ -235,13 +237,25 @@ fn quick_fix_matches_only_the_missing_export() {
         [json!({"label":"sum","detail":"Import sum","additionalTextEdits":[{"newText":"import"}]})];
     let fixes = quick_fixes(
         "file:///a",
-        &json!([{"source":"ubi","message":"Unknown name: sum"},{"source":"ubi","message":"Unknown name: other"}]),
+        &json!([{"source":"ubi","message":"Unknown name: sum. Did you mean `sun`?"},{"source":"ubi","message":"Unknown name: other"}]),
         &items,
     );
     assert_eq!(fixes.as_array().unwrap().len(), 1);
     assert_eq!(
         fixes[0]["edit"]["changes"]["file:///a"][0]["newText"],
         "import"
+    );
+
+    // A hint for a common foreign name still leaves the name readable.
+    let items = [json!({"label":"print","detail":"Import print","additionalTextEdits":[]})];
+    let hinted =
+        json!([{"source":"ubi","message":"Unknown name: print. Return the text from `main`"}]);
+    assert_eq!(
+        quick_fixes("file:///a", &hinted, &items)
+            .as_array()
+            .unwrap()
+            .len(),
+        1
     );
 }
 

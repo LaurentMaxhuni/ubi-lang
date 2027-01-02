@@ -1434,7 +1434,7 @@ impl Interpreter<'_> {
                         .ok_or_else(invariant_error)?
                 }
             }
-            ExprKind::Index { object, index } => {
+            ExprKind::Index { object, index, .. } => {
                 let object = value!(self.eval_expr(object));
                 let Value::Int(index) = value!(self.eval_expr(index)) else {
                     return Err(invariant_error());

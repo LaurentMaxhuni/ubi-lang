@@ -1,0 +1,50 @@
+import { Saved, SavedPage, insertJson, listJson, readJson, recordKey, writeJson } from "./lib.ubi";
+
+record Note { text: string }
+fn decode(body: string) -> Option<Note> { jsonDecode(body) }
+fn add(store: Storage, collection: string, text: string) -> int effects(storage) {
+    match (insertJson(store, collection, Note { text: text })) { Result.Ok(id) => id, Result.Err(_) => 0 }
+}
+fn list(store: Storage, collection: string, after: int, limit: int) -> SavedPage<Note> effects(storage) {
+    match (listJson(store, collection, after, limit, decode)) {
+        Result.Ok(page) => page,
+        Result.Err(_) => SavedPage { items: [Saved { id: 0 - 1, value: Note { text: "failed" } }], next: Option.None }
+    }
+}
+fn ids(page: SavedPage<Note>) -> List<int> { map(page.items, item => item.id) }
+
+export fn test_pages_keep_their_order_and_end(store: Storage) -> bool effects(storage) {
+    let made = [add(store, "notes", "a"), add(store, "notes", "b"), add(store, "notes", "c")];
+    let first = list(store, "notes", 0, 2);
+    let second = list(store, "notes", 2, 2);
+    made == [1, 2, 3] && ids(first) == [1, 2] && first.next == Option.Some(2) &&
+        ids(second) == [3] && second.next == Option.None
+}
+
+export fn test_empty_collections_and_late_cursors(store: Storage) -> bool effects(storage) {
+    let empty = list(store, "notes", 0, 10);
+    let only = add(store, "notes", "a");
+    let late = list(store, "notes", 9, 10);
+    only == 1 && length(empty.items) == 0 && empty.next == Option.None && length(late.items) == 0 && late.next == Option.None
+}
+
+export fn test_collections_are_separate(store: Storage) -> bool effects(storage) {
+    let a = add(store, "a", "first");
+    let b = add(store, "a:1", "second");
+    let own = writeJson(store, "a", Note { text: "own key" });
+    a == 1 && b == 1 && ids(list(store, "a", 0, 10)) == [1] && ids(list(store, "a:1", 0, 10)) == [1]
+}
+
+export fn test_removed_ids_are_skipped_and_not_reused(store: Storage) -> bool effects(storage) {
+    let made = [add(store, "notes", "a"), add(store, "notes", "b"), add(store, "notes", "c")];
+    let gone = [storageRemove(store, recordKey("notes", 2)), storageRemove(store, recordKey("notes", 3))];
+    let next = add(store, "notes", "d");
+    let found = match (readJson(store, recordKey("notes", 4), decode)) {
+        Result.Ok(saved) => saved == Option.Some(Note { text: "d" }), Result.Err(_) => false
+    };
+    length(made) == 3 && length(gone) == 2 && next == 4 && found && ids(list(store, "notes", 0, 10)) == [1, 4]
+}
+
+export fn test_bad_limits_are_errors(store: Storage) -> bool effects(storage) {
+    ids(list(store, "notes", 0, 0)) == [0 - 1] && ids(list(store, "notes", 0, 101)) == [0 - 1] && ids(list(store, "notes", 0 - 1, 5)) == [0 - 1]
+}
