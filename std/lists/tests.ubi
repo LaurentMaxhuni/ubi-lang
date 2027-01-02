@@ -1,8 +1,54 @@
-import { partition, compact } from "./lib.ubi";
+import { partition, compact, enumerate, flatten } from "./lib.ubi";
 export fn test_partition() -> bool {
     partition([3, 0, 3, 1], (n: int) => n > 1) == ([3, 3], [0, 1])
 }
 export fn test_compact() -> bool {
     let xs: List<Option<int>> = [Option.Some(0), Option.None, Option.Some(2)];
     compact(xs) == [0, 2]
+}
+
+export fn test_enumerate() -> bool {
+    enumerate(["a", "b", "a"]) == [(0, "a"), (1, "b"), (2, "a")]
+}
+
+export fn test_enumerate_empty() -> bool {
+    let items: List<int> = [];
+    let expected: List<(int, int)> = [];
+    enumerate(items) == expected
+}
+
+export fn test_enumerate_generic() -> bool {
+    let indexed: List<(int, bool)> = enumerate([true, false]);
+    indexed == [(0, true), (1, false)]
+}
+
+export fn test_flatten() -> bool {
+    flatten([[1, 2], [3, 1], [4]]) == [1, 2, 3, 1, 4]
+}
+
+export fn test_flatten_empty() -> bool {
+    let items: List<List<int>> = [];
+    let expected: List<int> = [];
+    flatten(items) == expected
+}
+
+export fn test_flatten_empty_inner() -> bool {
+    let items: List<List<int>> = [[], [1, 2], [], [3], []];
+    flatten(items) == [1, 2, 3]
+}
+
+export fn test_flatten_all_empty() -> bool {
+    let items: List<List<string>> = [[], []];
+    let expected: List<string> = [];
+    flatten(items) == expected
+}
+
+export fn test_flatten_generic() -> bool {
+    let items: List<List<string>> = [["x", "y"], [], ["x"]];
+    flatten(items) == ["x", "y", "x"]
+}
+
+export fn test_flatten_one_level() -> bool {
+    let items: List<List<List<int>>> = [[[1], [2, 3]], [], [[4]]];
+    flatten(items) == [[1], [2, 3], [4]]
 }

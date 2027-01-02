@@ -19,3 +19,25 @@ export fn compact<T>(items: List<Option<T>>) -> List<T> {
     }
     values
 }
+
+/// Pair each item with its zero-based index, preserving order.
+export fn enumerate<T>(items: List<T>) -> List<(int, T)> {
+    let mut indexed: List<(int, T)> = [];
+    let mut index = 0;
+    for (item in items) {
+        indexed = append(indexed, (index, item));
+        index = index + 1;
+    }
+    indexed
+}
+
+/// Join one level of nested lists, preserving order.
+export fn flatten<T>(items: List<List<T>>) -> List<T> {
+    let mut values: List<T> = [];
+    for (group in items) {
+        for (item in group) {
+            values = append(values, item);
+        }
+    }
+    values
+}
