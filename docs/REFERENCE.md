@@ -1185,7 +1185,8 @@ Unknown name: missing
 
 In 0.6 development, errors for misspelled names and fields suggest the closest
 one, for example ``Unknown name: totla. Did you mean `total`?``. An incomplete
-`match` names the missing cases.
+`match` names the missing cases. `null`, `Some(x)`, `print`, `items.push(x)` and
+`match` without parentheses each say what to write in Ubi instead.
 
 In a terminal, the message also shows the source line:
 
